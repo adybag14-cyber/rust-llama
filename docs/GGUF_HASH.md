@@ -89,6 +89,21 @@ explicit extension, not an original-success parity claim. The independent
 non-ASCII corpus is tied to the measured ACP-1252 profile. The production
 conversion uses the active system code page rather than a hard-coded table.
 
+## Native standard streams
+
+On Windows MSVC, stdout and stderr accept native narrow bytes through the C
+runtime. This preserves console rendering, redirected stream buffering and
+text/binary mode, including the original CRLF bytes in raw pipes. The tool does
+not change the console code page, locale, stream mode or handles. Argument
+labels still follow the active ANSI code page; they are not converted to UTF-8
+merely because a console uses code page 65001. Other targets retain their
+ordinary Rust standard-stream path.
+
+Every normal exit path, including help and parser errors, explicitly flushes
+both streams. Output write or flush errors return 1 as a checked extension:
+the frozen tool ignores its printing return values. Broken-pipe and full-disk
+exit-code parity is not claimed.
+
 A directory manifest reports an open failure on Windows (5) and unknown
 format after a successful open on Linux (4). Manifest input is bounded to
 32 MiB and one million lines. Overflowing aggregate SHA bit counts are
@@ -108,7 +123,32 @@ labels, best-fit options/filenames and the distinct UTF-8 model-path lookup.
 The complete corpora contain 164 Windows and 157 GNU requests. The ACP-specific
 test is an explicit ignored prerequisite outside that measured profile. The Rust executable
 replays their complete stdout, stderr and exit codes. Only the original
-Windows CRT newline conversion and executable argv[0] are normalized.
+Windows CRT newline conversion and executable argv[0] are normalized in that
+historical corpus.
+
+A separate Windows native-stream regression compares 15 console observations
+and five raw-pipe requests in both debug and release. The measured system ANSI
+code page is 1252; console output code pages are 437, 1252 and 65001. It covers
+ASCII output, an accepted non-ASCII manifest, raw tensor names and non-ASCII
+errors on stderr. It checks UTF-16 screen cells, cursor position, opposite-stream
+bytes and exit status. The raw-pipe comparisons retain exact CRLF bytes; only
+the executable argv[0] label is normalized.
+
+An original-only run and an original/Rust run agree on every original
+observation. Each subprocess receives a fresh console screen buffer. The
+permanent regression creates a separate child console and independently checks
+that only the test process is attached before changing its code page. These
+profile-specific console and ANSI tests remain explicitly ignored outside the
+measured prerequisite and are invoked explicitly for qualification.
+
+The source inventories for the accepted Windows stages are identical except
+for the Windows console test's lint/encoding repair and isolation guard; all
+production and fixture identities are unchanged. GNU's 157-request debug
+regression and strict Clippy passed at the preceding test revision; the final
+guard is Windows-only. The full merged GNU release matrix is a separate gate.
+Raw observations, source inventories, accepted commands and the retained earlier
+failure/capture-repair history are in
+[evidence/2026-11-14/gguf-hash-native-stdio](../evidence/2026-11-14/gguf-hash-native-stdio/README.md).
 
 The corpus covers all active dtypes, zero-tensor GGUFs, zero-sized tensors, block and
 64 KiB streaming boundaries, raw/NUL/colliding tensor names, changed metadata

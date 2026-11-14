@@ -281,11 +281,11 @@ fn manifest_directory_retains_the_native_open_and_read_distinction() {
         expected.get("exit_code").and_then(Value::as_i64)
     );
     assert_eq!(
-        output.stdout,
+        replace(&output.stdout, b"\r\n", b"\n"),
         unhex(expected.get("stdout_hex").and_then(Value::as_str).unwrap())
     );
     assert_eq!(
-        output.stderr,
+        replace(&output.stderr, b"\r\n", b"\n"),
         unhex(expected.get("stderr_hex").and_then(Value::as_str).unwrap())
     );
 }
@@ -346,12 +346,12 @@ fn manifest_c_whitespace_and_native_text_mode_match_original() {
             "{name}"
         );
         assert_eq!(
-            output.stdout,
+            replace(&output.stdout, b"\r\n", b"\n"),
             unhex(case.get("stdout_hex").and_then(Value::as_str).unwrap()),
             "{name}"
         );
         assert_eq!(
-            output.stderr,
+            replace(&output.stderr, b"\r\n", b"\n"),
             unhex(case.get("stderr_hex").and_then(Value::as_str).unwrap()),
             "{name}"
         );
@@ -440,7 +440,7 @@ fn frozen_windows_ansi_arguments_and_labels() {
                 (label_bytes(exe.as_os_str()).unwrap(), b"<EXE>".as_slice())
             };
             assert_eq!(
-                replace(actual, &prefix, replacement),
+                replace(&replace(actual, b"\r\n", b"\n"), &prefix, replacement),
                 unhex(case.get(field).and_then(Value::as_str).unwrap()),
                 "{name}/{field}"
             );
