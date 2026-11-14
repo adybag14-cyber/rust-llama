@@ -10,6 +10,7 @@ mod gpt2_loader;
 mod gptneox_loader;
 mod loader;
 mod mamba_loader;
+mod phi_loader;
 mod qwen2_loader;
 mod qwen3_loader;
 mod session;
@@ -92,7 +93,8 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub struct LoadOptions {
     /// Decoded F32 weight budget, checked before reading/allocating the weights.
     pub max_decoded_weight_bytes: usize,
-    /// Requested context, capped at the model's training context. No scaling.
+    /// Requested context, capped at the model's training context. Model-specific
+    /// rotary scaling comes from admitted metadata, not this option.
     pub context_length: usize,
 }
 impl Default for LoadOptions {

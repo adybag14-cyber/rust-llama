@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "scope": {
+    "schema": 1,
+    "utc": "2026-11-14T16:53:04.447232+00:00",
+    "before_sha256": "6cbb96d5653127e553c7de7d537247da0fed8354951f6921810c9047d48803e4",
+    "after_sha256": "983b04d87b9e77292b9218bb46f43437a068f6c8908f69cfef496b2748dd8fcb",
+    "changes": [
+      {
+        "name": "phi2-no-rope",
+        "before": "supported",
+        "after": "unsupported",
+        "reason": "Original C graph constructs unused position input; decode aborts with ggml_backend tensor buffer not set. This is an original assertion path, not an accepted numerical comparison."
+      },
+      {
+        "name": "phi2-odd-head-no-rope",
+        "before": "supported",
+        "after": "unsupported",
+        "reason": "Original C graph constructs unused position input; decode aborts with ggml_backend tensor buffer not set. This is an original assertion path, not an accepted numerical comparison."
+      },
+      {
+        "name": "phi3-no-rope",
+        "before": "supported",
+        "after": "unsupported",
+        "reason": "Original C graph constructs unused position input; decode aborts with ggml_backend tensor buffer not set. This is an original assertion path, not an accepted numerical comparison."
+      },
+      {
+        "name": "phi3-odd-head-no-rope",
+        "before": "supported",
+        "after": "unsupported",
+        "reason": "Original C graph constructs unused position input; decode aborts with ggml_backend tensor buffer not set. This is an original assertion path, not an accepted numerical comparison."
+      }
+    ],
+    "raw_failed_attempts": [
+      "tiny-native-msvc",
+      "tiny-native-gnu"
+    ],
+    "implementation_exists": false,
+    "model_bytes_changed": false
+  },
+  "vocabulary": {
+    "schema": 1,
+    "reason": "Frozen Phi3 model-name tokenizer path requires <|endoftext|> alongside <unk>,<s>,</s>; previous synthetic vocabulary lacked it and source rejected before model execution. Add one control token at ID511 in Phi3 inputs. Existing failed inputs/captures are retained.",
+    "changed_phi2_bytes": false,
+    "changed_phi3_bytes": true,
+    "expected_values_from": "fresh original captures only",
+    "original_generator_sha256": "ea3dd47a0fd0cafd19ae8fcadefad10c6467e4a6bc6fff492a34a745ab346477",
+    "new_generator_sha256": "50e86db83d011051b0f9203beb7a91f204a186777c1a4459a26643ee896c9948"
+  }
+}

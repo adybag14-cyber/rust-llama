@@ -1,0 +1,59 @@
+{
+  "status": "succeeded",
+  "profile": "msvc",
+  "tag": "validation3",
+  "started_utc": "2026-11-14T17:22:30.434014+00:00",
+  "steps": [
+    {
+      "action": "fmt",
+      "argv": [
+        "cargo",
+        "+1.99.1",
+        "fmt",
+        "--all"
+      ],
+      "started_utc": "2026-11-14T17:22:30.434048+00:00",
+      "finished_utc": "2026-11-14T17:22:32.991608+00:00",
+      "exit_code": 0
+    },
+    {
+      "action": "clippy",
+      "argv": [
+        "cargo",
+        "+1.99.1",
+        "clippy",
+        "-p",
+        "llama-inference",
+        "-p",
+        "llama-model-runtime",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "started_utc": "2026-11-14T17:22:32.992250+00:00",
+      "finished_utc": "2026-11-14T17:22:36.756228+00:00",
+      "exit_code": 0
+    },
+    {
+      "action": "release",
+      "argv": [
+        "cargo",
+        "+1.99.1",
+        "test",
+        "-p",
+        "llama-inference",
+        "--test",
+        "phi",
+        "--release",
+        "--",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "started_utc": "2026-11-14T17:22:36.756726+00:00",
+      "finished_utc": "2026-11-14T17:23:06.503358+00:00",
+      "exit_code": 0
+    }
+  ],
+  "finished_utc": "2026-11-14T17:23:06.503755+00:00"
+}

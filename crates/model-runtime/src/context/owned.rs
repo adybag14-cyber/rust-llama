@@ -172,6 +172,14 @@ impl MemoryShape {
                 layers: model.layer_count(),
                 width: model.config().kv_width()?,
             },
+            Model::Phi2(model) => Self::Attention {
+                layers: model.layer_count(),
+                width: model.config().kv_width()?,
+            },
+            Model::Phi3(model) => Self::Attention {
+                layers: model.layer_count(),
+                width: model.config().kv_width()?,
+            },
             Model::Bloom(model) => Self::Attention {
                 layers: model.layer_count(),
                 width: model.config().kv_width()?,

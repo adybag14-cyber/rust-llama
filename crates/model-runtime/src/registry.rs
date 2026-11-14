@@ -10,6 +10,8 @@ pub enum ExecutionSlice {
     Gpt2DenseF32,
     StarcoderDenseF32,
     Starcoder2DenseF32,
+    Phi2DenseF32,
+    Phi3DenseF32,
     BloomDenseF32,
     FalconDenseF32,
     GptNeoXDenseF32,
@@ -355,7 +357,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "phi2",
         source_factory: Some("llama_model_phi2"),
         source_files: &["src/models/phi2.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::Phi2DenseF32),
     },
     Architecture {
         id: 41,
@@ -363,7 +365,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "phi3",
         source_factory: Some("llama_model_phi3"),
         source_files: &["src/models/phi3.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::Phi3DenseF32),
     },
     Architecture {
         id: 42,

@@ -1,0 +1,222 @@
+{
+  "schema": 1,
+  "status": "validated within the declared strict CPU scope",
+  "source_zip_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+  "base_commit": "7632d3b10f45ba51f4fc88ab0deb5eb446e582e9",
+  "source_identity": [
+    {
+      "path": "crates/inference/src/lib.rs",
+      "exists": true,
+      "bytes": 17209,
+      "sha256": "b95d340268cb9cc616bab59a9f51555a95bf697944c7a0c8efda3851e605ddb4"
+    },
+    {
+      "path": "crates/inference/src/loader.rs",
+      "exists": true,
+      "bytes": 16318,
+      "sha256": "e33fda1f2e6a9e7b8568fb5daf94339895a4b63420234a0f0422cb5b9b089e94"
+    },
+    {
+      "path": "crates/inference/src/phi_loader.rs",
+      "exists": true,
+      "bytes": 12922,
+      "sha256": "8421b3f6e2d78a06a24d8f436b447677dd47b101473c7ef3a3a88c17cc6f08e5"
+    },
+    {
+      "path": "crates/inference/tests/phi.rs",
+      "exists": true,
+      "bytes": 34207,
+      "sha256": "dbb42212ae13728838bd24e695920dc91bc424f26753220e32dd224f7a5fd291"
+    },
+    {
+      "path": "crates/model-runtime/src/lib.rs",
+      "exists": true,
+      "bytes": 13390,
+      "sha256": "db488d6e1f1e3a4512e5a3a1599fa83828d9537d749d093680e09170898747fe"
+    },
+    {
+      "path": "crates/model-runtime/src/context.rs",
+      "exists": true,
+      "bytes": 23406,
+      "sha256": "c79f4c105cd326daa8a4834c51d20edc9c4654aed21056ce8e94ef5d80d69481"
+    },
+    {
+      "path": "crates/model-runtime/src/context/owned.rs",
+      "exists": true,
+      "bytes": 17917,
+      "sha256": "434baa987f2b456f805f795a3544c10be4f95a58a6ed216946e860afd85c600b"
+    },
+    {
+      "path": "crates/model-runtime/src/registry.rs",
+      "exists": true,
+      "bytes": 160446,
+      "sha256": "1e52503609ca1e8178a5fbe47565024a73e3d9d0f1fb9d92bd0136ba66e44277"
+    },
+    {
+      "path": "crates/model-runtime/src/phi.rs",
+      "exists": true,
+      "bytes": 13988,
+      "sha256": "cf89b7f3464881b6c3937c45b1ef57dffbccfe8a18dc8c557bd49937e811e813"
+    },
+    {
+      "path": "crates/model-runtime/src/phi2.rs",
+      "exists": true,
+      "bytes": 8105,
+      "sha256": "5578dc0bfe42d3f3d680b794b6bad4dffc78f5db52cfd0c5e4f5dfa22bb27562"
+    },
+    {
+      "path": "crates/model-runtime/src/phi3.rs",
+      "exists": true,
+      "bytes": 7171,
+      "sha256": "48684efbf5fa9f2c06cd8801c354cbb9a9468988950b8c918a7b0a8162612558"
+    }
+  ],
+  "toolchain": "1.99.1",
+  "profiles": {
+    "msvc": {
+      "status": "succeeded",
+      "profile": "msvc",
+      "tag": "validation3",
+      "started_utc": "2026-11-14T17:22:30.434014+00:00",
+      "steps": [
+        {
+          "action": "fmt",
+          "argv": [
+            "cargo",
+            "+1.99.1",
+            "fmt",
+            "--all"
+          ],
+          "started_utc": "2026-11-14T17:22:30.434048+00:00",
+          "finished_utc": "2026-11-14T17:22:32.991608+00:00",
+          "exit_code": 0
+        },
+        {
+          "action": "clippy",
+          "argv": [
+            "cargo",
+            "+1.99.1",
+            "clippy",
+            "-p",
+            "llama-inference",
+            "-p",
+            "llama-model-runtime",
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings"
+          ],
+          "started_utc": "2026-11-14T17:22:32.992250+00:00",
+          "finished_utc": "2026-11-14T17:22:36.756228+00:00",
+          "exit_code": 0
+        },
+        {
+          "action": "release",
+          "argv": [
+            "cargo",
+            "+1.99.1",
+            "test",
+            "-p",
+            "llama-inference",
+            "--test",
+            "phi",
+            "--release",
+            "--",
+            "--nocapture",
+            "--test-threads=1"
+          ],
+          "started_utc": "2026-11-14T17:22:36.756726+00:00",
+          "finished_utc": "2026-11-14T17:23:06.503358+00:00",
+          "exit_code": 0
+        }
+      ],
+      "finished_utc": "2026-11-14T17:23:06.503755+00:00"
+    },
+    "gnu": {
+      "status": "succeeded",
+      "profile": "gnu",
+      "tag": "validation",
+      "started_utc": "2026-11-14T17:23:06.675753+00:00",
+      "steps": [
+        {
+          "action": "test",
+          "argv": [
+            "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "-p",
+            "llama-inference",
+            "--test",
+            "phi",
+            "--",
+            "--nocapture",
+            "--test-threads=1"
+          ],
+          "started_utc": "2026-11-14T17:23:06.675814+00:00",
+          "finished_utc": "2026-11-14T17:23:44.292683+00:00",
+          "exit_code": 0
+        },
+        {
+          "action": "release",
+          "argv": [
+            "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+            "test",
+            "-p",
+            "llama-inference",
+            "--test",
+            "phi",
+            "--release",
+            "--",
+            "--nocapture",
+            "--test-threads=1"
+          ],
+          "started_utc": "2026-11-14T17:23:44.295127+00:00",
+          "finished_utc": "2026-11-14T17:24:04.494905+00:00",
+          "exit_code": 0
+        }
+      ],
+      "finished_utc": "2026-11-14T17:24:04.497906+00:00"
+    }
+  },
+  "structural": {
+    "input_cases": 109,
+    "executable_cases": 77,
+    "invalid_cases": 17,
+    "unsupported_cases": 15,
+    "ordinary_tests": 6,
+    "compared_rows_per_profile": 5341,
+    "compared_floats_per_profile": 1695472,
+    "bitwise_equal_floats_per_profile": 1695472,
+    "greedy_ids_per_profile": 882,
+    "maximum_absolute_difference": 0,
+    "positions_tested_through": 259,
+    "context_capacity_boundary": [
+      255,
+      256,
+      257,
+      512
+    ]
+  },
+  "fixtures": {
+    "manifest": "docs/phi-inference-fixture-manifest.tsv",
+    "files": 24,
+    "bytes": 88609661,
+    "enumeration_and_hash_preflight": "review-preflight output outside product; exact names, lengths and SHA-256 all passed"
+  },
+  "independent_expected_data": "Original C API only; initial104 packed before product Phi implementation installation; additional5 from original after installation, never from Rust.",
+  "pretrained_validation": "Separate optimized test receipts are recorded independently; these structural results make no pretrained execution claim.",
+  "retained_failed_attempts": {
+    "directory": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\phi-runtime",
+    "queue_only": "queue-only-failures.json; no child started",
+    "lint": [
+      "rust-msvc-validation: assign_op_pattern corrected using a named intermediate, preserving arithmetic order",
+      "rust-msvc-validation2: manual_checked_ops corrected using checked_div"
+    ]
+  },
+  "scope_limits": [
+    "strict high-level CPU decoder; full native C contexts remain unsupported",
+    "noncausal, per-layer arrays, nonstandard key/value widths, experts and pooling are explicitly rejected",
+    "active norm/bias/factors requireF32; zero rotary dimensions, odd head widths and partial factor tensors are rejected",
+    "GPU, flash, long-context pretrained quality, independent adapter conformance and throughput parity remain unclaimed"
+  ],
+  "unsafe_or_dependency_changes": "None; maintained implementation and tests are Rust; original harness/builds are external"
+}

@@ -19,6 +19,9 @@ pub mod gptneox;
 pub mod llama;
 pub mod mamba;
 pub mod math;
+pub mod phi;
+pub mod phi2;
+pub mod phi3;
 pub mod qwen2;
 pub mod qwen3;
 pub mod registry;
@@ -41,6 +44,9 @@ pub use gptneox::{GptNeoXConfig, GptNeoXLayer, GptNeoXModel, GptNeoXWeights};
 pub use llama::{LlamaConfig, LlamaLayer, LlamaModel, LlamaWeights};
 pub use mamba::{MambaConfig, MambaLayer, MambaModel, MambaWeights};
 pub use math::Matrix;
+pub use phi::{PhiConfig, PhiQkv, PhiRope};
+pub use phi2::{Phi2Layer, Phi2Model, Phi2Weights};
+pub use phi3::{Phi3Layer, Phi3Model, Phi3Weights};
 pub use qwen2::{Qwen2Config, Qwen2Layer, Qwen2Model, Qwen2Qkv, Qwen2Weights};
 pub use qwen3::{Qwen3Config, Qwen3Layer, Qwen3Model, Qwen3Qkv, Qwen3Weights};
 pub use starcoder::{StarcoderConfig, StarcoderLayer, StarcoderModel, StarcoderWeights};
@@ -110,6 +116,8 @@ pub enum Model {
     Gpt2(Gpt2Model),
     Starcoder(StarcoderModel),
     Starcoder2(Starcoder2Model),
+    Phi2(Phi2Model),
+    Phi3(Phi3Model),
     Bloom(BloomModel),
     Falcon(FalconModel),
     GptNeoX(GptNeoXModel),
@@ -124,6 +132,8 @@ impl Model {
             Self::Gpt2(_) => &registry::ARCHITECTURES[7],
             Self::Starcoder(_) => &registry::ARCHITECTURES[11],
             Self::Starcoder2(_) => &registry::ARCHITECTURES[59],
+            Self::Phi2(_) => &registry::ARCHITECTURES[40],
+            Self::Phi3(_) => &registry::ARCHITECTURES[41],
             Self::Bloom(_) => &registry::ARCHITECTURES[21],
             Self::Falcon(_) => &registry::ARCHITECTURES[4],
             Self::GptNeoX(_) => &registry::ARCHITECTURES[9],
@@ -138,6 +148,8 @@ impl Model {
             Self::Gpt2(m) => m.config().width,
             Self::Starcoder(m) => m.config().width,
             Self::Starcoder2(m) => m.config().width,
+            Self::Phi2(m) => m.config().width,
+            Self::Phi3(m) => m.config().width,
             Self::Bloom(m) => m.config().width,
             Self::Falcon(m) => m.config().width,
             Self::GptNeoX(m) => m.config().width,
@@ -152,6 +164,8 @@ impl Model {
             Self::Gpt2(m) => m.config().vocabulary,
             Self::Starcoder(m) => m.config().vocabulary,
             Self::Starcoder2(m) => m.config().vocabulary,
+            Self::Phi2(m) => m.config().vocabulary,
+            Self::Phi3(m) => m.config().vocabulary,
             Self::Bloom(m) => m.config().vocabulary,
             Self::Falcon(m) => m.config().vocabulary,
             Self::GptNeoX(m) => m.config().vocabulary,
@@ -166,6 +180,8 @@ impl Model {
             Self::Gpt2(m) => m.config().max_context,
             Self::Starcoder(m) => m.config().max_context,
             Self::Starcoder2(m) => m.config().max_context,
+            Self::Phi2(m) => m.config().max_context,
+            Self::Phi3(m) => m.config().max_context,
             Self::Bloom(m) => m.config().max_context,
             Self::Falcon(m) => m.config().max_context,
             Self::GptNeoX(m) => m.config().max_context,
@@ -180,6 +196,8 @@ impl Model {
             Self::Gpt2(m) => m.layer_count(),
             Self::Starcoder(m) => m.layer_count(),
             Self::Starcoder2(m) => m.layer_count(),
+            Self::Phi2(m) => m.layer_count(),
+            Self::Phi3(m) => m.layer_count(),
             Self::Bloom(m) => m.layer_count(),
             Self::Falcon(m) => m.layer_count(),
             Self::GptNeoX(m) => m.layer_count(),
@@ -194,6 +212,8 @@ impl Model {
             Self::Gpt2(m) => m.fingerprint(),
             Self::Starcoder(m) => m.fingerprint(),
             Self::Starcoder2(m) => m.fingerprint(),
+            Self::Phi2(m) => m.fingerprint(),
+            Self::Phi3(m) => m.fingerprint(),
             Self::Bloom(m) => m.fingerprint(),
             Self::Falcon(m) => m.fingerprint(),
             Self::GptNeoX(m) => m.fingerprint(),
@@ -208,6 +228,8 @@ impl Model {
             Self::Gpt2(m) => m.weight(name),
             Self::Starcoder(m) => m.weight(name),
             Self::Starcoder2(m) => m.weight(name),
+            Self::Phi2(m) => m.weight(name),
+            Self::Phi3(m) => m.weight(name),
             Self::Bloom(m) => m.weight(name),
             Self::Falcon(m) => m.weight(name),
             Self::GptNeoX(m) => m.weight(name),
@@ -222,6 +244,8 @@ impl Model {
             Self::Gpt2(m) => m.embedding(token),
             Self::Starcoder(m) => m.embedding(token),
             Self::Starcoder2(m) => m.embedding(token),
+            Self::Phi2(m) => m.embedding(token),
+            Self::Phi3(m) => m.embedding(token),
             Self::Bloom(m) => m.embedding(token),
             Self::Falcon(m) => m.embedding(token),
             Self::GptNeoX(m) => m.embedding(token),
