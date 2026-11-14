@@ -18,8 +18,11 @@ use native_kv::{KvBuffer, StoredKvLayer};
 mod native_batch;
 #[path = "native_decode.rs"]
 mod native_decode;
+#[path = "native_model.rs"]
+mod native_model;
 #[path = "native_row_map.rs"]
 mod native_row_map;
+use native_model::NativeModel;
 
 /// Dense F32/F16 compatibility cache configuration.
 #[derive(Debug, Clone)]
@@ -211,7 +214,7 @@ struct Stream {
     head: usize,
 }
 
-/// CPU implementation of the frozen Llama F32/F16 memory contract.
+/// CPU implementation of the frozen Llama/Gemma1 F32/F16 memory contract.
 ///
 /// The strict Context type remains the safe sequential API. This compatibility
 /// executor owns physical cells, can retain holes and duplicate positions after
@@ -280,11 +283,7 @@ impl NativeContext {
         {
             return Err(Error::InvalidConfig("invalid native context limits".into()));
         }
-        let Model::Llama(llama) = model.as_ref() else {
-            return Err(Error::Unsupported(
-                "native compatibility memory currently supports dense Llama models only".into(),
-            ));
-        };
+        let model_view = NativeModel::new(model.as_ref())?;
         let rounded = options
             .context_tokens
             .checked_add(255)
@@ -306,12 +305,12 @@ impl NativeContext {
         } else {
             options.maximum_sequences
         };
-        let width = llama.config().kv_width()?;
+        let width = model_view.config().kv_width;
         let elements = capacity
             .checked_mul(width)
             .ok_or_else(|| invalid("cache shape overflow"))?;
         let bytes = elements
-            .checked_mul(llama.layer_count())
+            .checked_mul(model_view.layer_count())
             .and_then(|n| n.checked_mul(streams))
             .and_then(|n| n.checked_mul(key_type.size() + value_type.size()))
             .ok_or_else(|| invalid("cache bytes overflow"))?;
@@ -332,7 +331,7 @@ impl NativeContext {
             .and_then(|n| {
                 n.checked_add(
                     streams
-                        .checked_mul(llama.layer_count())?
+                        .checked_mul(model_view.layer_count())?
                         .checked_mul(std::mem::size_of::<StoredKvLayer>())?,
                 )
             })
@@ -353,9 +352,9 @@ impl NativeContext {
         for _ in 0..streams {
             let mut layers = Vec::new();
             layers
-                .try_reserve_exact(llama.layer_count())
+                .try_reserve_exact(model_view.layer_count())
                 .map_err(|_| invalid("layer allocation failed"))?;
-            for _ in 0..llama.layer_count() {
+            for _ in 0..model_view.layer_count() {
                 layers.push(StoredKvLayer {
                     keys: KvBuffer::new(key_type, elements)?,
                     values: KvBuffer::new(value_type, elements)?,
@@ -544,6 +543,10 @@ impl NativeContext {
     }
     pub fn model(&self) -> &Arc<Model> {
         &self.model
+    }
+    /// Logical channels in one resident K or V row.
+    pub fn kv_width(&self) -> usize {
+        self.width
     }
     pub fn context_tokens(&self) -> usize {
         self.capacity * self.streams.len()
@@ -786,11 +789,10 @@ impl NativeContext {
             }
         }
         self.pending_copies.clear();
-        let Model::Llama(model) = self.model.as_ref() else {
-            return Err(invalid("native cache model mismatch"));
-        };
-        let head_dim = model.config().head_dim()?;
-        let theta_scale = model.config().rope_base.powf(-2.0 / head_dim as f32);
+        let model = NativeModel::new(self.model.as_ref())?;
+        let config = model.config();
+        let head_dim = config.head_dim;
+        let theta_scale = config.rope_base.powf(-2.0 / head_dim as f32);
         for stream in &mut self.streams {
             for (index, cell) in stream.cells.iter_mut().enumerate() {
                 if cell.shift == 0 {
@@ -800,11 +802,16 @@ impl NativeContext {
                     let start = index * self.width;
                     for head in (start..start + self.width).step_by(head_dim) {
                         let mut theta = cell.shift as f32;
-                        for pair in (head..head + head_dim).step_by(2) {
+                        for pair in 0..head_dim / 2 {
+                            let (first, second) = if config.neox {
+                                (head + pair, head + pair + head_dim / 2)
+                            } else {
+                                (head + pair * 2, head + pair * 2 + 1)
+                            };
                             let (sin, cos) = theta.sin_cos();
-                            let (x, y) = (layer.keys.get(pair), layer.keys.get(pair + 1));
-                            layer.keys.set(pair, x * cos - y * sin);
-                            layer.keys.set(pair + 1, x * sin + y * cos);
+                            let (x, y) = (layer.keys.get(first), layer.keys.get(second));
+                            layer.keys.set(first, x * cos - y * sin);
+                            layer.keys.set(second, x * sin + y * cos);
                             theta *= theta_scale;
                         }
                     }

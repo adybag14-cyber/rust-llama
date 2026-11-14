@@ -1,0 +1,87 @@
+from pathlib import Path
+import argparse,ctypes,datetime,hashlib,json,os,re,subprocess,time
+WIN=os.name=='nt';PROFILE='msvc' if WIN else 'gnu'
+BASE=Path(__file__).resolve().parent;REF=BASE.parent.parent
+W=Path(r'C:\Users\adyba\rust-llama-worktrees\models-evening-20261114') if WIN else Path('/mnt/c/Users/adyba/rust-llama-worktrees/models-evening-20261114')
+a=argparse.ArgumentParser();a.add_argument('tag');args=a.parse_args();args.kind='rust-test'
+OUT=BASE/args.tag;OUT.mkdir(exist_ok=False)
+def now():return datetime.datetime.now(datetime.timezone.utc).isoformat()
+def ident(p):
+ h=hashlib.sha256()
+ with p.open('rb') as f:
+  for b in iter(lambda:f.read(1048576),b''):h.update(b)
+ return {'bytes':p.stat().st_size,'sha256':h.hexdigest()}
+def memory():
+ if WIN:
+  class M(ctypes.Structure):
+   _fields_=[('length',ctypes.c_ulong),('load_percent',ctypes.c_ulong)]+[(n,ctypes.c_ulonglong) for n in ['total_phys','available_phys','total_commit','available_commit','total_virtual','available_virtual','extended']]
+  m=M();m.length=ctypes.sizeof(m);assert ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+  return {n:getattr(m,n) for n,t in m._fields_}
+ m=dict(x.split(':',1) for x in Path('/proc/meminfo').read_text().splitlines())
+ return {n:int(m[n].split()[0])*1024 for n in ['MemTotal','MemAvailable','Cached','SwapTotal','SwapFree']}
+class PMem(ctypes.Structure):
+ _fields_=[('cb',ctypes.c_ulong),('PageFaultCount',ctypes.c_ulong)]+[(n,ctypes.c_size_t) for n in ['PeakWorkingSetSize','WorkingSetSize','QuotaPeakPagedPoolUsage','QuotaPeakNonPagedPoolUsage','QuotaNonPagedPoolUsage','PagefileUsage','PeakPagefileUsage','PrivateUsage']]
+if WIN:
+ from ctypes import wintypes
+ K=ctypes.windll.kernel32;P=ctypes.windll.psapi
+ K.OpenProcess.argtypes=[wintypes.DWORD,wintypes.BOOL,wintypes.DWORD];K.OpenProcess.restype=wintypes.HANDLE
+ K.CloseHandle.argtypes=[wintypes.HANDLE];K.CloseHandle.restype=wintypes.BOOL
+ P.GetProcessMemoryInfo.argtypes=[wintypes.HANDLE,ctypes.POINTER(PMem),wintypes.DWORD];P.GetProcessMemoryInfo.restype=wintypes.BOOL
+contract=json.loads((BASE/'pretrained-contract.json').read_text())
+build_path=BASE/('focused-final-'+PROFILE)/'report.json'
+build=json.loads(build_path.read_text());assert build['status']=='succeeded'
+def sources():
+ d={p.relative_to(W).as_posix():ident(p) for p in (W/'crates').rglob('*.rs')}
+ for n in ['Cargo.toml','Cargo.lock','rust-toolchain.toml']:d[n]=ident(W/n)
+ return d
+assert build['source_identity']==sources(),'Rust source changed after final test compilation'
+stderr=(build_path.parent/'stderr.log').read_text(errors='replace')
+match=re.search(r'Running unittests .+ \((.+)\)',stderr);assert match,stderr[-2000:]
+EXE=(W/match.group(1)).resolve();assert EXE.is_file()
+MODEL=REF/'models'/contract['model_cache_name']
+report={'schema':1,'kind':args.kind,'profile':PROFILE,'status':'preflight','started_utc':now(),'contract':ident(BASE/'pretrained-contract.json'),'driver':ident(Path(__file__)),'request':ident(BASE/'pretrained-request.json'),'executable_path':str(EXE),'executable':ident(EXE),'build_report':ident(build_path),'source_identity':build['source_identity'],'model_path':str(MODEL),'model':ident(MODEL),'initial_weight_budget':contract['initial_weight_budget'],'logical_weight_budget':contract['logical_weight_budget']}
+def put(): (OUT/'report.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf8',newline='\n')
+put()
+assert report['model']=={'bytes':contract['model']['model_bytes'],'sha256':contract['model']['model_sha256']}
+required=4*1024**3;before=memory();report['memory_before']=before;report['required_available_bytes']=required
+if not WIN:
+ hp=BASE/('host-headroom-'+args.tag+'.json');host=json.loads(hp.read_text());age=(datetime.datetime.now(datetime.timezone.utc)-datetime.datetime.fromisoformat(host['utc'])).total_seconds()
+ report['host_preflight']={'path':str(hp),**ident(hp),'record':host,'age_seconds':age}
+ assert 0<=age<180,'stale host memory preflight'
+ sufficient=host['available_phys']>=required and host['available_commit']>=required and before['MemAvailable']>=required
+else:sufficient=before['available_phys']>=required and before['available_commit']>=required
+if not sufficient:
+ report['status']='insufficient_headroom';put();print(json.dumps(report));raise SystemExit('No large model process started: insufficient memory headroom')
+env=os.environ.copy();env['LLAMA_TEST_GEMMA_MODEL']=str(MODEL)
+command=[str(EXE),'--exact','gemma_context_reference_tests::pretrained_gemma_2b_native_c_state_and_batch_replay','--ignored','--nocapture','--test-threads=1']
+if not WIN:command=['/usr/bin/time','-v','-o',str(OUT/'resource.txt')]+command
+report.update({'argv':command,'status':'running'});put()
+print(json.dumps({'starting':args.kind,'profile':PROFILE,'tag':args.tag,'memory_before':before}),flush=True)
+start=time.monotonic();peak={'peak_working_set_bytes':0,'peak_private_commit_bytes':0,'samples':0}
+try:
+ with (OUT/'stdout.log').open('wb') as so,(OUT/'stderr.log').open('wb') as se:
+  child=subprocess.Popen(command,env=env,cwd=BASE,stdout=so,stderr=se);report['pid']=child.pid;put()
+  handle=K.OpenProcess(0x1000|0x0010,False,child.pid) if WIN else None
+  try:
+   while True:
+    if WIN and handle:
+     m=PMem();m.cb=ctypes.sizeof(m)
+     if P.GetProcessMemoryInfo(handle,ctypes.byref(m),m.cb):
+      peak['peak_working_set_bytes']=max(peak['peak_working_set_bytes'],m.PeakWorkingSetSize)
+      peak['peak_private_commit_bytes']=max(peak['peak_private_commit_bytes'],m.PeakPagefileUsage);peak['samples']+=1
+    try:code=child.wait(timeout=0.2);break
+    except subprocess.TimeoutExpired:
+     if time.monotonic()-start>1200:
+      child.kill();child.wait();raise RuntimeError('Owned pretrained C caller exceeded 1200 seconds')
+  finally:
+   if handle:K.CloseHandle(handle)
+ report.update({'exit_code':code,'runtime_seconds':time.monotonic()-start,'memory_after':memory(),'status':'succeeded' if code==0 else 'failed','finished_utc':now(),'stdout':ident(OUT/'stdout.log'),'stderr':ident(OUT/'stderr.log')})
+ if WIN:report['resource']=peak
+ else:
+  s=(OUT/'resource.txt').read_text();m=re.search(r'Maximum resident set size \(kbytes\):\s*(\d+)',s)
+  report['resource']={'file':ident(OUT/'resource.txt'),'peak_resident_bytes':int(m.group(1))*1024 if m else None}
+ assert build['source_identity']==sources(),'Rust source changed during pretrained test'
+ put();print(json.dumps({k:v for k,v in report.items() if k not in ['argv','model_path','library_path','source_identity']}),flush=True)
+ raise SystemExit(code)
+except Exception as error:
+ report.update({'status':'failed','error':repr(error),'finished_utc':now()});put();raise

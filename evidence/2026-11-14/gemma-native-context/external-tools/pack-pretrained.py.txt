@@ -1,0 +1,35 @@
+from pathlib import Path
+import hashlib,json,datetime
+B=Path(__file__).resolve().parent
+W=Path(r'C:\Users\adyba\rust-llama-worktrees\models-evening-20261114')
+O=W/'fixtures/ffi/gemma-context'
+def ident(p):
+ raw=p.read_bytes();return {'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest()}
+def js(p,d):
+ assert not p.exists();p.write_text(json.dumps(d,indent=2)+'\n',encoding='utf8',newline='\n')
+payload=bytearray();cache={}
+def pack(raw):
+ sha=hashlib.sha256(raw).hexdigest()
+ if sha in cache:
+  off,size=cache[sha];assert payload[off:off+size]==raw
+ else:
+  off=len(payload);size=len(raw);payload.extend(raw);cache[sha]=(off,size)
+ return {'offset':off,'bytes':len(raw),'sha256':sha}
+contract=json.loads((B/'pretrained-contract.json').read_text());request=json.loads((B/'pretrained-request.json').read_text())
+doc={'schema':1,'contract':contract,'case':{'name':request['name'],'scope':'supported','model':0,'request':request},'profiles':{},'counts':{},'source_records':{}}
+for profile in ['msvc','gnu']:
+ source=B/('pretrained-original-'+profile)/'capture'
+ report=json.loads((source/'reference.json').read_text());files=[]
+ counts={k:0 for k in ['cases','decode_steps','logit_words','embedding_words','binary_files','binary_bytes','state_bytes','state_files','snapshot_files','session_files']}
+ counts['cases']=1
+ for s in report['steps']:
+  counts['decode_steps']+=s['op']=='decode';counts['logit_words']+=s.get('logit_words',0);counts['embedding_words']+=s.get('embedding_words',0);counts['state_files']+=1;counts['state_bytes']+=s['state_bytes']
+ for f in sorted(source.iterdir()):
+  if f.suffix not in ['.bin','.f32le','.f16le']:continue
+  raw=f.read_bytes();files.append({'name':f.name,**pack(raw)});counts['binary_files']+=1;counts['binary_bytes']+=len(raw);counts['snapshot_files']+=f.name.endswith('.snapshot.bin');counts['session_files']+=f.name.endswith('.session.bin')
+ doc['profiles'][profile]={'case':0,'report':report,'files':files}
+ doc['counts'][profile]=counts
+ doc['source_records'][profile]={'capture':ident(source/'reference.json'),'driver_report':ident(source.parent/'report.json'),'binary_files':[{**ident(f),'file':f.name} for f in sorted(source.iterdir()) if f.name!='reference.json']}
+target=O/'pretrained-data.bin';assert not target.exists();target.write_bytes(payload);doc['data']=ident(target);js(O/'pretrained-reference.json',doc)
+receipt={'schema':1,'utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'contract':ident(B/'pretrained-contract.json'),'oracle':ident(B/'oracle.cpp'),'output':{p.name:ident(p) for p in [target,O/'pretrained-reference.json']},'unique_binary_payloads':len(cache)}
+js(B/'packing-pretrained-report.json',receipt);print(json.dumps(receipt,indent=2));print(json.dumps(doc['counts']))

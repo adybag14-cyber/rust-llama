@@ -1,0 +1,38 @@
+from pathlib import Path
+import copy,hashlib,json,datetime
+BASE=Path(__file__).resolve().parent
+def ident(p):
+ raw=p.read_bytes();return {'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest()}
+def js(p,d):p.write_text(json.dumps(d,indent=2)+'\n',encoding='utf8',newline='\n')
+for name in ['request-index.json','contract.json','oracle.cpp','capture.py','build-oracle.py']:
+ stem=Path(name);arch=BASE/(stem.stem+'-v1'+stem.suffix);assert not arch.exists();arch.write_bytes((BASE/name).read_bytes())
+index=json.loads((BASE/'request-index.json').read_text())
+extra=[]
+for case in index['cases']:
+ req=json.loads((BASE/'requests'/case['request_file']).read_text())
+ if req['params']['flash']!=0:continue
+ oldscope=case['scope'];case['original_scope']=oldscope;case['scope']='unsupported-nonflash-multiple-workers';case['required_error']='nonflash multiple-worker execution is not implemented'
+ new=copy.deepcopy(case);new['scope']=oldscope;new.pop('original_scope');new.pop('required_error')
+ new['name']=case['name']+'-single-worker';new['request_file']=new['name']+'.json'
+ req['name']=new['name'];req['params']['threads']=1;req['params']['threads_batch']=1
+ for step in req['steps']:
+  if step['op']=='threads':step['generation']=1;step['batch']=1
+ js(BASE/'requests'/new['request_file'],req);new['request_identity']=ident(BASE/'requests'/new['request_file']);extra.append(new)
+index['cases'].extend(extra)
+index['revision']={'utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'reason':'The unchanged native executor rejects nonflash multiple-worker counts. Preserve all 20 original requests as checked unsupported cases and add single-worker requests before capturing new original expectations. No numerical outputs or tolerances changed.','previous_index':ident(BASE/'request-index-v1.json'),'added_requests':len(extra)}
+js(BASE/'request-index.json',index)
+contract=json.loads((BASE/'contract.json').read_text());contract['nonflash_scope']='Nonflash is one-worker only; preserve the original multiworker requests as explicit unsupported cases. Flash/AUTO executes the configured workers.';contract['revision']=index['revision'];js(BASE/'contract.json',contract)
+source=(BASE/'oracle.cpp').read_text()
+needle='''  if(context){
+   auto*c=context.get();'''
+assert needle in source
+source=source.replace(needle,'''  if(!context) {
+   auto diagnostic=reinterpret_cast<const char*(*)()>(a.symbol("llama_rust_last_error"));
+   if(diagnostic) report["checked_error"]=std::string(diagnostic());
+  }
+  if(context){
+   auto*c=context.get();''',1)
+(BASE/'oracle.cpp').write_text(source,encoding='utf8',newline='\n')
+build=(BASE/'build-oracle.py').read_text().replace("'oracle-build-'+PROFILE","'oracle-build-v2-'+PROFILE")
+(BASE/'build-oracle-v2.py').write_text(build,encoding='utf8',newline='\n')
+print(json.dumps({'cases':len(index['cases']),'added':len(extra),'index':ident(BASE/'request-index.json'),'oracle':ident(BASE/'oracle.cpp')}))

@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "name": "cancel-first-flash1",
+  "params": {
+    "n_ctx": 512,
+    "n_batch": 64,
+    "n_ubatch": 8,
+    "n_seq_max": 4,
+    "threads": 1,
+    "threads_batch": 2,
+    "type_k": 0,
+    "type_v": 0,
+    "flash": 1,
+    "unified": true,
+    "embeddings": false
+  },
+  "steps": [
+    {
+      "op": "decode",
+      "tokens": [
+        {
+          "id": 3,
+          "pos": 0,
+          "seq": [
+            0
+          ],
+          "output": true
+        },
+        {
+          "id": 5,
+          "pos": 1,
+          "seq": [
+            0
+          ],
+          "output": true
+        }
+      ]
+    },
+    {
+      "op": "decode",
+      "tokens": [
+        {
+          "id": 7,
+          "pos": 2,
+          "seq": [
+            0
+          ],
+          "output": true
+        }
+      ],
+      "abort_after": 1
+    },
+    {
+      "op": "clear",
+      "data": true
+    },
+    {
+      "op": "decode",
+      "tokens": [
+        {
+          "id": 11,
+          "pos": 0,
+          "seq": [
+            0
+          ],
+          "output": true
+        }
+      ]
+    }
+  ]
+}
