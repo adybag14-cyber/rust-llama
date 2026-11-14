@@ -1,0 +1,413 @@
+"""Recover the documented runtime wrapper failure without replaying Windows numerics.
+
+Preparation only until --execute and caller pins admit a terminal failed wrapper.
+Native Windows numerical results are retained; GNU executes the identical pinned
+twenty groups once. Only two release server bin targets are subsequently built.
+The four C-replayed FFI libraries and all selected execution inputs stay exact.
+"""
+from pathlib import Path
+import argparse, ast, copy, datetime, hashlib, importlib.util, json, os, re, shutil, sys, time
+sys.dont_write_bytecode = True
+SELF = Path(__file__).resolve()
+BASE = SELF.parent
+WIN = os.name == "nt"
+REPO = Path(r"C:\Users\adyba\rust-llama") if WIN else Path("/mnt/c/Users/adyba/rust-llama")
+DRIVER = BASE / "validate-integrated-v4.py"
+SUPERVISOR = BASE / "owned_processes_v2.py"
+BINDER = BASE / "bind-core-artifacts-v1.py"
+OLD_LAUNCHER = BASE / "launch-integrated-runtime-v3.py"
+DRIVER_ID = {"bytes":26151,"sha256":"0211933b7ffb56cc1f0f406ddc7502fa7834d5d94b53cc25ad33f2f8dd662672"}
+SUPERVISOR_ID = {"bytes":19976,"sha256":"7e0217602e4ac8bf885bc1193106aecd7c04961e7f6d0f6b054cc58724bf6716"}
+BINDER_ID = {"bytes":15900,"sha256":"ca908ccec5788190501eb4278f2b2713e39e629db7a5a4fe5e9d1346b3d1f368"}
+OLD_LAUNCHER_ID = {"bytes":10862,"sha256":"b56861b3276a15b703aa28885a7ce61a6acd970fc4e8fbed84d046ad32cd9d13"}
+CORE_ID = {"bytes":36293,"sha256":"f5923c96bb860c686468c2e47d839d5a2286e47bb825d361bbc50126d6b5c564"}
+INITIAL_SEAL_ID = {"bytes":43115,"sha256":"d3bf862dcf4c6f8d293ddd784c40c094759837189c50d4840d4aa8a3a2bb0c87"}
+SUPPLEMENTAL_ID = {"bytes":31224,"sha256":"7796aef2c780cf64b7f06bb8ca10c16f5067d9cf0c92fcb9abf13cc826a0451d"}
+SUPPLEMENTAL_DRIVER_ID = {"bytes":18061,"sha256":"7c94dfe3bd3a35afb67c325101982d97b6381cc7151ea4b91b4bf4a768c71e0e"}
+PRIOR_JOB = "job-1794684658654-9e825b97-0e8"
+TAG = "integrated-v1-runtime"
+HOSTS = ("windows-msvc","linux-gnu")
+MODES = ("debug","release")
+STAGES = ["prepare-gpt2","prepare-gptneox","pretrained-bloom-converter","pretrained-inference","pretrained-cuda-server","pretrained-text-server-cpu","pretrained-text-server-cuda","pretrained-converter","pretrained-qwen2-converter","pretrained-qwen3-converter","pretrained-qwen-tokenizer","pretrained-gpt-converter","pretrained-starcoder-converter","pretrained-phi2-converter","pretrained-native-encoder","c-clients","new-c-clients","adapter-c-clients","encoder-c-clients","quantization-c-clients"]
+SHA = re.compile(r"[0-9a-f]{64}")
+def require(condition, message):
+    if not condition: raise AssertionError(message)
+def now(): return datetime.datetime.now(datetime.timezone.utc).isoformat()
+def identity(row): return {key:row[key] for key in ("bytes","sha256")}
+def ident(path):
+    path=Path(path); h=hashlib.sha256()
+    with path.open("rb") as stream:
+        while part:=stream.read(1048576): h.update(part)
+    return {"bytes":path.stat().st_size,"sha256":h.hexdigest()}
+def ref(path): return {"path":str(path),**ident(path)}
+def save(path, value):
+    path=Path(path); path.parent.mkdir(parents=True,exist_ok=True)
+    path.write_bytes((json.dumps(value,indent=2,sort_keys=True)+"\n").encode())
+def key(path):
+    value=str(path).replace("\\","/")
+    if value.lower().startswith("/mnt/c/"): value="c:/"+value[7:]
+    if value.lower().startswith("//wsl.localhost/ubuntu/"): value="/"+value[len("//wsl.localhost/ubuntu/"): ]
+    return value.casefold() if re.match(r"^[A-Za-z]:/",value) else value
+def guest_guard_path(path):
+    """Translate only the known Windows WSL share for a GNU child."""
+    value=str(path).replace("\\","/")
+    if value.startswith("//"):
+        prefix="//wsl.localhost/ubuntu/"
+        require(value.casefold().startswith(prefix),"unknown UNC authority in GNU guard request")
+        suffix=value[len(prefix):]
+        require(suffix and all(part not in ("",".","..") for part in suffix.split("/")),"invalid GNU guard share suffix")
+        return "/"+suffix
+    return str(path)
+def load_binding():
+    for path,wanted in ((BINDER,BINDER_ID),(SUPERVISOR,SUPERVISOR_ID),(DRIVER,DRIVER_ID)):
+        require(ident(path)==wanted,("helper pin mismatch",str(path)))
+    spec=importlib.util.spec_from_file_location("runtime_recovery_binding",BINDER)
+    binding=importlib.util.module_from_spec(spec); spec.loader.exec_module(binding)
+    return binding
+def expanded_stages():
+    result=set(STAGES)-{"c-clients","encoder-c-clients","quantization-c-clients"}
+    for mode in MODES:
+        result.update({name+"-"+mode for name in ("chat-c","raw-name-c","encoder-c","encoder-vector-c","quantization-c")})
+    return result
+def validate_terminal(value):
+    if "structuredContent" in value: value=value["structuredContent"]
+    if "data" in value: value=value["data"]
+    require(value["id"]==PRIOR_JOB,"terminal receipt belongs to another job")
+    require(value["status"]=="failed" and value["exitCode"]==1,"prior wrapper must have terminal exit 1")
+    require(value.get("runnerAlive") is False,"prior wrapper runner is still alive or unspecified")
+    require(value.get("startedAtUtc") and value.get("completedAtUtc"),"terminal timestamps missing")
+    return value
+def parse_guard_failure(value, phase, server_path):
+    require(isinstance(value,str) and value.startswith("AssertionError(") and value.endswith(")"),"unexpected prior error form")
+    data=ast.literal_eval(value[len("AssertionError("):-1])
+    require(isinstance(data,tuple) and len(data)==3,"unexpected prior assertion tuple")
+    require(data[0]=="guard changed" and data[1]==phase and key(data[2])==key(server_path),"prior failure was not the documented release-server output transition")
+def validate_failed_shape(old, server_path):
+    require(old.get("schema")==1 and old.get("status")=="failed","prior runtime wrapper did not fail")
+    require(old.get("tag")==TAG and old.get("stages")==STAGES,"prior runtime command scope differs")
+    require(len(old.get("steps",[]))==1,"prior wrapper must have executed Windows only")
+    step=old["steps"][0]
+    require(step["host"]=="windows-msvc" and step["exit_code"]==0,"Windows native driver did not succeed")
+    require(len(step.get("executed_steps",[]))==27 and set(step["executed_steps"])==expanded_stages(),"retained Windows executed-stage inventory differs")
+    require(step.get("native_client_profiles")==list(MODES),"retained Windows native client scope differs")
+    require(old.get("finished_utc"),"prior runtime wrapper has no final timestamp")
+    parse_guard_failure(old.get("error"),"after-windows-msvc",server_path)
+    parse_guard_failure(old.get("guard_error"),"finally",server_path)
+def validate_native_shape(native, host, initial, input_ref):
+    require(native.get("schema")==1 and native.get("status")=="succeeded" and native.get("unchanged_execution_inputs") is True,"native runtime acceptance failed")
+    require("error" not in native and "c_client_guard_error" not in native,"native runtime contains an error")
+    require(native["profile"]==host and native["tag"]==TAG,"native host/tag mismatch")
+    require(len(native["requested_stages"])==len(STAGES) and set(native["requested_stages"])==set(STAGES),"native requested-stage coverage differs")
+    require(identity(native["driver"])==DRIVER_ID and identity(native["process_supervisor"])==SUPERVISOR_ID,"native helper identity differs")
+    names=[row["name"] for row in native["steps"]]
+    require(len(names)==len(set(names))==27 and set(names)==expanded_stages(),"native executed-stage coverage differs")
+    for row in native["steps"]:
+        require(row["exit_code"]==row["expected_exit_code"]==0,("native stage failed",host,row["name"]))
+    clients=native["native_clients"]
+    require(set(clients)==set(MODES),"native C profile set differs")
+    for mode in MODES:
+        client=clients[mode]
+        require(identity(client["library"])==identity(initial["artifacts"][host][mode]["library"]),("native C library differs",host,mode))
+        require(client["exports"]=={"implemented":249,"extensions":4,"missing":6},"native export inventory differs")
+        require(client["chat"]["cases"]==35946 and client["metadata"]["cases"]==171,"native C case counts differ")
+        records=client["metadata"]["records"]
+        require(len(records)==171 and len({r["name"] for r in records})==171,"native metadata identities are incomplete")
+    require(identity(native["execution_inputs"])==identity(input_ref),"native execution-input identity differs")
+    require(native["execution_inputs"].get("files")==input_ref["files"]==1786,"native selected-input file count differs")
+    checks=native.get("c_client_guard_checks",[])
+    require(checks and all(row["unchanged"] for row in checks),"native C input guards did not succeed")
+    return names
+def historical_refs(guards, binding, value, server_rows):
+    """Only exact historical server rows are exempt from current-file rehash."""
+    if isinstance(value,dict):
+        if all(k in value for k in ("path","bytes","sha256")) and binding.absolute(value["path"]):
+            location=key(value["path"])
+            if location in server_rows:
+                require(identity(value)==identity(server_rows[location]),("unexpected historical server identity",value["path"]))
+            else: guards.add(value["path"],value)
+        for child in value.values(): historical_refs(guards,binding,child,server_rows)
+    elif isinstance(value,list):
+        for child in value: historical_refs(guards,binding,child,server_rows)
+def pin_guard_map(guards, mapping, server_rows):
+    for path,wanted in mapping.items():
+        if key(path) in server_rows:
+            require(identity(wanted)==identity(server_rows[key(path)]),("unexpected historical server guard",path))
+        else: guards.add(path,wanted)
+def pin_native(guards, binding, path, host, initial, input_ref):
+    native=json.loads(path.read_bytes())
+    names=validate_native_shape(native,host,initial,input_ref)
+    for row in native["steps"]:
+        for stream in ("stdout","stderr"):
+            guards.add(path.parent/(row["name"]+"."+stream+".log"),row[stream])
+    guards.add(path.parent/"execution-inputs.json",input_ref)
+    require(len(json.loads((path.parent/"execution-inputs.json").read_bytes()))==input_ref["files"],"native source file count differs")
+    guards.add(path)
+    return native,names
+def choose_server_record(records, host, normalizer=key):
+    finished=[r for r in records if r.get("reason")=="build-finished"]
+    require(len(finished)==1 and finished[0].get("success") is True,"Cargo success marker missing")
+    root=r"C:\Users\adyba\rust-llama" if host=="windows-msvc" else "/mnt/c/Users/adyba/rust-llama"
+    target=root+r"\target\release\llama-server.exe" if host=="windows-msvc" else "/home/tdamre/rust-llama-target-continue/release/llama-server"
+    source=root+r"\crates\llama-server\src\main.rs" if host=="windows-msvc" else root+"/crates/llama-server/src/main.rs"
+    rows=[r for r in records if r.get("reason")=="compiler-artifact" and r.get("target",{}).get("name")=="llama-server" and normalizer(r["target"]["src_path"])==normalizer(source)]
+    require(len(rows)==1,"expected exactly one Cargo server bin artifact")
+    row=rows[0]
+    require(row["target"]["kind"]==["bin"] and row["target"]["crate_types"]==["bin"],"Cargo target is not the server bin")
+    require(row["profile"]["test"] is False and row["profile"]["debug_assertions"] is False and row["profile"]["opt_level"]=="3","Cargo server profile differs")
+    require(row["package_id"] and isinstance(row["fresh"],bool),"Cargo package/freshness record missing")
+    require(normalizer(row["executable"])==normalizer(target),"Cargo executable path differs")
+    require(normalizer(target) in [normalizer(n) for n in row["filenames"]],"Cargo output filename missing")
+    return row,target
+def cargo_artifact(row):
+    return {"package_id":row["package_id"],"target_name":row["target"]["name"],"target_kind":row["target"]["kind"],"crate_types":row["target"]["crate_types"],"source_path":row["target"]["src_path"],"profile":row["profile"],"fresh":row["fresh"],"filenames":row["filenames"],"executable":row["executable"]}
+def bind_server_worker(args):
+    binding=load_binding()
+    from owned_processes_v2 import Runner
+    require(args.bind_server_host==("windows-msvc" if WIN else "linux-gnu"),"binding host mismatch")
+    require(ident(SELF)["sha256"]==args.expected_helper_sha256,"binding helper drift")
+    request_path=binding.local(args.binding_request)
+    require(ident(request_path)["sha256"]==args.expected_binding_request_sha256,"binding request pin differs")
+    request=json.loads(request_path.read_bytes())
+    require(request["schema"]==1 and request["host"]==args.bind_server_host,"binding request scope differs")
+    host=args.bind_server_host; out=binding.local(request["output_directory"]);out.mkdir(parents=True,exist_ok=False)
+    runner=Runner(out/"owned-processes");guards=binding.Guards()
+    report={"schema":1,"status":"running","host":host,"started_utc":now(),"binding_helper":ref(SELF),"process_supervisor":ref(SUPERVISOR),"request":ref(request_path),"steps":[]}
+    path=out/"report.json"
+    try:
+        guards.add(SELF);guards.add(request_path);guards.add(SUPERVISOR,SUPERVISOR_ID)
+        for location,wanted in request["guarded_receipts"].items():
+            guards.add(location if WIN else guest_guard_path(location),wanted)
+        index=binding.load_index(binding.local(request["core_completion_index"]["path"]),request["core_completion_index"]["sha256"],guards)
+        report["core_completion_index"]=request["core_completion_index"]
+        report["initial_artifact_seal"]=request["initial_artifact_seal"]
+        binding.source_guard(runner,index,"before-server-build",report);guards.check("before-server-build")
+        for row in request["servers_before"]:
+            require(ident(binding.local(row["artifact_path"]))==row["identity"],("server changed before owned build",row["artifact_path"]))
+        env,_=binding.env_for_host()
+        command=["cargo","build","--offline","--locked","-p","llama-server","--bin","llama-server","--release","--message-format=json"]
+        stdout=out/"release.cargo.jsonl";stderr=out/"release.stderr.log";started=time.monotonic()
+        with stdout.open("wb") as so,stderr.open("wb") as se:
+            result=runner.run(command,cwd=REPO,env=env,stdout=so,stderr=se,timeout=3600)
+        report["steps"].append({"name":"release-server-bin","argv":command,"exit_code":result.returncode,"seconds":time.monotonic()-started,"stdout":ref(stdout),"stderr":ref(stderr)})
+        save(path,report);require(result.returncode==0,"release server build failed")
+        records=[json.loads(line) for line in stdout.read_text(encoding="utf-8").splitlines() if line.strip()]
+        emitted,target=choose_server_record(records,host)
+        artifact={**binding.ref(binding.local(target)),"cargo_artifact":cargo_artifact(emitted)}
+        report["server"]=artifact
+        report["environment"]={k:v for k,v in env.items() if k in ("CARGO_HOME","CARGO_TARGET_DIR","CARGO_BUILD_JOBS","RUSTC","RUSTC_WRAPPER","RUSTC_WORKSPACE_WRAPPER","RUSTFLAGS","CARGO_ENCODED_RUSTFLAGS","PYTHONDONTWRITEBYTECODE") or k.startswith("CARGO_PROFILE_") or (k.startswith("CARGO_TARGET_") and k.endswith("_RUSTFLAGS"))}
+        for row in request["servers_before"]:
+            if row["host"]==host and row["mode"]=="release":continue
+            require(ident(binding.local(row["artifact_path"]))==row["identity"],("unowned server changed during build",row["artifact_path"]))
+        guards.add(target,artifact)
+        binding.source_guard(runner,index,"after-server-build",report);guards.check("after-server-build")
+        report["status"]="succeeded"
+    except BaseException as error:
+        report["status"]="failed";report["error"]=repr(error);raise
+    finally:
+        report["guarded_receipts"]=guards.files;report["receipt_guard_checks"]=guards.checks
+        report["finished_utc"]=now();save(path,report);runner.close()
+    print(json.dumps({"status":report["status"],"report":ref(path)}),flush=True)
+def recover(args):
+    require(WIN,"recovery is orchestrated using Windows Python")
+    require(args.execute,"preparation only: --execute is required")
+    for value in (args.expected_failed_runtime_sha256,args.expected_prior_job_terminal_sha256,args.expected_windows_release_server_sha256):
+        require(value and SHA.fullmatch(value),"three caller SHA256 pins are required")
+    binding=load_binding()
+    from owned_processes_v2 import Runner
+    require(ident(OLD_LAUNCHER)==OLD_LAUNCHER_ID,"original launcher changed")
+    failed_path=BASE/"runtime-launch-v3/report.json"
+    initial_path=BASE/"post-core-artifacts-v1/seal.json"
+    core_path=BASE/"core-completion-v2/index.json"
+    supplemental_path=BASE/"c-supplemental/merged-20261114-v1/report.json"
+    terminal_path=Path(args.prior_job_terminal).resolve()
+    for p,wanted in ((initial_path,INITIAL_SEAL_ID),(core_path,CORE_ID),(supplemental_path,SUPPLEMENTAL_ID)):
+        require(ident(p)==wanted,("admission receipt pin differs",str(p)))
+    require(ident(failed_path)["sha256"]==args.expected_failed_runtime_sha256,"failed runtime caller pin differs")
+    require(ident(terminal_path)["sha256"]==args.expected_prior_job_terminal_sha256,"terminal job caller pin differs")
+    terminal=validate_terminal(json.loads(terminal_path.read_bytes()))
+    old=json.loads(failed_path.read_bytes());initial=json.loads(initial_path.read_bytes())
+    win_server=initial["artifacts"]["windows-msvc"]["release"]["server"]
+    validate_failed_shape(old,win_server["path"])
+    require(identity(old["launcher"])==OLD_LAUNCHER_ID and identity(old["validation_driver"])==DRIVER_ID and identity(old["process_supervisor"])==SUPERVISOR_ID,"prior launcher helper identities differ")
+    require(identity(old["artifact_seal"])==INITIAL_SEAL_ID and identity(old["core_completion_index"])==CORE_ID and identity(old["supplemental_report"])==SUPPLEMENTAL_ID,"prior launcher admission receipts differ")
+    require(old["artifacts"]==initial["artifacts"] and old["core"]==initial["core"],"prior artifact/core records differ")
+    require(initial["schema"]==1 and initial["status"]=="succeeded","initial artifact seal did not succeed")
+    gnu_native=BASE/"full-validation"/TAG/"linux-gnu"
+    require(not gnu_native.exists(),"GNU output already exists; refusing duplicate model execution")
+    out=BASE/"runtime-recovery-v1";seal_out=BASE/"post-runtime-artifacts-v1"
+    require(not out.exists() and not seal_out.exists(),"recovery output already exists")
+    out.mkdir();seal_out.mkdir()
+    runner=Runner(out/"owned-processes");guards=binding.Guards()
+    report={"schema":1,"status":"running","started_utc":now(),"tag":TAG,"stages":STAGES,"steps":[],"source_guard_checks":[],"initial_artifact_seal":ref(initial_path),"failed_runtime_launch":ref(failed_path),"prior_job_terminal":ref(terminal_path),"supplemental_report":ref(supplemental_path),"core_completion_index":ref(core_path),"launcher":ref(SELF),"binding_helper":ref(SELF),"validation_driver":ref(DRIVER),"process_supervisor":ref(SUPERVISOR)}
+    path=out/"report.json";index=None;seal_path=seal_out/"seal.json";transition_path=out/"artifact-transition.json"
+    server_rows={key(initial["artifacts"][h][m]["server"]["path"]):initial["artifacts"][h][m]["server"] for h in HOSTS for m in MODES}
+    server_expected={}
+    admission_servers={}
+    after_runtime_servers={}
+    native_refs={}
+    def snapshot_servers():
+        return {(h,m):ident(binding.local(initial["artifacts"][h][m]["server"]["path"])) for h in HOSTS for m in MODES}
+    def check_servers(label):
+        for (host,mode),wanted in server_expected.items():
+            artifact=initial["artifacts"][host][mode]["server"]
+            require(ident(binding.local(artifact["path"]))==wanted,("server changed outside its owned Cargo phase",label,host,mode))
+    def guard(label):
+        guards.check(label);check_servers(label)
+        binding.source_guard(runner,index,label,report)
+        report["receipt_guard_checks"]=guards.checks;save(path,report)
+    save(path,report)
+    try:
+        for p,wanted in ((SELF,None),(OLD_LAUNCHER,OLD_LAUNCHER_ID),(BINDER,BINDER_ID),(SUPERVISOR,SUPERVISOR_ID),(DRIVER,DRIVER_ID),(initial_path,INITIAL_SEAL_ID),(failed_path,None),(terminal_path,None),(supplemental_path,SUPPLEMENTAL_ID)):
+            guards.add(p,wanted)
+        index=binding.load_index(core_path,CORE_ID["sha256"],guards)
+        require(initial["core"]==old["core"],"core record changed")
+        for host in HOSTS:
+            for name in ("report","execution_inputs","driver"):
+                require(initial["core"][host][name]==index["profiles"][host][name],("core identity differs",host,name))
+            for mode in MODES:
+                guards.add(initial["artifacts"][host][mode]["library"]["path"],initial["artifacts"][host][mode]["library"])
+                if mode=="debug":guards.add(initial["artifacts"][host][mode]["server"]["path"],initial["artifacts"][host][mode]["server"])
+        historical_refs(guards,binding,initial,server_rows)
+        historical_refs(guards,binding,old,server_rows)
+        pin_guard_map(guards,initial.get("guarded_receipts",{}),server_rows)
+        pin_guard_map(guards,old["guarded_receipts"],server_rows)
+        admission_servers=snapshot_servers()
+        for host in HOSTS:
+            for mode in MODES:
+                original=identity(initial["artifacts"][host][mode]["server"])
+                actual=admission_servers[(host,mode)]
+                if (host,mode)==("windows-msvc","release"):
+                    require(actual["sha256"]==args.expected_windows_release_server_sha256 and actual!=original,"documented Windows server transition is missing or caller pin differs")
+                else:require(actual==original,("unexpected initial server change",host,mode))
+        server_expected.update(admission_servers)
+        supplemental=json.loads(supplemental_path.read_bytes())
+        require(supplemental["status"]=="passed" and supplemental["no_build_performed"] is True,"supplemental replay did not succeed")
+        require(identity(supplemental["artifact_binding"]["seal"])==INITIAL_SEAL_ID and identity(supplemental["artifact_binding"]["core_completion_index"])==CORE_ID,"supplemental original seal/index differs")
+        require(identity(supplemental["driver"])==SUPPLEMENTAL_DRIVER_ID,"supplemental driver differs")
+        guards.add(BASE/"c-supplemental/run-merged-v3.py",SUPPLEMENTAL_DRIVER_ID)
+        historical_refs(guards,binding,supplemental,server_rows)
+        expected_names={"c-api-msvc","model-save-msvc-debug","model-save-msvc-release","c-api-gnu","model-save-gnu-debug","model-save-gnu-release"}
+        require(len(supplemental["steps"])==6 and {r["name"] for r in supplemental["steps"]}==expected_names,"supplemental scope differs")
+        for row in supplemental["steps"]:
+            require(row["status"]=="passed" and row["exit_code"]==0,"supplemental stage failed")
+            guards.add(row["expected_report"],row["report"])
+            for stream in ("stdout","stderr"):guards.add(supplemental_path.parent/(row["name"]+"."+stream+".log"),row[stream])
+        require(supplemental["guard_checks"] and all(x["unchanged"] for x in supplemental["guard_checks"]),"supplemental guards failed")
+        for name in ("guard-before.json","guard-after.json","artifact-seal.json","core-completion-index.json"):
+            guards.add(supplemental_path.parent/name)
+        windows_path=BASE/"full-validation"/TAG/"windows-msvc/report.json"
+        require(key(old["steps"][0]["report"]["path"])==key(windows_path),"retained Windows report location differs")
+        guards.add(windows_path,old["steps"][0]["report"])
+        windows,names=pin_native(guards,binding,windows_path,"windows-msvc",initial,index["profiles"]["windows-msvc"]["execution_inputs"])
+        native_refs["windows-msvc"]=ref(windows_path)
+        retained=copy.deepcopy(old["steps"][0]);retained["disposition"]="retained-successful-native-run";report["steps"].append(retained)
+        for name,source in (("failed-runtime-launch.json",failed_path),("prior-job-terminal.json",terminal_path),("initial-artifact-seal.json",initial_path)):
+            target=out/"admission"/name;target.parent.mkdir(exist_ok=True);shutil.copyfile(source,target);require(ident(target)==ident(source),"admission snapshot mismatch");guards.add(target)
+        report["admission_server_identities"]=[{"host":h,"mode":m,"artifact_path":initial["artifacts"][h][m]["server"]["path"],"identity":admission_servers[(h,m)]} for h in HOSTS for m in MODES]
+        guard("admission")
+        command=["/usr/bin/python3","-B",binding.guest(DRIVER),TAG,*STAGES]
+        stdout=out/"linux-gnu.stdout.log";stderr=out/"linux-gnu.stderr.log";started=time.monotonic()
+        with stdout.open("wb") as so,stderr.open("wb") as se:
+            result=runner.run(command,cwd=REPO,env={**os.environ,"PYTHONDONTWRITEBYTECODE":"1","CARGO_TARGET_DIR":str(REPO/"target")},stdout=so,stderr=se,timeout=10800,remote="Ubuntu")
+        step={"host":"linux-gnu","disposition":"executed-once","argv":command,"exit_code":result.returncode,"seconds":time.monotonic()-started,"stdout":ref(stdout),"stderr":ref(stderr)}
+        report["steps"].append(step);save(path,report);require(result.returncode==0,"GNU native runtime failed")
+        gnu_path=gnu_native/"report.json"
+        native,names=pin_native(guards,binding,gnu_path,"linux-gnu",initial,index["profiles"]["linux-gnu"]["execution_inputs"])
+        native_refs["linux-gnu"]=ref(gnu_path)
+        step["executed_steps"]=names;step["native_client_profiles"]=list(MODES);step["report"]=native_refs["linux-gnu"]
+        after_runtime_servers=snapshot_servers()
+        for host in HOSTS:
+            for mode in MODES:
+                if (host,mode)!=("linux-gnu","release"):
+                    require(after_runtime_servers[(host,mode)]==server_expected[(host,mode)],("GNU runtime changed an unowned server",host,mode))
+        server_expected.update(after_runtime_servers)
+        guard("after-linux-gnu")
+        artifacts=copy.deepcopy(initial["artifacts"])
+        seal={"schema":1,"status":"running","started_utc":now(),"core_completion_index":ref(core_path),"core":copy.deepcopy(initial["core"]),"artifacts":{},"host_reports":{},"binding_helper":ref(SELF),"process_supervisor":ref(SUPERVISOR),"initial_artifact_seal":ref(initial_path),"runtime_reports":native_refs,"steps":[],"source_guard_checks":[]}
+        save(seal_path,seal)
+        for host in HOSTS:
+            guard("before-release-server-bind-"+host)
+            request={"schema":1,"host":host,"core_completion_index":ref(core_path),"initial_artifact_seal":ref(initial_path),"runtime_reports":native_refs,"binding_helper":ref(SELF),"output_directory":str(seal_out/host),"guarded_receipts":guards.files,"servers_before":[{"host":h,"mode":m,"artifact_path":initial["artifacts"][h][m]["server"]["path"],"identity":server_expected[(h,m)]} for h in HOSTS for m in MODES]}
+            request_path=seal_out/(host+"-request.json");save(request_path,request);guards.add(request_path)
+            command=[sys.executable,"-B",str(SELF)] if host=="windows-msvc" else ["/usr/bin/python3","-B",binding.guest(SELF)]
+            command.extend(["--bind-server-host",host,"--binding-request",str(request_path) if host=="windows-msvc" else binding.guest(request_path),"--expected-binding-request-sha256",ident(request_path)["sha256"],"--expected-helper-sha256",ident(SELF)["sha256"]])
+            stdout=seal_out/(host+".stdout.log");stderr=seal_out/(host+".stderr.log");started=time.monotonic()
+            with stdout.open("wb") as so,stderr.open("wb") as se:
+                result=runner.run(command,cwd=REPO,stdout=so,stderr=se,timeout=5400,remote="Ubuntu" if host=="linux-gnu" else None)
+            seal["steps"].append({"host":host,"argv":command,"exit_code":result.returncode,"seconds":time.monotonic()-started,"stdout":ref(stdout),"stderr":ref(stderr)})
+            save(seal_path,seal);require(result.returncode==0,("release server binding failed",host))
+            child_path=seal_out/host/"report.json";child=json.loads(child_path.read_bytes())
+            require(child["status"]=="succeeded" and child["host"]==host,"server binding receipt failed")
+            require(identity(child["binding_helper"])==ident(SELF) and identity(child["process_supervisor"])==SUPERVISOR_ID,"server binding helper differs")
+            require(identity(child["request"])==ident(request_path) and identity(child["core_completion_index"])==CORE_ID,"server binding admission differs")
+            require(len(child["steps"])==1 and child["steps"][0]["exit_code"]==0,"server binding command count/result differs")
+            raw=seal_out/host/"release.cargo.jsonl";records=[json.loads(x) for x in raw.read_text().splitlines() if x.strip()]
+            emitted,target=choose_server_record(records,host)
+            expected_artifact={"path":str(target),**ident(binding.local(target)),"cargo_artifact":cargo_artifact(emitted)}
+            require(child["server"]==expected_artifact,"server binding output differs from emitted Cargo record")
+            for row in child["steps"]:
+                for stream in ("stdout","stderr"):guards.add(row[stream]["path"],row[stream])
+            for stream in ("stdout","stderr"):guards.add(seal["steps"][-1][stream]["path"],seal["steps"][-1][stream])
+            seal["host_reports"][host]=guards.add(child_path)
+            artifacts[host]["release"]["server"]=child["server"]
+            server_expected[(host,"release")]=identity(child["server"])
+            guard("after-release-server-bind-"+host)
+        for host in HOSTS:
+            for mode in MODES:
+                for role in ("library","server"):guards.add(artifacts[host][mode][role]["path"],artifacts[host][mode][role])
+        guard("final-artifact-binding")
+        seal["artifacts"]=artifacts
+        seal["status"]="succeeded";seal["finished_utc"]=now()
+        seal["source_guard_checks"]=report["source_guard_checks"]
+        seal["guarded_receipts"]=copy.deepcopy(guards.files);seal["receipt_guard_checks"]=copy.deepcopy(guards.checks)
+        seal["scope"]="Two post-runtime release-only Cargo JSON server-bin builds. All four originally C-replayed FFI library rows and both debug server rows remain identical to the initial core artifact seal. Windows native numerical results are retained unchanged; GNU executed once with identical commands. Relinking is treated as a new server build output, with no timestamp-only or byte-equivalence claim."
+        save(seal_path,seal);guards.add(seal_path)
+        libraries=[];servers=[]
+        for host in HOSTS:
+            for mode in MODES:
+                old_lib=initial["artifacts"][host][mode]["library"];new_lib=artifacts[host][mode]["library"]
+                require(old_lib==new_lib,"FFI artifact row changed")
+                libraries.append({"host":host,"mode":mode,"artifact_path":old_lib["path"],"before":identity(old_lib),"after":identity(new_lib),"unchanged":True})
+                before=identity(initial["artifacts"][host][mode]["server"]);after=identity(artifacts[host][mode]["server"])
+                if mode=="debug":require(initial["artifacts"][host][mode]["server"]==artifacts[host][mode]["server"],"debug server row changed")
+                servers.append({"host":host,"mode":mode,"artifact_path":initial["artifacts"][host][mode]["server"]["path"],"before":before,"at_recovery_admission":admission_servers[(host,mode)],"after_runtime":after_runtime_servers[(host,mode)],"after":after,"changed":before!=after})
+        transition={"schema":1,"status":"succeeded","created_utc":now(),"before_artifact_seal":ref(initial_path),"after_artifact_seal":ref(seal_path),"core_completion_index":ref(core_path),"execution_inputs":index["profiles"]["windows-msvc"]["execution_inputs"],"failed_runtime_launch":ref(failed_path),"prior_job_terminal":ref(terminal_path),"retained_windows_native_report":native_refs["windows-msvc"],"completed_gnu_native_report":native_refs["linux-gnu"],"runtime_reports":native_refs,"libraries":libraries,"servers":servers,"helper":ref(SELF),"process_supervisor":ref(SUPERVISOR),"server_builds":seal["host_reports"],"release_server_build_commands":2,"replayed_windows_runtime":False,"source_guard_checks":report["source_guard_checks"],"qualification":seal["scope"]}
+        save(transition_path,transition);guards.add(transition_path)
+        report["artifact_seal"]=ref(seal_path);report["artifact_transition"]=ref(transition_path)
+        report["artifacts"]=artifacts;report["core"]=copy.deepcopy(initial["core"])
+        report["runtime_reports"]=native_refs;report["binding_reports"]=seal["host_reports"]
+        report["sequencing"]="Retained the complete successful Windows native runtime beneath a failed output-identity wrapper; executed GNU once; bound only the two release server bin targets after both numerical runs. Every original FFI library and selected source/input remains exact."
+        guard("final");report["status"]="succeeded"
+    except BaseException as error:
+        report["status"]="failed";report["error"]=repr(error)
+        if seal_path.exists():
+            current=json.loads(seal_path.read_bytes())
+            if current.get("status")!="succeeded":
+                current["status"]="failed";current["error"]=repr(error);current["finished_utc"]=now();save(seal_path,current)
+        raise
+    finally:
+        try:
+            if index is not None:
+                guards.check("finally")
+                binding.source_guard(runner,index,"finally",report)
+        except BaseException as error:
+            report["status"]="failed";report["guard_error"]=repr(error);raise
+        finally:
+            report["guarded_receipts"]=guards.files;report["receipt_guard_checks"]=guards.checks
+            report["finished_utc"]=now();save(path,report);runner.close()
+    print(json.dumps({"status":report["status"],"report":ref(path),"artifact_seal":ref(seal_path),"artifact_transition":ref(transition_path)}),flush=True)
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--execute",action="store_true")
+    parser.add_argument("--expected-failed-runtime-sha256")
+    parser.add_argument("--prior-job-terminal",default=str(BASE/"runtime-recovery-admission-v1/prior-job-terminal.json"))
+    parser.add_argument("--expected-prior-job-terminal-sha256")
+    parser.add_argument("--expected-windows-release-server-sha256")
+    parser.add_argument("--bind-server-host",choices=HOSTS)
+    parser.add_argument("--binding-request")
+    parser.add_argument("--expected-binding-request-sha256")
+    parser.add_argument("--expected-helper-sha256")
+    args=parser.parse_args()
+    if args.bind_server_host:bind_server_worker(args)
+    else:recover(args)
+if __name__=="__main__":main()

@@ -1,0 +1,145 @@
+"""Apply two exact authored documentation corrections after native acceptance.
+
+This external helper edits only the two embedded Markdown paths. It does not
+build, load models, alter execution inputs, commit, push, or edit a PR.
+Caller-pinned successful runtime/CLI receipts authorize this narrow transition;
+the helper does not replace their acceptance checks.
+"""
+from pathlib import Path
+import argparse
+import datetime
+import hashlib
+import json
+import os
+import re
+import sys
+sys.dont_write_bytecode = True
+
+ROOT = Path(r"C:\Users\adyba\rust-llama")
+BASE = ROOT.parent / "rust-llama-reference/continue-20261114b"
+PATCHES = [{'path': 'docs/CUDA_RUNTIME.md', 'before': {'bytes': 15713, 'sha256': 'd775e0bf0843c9f463c664af310a69ffc06ac827d529c18fda6b69b9866d6350'}, 'old': '| Other public routes | The HTTP server and frozen C API retain their existing CPU execution scope |\n', 'new': '| HTTP | Explicit CUDA HTTP/SSE generation for the admitted dense models; CPU is the default; one generation at a time. See [CUDA_SERVER.md](CUDA_SERVER.md) |\n| Frozen C API | Retains its existing CPU execution scope |\n\nPhi-2 and Phi-3 are admitted through the separate CPU `Context` path.\nTheir admission does not add CUDA or native C context execution.\nSee [phi-inference.md](phi-inference.md).\n', 'after': {'bytes': 16009, 'sha256': '2f46855f4a6ea011a1f36c6682db535b0977560f28895abc583968c8e933b0b1'}}, {'path': 'crates/ffi/README.md', 'before': {'bytes': 24690, 'sha256': '402e18c0f62a481b4eec62a5218fcf18107894819100e4c6cc442bd7cd3aba02'}, 'old': 'prefix/suffix contract. Recurrent native caches, unsupported backend sampler\nstages, other encoder architectures and model saving remain absent. Context performance\nand dense warmup are covered in CONTEXT_PERFORMANCE.md.\n', 'new': 'prefix/suffix contract. Recurrent native caches, unsupported backend sampler\nstages and other encoder architectures remain absent. Context performance\nand dense warmup are covered in CONTEXT_PERFORMANCE.md.\n\n`llama_model_save_to_file` supports the fully loaded dense Llama and BERT\nmodels already admitted by this C API. [MODEL_SAVE.md](MODEL_SAVE.md) describes\ncanonical output, owned weights and atomic publication. The frozen BERT saver\nomits the token embedding tensor, so its output cannot reload; Rust preserves\nthat behavior. Vocabulary-only models and nonempty UGM character maps are\nchecked save errors that preserve the destination. Saving does not broaden\nmodel-loading admission.\n', 'after': {'bytes': 25161, 'sha256': '30722da5712ba4fe47eb9002651c6bceb0a12b7053af64f023dfe98d67032a94'}}]
+
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def ident(path):
+    data = path.read_bytes()
+    return {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+
+
+def ref(path):
+    return {"path": str(path), **ident(path)}
+
+
+def save(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes((json.dumps(value, indent=2, sort_keys=True) + "\n").encode("utf-8"))
+
+
+def receipt(path, sha):
+    path = path.resolve()
+    require(path.is_absolute() and re.fullmatch(r"[0-9a-f]{64}", sha),
+            "Expected an absolute receipt and its full SHA-256")
+    data = path.read_bytes()
+    actual = {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+    require(actual["sha256"] == sha, "Acceptance receipt pin differs: " + str(path))
+    value = json.loads(data)
+    require(value.get("schema") == 1 and value.get("status") == "succeeded",
+            "Acceptance receipt has not succeeded: " + str(path))
+    return {"path": str(path), **actual}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--apply-after-acceptance", action="store_true")
+    parser.add_argument("--runtime-acceptance-report", type=Path, required=True)
+    parser.add_argument("--expected-runtime-report-sha256", required=True)
+    parser.add_argument("--cli-acceptance-report", type=Path, required=True)
+    parser.add_argument("--expected-cli-report-sha256", required=True)
+    parser.add_argument("--output", type=Path,
+                        default=BASE / "stale-documentation-corrections-v1/applied")
+    args = parser.parse_args()
+    require(os.name == "nt", "Run with Windows Python on Hermes")
+    require(args.apply_after_acceptance, "Apply only after completed runtime and CLI acceptance")
+    runtime = receipt(args.runtime_acceptance_report, args.expected_runtime_report_sha256)
+    cli = receipt(args.cli_acceptance_report, args.expected_cli_report_sha256)
+    helper = ref(Path(__file__).resolve())
+    require({row["path"] for row in PATCHES}
+            == {"docs/CUDA_RUNTIME.md", "crates/ffi/README.md"} and len(PATCHES) == 2,
+            "Unexpected documentation inventory")
+    output = args.output.resolve()
+    require(not output.is_relative_to(ROOT.resolve()), "Receipt output must stay external")
+    require(not output.exists(), "Refusing an existing documentation receipt directory")
+    prepared = []
+    for row in PATCHES:
+        path = ROOT / row["path"]
+        before = path.read_bytes()
+        require(ident(path) == row["before"], "Authored document differs: " + row["path"])
+        old, new = row["old"].encode("utf-8"), row["new"].encode("utf-8")
+        require(before.count(old) == 1, "Replacement is not unique: " + row["path"])
+        after = before.replace(old, new)
+        require({"bytes": len(after), "sha256": hashlib.sha256(after).hexdigest()} == row["after"],
+                "Prepared replacement identity differs: " + row["path"])
+        prepared.append((row, before, after))
+
+    output.mkdir(parents=True, exist_ok=False)
+    report = {
+        "schema": 1, "status": "running",
+        "started_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "helper": helper, "runtime_acceptance": runtime, "cli_acceptance": cli,
+        "changes": [], "guard_checks": [],
+        "scope": "Only two exact authored Markdown corrections; native source, fixtures, "
+                 "CI workflow, test expectations and numerical rules are unchanged.",
+        "acceptance_scope": "Caller-pinned successful orchestration receipts; "
+                            "this helper does not re-execute acceptance.",
+    }
+    guards = [helper, runtime, cli]
+    try:
+        for row, before, after in prepared:
+            for stage, data in (("before", before), ("after", after)):
+                snapshot = output / stage / row["path"]
+                snapshot.parent.mkdir(parents=True, exist_ok=True)
+                with snapshot.open("xb") as stream:
+                    stream.write(data)
+                guards.append(ref(snapshot))
+        save(output / "report.json", report)
+        for row, before, after in prepared:
+            path = ROOT / row["path"]
+            require(ident(path) == row["before"], "Document changed before write: " + row["path"])
+            path.write_bytes(after)
+            require(ident(path) == row["after"], "Document write differs: " + row["path"])
+            report["changes"].append({
+                "path": row["path"], "before": row["before"], "after": row["after"],
+                "before_snapshot": ref(output / "before" / row["path"]),
+                "after_snapshot": ref(output / "after" / row["path"]),
+                "old": row["old"], "new": row["new"],
+            })
+            save(output / "report.json", report)
+        for row in PATCHES:
+            require(ident(ROOT / row["path"]) == row["after"], "Final document differs")
+        report["status"] = "succeeded"
+    except BaseException as error:
+        report["status"] = "failed"
+        report["error"] = repr(error)
+        raise
+    finally:
+        try:
+            for row in guards:
+                require(ident(Path(row["path"])) == {key: row[key] for key in ("bytes", "sha256")},
+                        "Guarded receipt changed: " + row["path"])
+            report["guard_checks"].append({"phase": "finally", "files": len(guards), "unchanged": True})
+        except BaseException as error:
+            report["status"] = "failed"
+            report["guard_error"] = repr(error)
+            raise
+        finally:
+            report["finished_utc"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+            save(output / "report.json", report)
+    print(json.dumps({"status": report["status"], "report": ref(output / "report.json")}))
+
+
+if __name__ == "__main__":
+    main()

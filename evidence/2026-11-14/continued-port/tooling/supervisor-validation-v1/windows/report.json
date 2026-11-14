@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "status": "succeeded",
+  "host": "nt",
+  "inputs": {
+    "owned_processes_v1.py": {
+      "bytes": 19669,
+      "sha256": "22e3fa9fc11295ec5418ce1481941ae1541097b1f19675b6c70f6946ecda5d6f"
+    },
+    "owned_process_fixture_v1.py": {
+      "bytes": 3218,
+      "sha256": "a6b96257d96e14b6e38c3061290da2e6ea74e3583bbaa3fbd64e82601a4ce75a"
+    },
+    "test_owned_processes_v1.py": {
+      "bytes": 3944,
+      "sha256": "93c7d99e641b50bf4bf617c23d50aa49a1d62aa48b8d0014d57b68303bfa15f7"
+    }
+  },
+  "cases": [
+    {
+      "name": "exit-and-streams",
+      "status": "succeeded",
+      "seconds": 0.1170533999975305,
+      "detail": {
+        "exit_codes": [
+          0,
+          7
+        ]
+      }
+    },
+    {
+      "name": "timeout-nested-sessions-and-decoy",
+      "status": "succeeded",
+      "seconds": 1.2518398000029265,
+      "detail": {
+        "tree": [
+          {
+            "pid": 10916,
+            "start": 134391544988593945
+          },
+          {
+            "pid": 43976,
+            "start": 134391544989272275
+          },
+          {
+            "pid": 43076,
+            "start": 134391544989923557
+          }
+        ],
+        "decoy_survived": true
+      }
+    },
+    {
+      "name": "normal-exit-cleans-orphan-and-decoy",
+      "status": "succeeded",
+      "seconds": 0.26456490000055055,
+      "detail": {
+        "tree": [
+          {
+            "pid": 54536,
+            "start": 134391545001106209
+          },
+          {
+            "pid": 15076,
+            "start": 134391545001855940
+          },
+          {
+            "pid": 23668,
+            "start": 134391545002484320
+          }
+        ],
+        "decoy_survived": true
+      }
+    },
+    {
+      "name": "parent-hard-termination-job-cleanup",
+      "status": "succeeded",
+      "seconds": 0.2864369999988412,
+      "detail": {
+        "tree": [
+          {
+            "pid": 43320,
+            "start": 134391545004464476
+          },
+          {
+            "pid": 51256,
+            "start": 134391545005106522
+          },
+          {
+            "pid": 51696,
+            "start": 134391545005675331
+          }
+        ],
+        "supervisor_returncode": 1,
+        "hard_parent_kill": true
+      }
+    }
+  ]
+}

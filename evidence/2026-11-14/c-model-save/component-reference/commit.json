@@ -1,0 +1,255 @@
+{
+  "commit": "c3225d059948e4d70c7206c744963b39c6c6b66c",
+  "status": "",
+  "validated_stages": [
+    {
+      "stage": "msvc-fmt",
+      "command": [
+        "cargo",
+        "fmt",
+        "-p",
+        "llama-ffi",
+        "--check"
+      ],
+      "exit": 0,
+      "seconds": 1.3884475231170654
+    },
+    {
+      "stage": "msvc-build-debug",
+      "command": [
+        "cargo",
+        "build",
+        "-p",
+        "llama-ffi"
+      ],
+      "exit": 0,
+      "seconds": 5.405327796936035
+    },
+    {
+      "stage": "msvc-test-debug",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "llama-ffi",
+        "--",
+        "--test-threads=1"
+      ],
+      "exit": 0,
+      "seconds": 36.97345185279846
+    },
+    {
+      "stage": "msvc-replay-debug",
+      "command": [
+        "C:\\Python314\\python.exe",
+        "-B",
+        "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\model-save\\replay.py",
+        "--profile",
+        "msvc",
+        "--library",
+        "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\model-save\\target-msvc\\debug\\llama_ffi.dll",
+        "--out",
+        "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\model-save\\replay-msvc-debug-final"
+      ],
+      "exit": 0,
+      "seconds": 5.972960948944092
+    },
+    {
+      "stage": "msvc-build-release",
+      "command": [
+        "cargo",
+        "build",
+        "-p",
+        "llama-ffi",
+        "--release"
+      ],
+      "exit": 0,
+      "seconds": 33.9725866317749
+    },
+    {
+      "stage": "msvc-test-release",
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "llama-ffi",
+        "--release",
+        "model_save",
+        "--",
+        "--test-threads=1"
+      ],
+      "exit": 0,
+      "seconds": 50.86007618904114
+    },
+    {
+      "stage": "msvc-replay-release",
+      "command": [
+        "C:\\Python314\\python.exe",
+        "-B",
+        "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\model-save\\replay.py",
+        "--profile",
+        "msvc",
+        "--library",
+        "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\model-save\\target-msvc\\release\\llama_ffi.dll",
+        "--out",
+        "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\model-save\\replay-msvc-release-final"
+      ],
+      "exit": 0,
+      "seconds": 1.3414125442504883
+    },
+    {
+      "stage": "gnu-clippy",
+      "command": [
+        "wsl.exe",
+        "-d",
+        "Ubuntu",
+        "--",
+        "/usr/bin/env",
+        "PATH=/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin:/usr/bin:/bin",
+        "CARGO_HOME=/home/tdamre/rust-llama-hf-converter-cargo-home",
+        "CARGO_BUILD_JOBS=2",
+        "CARGO_TARGET_DIR=/home/tdamre/.cache/rust-llama-model-save-20261114b",
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "clippy",
+        "--manifest-path",
+        "/mnt/c/Users/adyba/rust-llama-worktrees/model-save-20261114/Cargo.toml",
+        "-p",
+        "llama-ffi",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit": 0,
+      "seconds": 6.412112236022949
+    },
+    {
+      "stage": "gnu-build-debug",
+      "command": [
+        "wsl.exe",
+        "-d",
+        "Ubuntu",
+        "--",
+        "/usr/bin/env",
+        "PATH=/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin:/usr/bin:/bin",
+        "CARGO_HOME=/home/tdamre/rust-llama-hf-converter-cargo-home",
+        "CARGO_BUILD_JOBS=2",
+        "CARGO_TARGET_DIR=/home/tdamre/.cache/rust-llama-model-save-20261114b",
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "build",
+        "--manifest-path",
+        "/mnt/c/Users/adyba/rust-llama-worktrees/model-save-20261114/Cargo.toml",
+        "-p",
+        "llama-ffi"
+      ],
+      "exit": 0,
+      "seconds": 3.066028356552124
+    },
+    {
+      "stage": "gnu-test-debug",
+      "command": [
+        "wsl.exe",
+        "-d",
+        "Ubuntu",
+        "--",
+        "/usr/bin/env",
+        "PATH=/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin:/usr/bin:/bin",
+        "CARGO_HOME=/home/tdamre/rust-llama-hf-converter-cargo-home",
+        "CARGO_BUILD_JOBS=2",
+        "CARGO_TARGET_DIR=/home/tdamre/.cache/rust-llama-model-save-20261114b",
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "test",
+        "--manifest-path",
+        "/mnt/c/Users/adyba/rust-llama-worktrees/model-save-20261114/Cargo.toml",
+        "-p",
+        "llama-ffi",
+        "--",
+        "--test-threads=1"
+      ],
+      "exit": 0,
+      "seconds": 27.991562843322754
+    },
+    {
+      "stage": "gnu-replay-debug",
+      "command": [
+        "C:\\Python314\\python.exe",
+        "-B",
+        "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\model-save\\replay.py",
+        "--profile",
+        "gnu",
+        "--library",
+        "/home/tdamre/.cache/rust-llama-model-save-20261114b/debug/libllama_ffi.so",
+        "--out",
+        "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\model-save\\replay-gnu-debug-final"
+      ],
+      "exit": 0,
+      "seconds": 8.046746969223022
+    },
+    {
+      "stage": "gnu-build-release",
+      "command": [
+        "wsl.exe",
+        "-d",
+        "Ubuntu",
+        "--",
+        "/usr/bin/env",
+        "PATH=/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin:/usr/bin:/bin",
+        "CARGO_HOME=/home/tdamre/rust-llama-hf-converter-cargo-home",
+        "CARGO_BUILD_JOBS=2",
+        "CARGO_TARGET_DIR=/home/tdamre/.cache/rust-llama-model-save-20261114b",
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "build",
+        "--manifest-path",
+        "/mnt/c/Users/adyba/rust-llama-worktrees/model-save-20261114/Cargo.toml",
+        "-p",
+        "llama-ffi",
+        "--release"
+      ],
+      "exit": 0,
+      "seconds": 21.417548179626465
+    },
+    {
+      "stage": "gnu-test-release",
+      "command": [
+        "wsl.exe",
+        "-d",
+        "Ubuntu",
+        "--",
+        "/usr/bin/env",
+        "PATH=/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin:/usr/bin:/bin",
+        "CARGO_HOME=/home/tdamre/rust-llama-hf-converter-cargo-home",
+        "CARGO_BUILD_JOBS=2",
+        "CARGO_TARGET_DIR=/home/tdamre/.cache/rust-llama-model-save-20261114b",
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "test",
+        "--manifest-path",
+        "/mnt/c/Users/adyba/rust-llama-worktrees/model-save-20261114/Cargo.toml",
+        "-p",
+        "llama-ffi",
+        "--release",
+        "model_save",
+        "--",
+        "--test-threads=1"
+      ],
+      "exit": 0,
+      "seconds": 32.212334394454956
+    },
+    {
+      "stage": "gnu-replay-release",
+      "command": [
+        "C:\\Python314\\python.exe",
+        "-B",
+        "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\model-save\\replay.py",
+        "--profile",
+        "gnu",
+        "--library",
+        "/home/tdamre/.cache/rust-llama-model-save-20261114b/release/libllama_ffi.so",
+        "--out",
+        "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\model-save\\replay-gnu-release-final"
+      ],
+      "exit": 0,
+      "seconds": 4.175354957580566
+    }
+  ],
+  "fixture_files": 45
+}

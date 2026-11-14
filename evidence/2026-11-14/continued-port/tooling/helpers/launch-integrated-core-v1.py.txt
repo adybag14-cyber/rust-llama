@@ -1,0 +1,32 @@
+"""Serialize merged ordinary gates; no external pretrained models run in this job."""
+from pathlib import Path
+import datetime,hashlib,json,os,subprocess,sys,time
+ROOT=Path(r'C:\Users\adyba\rust-llama')
+REF=ROOT.parent/'rust-llama-reference/continue-20261114b'
+DRIVER=REF/'validate-integrated-v2.py'
+CORE=['fmt','debug-tests','release-tests','clippy','audit','fixtures','release-build','debug-library','verify-source','verify-reference-copy','release-gates']
+OUT=REF/'core-launch-v1';OUT.mkdir(exist_ok=False)
+def ident(p):return {'bytes':p.stat().st_size,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()}
+assert ident(DRIVER)=={'bytes':25942,'sha256':'9a4019f1cab521915e4c20291e4530ccd13277f2ae5eb48c7a6d0a6e9e2277f9'}
+env=dict(os.environ);env['PYTHONDONTWRITEBYTECODE']='1';env['CARGO_BUILD_JOBS']='2';env['RUST_TEST_THREADS']='2';env['CARGO_TARGET_DIR']=str(ROOT/'target')
+R={'schema':1,'status':'running','driver':ident(Path(__file__)),'validation_driver':ident(DRIVER),'stages':CORE,'started_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'steps':[]}
+def save():(OUT/'report.json').write_text(json.dumps(R,indent=2)+'\n',encoding='utf-8')
+def run(name,args):
+ start=time.monotonic();print(name,'started',flush=True)
+ with (OUT/(name+'.stdout.log')).open('wb') as so,(OUT/(name+'.stderr.log')).open('wb') as se:
+  result=subprocess.run(args,cwd=ROOT,env=env,stdout=so,stderr=se,timeout=5400)
+ row={'name':name,'argv':args,'exit_code':result.returncode,'seconds':time.monotonic()-start,**{s:ident(OUT/(name+'.'+s+'.log')) for s in ['stdout','stderr']}}
+ R['steps'].append(row);save();assert result.returncode==0,row
+ print(name,'passed',flush=True)
+save()
+try:
+ run('allowlist', ['cargo','run','--release','--offline','--locked','-p','xtask','--','audit','--write'])
+ run('windows-core',[sys.executable,'-B',str(DRIVER),'integrated-v1-core',*CORE])
+ run('gnu-core',['wsl.exe','-d','Ubuntu','--','/usr/bin/timeout','--signal=TERM','--kill-after=10','4800s','/usr/bin/python3','-B','/mnt/c/Users/adyba/rust-llama-reference/continue-20261114b/validate-integrated-v2.py','integrated-v1-core',*CORE])
+ for profile in ['windows-msvc','linux-gnu']:
+  p=REF/'full-validation/integrated-v1-core'/profile/'report.json';r=json.loads(p.read_bytes())
+  assert r['status']=='succeeded' and r['unchanged_execution_inputs']
+  assert set(x['name'] for x in r['steps'])==set(CORE)
+ R['status']='succeeded'
+except BaseException as error:R['status']='failed';R['error']=repr(error);raise
+finally:R['finished_utc']=datetime.datetime.now(datetime.timezone.utc).isoformat();save()

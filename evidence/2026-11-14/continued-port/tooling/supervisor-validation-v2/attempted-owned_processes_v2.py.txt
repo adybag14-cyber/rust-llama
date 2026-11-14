@@ -1,0 +1,408 @@
+"""External process ownership for validation only; never a product dependency.
+
+Each POSIX operation gets its own subreaper guardian. Windows assigns a suspended
+child to a kill-on-close job before resuming it. WSL operations additionally use
+a shared heartbeat/cancellation lease watched by the guest guardian.
+"""
+from pathlib import Path
+import ctypes, datetime, json, os, signal, subprocess, sys, tempfile, time, uuid
+
+WINDOWS = os.name == "nt"
+SELF = Path(__file__).resolve()
+
+class Cancelled(RuntimeError):
+    pass
+
+class CleanupError(RuntimeError):
+    pass
+
+def _json(path, value):
+    temp = path.with_name(path.name + ".tmp")
+    temp.write_text(json.dumps(value, sort_keys=True) + "\n", encoding="utf-8")
+    os.replace(temp, path)
+
+def _atomic(path, value):
+    temp = path.with_name(path.name + ".tmp")
+    temp.write_text(value, encoding="utf-8")
+    os.replace(temp, path)
+
+def _stat(pid):
+    try:
+        raw = Path("/proc", str(pid), "stat").read_text()
+        fields = raw[raw.rfind(")") + 2:].split()
+        return {"pid":int(pid), "state":fields[0], "ppid":int(fields[1]), "start":int(fields[19])}
+    except (FileNotFoundError, ProcessLookupError, PermissionError, ValueError):
+        return None
+
+def _descendants(root):
+    records = {}
+    for path in Path("/proc").iterdir():
+        if path.name.isdecimal():
+            item = _stat(path.name)
+            if item is not None:
+                records[item["pid"]] = item
+    owned = {int(root)}
+    found = []
+    while True:
+        added = [item for pid,item in records.items() if pid not in owned and item["ppid"] in owned]
+        if not added:
+            return found
+        found.extend(added)
+        owned.update(item["pid"] for item in added)
+
+def _signal_owned(item, number):
+    # pidfds bind delivery to a process object; a recycled PID never receives it.
+    try:
+        fd = os.pidfd_open(item["pid"], 0)
+    except ProcessLookupError:
+        return False
+    try:
+        current = _stat(item["pid"])
+        if current is None or current["start"] != item["start"]:
+            return False
+        signal.pidfd_send_signal(fd, number, None, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    finally:
+        os.close(fd)
+
+def _reap():
+    while True:
+        try:
+            pid, _ = os.waitpid(-1, os.WNOHANG)
+            if pid == 0:
+                return
+        except ChildProcessError:
+            return
+
+def _cleanup_posix(root, grace=0.5, maximum=8.0):
+    started = time.monotonic()
+    observed = {}
+    while True:
+        if root == os.getpid():
+            _reap()
+        items = [item for item in _descendants(root) if item["state"] != "Z"]
+        if not items:
+            return list(observed.values())
+        if time.monotonic() - started > maximum:
+            raise CleanupError("owned descendants did not terminate: " + repr(items))
+        number = signal.SIGTERM if time.monotonic() - started < grace else signal.SIGKILL
+        for item in reversed(items):
+            observed[(item["pid"], item["start"])] = item
+            _signal_owned(item, number)
+        time.sleep(0.025)
+
+def _guardian(control, timeout, lease, command):
+    if not hasattr(os, "pidfd_open") or not hasattr(signal, "pidfd_send_signal"):
+        raise RuntimeError("Linux pidfd support is required before spawning a command")
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.prctl.argtypes = [ctypes.c_int, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong]
+    libc.prctl.restype = ctypes.c_int
+    if libc.prctl(36, 1, 0, 0, 0) != 0:
+        raise OSError(ctypes.get_errno(), "PR_SET_CHILD_SUBREAPER")
+    cancelled = []
+    def interrupt(number, frame):
+        cancelled.append(number)
+    for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(number, interrupt)
+    heartbeat = (control / "heartbeat").read_text()
+    updated = time.monotonic()
+    start = time.monotonic()
+    child = None
+    reason = "normal"
+    code = None
+    observed = []
+    try:
+        child = subprocess.Popen(command, stdin=subprocess.DEVNULL, start_new_session=True)
+        while True:
+            code = child.poll()
+            if code is not None:
+                break
+            if cancelled:
+                reason = "signal-" + str(cancelled[0])
+                break
+            if (control / "cancel").exists():
+                reason = "cancelled"
+                break
+            try:
+                current = (control / "heartbeat").read_text()
+                if current != heartbeat:
+                    heartbeat, updated = current, time.monotonic()
+            except FileNotFoundError:
+                pass
+            if time.monotonic() - updated > lease:
+                reason = "lease-expired"
+                break
+            if time.monotonic() - start > timeout:
+                reason = "timeout"
+                break
+            time.sleep(0.025)
+    except BaseException:
+        reason = "guardian-exception"
+        raise
+    finally:
+        observed = _cleanup_posix(os.getpid())
+        if child is not None:
+            try:
+                code = child.wait(timeout=1)
+            except ChildProcessError:
+                pass
+        remaining = [item for item in _descendants(os.getpid()) if item["state"] != "Z"]
+        _json(control / "receipt.json", {
+            "schema":1, "guardian_pid":os.getpid(), "command":command,
+            "reason":reason, "returncode":code, "owned_processes_signalled":observed,
+            "remaining_live_descendants":remaining,
+            "seconds":time.monotonic()-start,
+        })
+        if remaining:
+            raise CleanupError("guardian retained live descendants")
+    return 0
+
+if WINDOWS:
+    import msvcrt
+    from ctypes import wintypes as W
+    K = ctypes.WinDLL("kernel32", use_last_error=True)
+    SIZE = ctypes.c_size_t
+    class BASIC_LIMIT(ctypes.Structure):
+        _fields_ = [("process_time",ctypes.c_longlong),("job_time",ctypes.c_longlong),
+                    ("flags",W.DWORD),("min_ws",SIZE),("max_ws",SIZE),("active_limit",W.DWORD),
+                    ("affinity",SIZE),("priority",W.DWORD),("scheduling",W.DWORD)]
+    class IO_COUNTERS(ctypes.Structure):
+        _fields_ = [(name,ctypes.c_ulonglong) for name in
+                    ("read_ops","write_ops","other_ops","read_bytes","write_bytes","other_bytes")]
+    class EXTENDED_LIMIT(ctypes.Structure):
+        _fields_ = [("basic",BASIC_LIMIT),("io",IO_COUNTERS),("process_memory",SIZE),
+                    ("job_memory",SIZE),("peak_process",SIZE),("peak_job",SIZE)]
+    class ACCOUNTING(ctypes.Structure):
+        _fields_ = [(name,ctypes.c_longlong) for name in ("user","kernel","period_user","period_kernel")] + [
+            ("faults",W.DWORD),("total",W.DWORD),("active",W.DWORD),("terminated",W.DWORD)]
+    class STARTUP(ctypes.Structure):
+        _fields_ = [("cb",W.DWORD),("reserved",W.LPWSTR),("desktop",W.LPWSTR),("title",W.LPWSTR),
+            ("x",W.DWORD),("y",W.DWORD),("width",W.DWORD),("height",W.DWORD),
+            ("x_chars",W.DWORD),("y_chars",W.DWORD),("fill",W.DWORD),("flags",W.DWORD),
+            ("show",W.WORD),("reserved2_size",W.WORD),("reserved2",ctypes.POINTER(ctypes.c_byte)),
+            ("stdin",W.HANDLE),("stdout",W.HANDLE),("stderr",W.HANDLE)]
+    class STARTUP_EX(ctypes.Structure):
+        _fields_ = [("startup",STARTUP),("attributes",ctypes.c_void_p)]
+    class PROCESS(ctypes.Structure):
+        _fields_ = [("process",W.HANDLE),("thread",W.HANDLE),("pid",W.DWORD),("tid",W.DWORD)]
+    signatures = {
+        "CreateJobObjectW":([ctypes.c_void_p,W.LPCWSTR],W.HANDLE),
+        "SetInformationJobObject":([W.HANDLE,ctypes.c_int,ctypes.c_void_p,W.DWORD],W.BOOL),
+        "QueryInformationJobObject":([W.HANDLE,ctypes.c_int,ctypes.c_void_p,W.DWORD,ctypes.c_void_p],W.BOOL),
+        "AssignProcessToJobObject":([W.HANDLE,W.HANDLE],W.BOOL),
+        "TerminateJobObject":([W.HANDLE,W.UINT],W.BOOL),
+        "GetCurrentProcess":([],W.HANDLE),
+        "DuplicateHandle":([W.HANDLE,W.HANDLE,W.HANDLE,ctypes.POINTER(W.HANDLE),W.DWORD,W.BOOL,W.DWORD],W.BOOL),
+        "CloseHandle":([W.HANDLE],W.BOOL),
+        "InitializeProcThreadAttributeList":([ctypes.c_void_p,W.DWORD,W.DWORD,ctypes.POINTER(SIZE)],W.BOOL),
+        "UpdateProcThreadAttribute":([ctypes.c_void_p,W.DWORD,SIZE,ctypes.c_void_p,SIZE,ctypes.c_void_p,ctypes.c_void_p],W.BOOL),
+        "DeleteProcThreadAttributeList":([ctypes.c_void_p],None),
+        "CreateProcessW":([W.LPCWSTR,W.LPWSTR,ctypes.c_void_p,ctypes.c_void_p,W.BOOL,W.DWORD,
+            ctypes.c_void_p,W.LPCWSTR,ctypes.POINTER(STARTUP_EX),ctypes.POINTER(PROCESS)],W.BOOL),
+        "ResumeThread":([W.HANDLE],W.DWORD),
+        "TerminateProcess":([W.HANDLE,W.UINT],W.BOOL),
+        "WaitForSingleObject":([W.HANDLE,W.DWORD],W.DWORD),
+        "GetExitCodeProcess":([W.HANDLE,ctypes.POINTER(W.DWORD)],W.BOOL),
+    }
+    for name,(args,result) in signatures.items():
+        getattr(K,name).argtypes=args
+        getattr(K,name).restype=result
+    def _ok(value, label):
+        if not value:
+            raise ctypes.WinError(ctypes.get_last_error(), label)
+        return value
+
+    class _Job:
+        def __init__(self, command, cwd, env, stdout, stderr):
+            self.job = _ok(K.CreateJobObjectW(None,None), "CreateJobObject")
+            self.process = None
+            self.pid = None
+            self.returncode = None
+            duplicates = []
+            opened = []
+            attributes = None
+            info = PROCESS()
+            try:
+                limits = EXTENDED_LIMIT()
+                limits.basic.flags = 0x2000  # KILL_ON_JOB_CLOSE; no breakaway permission.
+                _ok(K.SetInformationJobObject(self.job,9,ctypes.byref(limits),ctypes.sizeof(limits)), "SetInformationJobObject")
+                def duplicate(stream, mode):
+                    if stream is None or stream == subprocess.DEVNULL:
+                        stream = open(os.devnull, mode)
+                        opened.append(stream)
+                    handle = W.HANDLE()
+                    _ok(K.DuplicateHandle(K.GetCurrentProcess(),msvcrt.get_osfhandle(stream.fileno()),
+                        K.GetCurrentProcess(),ctypes.byref(handle),0,True,2), "DuplicateHandle")
+                    duplicates.append(handle)
+                    return handle
+                stdin_h=duplicate(None,"rb")
+                stdout_h=duplicate(sys.stdout if stdout is None else stdout,"wb")
+                stderr_h=duplicate((sys.stdout if stdout is None else stdout) if stderr == subprocess.STDOUT else (sys.stderr if stderr is None else stderr),"wb")
+                startup=STARTUP_EX()
+                startup.startup.cb=ctypes.sizeof(startup)
+                startup.startup.flags=0x100
+                startup.startup.stdin=stdin_h
+                startup.startup.stdout=stdout_h
+                startup.startup.stderr=stderr_h
+                size=SIZE()
+                K.InitializeProcThreadAttributeList(None,1,0,ctypes.byref(size))
+                attributes=ctypes.create_string_buffer(size.value)
+                _ok(K.InitializeProcThreadAttributeList(attributes,1,0,ctypes.byref(size)), "InitializeProcThreadAttributeList")
+                startup.attributes=ctypes.cast(attributes,ctypes.c_void_p)
+                inherited=(W.HANDLE*3)(stdin_h.value,stdout_h.value,stderr_h.value)
+                _ok(K.UpdateProcThreadAttribute(attributes,0,0x20002,inherited,ctypes.sizeof(inherited),None,None), "HANDLE_LIST")
+                block=ctypes.create_unicode_buffer("\0".join(str(k)+"="+str(v) for k,v in sorted(env.items(),key=lambda row:row[0].casefold()))+"\0\0")
+                cmd=ctypes.create_unicode_buffer(subprocess.list2cmdline([str(a) for a in command]))
+                _ok(K.CreateProcessW(None,cmd,None,None,True,0x4|0x400|0x80000|0x08000000,
+                    block,str(cwd) if cwd else None,ctypes.byref(startup),ctypes.byref(info)), "CreateProcessW")
+                self.process,self.pid=info.process,int(info.pid)
+                # The child cannot execute/fork before its job owns it.
+                _ok(K.AssignProcessToJobObject(self.job,self.process), "AssignProcessToJobObject")
+                if K.ResumeThread(info.thread)==0xffffffff:
+                    raise ctypes.WinError(ctypes.get_last_error(), "ResumeThread")
+            except BaseException:
+                if info.process:
+                    K.TerminateProcess(info.process,125)
+                    K.WaitForSingleObject(info.process,1000)
+                self.close()
+                raise
+            finally:
+                if info.thread:K.CloseHandle(info.thread)
+                if attributes is not None:K.DeleteProcThreadAttributeList(attributes)
+                for handle in duplicates:K.CloseHandle(handle)
+                for stream in opened:stream.close()
+        def poll(self):
+            if self.returncode is not None:return self.returncode
+            if K.WaitForSingleObject(self.process,0)==0:
+                value=W.DWORD()
+                _ok(K.GetExitCodeProcess(self.process,ctypes.byref(value)), "GetExitCodeProcess")
+                self.returncode=int(value.value)
+            return self.returncode
+        def stop(self):
+            if not self.job:return
+            _ok(K.TerminateJobObject(self.job,137), "TerminateJobObject")
+            until=time.monotonic()+10
+            while True:
+                value=ACCOUNTING()
+                _ok(K.QueryInformationJobObject(self.job,1,ctypes.byref(value),ctypes.sizeof(value),None), "QueryInformationJobObject")
+                if value.active==0:return
+                if time.monotonic()>until:raise CleanupError("Windows job retains active processes")
+                time.sleep(0.025)
+        def close(self):
+            if self.job:
+                K.CloseHandle(self.job)
+                self.job=None
+            if self.process:
+                K.CloseHandle(self.process)
+                self.process=None
+
+class Runner:
+    def __init__(self, root, lease_seconds=10.0):
+        self.root=Path(root)
+        self.root.mkdir(parents=True,exist_ok=True)
+        self.lease=float(lease_seconds)
+        self.cancelled=None
+        self.old={}
+        self.handler=lambda number,frame:setattr(self,"cancelled",number)
+        for number in (signal.SIGTERM,signal.SIGINT):
+            self.old[number]=signal.signal(number,self.handler)
+        if WINDOWS and hasattr(signal,"SIGBREAK"):
+            self.old[signal.SIGBREAK]=signal.signal(signal.SIGBREAK,self.handler)
+    def close(self):
+        for number,handler in self.old.items():
+            if signal.getsignal(number)==self.handler:signal.signal(number,handler)
+        self.old={}
+    def _control(self):
+        path=self.root/("run-"+uuid.uuid4().hex)
+        path.mkdir()
+        _atomic(path/"heartbeat","0")
+        return path
+    def run(self, command, *, cwd=None, env=None, stdout=None, stderr=None, timeout=7200, remote=None):
+        if self.cancelled is not None:raise Cancelled("signal "+str(self.cancelled))
+        command=[str(a) for a in command]
+        env=dict(os.environ if env is None else env)
+        env["PYTHONDONTWRITEBYTECODE"]="1"
+        control=self._control()
+        guest=not WINDOWS or remote is not None
+        if remote is not None:
+            if not WINDOWS:raise ValueError("run_wsl requires the Windows orchestrator")
+            def wsl(path):
+                p=Path(path).resolve()
+                if len(p.drive)!=2 or p.drive[1]!=":":raise ValueError("shared WSL path must use a drive")
+                return "/mnt/"+p.drive[0].lower()+p.as_posix()[2:]
+            args=["wsl.exe","-d",remote,"--","/usr/bin/python3","-B",wsl(SELF),
+                "--guardian",wsl(control),str(timeout),str(self.lease),"--",*command]
+        elif WINDOWS:
+            args=command
+        else:
+            args=[sys.executable,"-B",str(SELF),"--guardian",str(control),str(timeout),str(self.lease),"--",*command]
+        child=None
+        start=time.monotonic()
+        counter=0
+        last=0.0
+        caught=None
+        try:
+            child=_Job(args,cwd,env,stdout,stderr) if WINDOWS else subprocess.Popen(
+                args,cwd=cwd,env=env,stdin=subprocess.DEVNULL,stdout=stdout,stderr=stderr,start_new_session=True)
+            while True:
+                now=time.monotonic()
+                if now-last>=0.2:
+                    counter+=1
+                    _atomic(control/"heartbeat",str(counter))
+                    last=now
+                if self.cancelled is not None:raise Cancelled("signal "+str(self.cancelled))
+                if now-start>timeout:raise subprocess.TimeoutExpired(command,timeout)
+                code=child.poll()
+                if code is not None:break
+                time.sleep(0.025)
+            if guest:
+                receipt=json.loads((control/"receipt.json").read_text())
+                if receipt["remaining_live_descendants"]:raise CleanupError("guest retained descendants")
+                if receipt["reason"]=="timeout":raise subprocess.TimeoutExpired(command,timeout)
+                if receipt["reason"]!="normal":raise Cancelled(receipt["reason"])
+                code=receipt["returncode"]
+            return subprocess.CompletedProcess(command,code)
+        except BaseException as error:
+            caught=error
+            _atomic(control/"cancel",repr(error))
+            if child is not None and guest:
+                until=time.monotonic()+15
+                while child.poll() is None and time.monotonic()<until:
+                    time.sleep(0.025)
+                if child.poll() is None and not WINDOWS:
+                    _cleanup_posix(child.pid)
+                    child.terminate()
+                    try:child.wait(timeout=2)
+                    except subprocess.TimeoutExpired:child.kill();child.wait(timeout=2)
+                if not (control/"receipt.json").is_file():
+                    raise CleanupError("guardian did not confirm cleanup; "+repr(error)) from error
+                receipt=json.loads((control/"receipt.json").read_text())
+                if receipt["remaining_live_descendants"]:
+                    raise CleanupError("guardian reported surviving descendants") from error
+            raise
+        finally:
+            if child is not None and WINDOWS:
+                try:child.stop()
+                finally:child.close()
+            if child is not None and not WINDOWS and child.poll() is None:
+                _cleanup_posix(child.pid)
+                child.terminate()
+                child.wait(timeout=2)
+            _json(control/"parent.json",{"schema":1,"command":command,"seconds":time.monotonic()-start,
+                "error":None if caught is None else repr(caught),"remote":remote,"native_host":"windows" if WINDOWS else "gnu"})
+    def check_output(self, command, *, cwd=None, env=None, timeout=60):
+        output=self.root/("capture-"+uuid.uuid4().hex+".stdout")
+        error=output.with_suffix(".stderr")
+        with output.open("wb") as so,error.open("wb") as se:
+            result=self.run(command,cwd=cwd,env=env,stdout=so,stderr=se,timeout=timeout)
+        if result.returncode:
+            raise subprocess.CalledProcessError(result.returncode,command,output.read_bytes(),error.read_bytes())
+        return output.read_bytes()
+
+if __name__=="__main__":
+    if len(sys.argv)<7 or sys.argv[1]!="--guardian" or sys.argv[5]!="--":
+        raise SystemExit("internal guardian invocation required")
+    if WINDOWS:raise SystemExit("guardian mode is GNU-only")
+    raise SystemExit(_guardian(Path(sys.argv[2]),float(sys.argv[3]),float(sys.argv[4]),sys.argv[6:]))

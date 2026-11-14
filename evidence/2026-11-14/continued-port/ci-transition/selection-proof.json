@@ -1,0 +1,773 @@
+{
+  "schema": 1,
+  "status": "reviewed",
+  "scope": "Static exact-source selection proof for the two packages selected by the CPU CI command. All45 Rust files in src/tests were byte-verified; example targets are not selected by --tests. Every #[ignore] attribute in this inventory maps to a parsed #[test] function. No Cargo invocation, test enumeration execution, model run or hosted CI execution.",
+  "workflow_before": {
+    "bytes": 20241,
+    "sha256": "1ddfe489b2ac1ce5affde30c26f12163488c7840dc61e6b74fee8875791c3127"
+  },
+  "workflow_after": {
+    "bytes": 20298,
+    "sha256": "7ef4ef29cfa661988e563ca19f7815fc7960f131c02b5db8b0bcd0e631891106"
+  },
+  "changed_path": ".github/workflows/ci.yml",
+  "old_command": "cargo test --release --offline --locked -p llama-inference -p llama-server --tests -- --ignored --nocapture --skip official_bloom_560m --skip starcoder",
+  "new_command": "cargo test --release --offline --locked -p llama-inference -p llama-server --tests -- --ignored --nocapture --skip official_bloom_560m --skip starcoder --skip pretrained_phi --skip cuda_http_ --test-threads=1",
+  "old_skip_substrings": [
+    "official_bloom_560m",
+    "starcoder"
+  ],
+  "added_skip_substrings": [
+    "pretrained_phi",
+    "cuda_http_"
+  ],
+  "test_threads": 1,
+  "ignored_inventory": [
+    {
+      "path": "crates/inference/tests/bert_reference.rs",
+      "name": "trained_bert_full_sequence_and_all_pooling_modes",
+      "line": 42,
+      "attributes": [
+        "#[test]",
+        "#[ignore = \"requires hash-pinned external BERT model; set LLAMA_TEST_BERT_MODEL and run --release --ignored --nocapture\"]"
+      ],
+      "source": {
+        "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\bert_reference.rs",
+        "bytes": 6399,
+        "sha256": "e9126626bcd344092212cc29bfb0e820ed5ef4670b19efe4aba676806e4eb5e2"
+      }
+    },
+    {
+      "path": "crates/inference/tests/bert_reference.rs",
+      "name": "big_endian_bert_preserves_the_same_native_model_outputs",
+      "line": 48,
+      "attributes": [
+        "#[test]",
+        "#[ignore = \"requires hash-pinned big-endian BERT model; set LLAMA_TEST_BERT_BE_MODEL and run --release --ignored --nocapture\"]"
+      ],
+      "source": {
+        "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\bert_reference.rs",
+        "bytes": 6399,
+        "sha256": "e9126626bcd344092212cc29bfb0e820ed5ef4670b19efe4aba676806e4eb5e2"
+      }
+    },
+    {
+      "path": "crates/inference/tests/bloom.rs",
+      "name": "official_bloom_560m_f16_matches_original_native_profile",
+      "line": 557,
+      "attributes": [
+        "#[test]",
+        "#[ignore = \"requires pinned official BLOOM560m F16 via LLAMA_TEST_BLOOM_F16_MODEL\"]"
+      ],
+      "source": {
+        "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\bloom.rs",
+        "bytes": 29619,
+        "sha256": "20224945819fa575385dc0d2d3582a9062804e707c303a25ada8015206751d59"
+      }
+    },
+    {
+      "path": "crates/inference/tests/bloom.rs",
+      "name": "official_bloom_560m_q8_0_matches_original_native_profile",
+      "line": 562,
+      "attributes": [
+        "#[test]",
+        "#[ignore = \"requires pinned official BLOOM560m Q8_0 via LLAMA_TEST_BLOOM_Q8_0_MODEL\"]"
+      ],
+      "source": {
+        "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\bloom.rs",
+        "bytes": 29619,
+        "sha256": "20224945819fa575385dc0d2d3582a9062804e707c303a25ada8015206751d59"
+      }
+    },
+    {
+      "path": "crates/inference/tests/gpt2.rs",
+      "name": "official_gpt2_f16_matches_original_native_profile",
+      "line": 370,
+      "attributes": [
+        "#[test]",
+        "#[ignore = \"requires pinned official GPT2 F16 conversion via LLAMA_TEST_GPT2_MODEL\"]"
+      ],
+      "source": {
+        "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\gpt2.rs",
+        "bytes": 22996,
+        "sha256": "8769c738ff429b9b287f1018fbe858de0edaf4806368728d077ee4f36c503b6b"
+      }
+    },
+    {
+      "path": "crates/inference/tests/gptneox.rs",
+      "name": "official_pythia_14m_f16_matches_original_native_profile",
+      "line": 373,
+      "attributes": [
+        "#[test]",
+        "#[ignore = \"requires pinned official Pythia-14M F16 conversion via LLAMA_TEST_GPTNEOX_MODEL\"]"
+      ],
+      "source": {
+        "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\gptneox.rs",
+        "bytes": 23869,
+        "sha256": "ee4ca548886a0f701190da59e845be67953df6dd04cc4a3bb58038041ab5b680"
+      }
+    },
+    {
+      "path": "crates/inference/tests/phi.rs",
+      "name": "pretrained_phi2_f16_matches_original_native_profile",
+      "line": 889,
+      "attributes": [
+        "#[test]",
+        "#[ignore = \"requires pinned official Phi-2 F16 via LLAMA_TEST_PHI2_F16_MODEL and 16 GiB decoded-weight budget\"]"
+      ],
+      "source": {
+        "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\phi.rs",
+        "bytes": 34207,
+        "sha256": "dbb42212ae13728838bd24e695920dc91bc424f26753220e32dd224f7a5fd291"
+      }
+    },
+    {
+      "path": "crates/inference/tests/phi.rs",
+      "name": "pretrained_phi2_q8_matches_original_native_profile",
+      "line": 894,
+      "attributes": [
+        "#[test]",
+        "#[ignore = \"requires pinned official Phi-2 Q8_0 via LLAMA_TEST_PHI2_Q8_MODEL and 16 GiB decoded-weight budget\"]"
+      ],
+      "source": {
+        "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\phi.rs",
+        "bytes": 34207,
+        "sha256": "dbb42212ae13728838bd24e695920dc91bc424f26753220e32dd224f7a5fd291"
+      }
+    },
+    {
+      "path": "crates/inference/tests/phi.rs",
+      "name": "pretrained_phi3_q4_k_m_matches_original_native_profile",
+      "line": 899,
+      "attributes": [
+        "#[test]",
+        "#[ignore = \"requires pinned official Phi-3 Q4_K_M via LLAMA_TEST_PHI3_MODEL and 16 GiB decoded-weight budget\"]"
+      ],
+      "source": {
+        "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\phi.rs",
+        "bytes": 34207,
+        "sha256": "dbb42212ae13728838bd24e695920dc91bc424f26753220e32dd224f7a5fd291"
+      }
+    },
+    {
+      "path": "crates/inference/tests/qwen3.rs",
+      "name": "official_qwen3_q8_matches_original_native_profile",
+      "line": 441,
+      "attributes": [
+        "#[test]",
+        "#[ignore = \"requires pinned official Qwen3-0.6B Q8_0 model via LLAMA_TEST_QWEN3_MODEL and 3 GiB decoded weight budget\"]"
+      ],
+      "source": {
+        "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\qwen3.rs",
+        "bytes": 24004,
+        "sha256": "123711ca2f523d63e22a6ffdf3bc36c137c7a53a92ecd41b362002be148ffdc7"
+      }
+    },
+    {
+      "path": "crates/inference/tests/starcoder.rs",
+      "name": "official_tiny_starcoder_f16_matches_original_native_profile",
+      "line": 776,
+      "attributes": [
+        "#[test]",
+        "#[ignore = \"requires pinned Tiny StarCoder F16 via LLAMA_TEST_STARCODER_F16_MODEL\"]"
+      ],
+      "source": {
+        "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\starcoder.rs",
+        "bytes": 29505,
+        "sha256": "1c4310704688b62811d1f1391a8d3bfc08618b9f59a36e61262377ec3f1459e0"
+      }
+    },
+    {
+      "path": "crates/inference/tests/starcoder.rs",
+      "name": "official_tiny_starcoder_q8_matches_original_native_profile",
+      "line": 785,
+      "attributes": [
+        "#[test]",
+        "#[ignore = \"requires pinned Tiny StarCoder Q8_0 via LLAMA_TEST_STARCODER_Q8_MODEL\"]"
+      ],
+      "source": {
+        "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\starcoder.rs",
+        "bytes": 29505,
+        "sha256": "1c4310704688b62811d1f1391a8d3bfc08618b9f59a36e61262377ec3f1459e0"
+      }
+    },
+    {
+      "path": "crates/inference/tests/starcoder.rs",
+      "name": "pretrained_starcoder2_q4_k_m_matches_original_native_profile",
+      "line": 794,
+      "attributes": [
+        "#[test]",
+        "#[ignore = \"requires pinned StarCoder2 3B Q4_K_M via LLAMA_TEST_STARCODER2_MODEL\"]"
+      ],
+      "source": {
+        "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\starcoder.rs",
+        "bytes": 29505,
+        "sha256": "1c4310704688b62811d1f1391a8d3bfc08618b9f59a36e61262377ec3f1459e0"
+      }
+    },
+    {
+      "path": "crates/llama-server/tests/cuda_http.rs",
+      "name": "cuda_http_qwen2_f16_matches_original",
+      "line": 206,
+      "attributes": [
+        "#[test]",
+        "#[ignore = \"requires CUDA and pinned LLAMA_TEST_QWEN2_F16_MODEL\"]"
+      ],
+      "source": {
+        "path": "C:\\Users\\adyba\\rust-llama\\crates\\llama-server\\tests\\cuda_http.rs",
+        "bytes": 9380,
+        "sha256": "dd6b96c12ce85dc83353e53061acc31a4f4b405f3d04d236f861ee6146eb39d7"
+      }
+    },
+    {
+      "path": "crates/llama-server/tests/cuda_http.rs",
+      "name": "cuda_http_qwen2_q8_matches_original",
+      "line": 212,
+      "attributes": [
+        "#[test]",
+        "#[ignore = \"requires CUDA and pinned LLAMA_TEST_QWEN2_Q8_MODEL\"]"
+      ],
+      "source": {
+        "path": "C:\\Users\\adyba\\rust-llama\\crates\\llama-server\\tests\\cuda_http.rs",
+        "bytes": 9380,
+        "sha256": "dd6b96c12ce85dc83353e53061acc31a4f4b405f3d04d236f861ee6146eb39d7"
+      }
+    },
+    {
+      "path": "crates/llama-server/tests/cuda_http.rs",
+      "name": "cuda_http_qwen3_q8_matches_original",
+      "line": 218,
+      "attributes": [
+        "#[test]",
+        "#[ignore = \"requires CUDA and pinned LLAMA_TEST_QWEN3_MODEL\"]"
+      ],
+      "source": {
+        "path": "C:\\Users\\adyba\\rust-llama\\crates\\llama-server\\tests\\cuda_http.rs",
+        "bytes": 9380,
+        "sha256": "dd6b96c12ce85dc83353e53061acc31a4f4b405f3d04d236f861ee6146eb39d7"
+      }
+    },
+    {
+      "path": "crates/llama-server/tests/embedding_http.rs",
+      "name": "pretrained_bert_matches_original_embedding_http_transcripts",
+      "line": 373,
+      "attributes": [
+        "#[test]",
+        "#[ignore = \"requires the hash-pinned BGE model; set LLAMA_TEST_BERT_MODEL and run --release --ignored --nocapture\"]"
+      ],
+      "source": {
+        "path": "C:\\Users\\adyba\\rust-llama\\crates\\llama-server\\tests\\embedding_http.rs",
+        "bytes": 15071,
+        "sha256": "ff01c22b7433ae7b14badc309cf36163ae130d4c038262c88576a5fec8903a54"
+      }
+    },
+    {
+      "path": "crates/inference/tests/native_reference.rs",
+      "name": "trained_stories260k_full_logits_greedy_ids_and_text",
+      "line": 150,
+      "attributes": [
+        "#[test]",
+        "#[ignore = \"requires hash-pinned external stories260K.gguf; set LLAMA_TEST_MODEL and run --ignored --nocapture\"]"
+      ],
+      "source": {
+        "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\native_reference.rs",
+        "bytes": 65793,
+        "sha256": "84f78a6c4e1be314cd5181027bde245bb6a52f5ff8b88af1b4b836ef0f3fa7ad"
+      }
+    },
+    {
+      "path": "crates/inference/tests/native_reference.rs",
+      "name": "trained_stories15m_q4_full_logits_greedy_ids_and_text",
+      "line": 247,
+      "attributes": [
+        "#[test]",
+        "#[ignore = \"requires hash-pinned external stories15M-q4_0.gguf; set LLAMA_TEST_Q4_MODEL and run --release --ignored --nocapture\"]"
+      ],
+      "source": {
+        "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\native_reference.rs",
+        "bytes": 65793,
+        "sha256": "84f78a6c4e1be314cd5181027bde245bb6a52f5ff8b88af1b4b836ef0f3fa7ad"
+      }
+    },
+    {
+      "path": "crates/inference/tests/native_reference.rs",
+      "name": "trained_smollm2_bpe_q4_k_full_logits_greedy_ids_and_text",
+      "line": 393,
+      "attributes": [
+        "#[test]",
+        "#[ignore = \"requires hash-pinned external SmolLM2-135M-Q4_K_M.gguf; set LLAMA_TEST_BPE_MODEL and run --release --ignored --nocapture\"]"
+      ],
+      "source": {
+        "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\native_reference.rs",
+        "bytes": 65793,
+        "sha256": "84f78a6c4e1be314cd5181027bde245bb6a52f5ff8b88af1b4b836ef0f3fa7ad"
+      }
+    },
+    {
+      "path": "crates/inference/tests/native_reference.rs",
+      "name": "trained_mamba130m_full_logits_greedy_ids_and_text",
+      "line": 620,
+      "attributes": [
+        "#[test]",
+        "#[ignore = \"requires hash-pinned external mamba-130m-hf.f16.gguf; set LLAMA_TEST_MAMBA_MODEL and run --release --ignored --nocapture\"]"
+      ],
+      "source": {
+        "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\native_reference.rs",
+        "bytes": 65793,
+        "sha256": "84f78a6c4e1be314cd5181027bde245bb6a52f5ff8b88af1b4b836ef0f3fa7ad"
+      }
+    },
+    {
+      "path": "crates/inference/tests/native_reference.rs",
+      "name": "trained_qwen2_05b_q4_k_full_logits_greedy_ids_and_text",
+      "line": 778,
+      "attributes": [
+        "#[test]",
+        "#[ignore = \"requires hash-pinned external Qwen2.5-0.5B Q4_K_M; set LLAMA_TEST_QWEN2_MODEL and run --release --ignored --nocapture\"]"
+      ],
+      "source": {
+        "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\native_reference.rs",
+        "bytes": 65793,
+        "sha256": "84f78a6c4e1be314cd5181027bde245bb6a52f5ff8b88af1b4b836ef0f3fa7ad"
+      }
+    }
+  ],
+  "selected_before": [
+    {
+      "path": "crates/inference/tests/bert_reference.rs",
+      "name": "trained_bert_full_sequence_and_all_pooling_modes"
+    },
+    {
+      "path": "crates/inference/tests/bert_reference.rs",
+      "name": "big_endian_bert_preserves_the_same_native_model_outputs"
+    },
+    {
+      "path": "crates/inference/tests/gpt2.rs",
+      "name": "official_gpt2_f16_matches_original_native_profile"
+    },
+    {
+      "path": "crates/inference/tests/gptneox.rs",
+      "name": "official_pythia_14m_f16_matches_original_native_profile"
+    },
+    {
+      "path": "crates/inference/tests/phi.rs",
+      "name": "pretrained_phi2_f16_matches_original_native_profile"
+    },
+    {
+      "path": "crates/inference/tests/phi.rs",
+      "name": "pretrained_phi2_q8_matches_original_native_profile"
+    },
+    {
+      "path": "crates/inference/tests/phi.rs",
+      "name": "pretrained_phi3_q4_k_m_matches_original_native_profile"
+    },
+    {
+      "path": "crates/inference/tests/qwen3.rs",
+      "name": "official_qwen3_q8_matches_original_native_profile"
+    },
+    {
+      "path": "crates/llama-server/tests/cuda_http.rs",
+      "name": "cuda_http_qwen2_f16_matches_original"
+    },
+    {
+      "path": "crates/llama-server/tests/cuda_http.rs",
+      "name": "cuda_http_qwen2_q8_matches_original"
+    },
+    {
+      "path": "crates/llama-server/tests/cuda_http.rs",
+      "name": "cuda_http_qwen3_q8_matches_original"
+    },
+    {
+      "path": "crates/llama-server/tests/embedding_http.rs",
+      "name": "pretrained_bert_matches_original_embedding_http_transcripts"
+    },
+    {
+      "path": "crates/inference/tests/native_reference.rs",
+      "name": "trained_stories260k_full_logits_greedy_ids_and_text"
+    },
+    {
+      "path": "crates/inference/tests/native_reference.rs",
+      "name": "trained_stories15m_q4_full_logits_greedy_ids_and_text"
+    },
+    {
+      "path": "crates/inference/tests/native_reference.rs",
+      "name": "trained_smollm2_bpe_q4_k_full_logits_greedy_ids_and_text"
+    },
+    {
+      "path": "crates/inference/tests/native_reference.rs",
+      "name": "trained_mamba130m_full_logits_greedy_ids_and_text"
+    },
+    {
+      "path": "crates/inference/tests/native_reference.rs",
+      "name": "trained_qwen2_05b_q4_k_full_logits_greedy_ids_and_text"
+    }
+  ],
+  "selected_after": [
+    {
+      "path": "crates/inference/tests/bert_reference.rs",
+      "name": "trained_bert_full_sequence_and_all_pooling_modes"
+    },
+    {
+      "path": "crates/inference/tests/bert_reference.rs",
+      "name": "big_endian_bert_preserves_the_same_native_model_outputs"
+    },
+    {
+      "path": "crates/inference/tests/gpt2.rs",
+      "name": "official_gpt2_f16_matches_original_native_profile"
+    },
+    {
+      "path": "crates/inference/tests/gptneox.rs",
+      "name": "official_pythia_14m_f16_matches_original_native_profile"
+    },
+    {
+      "path": "crates/inference/tests/qwen3.rs",
+      "name": "official_qwen3_q8_matches_original_native_profile"
+    },
+    {
+      "path": "crates/llama-server/tests/embedding_http.rs",
+      "name": "pretrained_bert_matches_original_embedding_http_transcripts"
+    },
+    {
+      "path": "crates/inference/tests/native_reference.rs",
+      "name": "trained_stories260k_full_logits_greedy_ids_and_text"
+    },
+    {
+      "path": "crates/inference/tests/native_reference.rs",
+      "name": "trained_stories15m_q4_full_logits_greedy_ids_and_text"
+    },
+    {
+      "path": "crates/inference/tests/native_reference.rs",
+      "name": "trained_smollm2_bpe_q4_k_full_logits_greedy_ids_and_text"
+    },
+    {
+      "path": "crates/inference/tests/native_reference.rs",
+      "name": "trained_mamba130m_full_logits_greedy_ids_and_text"
+    },
+    {
+      "path": "crates/inference/tests/native_reference.rs",
+      "name": "trained_qwen2_05b_q4_k_full_logits_greedy_ids_and_text"
+    }
+  ],
+  "removed": [
+    {
+      "path": "crates/inference/tests/phi.rs",
+      "name": "pretrained_phi2_f16_matches_original_native_profile",
+      "line": 889,
+      "attributes": [
+        "#[test]",
+        "#[ignore = \"requires pinned official Phi-2 F16 via LLAMA_TEST_PHI2_F16_MODEL and 16 GiB decoded-weight budget\"]"
+      ],
+      "source": {
+        "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\phi.rs",
+        "bytes": 34207,
+        "sha256": "dbb42212ae13728838bd24e695920dc91bc424f26753220e32dd224f7a5fd291"
+      }
+    },
+    {
+      "path": "crates/inference/tests/phi.rs",
+      "name": "pretrained_phi2_q8_matches_original_native_profile",
+      "line": 894,
+      "attributes": [
+        "#[test]",
+        "#[ignore = \"requires pinned official Phi-2 Q8_0 via LLAMA_TEST_PHI2_Q8_MODEL and 16 GiB decoded-weight budget\"]"
+      ],
+      "source": {
+        "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\phi.rs",
+        "bytes": 34207,
+        "sha256": "dbb42212ae13728838bd24e695920dc91bc424f26753220e32dd224f7a5fd291"
+      }
+    },
+    {
+      "path": "crates/inference/tests/phi.rs",
+      "name": "pretrained_phi3_q4_k_m_matches_original_native_profile",
+      "line": 899,
+      "attributes": [
+        "#[test]",
+        "#[ignore = \"requires pinned official Phi-3 Q4_K_M via LLAMA_TEST_PHI3_MODEL and 16 GiB decoded-weight budget\"]"
+      ],
+      "source": {
+        "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\phi.rs",
+        "bytes": 34207,
+        "sha256": "dbb42212ae13728838bd24e695920dc91bc424f26753220e32dd224f7a5fd291"
+      }
+    },
+    {
+      "path": "crates/llama-server/tests/cuda_http.rs",
+      "name": "cuda_http_qwen2_f16_matches_original",
+      "line": 206,
+      "attributes": [
+        "#[test]",
+        "#[ignore = \"requires CUDA and pinned LLAMA_TEST_QWEN2_F16_MODEL\"]"
+      ],
+      "source": {
+        "path": "C:\\Users\\adyba\\rust-llama\\crates\\llama-server\\tests\\cuda_http.rs",
+        "bytes": 9380,
+        "sha256": "dd6b96c12ce85dc83353e53061acc31a4f4b405f3d04d236f861ee6146eb39d7"
+      }
+    },
+    {
+      "path": "crates/llama-server/tests/cuda_http.rs",
+      "name": "cuda_http_qwen2_q8_matches_original",
+      "line": 212,
+      "attributes": [
+        "#[test]",
+        "#[ignore = \"requires CUDA and pinned LLAMA_TEST_QWEN2_Q8_MODEL\"]"
+      ],
+      "source": {
+        "path": "C:\\Users\\adyba\\rust-llama\\crates\\llama-server\\tests\\cuda_http.rs",
+        "bytes": 9380,
+        "sha256": "dd6b96c12ce85dc83353e53061acc31a4f4b405f3d04d236f861ee6146eb39d7"
+      }
+    },
+    {
+      "path": "crates/llama-server/tests/cuda_http.rs",
+      "name": "cuda_http_qwen3_q8_matches_original",
+      "line": 218,
+      "attributes": [
+        "#[test]",
+        "#[ignore = \"requires CUDA and pinned LLAMA_TEST_QWEN3_MODEL\"]"
+      ],
+      "source": {
+        "path": "C:\\Users\\adyba\\rust-llama\\crates\\llama-server\\tests\\cuda_http.rs",
+        "bytes": 9380,
+        "sha256": "dd6b96c12ce85dc83353e53061acc31a4f4b405f3d04d236f861ee6146eb39d7"
+      }
+    }
+  ],
+  "counts": {
+    "ignored_inventory": 22,
+    "selected_before": 17,
+    "selected_after": 11,
+    "new_phi_prerequisites_removed": 3,
+    "new_cuda_prerequisites_removed": 3
+  },
+  "no_required_cpu_coverage_dropped": true,
+  "reason": "The exact newly excluded cohort is three Phi model tests and three CUDA HTTP tests whose prerequisites are absent from the hosted CPU job. Every other previously selected CPU test remains selected. The concurrency flag serializes execution only. Ordinary debug/release, dedicated Qwen/GPT/BLOOM/StarCoder jobs and the native C encoder command remain byte-identical. Explicit Hermes Phi/CUDA acceptance remains required and is not replaced by this CI selection.",
+  "source_files": [
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\src\\bert_loader.rs",
+      "bytes": 9251,
+      "sha256": "b9797917d1e435c59c90416bdb5914e4638565a863b7c3199030171fb08d4070"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\src\\bloom_loader.rs",
+      "bytes": 6825,
+      "sha256": "70d2753066e8a354475b9ac4635518c090a36b9bf9fe153cf6b879d2788f9300"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\src\\falcon_loader.rs",
+      "bytes": 7082,
+      "sha256": "6a59b9a79c66b2a4dfc184791c131c24c44cb08a45b765f0d2a2a647c953e7ab"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\src\\gpt2_loader.rs",
+      "bytes": 6777,
+      "sha256": "8ab6b5a97cb9a9b47da48bae7193693f6739a0a5cc98edb997ad44f9d5d77159"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\src\\gptneox_loader.rs",
+      "bytes": 7231,
+      "sha256": "e389df177eb6566917cf607580b26215e14aded3b5f56dead474031457646813"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\src\\lib.rs",
+      "bytes": 17209,
+      "sha256": "b95d340268cb9cc616bab59a9f51555a95bf697944c7a0c8efda3851e605ddb4"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\src\\loader.rs",
+      "bytes": 16318,
+      "sha256": "e33fda1f2e6a9e7b8568fb5daf94339895a4b63420234a0f0422cb5b9b089e94"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\src\\mamba_loader.rs",
+      "bytes": 6791,
+      "sha256": "f750927053441a21c9769dae3e82f3c2338ee43c014ab607891f3191ef548ee7"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\src\\phi_loader.rs",
+      "bytes": 12922,
+      "sha256": "8421b3f6e2d78a06a24d8f436b447677dd47b101473c7ef3a3a88c17cc6f08e5"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\src\\qwen2_loader.rs",
+      "bytes": 7549,
+      "sha256": "36c1bb7d35d43cbfc98d3672349f4445385024b37f0ff08c5ceaffbdc2f6bedf"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\src\\qwen3_loader.rs",
+      "bytes": 10591,
+      "sha256": "2611a3c832d8a6ec7ab3c7030cc3c5b7e859be5de464c0a4142f2399992050e2"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\src\\session.rs",
+      "bytes": 3373,
+      "sha256": "4a39bc82882f8cbe6e521a24c6f7659c064aba10fba085a0690ac18ab408ba7e"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\src\\starcoder2_loader.rs",
+      "bytes": 9506,
+      "sha256": "c37e8417d8dc3e18f2ba95bd9e724b08b11269e68a8bb85bdf7c55fe25e55bcb"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\src\\starcoder_loader.rs",
+      "bytes": 6835,
+      "sha256": "34de4d1ff55a4035a39cd75b2a53ae5826452df5f094ee457a6421eb37dc5c8f"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\src\\stream.rs",
+      "bytes": 4766,
+      "sha256": "4e81e9f4570e6d0d65a017e4c91a3ee596ae667719ee714bd33d86f795f1a6d3"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\bert_defaults.rs",
+      "bytes": 4659,
+      "sha256": "ccdaf9fbe9ac93c500b78d2cc1f2878d225a68653319c7d1846f1a9e30df41dd"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\bert_reference.rs",
+      "bytes": 6399,
+      "sha256": "e9126626bcd344092212cc29bfb0e820ed5ef4670b19efe4aba676806e4eb5e2"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\bloom.rs",
+      "bytes": 29619,
+      "sha256": "20224945819fa575385dc0d2d3582a9062804e707c303a25ada8015206751d59"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\falcon.rs",
+      "bytes": 25005,
+      "sha256": "7d098bb16569a1e747998881c997dfa9008adf4f8069977d697f0bdc95081124"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\generation_session.rs",
+      "bytes": 3186,
+      "sha256": "0bb5e0b05db6f4bbfbebe5cbd7b7ba5f2211214376812322c84bd5644acd495d"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\gpt2.rs",
+      "bytes": 22996,
+      "sha256": "8769c738ff429b9b287f1018fbe858de0edaf4806368728d077ee4f36c503b6b"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\gptneox.rs",
+      "bytes": 23869,
+      "sha256": "ee4ca548886a0f701190da59e845be67953df6dd04cc4a3bb58038041ab5b680"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\mamba_loader.rs",
+      "bytes": 10503,
+      "sha256": "500780d80c5a614670935c6606ccadf0b0b56a7a7c2899d15efcea274ad0c989"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\phi.rs",
+      "bytes": 34207,
+      "sha256": "dbb42212ae13728838bd24e695920dc91bc424f26753220e32dd224f7a5fd291"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\qwen2_loader.rs",
+      "bytes": 11022,
+      "sha256": "73be511abee23ccbffa32c88148134500010fd7101a2a58d70a4fb7bdeee1f71"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\qwen3.rs",
+      "bytes": 24004,
+      "sha256": "123711ca2f523d63e22a6ffdf3bc36c137c7a53a92ecd41b362002be148ffdc7"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\shards.rs",
+      "bytes": 25851,
+      "sha256": "08cff25e1d9e075d1c386aa9a0cb9303e08e3e2fa2321e4176255ac879d1b69b"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\starcoder.rs",
+      "bytes": 29505,
+      "sha256": "1c4310704688b62811d1f1391a8d3bfc08618b9f59a36e61262377ec3f1459e0"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\support\\native_profile.rs",
+      "bytes": 572,
+      "sha256": "53d80d5de601b9bfdf61342ff3145d0700a16cd8d7320a5732aa62584cd8ca93"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\llama-server\\src\\client.rs",
+      "bytes": 1763,
+      "sha256": "8766594a9e52f7f21a0460c4d1f4ad6c8cbade38b101a5df8024a700c0c7bbce"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\llama-server\\src\\cuda.rs",
+      "bytes": 40831,
+      "sha256": "3e86dc73cd97cd325ba8d585461fa801e141b0dbd6c9b39c4367c5e44ea9388a"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\llama-server\\src\\embedding.rs",
+      "bytes": 17696,
+      "sha256": "3e8efc20b0c4d98f565be6f53de88140306b599c7bd0e83bb924e231aeeaaacf"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\llama-server\\src\\http.rs",
+      "bytes": 15965,
+      "sha256": "642c0371781f1e3356f89b3348fd2993aa01d3306d2f60f64e34e593a47669ed"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\llama-server\\src\\lib.rs",
+      "bytes": 948,
+      "sha256": "ef5d7be0c7836acaef51c269801f7201b92b40d555297296347d9f5bb72f6fe5"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\llama-server\\src\\main.rs",
+      "bytes": 9732,
+      "sha256": "9e400e69df97add160d97753855342e80e6f4d68f55c579a4e8a7f6630b51a1e"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\llama-server\\src\\provider.rs",
+      "bytes": 7764,
+      "sha256": "ba67c2b5b32404d2def05a614b78414f1b48cf1a31e56272e6de50872798e73f"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\llama-server\\src\\runtime.rs",
+      "bytes": 16391,
+      "sha256": "3a4096edf57becf32986275a1531fe89899bfeada55ed787533a11ab2495c9f4"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\llama-server\\src\\server.rs",
+      "bytes": 63359,
+      "sha256": "2c5bb7b0f6c6dc75362981a76910e5f177f74ab91fb510f5b6e5406cbb5dfca9"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\llama-server\\src\\stream.rs",
+      "bytes": 18776,
+      "sha256": "1201510a967333307d787bfd14095247dfebc617687973d0174781240594583d"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\llama-server\\tests\\cuda_http.rs",
+      "bytes": 9380,
+      "sha256": "dd6b96c12ce85dc83353e53061acc31a4f4b405f3d04d236f861ee6146eb39d7"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\llama-server\\tests\\cuda_options.rs",
+      "bytes": 2473,
+      "sha256": "8d73390df1b41af3b0f60c3073b0d4653366d3cf216ee79191bce3d79fbad579"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\llama-server\\tests\\embedding_http.rs",
+      "bytes": 15071,
+      "sha256": "ff01c22b7433ae7b14badc309cf36163ae130d4c038262c88576a5fec8903a54"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\llama-server\\tests\\embedding_lifecycle.rs",
+      "bytes": 14188,
+      "sha256": "a91d2c45b52be699504b3e37f2c3e6e2cb36768f8cbd01a5d00f3b8f886e3418"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\llama-server\\tests\\tcp.rs",
+      "bytes": 34433,
+      "sha256": "46bfc367daa01e3c0f3a9e66c803370a6f0fbad9c7178f70fe2876875753e650"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\inference\\tests\\native_reference.rs",
+      "bytes": 65793,
+      "sha256": "84f78a6c4e1be314cd5181027bde245bb6a52f5ff8b88af1b4b836ef0f3fa7ad"
+    }
+  ]
+}

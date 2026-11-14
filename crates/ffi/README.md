@@ -169,8 +169,16 @@ data/pieces/tokenization with a checked diagnostic instead of the native abort.
 Dense F32/F16 memory manipulation and frozen state/session formats are implemented
 as described in STATE.md. BACKEND_SAMPLING.md adds the bounded CPU context-sampling
 prefix/suffix contract. Recurrent native caches, unsupported backend sampler
-stages, other encoder architectures and model saving remain absent. Context performance
+stages and other encoder architectures remain absent. Context performance
 and dense warmup are covered in CONTEXT_PERFORMANCE.md.
+
+`llama_model_save_to_file` supports the fully loaded dense Llama and BERT
+models already admitted by this C API. [MODEL_SAVE.md](MODEL_SAVE.md) describes
+canonical output, owned weights and atomic publication. The frozen BERT saver
+omits the token embedding tensor, so its output cannot reload; Rust preserves
+that behavior. Vocabulary-only models and nonempty UGM character maps are
+checked save errors that preserve the destination. Saving does not broaden
+model-loading admission.
 ADAPTERS.md documents the owned LoRA loader and control-vector application.
 CHAT.md documents byte-oriented custom/built-in template application and its limits.
 

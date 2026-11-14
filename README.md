@@ -39,7 +39,7 @@ On PowerShell, put the command on one line. Generated text is written to stdout;
 
 The high-level generation loader supports dense `llama` models with native SPM or BPE tokenization, full adjacent-pair RoPE without scaling, and F32 KV storage. Dense `qwen2` models add half-pair NeoX RoPE, separate or fused Q/K/V projections, source bias handling, and tied or separate output weights. Dense `qwen3` adds independent attention head width and learned per-head Q/K RMS normalization before full-head NeoX RoPE. Dense `gpt2` adds learned position embeddings and biased affine-LayerNorm blocks; dense `gptneox` adds partial NeoX RoPE and the original parallel or sequential residual order. See the [GPT-2](docs/GPT2_IMPLEMENTATION.md) and [GPT-NeoX](docs/GPTNEOX_IMPLEMENTATION.md) contracts for supported variants. Dense `bloom` models use fused QKV, affine input/final LayerNorm and ALiBi attention without RoPE; [the BLOOM contract](docs/bloom-inference.md) records supported head and output variants. Dense `falcon` models add fused QKV, full-head NeoX RoPE, optional second affine normalization and parallel GELU feed-forward execution; [the Falcon contract](docs/falcon-inference.md) records its exact graph and fixture boundaries. It also loads Mamba-1 GGUF models with causal convolution, selective recurrent state, optional dt/B/C RMS normalization and tied or separate output weights. Matrix arithmetic implements all 29 weight types in the frozen scalar CPU dot contract, including the K, IQ, ternary and FP4 formats; the [quantization documentation](crates/quant/README.md) lists the precise formats. Unsupported architecture features return an error. A decoder or kernel alone does not establish all-model quality or performance parity.
 
-The runtime retains decoded F32 weights for row access and original packed bytes for native quantized matrix arithmetic. The default decoded-weight budget is 2 GiB; packed storage and runtime/cache allocations are additional. The default context bound is 1,024 tokens and is capped to the model's training limit. Both applications accept the first file of a supported GGUF shard set and automatically discover its declared siblings. The Rust API also accepts explicit ordered paths with cumulative parser limits. Both applications accept `--ctx-size` and `--max-weight-mib`; the pinned Qwen2.5-0.5B Q4_K_M and Qwen3-0.6B Q8_0 corpora use `--max-weight-mib 3072` because their decoded F32 row caches exceed 2 GiB. The official BLOOM-560M F16 and Q8_0 replays use `--max-weight-mib 4096`. These are explicit allocation bounds, not total process memory limits. CPU is the default backend. The CLI's `generate` and `logits` commands can select `--backend cuda` for single-sequence dense Llama, Qwen2 or Qwen3 with F32, F16, Q4_0 or Q8_0 matrices and F32 KV storage. `--device` selects the CUDA ordinal, and `--max-gpu-mib` bounds requested CUDA buffer lengths. Host decoded and packed weights remain retained; driver/context overhead is additional. [The CUDA contract](docs/CUDA_RUNTIME.md) records execution, state, resource and comparison boundaries. Other model, format and backend configurations retain explicit unsupported errors.
+The runtime retains decoded F32 weights for row access and original packed bytes for native quantized matrix arithmetic. F16 matrix multiplication now reuses that existing exact decoded cache while preserving the frozen scalar F32-product/F64-accumulation order; the optimization adds no retained weight allocation and does not alter other dtype dispatch. The default decoded-weight budget is 2 GiB; packed storage and runtime/cache allocations are additional. The default context bound is 1,024 tokens and is capped to the model's training limit. Both applications accept the first file of a supported GGUF shard set and automatically discover its declared siblings. The Rust API also accepts explicit ordered paths with cumulative parser limits. Both applications accept `--ctx-size` and `--max-weight-mib`; the pinned Qwen2.5-0.5B Q4_K_M and Qwen3-0.6B Q8_0 corpora use `--max-weight-mib 3072` because their decoded F32 row caches exceed 2 GiB. The official BLOOM-560M F16 and Q8_0 replays use `--max-weight-mib 4096`. These are explicit allocation bounds, not total process memory limits. CPU is the default backend. The CLI's `generate` and `logits` commands can select `--backend cuda` for single-sequence dense Llama, Qwen2 or Qwen3 with F32, F16, Q4_0 or Q8_0 matrices and F32 KV storage. `--device` selects the CUDA ordinal, and `--max-gpu-mib` bounds requested CUDA buffer lengths. Host decoded and packed weights remain retained; driver/context overhead is additional. [The CUDA contract](docs/CUDA_RUNTIME.md) records execution, state, resource and comparison boundaries. Other model, format and backend configurations retain explicit unsupported errors.
 
 Dense `starcoder` models add learned position embeddings, fused QKV and
 sequential affine-LayerNorm/GELU blocks. Dense `starcoder2` models use full-head
@@ -209,6 +209,43 @@ Rust preserves those original bytes. Saving does not extend model admission.
 Detailed support boundaries are in the crate READMEs and [PORT_STATUS.md](docs/PORT_STATUS.md). Numeric registries, backend probes and example programs are not counted as complete implementations.
 
 ## Independent comparisons
+
+The current continuation adds Phi-2/Phi-3 CPU graphs and checkpoint conversion,
+CUDA-backed HTTP/SSE generation, canonical C model saving, and an exact F16
+weight-dot cache optimization. Thirteen model families have admitted execution
+slices. Phi structural acceptance compares 1,695,472 bit-identical F32 values
+and 882 exact greedy IDs per host. The three unchanged pretrained Phi models
+compare 2,995,392 values/35 IDs on MSVC and 3,027,456 values/36 IDs on GNU;
+the original hosts have a recorded EOS difference. Official Phi-2 complete
+F16/Q8_0/auto conversions are exact; Phi-3 HF conversion retains synthetic-weight
+and official-sidecar coverage. See [the current evidence index](evidence/2026-11-14/continued-port/README.md).
+
+The merged runs pass **801 Windows MSVC / 805 Linux GNU ordinary tests per
+debug/release profile**, with zero failures, 56 explicit ignored prerequisites
+and 153 result suites. Separate runs execute 19 pretrained inference/server
+tests, one native BERT test and three CUDA HTTP tests per host, plus the named
+checkpoint conversions and original-header C clients. Actual debug/release
+server executables also pass HTTP/SSE and startup-rejection checks. The same
+four libraries expose **249 frozen functions plus four extensions**. All
+**1,229 fixture files / 1,240 declarations / 33 manifests** are verified.
+The complete port still has twenty open mandatory gates.
+
+The Windows debug chain preserves a failed initial smoke inventory check,
+updates only its stale expectation from eleven to thirteen families, and
+retains twelve fully completed packages before rerunning the complete remaining
+workspace. The aggregate exactly matches the full release result. The receipt
+index binds this correction, both hosts' execution inputs, build artifacts,
+raw logs and reference identities. Runtime test compilation regenerated release
+server outputs; the preserved failed wrapper check is distinct from the complete
+successful native tests. A subsequent Cargo JSON binding records final server
+identities and verifies all four C libraries unchanged. Actual CLI checks use
+those final executable identities. After native acceptance, one reviewed CI
+command change excludes only the three large Phi and three CUDA HTTP
+prerequisites from the hosted CPU job, retains its eleven CPU cases and runs
+them serially. Native acceptance explicitly runs the excluded prerequisites
+with models/hardware present. The transition preserves before/after source
+manifests; implementation and numerical fixtures are unchanged. The older
+dated results below retain their original counts and scope.
 
 The earlier 14 November checkpoint added StarCoder and StarCoder2 CPU execution and
 HF conversion, Qwen2/Qwen3 CUDA graphs, and eight sampled-output C API exports.
@@ -419,7 +456,7 @@ cargo xtask fixtures
 
 Windows and Linux CI run these checks and separately download hash-pinned F32, Q4_0, BPE/Q4_K_M, Qwen2, Qwen3, Mamba-1 and BERT model inputs for explicit numerical comparisons. CI also downloads exact official GPT-2 and Pythia Safetensors revisions and uses the Rust xtask preparer to reconstruct pinned GGUF inputs for inference tests.
 
-Separate conversion jobs verify every input hash and complete outputs for Qwen, GPT and BLOOM checkpoints. BLOOM jobs reuse their exact F16/Q8_0 conversions for independent inference replay on each host. The general converter admits Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder and StarCoder2. StarCoder has unchanged pretrained F16/Q8_0/auto complete-file acceptance; StarCoder2 conversion has synthetic weights and pinned official sidecar acceptance, independently of its pretrained GGUF runtime coverage. Falcon's independent synthetic conversion corpus and official tokenizer sidecars do not establish pretrained Falcon weight acceptance. Its GPT test preserves the original official GPT-2 rejection and separately verifies the disclosed test derivative; [GPT_HF_CONVERSION.md](docs/GPT_HF_CONVERSION.md) records that boundary. Hardware/vendor tests retain their own explicit prerequisites. Exact numerical claims apply to the corresponding measured original profiles; portable error budgets remain available for unverified targets. See [inference fixtures](fixtures/inference/README.md), [quant validation](crates/quant/README.md), [tensor validation](crates/tensor/README.md) and [xtask commands](xtask/README.md).
+Separate conversion jobs verify every input hash and complete outputs for Qwen, GPT and BLOOM checkpoints. BLOOM jobs reuse their exact F16/Q8_0 conversions for independent inference replay on each host. The general converter admits Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Phi-2 and Phi-3. Fresh native Phi-2 full-checkpoint conversion acceptance is recorded separately on Windows and GNU; the large Phi models retain external high-memory prerequisites rather than ordinary CI downloads. StarCoder has unchanged pretrained F16/Q8_0/auto complete-file acceptance; StarCoder2 conversion has synthetic weights and pinned official sidecar acceptance, independently of its pretrained GGUF runtime coverage. Falcon's independent synthetic conversion corpus and official tokenizer sidecars do not establish pretrained Falcon weight acceptance. Its GPT test preserves the original official GPT-2 rejection and separately verifies the disclosed test derivative; [GPT_HF_CONVERSION.md](docs/GPT_HF_CONVERSION.md) records that boundary. Hardware/vendor tests retain their own explicit prerequisites. Exact numerical claims apply to the corresponding measured original profiles; portable error budgets remain available for unverified targets. See [inference fixtures](fixtures/inference/README.md), [quant validation](crates/quant/README.md), [tensor validation](crates/tensor/README.md) and [xtask commands](xtask/README.md).
 
 With the frozen source extracted separately:
 

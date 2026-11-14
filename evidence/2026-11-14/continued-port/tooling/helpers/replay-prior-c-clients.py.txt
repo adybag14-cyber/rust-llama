@@ -1,0 +1,426 @@
+#!/usr/bin/env python3
+"""Replay retained batch and sampler-performance original-header clients against native Rust libraries.
+
+Usage: python replay-prior-c-clients.py REPO TARGET OUT
+Alternatively set C_REPLAY_REPO, C_REPLAY_TARGET, and C_REPLAY_OUT.
+The output directory must not already exist. No source files are modified and no
+build is started. Windows/MSVC and Linux/GNU use their respective sealed callers.
+"""
+from pathlib import Path
+import argparse
+import datetime
+import hashlib
+import json
+import math
+import os
+import re
+import struct
+import subprocess
+import sys
+import time
+
+BASE = Path(__file__).resolve().parent.parent / "continue-20261111"
+WINDOWS = os.name == "nt"
+HOST = "windows" if WINDOWS else "linux"
+BASELINE = "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122"
+PINNED = {
+    "fixtures/ffi/batch-ext/provenance.json": {
+        "bytes": 5696,
+        "sha256": "2c1972c8545767f4b28659fb9115be53b3a30182fabab436be33e5cc8323cc12",
+    },
+    "fixtures/ffi/sampler-perf/provenance.json": {
+        "bytes": 11302,
+        "sha256": "dd6ade5c580838ee82cd03771f4ed8a0fd10358f1fda4d5121278517832d2a1f",
+    },
+    "evidence/2026-11-11/c-sampler-perf/windows/exports.json": {
+        "bytes": 16843,
+        "sha256": "3c86fe2b66a1b01c37727aee159c1c922be38edd093e84eefbc0293c429d8da3",
+    },
+}
+
+
+def require(condition, message):
+    if not condition:
+        raise AssertionError(message)
+
+
+def identity(path):
+    digest = hashlib.sha256()
+    size = 0
+    with Path(path).open("rb") as stream:
+        while block := stream.read(1024 * 1024):
+            digest.update(block)
+            size += len(block)
+    return {"bytes": size, "sha256": digest.hexdigest()}
+
+
+def load(path):
+    def invalid(value):
+        raise ValueError("nonfinite JSON constant: " + value)
+    return json.loads(Path(path).read_bytes(), parse_constant=invalid)
+
+
+def write_json(path, value):
+    path = Path(path)
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_bytes((json.dumps(value, indent=2, allow_nan=False) + "\n").encode())
+    temporary.replace(path)
+
+
+def exact(got, expected, location="$"):
+    require(type(got) is type(expected),
+            f"{location}: JSON type {type(got).__name__} != {type(expected).__name__}")
+    if isinstance(expected, dict):
+        require(got.keys() == expected.keys(), f"{location}: keys differ")
+        for key in expected:
+            exact(got[key], expected[key], location + "/" + key)
+    elif isinstance(expected, list):
+        require(len(got) == len(expected), f"{location}: length differs")
+        for index, (a, b) in enumerate(zip(got, expected)):
+            exact(a, b, location + "/" + str(index))
+    elif isinstance(expected, float):
+        require(struct.pack("<d", got) == struct.pack("<d", expected),
+                f"{location}: float bits differ: {got!r} != {expected!r}")
+    else:
+        require(got == expected, f"{location}: {got!r} != {expected!r}")
+
+
+def expand_batch(value, pool):
+    counts = {"cases": len(value["cases"]), "process_calls": 0,
+              "successful_process_calls": 0, "exact_logit_words": 0,
+              "exact_embedding_words": 0, "exact_state_bytes": 0}
+
+    def region(spec, width):
+        require(type(spec) is list and len(spec) == 2, "invalid compact region")
+        start, count = spec
+        require(type(start) is int and type(count) is int
+                and start >= 0 and count >= 0
+                and start + count * width <= len(pool), "compact region out of bounds")
+        return pool[start:start + count * width]
+
+    for case in value["cases"]:
+        for event in case["events"]:
+            if not isinstance(event, dict) or "code" not in event:
+                continue
+            counts["process_calls"] += 1
+            if event["code"] != 0:
+                continue
+            counts["successful_process_calls"] += 1
+            for name in ("logits", "embeddings"):
+                reconstructed = []
+                for spec in event[name]:
+                    if spec is None:
+                        reconstructed.append(None)
+                    else:
+                        raw = region(spec, 4)
+                        reconstructed.append(list(struct.unpack("<" + str(len(raw) // 4) + "I", raw)))
+                        key = "exact_logit_words" if name == "logits" else "exact_embedding_words"
+                        counts[key] += len(raw) // 4
+                event[name] = reconstructed
+            raw = region(event["state"], 1)
+            event["state"] = list(raw)
+            counts["exact_state_bytes"] += len(raw)
+    require((counts["cases"], counts["process_calls"], counts["successful_process_calls"],
+             counts["exact_logit_words"], counts["exact_state_bytes"])
+            == (279, 395, 386, 640000, 86694), "sealed batch corpus shape changed")
+    return value, counts
+
+
+def exports(path, destination):
+    """Read the complete PE name table or the GNU ELF defined dynamic llama symbols."""
+    if WINDOWS:
+        data = path.read_bytes()
+        u16 = lambda at: struct.unpack_from("<H", data, at)[0]
+        u32 = lambda at: struct.unpack_from("<I", data, at)[0]
+        pe = u32(0x3c)
+        require(data[pe:pe + 4] == b"PE\0\0" and u16(pe + 4) == 0x8664, "not x64 PE")
+        opt = pe + 24
+        require(u16(opt) == 0x20b, "not PE32+")
+        sections = []
+        start = opt + u16(pe + 20)
+        for index in range(u16(pe + 6)):
+            at = start + 40 * index
+            vs, va, rs, raw = struct.unpack_from("<IIII", data, at + 8)
+            sections.append((va, max(vs, rs), raw))
+
+        def offset(rva):
+            for va, size, raw in sections:
+                if va <= rva < va + size:
+                    return raw + rva - va
+            raise AssertionError("PE RVA outside sections: " + str(rva))
+
+        export = offset(u32(opt + 112))
+        count = u32(export + 24)
+        names = offset(u32(export + 32))
+        actual = []
+        for index in range(count):
+            at = offset(u32(names + 4 * index))
+            end = data.index(0, at)
+            actual.append(data[at:end].decode("ascii"))
+    else:
+        result = subprocess.run(["/usr/bin/nm", "-D", "--defined-only", str(path)],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+        (destination / "exports.nm.stdout.log").write_bytes(result.stdout)
+        (destination / "exports.nm.stderr.log").write_bytes(result.stderr)
+        require(result.returncode == 0, "ELF export inspection failed")
+        actual = [line.split()[-1] for line in result.stdout.decode().splitlines()
+                  if line.split() and line.split()[-1].startswith("llama_")]
+    require(len(actual) == len(set(actual)), "duplicate exported symbol")
+    return sorted(actual)
+
+
+def arguments():
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    for name in ("repo", "target", "out"):
+        parser.add_argument(name, nargs="?", default=os.environ.get("C_REPLAY_" + name.upper()))
+    parser.add_argument("--batch-client", default=os.environ.get("C_REPLAY_BATCH_CLIENT"))
+    parser.add_argument("--perf-client", default=os.environ.get("C_REPLAY_PERF_CLIENT"))
+    parser.add_argument("--profiles", nargs="+", choices=("debug", "release"),
+                        default=["debug", "release"])
+    parser.add_argument("--timeout", type=int, default=180,
+                        help="Timeout in seconds for each original-header caller (default: 180)")
+    args = parser.parse_args()
+    for name in ("repo", "target", "out"):
+        if not getattr(args, name):
+            parser.error(name + " is required as an argument or C_REPLAY_" + name.upper())
+        setattr(args, name, Path(getattr(args, name)).resolve())
+    if not 1 <= args.timeout <= 7200:
+        parser.error("--timeout must be between 1 and 7200 seconds")
+    if len(args.profiles) != len(set(args.profiles)):
+        parser.error("--profiles contains duplicates")
+    return args
+
+
+def main():
+    args = arguments()
+    repo, target, out = args.repo, args.target, args.out
+    out.mkdir(parents=True, exist_ok=False)
+    report = {"schema": 1, "status": "running", "host": HOST, "repo": str(repo),
+              "target": str(target), "output": str(out),
+              "started_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+              "driver": identity(__file__), "sealed_inputs": {}, "profiles": {}}
+    guarded = {}
+
+    def save():
+        write_json(out / "report.json", report)
+
+    def seal(path, expected=None):
+        path = Path(path).resolve()
+        actual = identity(path)
+        if expected is not None:
+            wanted = {key: expected[key] for key in ("bytes", "sha256")}
+            require(actual == wanted, "sealed identity mismatch: " + str(path))
+        guarded[str(path)] = actual
+        report["sealed_inputs"][str(path)] = actual
+        return actual
+
+    def guard():
+        for path, expected in guarded.items():
+            require(identity(path) == expected, "input/library drift: " + path)
+
+    def run(label, command, destination):
+        stdout = destination / (label + ".stdout.log")
+        stderr = destination / (label + ".stderr.log")
+        started = time.monotonic()
+        with stdout.open("wb") as so, stderr.open("wb") as se:
+            result = subprocess.run([str(v) for v in command], cwd=repo,
+                                    stdout=so, stderr=se, stdin=subprocess.DEVNULL,
+                                    timeout=args.timeout)
+        row = {"argv": [str(v) for v in command], "exit_code": result.returncode,
+               "elapsed_seconds": round(time.monotonic() - started, 3),
+               "stdout": identity(stdout), "stderr": identity(stderr)}
+        report["profiles"][destination.name][label] = row
+        save()
+        require(result.returncode == 0, label + " failed; inspect " + str(stderr))
+        return row
+
+    save()
+    try:
+        seal(__file__)
+        for relative, expected in PINNED.items():
+            seal(repo / relative, expected)
+        batch_dir = repo / "fixtures/ffi/batch-ext"
+        perf_dir = repo / "fixtures/ffi/sampler-perf"
+        batch_prov = load(batch_dir / "provenance.json")
+        perf_prov = load(perf_dir / "provenance.json")
+        require(batch_prov["baseline_zip_sha256"] == perf_prov["baseline_zip_sha256"]
+                == BASELINE, "baseline identity mismatch")
+        batch_capture = batch_prov["profiles"][HOST]["capture"]
+        perf_capture = perf_prov["profiles"][HOST]
+        perf_capture_step = next(step for step in perf_capture["steps"] if step["name"] == "capture")
+        batch_client = Path(args.batch_client or batch_capture["args"][0]).resolve()
+        perf_client = Path(args.perf_client or perf_capture_step["args"][0]).resolve()
+        seal(batch_client, batch_capture["files"][0])
+        seal(perf_client, perf_capture["inputs"][perf_capture_step["args"][0]])
+        seal(BASE / "batch-oracle/batch-oracle.cpp", batch_prov["harness_source"])
+        perf_source = next(value for key, value in perf_capture["inputs"].items()
+                           if key.replace("\\", "/").endswith("/perf-oracle.cpp"))
+        seal(BASE / "perf-oracle/perf-oracle.cpp", perf_source)
+        model = repo / "fixtures/ffi/native-context-model.gguf"
+        seal(model, batch_capture["files"][2])
+        seal(model, perf_capture["inputs"][perf_capture_step["args"][2]])
+        seal(batch_dir / "inputs.json", batch_prov["inputs"])
+        batch_profile = batch_prov["profiles"][HOST]
+        seal(batch_dir / (HOST + "-reference.json"), batch_profile["reference"])
+        seal(batch_dir / (HOST + "-data.bin"), batch_profile["data"])
+        for name, expected in perf_prov["fixtures"].items():
+            seal(perf_dir / name, expected)
+        wanted_batch, batch_counts = expand_batch(
+            load(batch_dir / (HOST + "-reference.json")),
+            (batch_dir / (HOST + "-data.bin")).read_bytes())
+        wanted_perf = load(perf_dir / "reference.json")
+        perf_inputs = load(perf_dir / "inputs.json")
+        perf_operations = sum(len(case["ops"]) for case in perf_inputs["cases"])
+        require(len(perf_inputs["cases"]) == 8 and perf_operations == 324, "perf corpus shape changed")
+        expected_stderr = (perf_dir / ("default-" + HOST + "-stderr.bin")).read_bytes()
+
+        checkpoint = load(repo / "evidence/2026-11-11/c-sampler-perf/windows/exports.json")
+        inventory = {key: checkpoint["debug"][key]
+                     for key in ("implemented", "extensions", "unexported")}
+        require(all(checkpoint["release"][key] == value for key, value in inventory.items()),
+                "sealed debug/release export inventories differ")
+        require(tuple(len(inventory[k]) for k in ("implemented", "extensions", "unexported"))
+                == (216, 4, 39), "sealed export counts changed")
+        require(len(set(inventory["implemented"] + inventory["unexported"])) == 255
+                and not set(inventory["extensions"]) & set(inventory["implemented"] + inventory["unexported"]),
+                "invalid frozen public inventory")
+        seal(repo / "crates/ffi/COVERAGE.md")
+        coverage = (repo / "crates/ffi/COVERAGE.md").read_text(encoding="utf-8")
+        sections = [
+            coverage.split("## Implemented frozen exports\n", 1)[1].split("## Rust extensions\n", 1)[0],
+            coverage.split("## Rust extensions\n", 1)[1].split("## Not implemented / not exported\n", 1)[0],
+            coverage.split("## Not implemented / not exported\n", 1)[1],
+        ]
+        current = {}
+        for section, key in zip(sections, ("implemented", "extensions", "unexported")):
+            current[key] = sorted(re.findall(r"^\| \x60(llama_\w+)\x60 \|$", section, re.M))
+        added = {
+            "llama_adapter_lora_init", "llama_adapter_lora_free",
+            "llama_adapter_meta_count", "llama_adapter_meta_val_str",
+            "llama_adapter_meta_key_by_index", "llama_adapter_meta_val_str_by_index",
+            "llama_adapter_get_alora_n_invocation_tokens",
+            "llama_adapter_get_alora_invocation_tokens",
+            "llama_set_adapters_lora", "llama_set_adapter_cvec",
+            "llama_encode", "llama_get_embeddings_seq",
+            "llama_model_n_cls_out", "llama_model_cls_label",
+            "llama_model_quantize_default_params", "llama_model_quantize",
+            "llama_perf_context", "llama_perf_context_print", "llama_perf_context_reset",
+            "llama_set_warmup", "llama_print_system_info",
+            "llama_model_load_from_file_ptr", "llama_adapter_lora_init_from_file_ptr",
+            "llama_set_sampler", "llama_get_sampled_token_ith",
+            "llama_get_sampled_logits_ith", "llama_get_sampled_logits_count_ith",
+            "llama_get_sampled_probs_ith", "llama_get_sampled_probs_count_ith",
+            "llama_get_sampled_candidates_ith", "llama_get_sampled_candidates_count_ith",
+            "llama_model_save_to_file", "llama_opt_param_filter_all",
+        }
+        require(set(current["implemented"]) == set(inventory["implemented"]) | added,
+                "current exports are not exactly historical exports plus the 33 explicitly listed APIs")
+        require(current["extensions"] == sorted(inventory["extensions"]),
+                "diagnostic extensions changed")
+        require(set(current["unexported"]) == set(inventory["unexported"]) - added,
+                "remaining frozen exports differ")
+        require(tuple(len(current[k]) for k in ("implemented", "extensions", "unexported"))
+                == (249, 4, 6), "current export counts differ")
+        report["historical_export_inventory"] = inventory
+        inventory = current
+        required_exports = sorted(inventory["implemented"] + inventory["extensions"])
+        for name in ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml"):
+            seal(repo / name)
+        git_args = ["git", "-C", str(repo)]
+        # Git worktrees created on Windows record an absolute Windows gitdir.
+        # Map that read-only location for WSL without rewriting the .git file.
+        dotgit = repo / ".git"
+        if not WINDOWS and dotgit.is_file():
+            declaration = dotgit.read_text(encoding="utf-8").strip()
+            require(declaration.startswith("gitdir: "), "invalid worktree gitdir")
+            location = declaration[len("gitdir: "):].replace("\\", "/")
+            if re.match(r"^[A-Za-z]:/", location):
+                location = "/mnt/" + location[0].lower() + location[2:]
+            gitdir = Path(location)
+            if not gitdir.is_absolute():
+                gitdir = (repo / gitdir).resolve()
+            git_args.extend(["--git-dir=" + str(gitdir), "--work-tree=" + str(repo)])
+        git = subprocess.run(git_args + ["rev-parse", "HEAD"],
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30,
+                             env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})
+        require(git.returncode == 0, "cannot record repo commit: " + git.stderr.decode(errors="replace"))
+        report["repo_head"] = git.stdout.decode().strip()
+        report["export_inventory"] = inventory
+        report["batch_corpus"] = batch_counts
+        report["perf_corpus"] = {"cases": 8, "operations": perf_operations,
+                                 "timing_observations_per_profile": 114}
+        report["qualification"] = (
+            "Replays already-built libraries; build-to-source provenance belongs to the enclosing "
+            "validation. Original numeric timings are nondeterministic; all captured clock/count/"
+            "relation predicates, candidate words, callback bytes, and default stderr are exact.")
+        save()
+
+        for mode in args.profiles:
+            guard()
+            destination = out / mode
+            destination.mkdir()
+            library = target / mode / ("llama_ffi.dll" if WINDOWS else "libllama_ffi.so")
+            library_identity = seal(library)
+            entry = report["profiles"][mode] = {"library": library_identity, "status": "running"}
+            actual_exports = exports(library, destination)
+            require(actual_exports == required_exports,
+                    mode + ": exported symbol set differs: " +
+                    repr(sorted(set(actual_exports) ^ set(required_exports))))
+            require(not set(actual_exports) & set(inventory["unexported"]),
+                    mode + ": unsupported symbol exported")
+            write_json(destination / "exports.json", {"library": library_identity, **inventory})
+            entry["exports"] = {"implemented": 249, "extensions": 4, "absent": 6,
+                                "result": identity(destination / "exports.json")}
+            batch_output = destination / "batch.json"
+            row = run("batch", [batch_client, library, model, batch_dir / "inputs.json",
+                                batch_output], destination)
+            exact(load(batch_output), wanted_batch, "batch/" + mode)
+            row.update(exact_original_capture=True, output=identity(batch_output), **batch_counts)
+            save()
+
+            perf_output = destination / "perf.json"
+            row = run("perf", [perf_client, library, model, perf_dir / "inputs.json",
+                               perf_output], destination)
+            actual_perf = load(perf_output)
+            timings = actual_perf.pop("timings")
+            require(len(timings) == 114, "wrong timing observation count")
+            require(all(type(t["t_sample_ms"]) in (int, float)
+                        and math.isfinite(t["t_sample_ms"]) and t["t_sample_ms"] >= 0
+                        for t in timings), "invalid timing observations")
+            exact(actual_perf, wanted_perf, "perf/" + mode)
+            require((destination / "perf.stderr.log").read_bytes() == expected_stderr,
+                    mode + ": default logger stderr bytes differ")
+            row.update(exact_semantic_projection=True, exact_default_stderr=True,
+                       output=identity(perf_output), cases=8, operations=perf_operations,
+                       timing_observations=len(timings),
+                       positive_timing_observations=sum(t["t_sample_ms"] > 0 for t in timings))
+            guard()
+            entry["status"] = "passed"
+            save()
+            print(HOST, mode, "batch exact; sampler semantic/stderr exact; exports 249+4/6 absent",
+                  flush=True)
+
+        guard()
+        report.update(status="passed",
+                      completed_utc=datetime.datetime.now(datetime.timezone.utc).isoformat())
+        save()
+        summary = {"status": report["status"], "host": HOST, "repo_head": report["repo_head"],
+                   "driver": report["driver"], "report": identity(out / "report.json"),
+                   "profiles": {name: {"library": value["library"], "status": value["status"]}
+                                for name, value in report["profiles"].items()},
+                   "batch_corpus": batch_counts, "perf_corpus": report["perf_corpus"],
+                   "exports": {"implemented": 249, "extensions": 4, "absent": 6}}
+        write_json(out / "summary.json", summary)
+        print(json.dumps(summary, separators=(",", ":")), flush=True)
+        return 0
+    except BaseException as error:
+        report.update(status="failed", error=repr(error),
+                      completed_utc=datetime.datetime.now(datetime.timezone.utc).isoformat())
+        save()
+        raise
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+

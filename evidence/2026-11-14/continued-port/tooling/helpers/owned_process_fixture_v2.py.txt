@@ -1,0 +1,65 @@
+"""Small controlled subprocess trees for supervisor validation only."""
+from pathlib import Path
+import ctypes,json,os,signal,subprocess,sys,time
+HERE=Path(__file__).resolve()
+def identity(pid):
+ if os.name!='nt':
+  raw=Path('/proc',str(pid),'stat').read_text();f=raw[raw.rfind(')')+2:].split()
+  return {'pid':pid,'start':int(f[19])}
+ from ctypes import wintypes as W
+ k=ctypes.WinDLL('kernel32',use_last_error=True)
+ k.OpenProcess.argtypes=[W.DWORD,W.BOOL,W.DWORD];k.OpenProcess.restype=W.HANDLE
+ k.GetProcessTimes.argtypes=[W.HANDLE,*([ctypes.POINTER(W.FILETIME)]*4)]
+ k.CloseHandle.argtypes=[W.HANDLE]
+ h=k.OpenProcess(0x1000,False,pid)
+ if not h:raise ctypes.WinError(ctypes.get_last_error())
+ try:
+  a,b,c,d=(W.FILETIME() for _ in range(4))
+  if not k.GetProcessTimes(h,*map(ctypes.byref,(a,b,c,d))):raise ctypes.WinError(ctypes.get_last_error())
+  return {'pid':pid,'start':(a.dwHighDateTime<<32)|a.dwLowDateTime}
+ finally:k.CloseHandle(h)
+def alive(item):
+ try:
+  if identity(item['pid'])!=item:return False
+  if os.name!='nt':
+   raw=Path('/proc',str(item['pid']),'stat').read_text();return raw[raw.rfind(')')+2:].split()[0]!='Z'
+  from ctypes import wintypes as W
+  k=ctypes.WinDLL('kernel32',use_last_error=True);k.OpenProcess.argtypes=[W.DWORD,W.BOOL,W.DWORD];k.OpenProcess.restype=W.HANDLE
+  k.WaitForSingleObject.argtypes=[W.HANDLE,W.DWORD];k.WaitForSingleObject.restype=W.DWORD;k.CloseHandle.argtypes=[W.HANDLE]
+  h=k.OpenProcess(0x100000,False,item['pid'])
+  if not h:return False
+  try:return k.WaitForSingleObject(h,0)==258
+  finally:k.CloseHandle(h)
+ except (OSError,ProcessLookupError):return False
+def wait_records(out,count=3):
+ until=time.monotonic()+10
+ while time.monotonic()<until:
+  paths=list(out.glob('pid-*.json'))
+  if len(paths)>=count:return [json.loads(p.read_text()) for p in paths]
+  time.sleep(.025)
+ raise RuntimeError('tree did not start')
+if __name__=='__main__':
+ mode=sys.argv[1];out=Path(sys.argv[2]);out.mkdir(parents=True,exist_ok=True)
+ if mode=='check':
+  items=json.loads(Path(sys.argv[3]).read_text());print(json.dumps([alive(x) for x in items]));raise SystemExit()
+ if mode=='victim':
+  from owned_processes_v2 import Runner
+  remote=len(sys.argv)>3 and sys.argv[3]=='remote'
+  tree_out=out/'tree';tree_out.mkdir()
+  if remote:
+   def guest(p):return '/mnt/'+p.drive[0].lower()+p.as_posix()[2:]
+   cmd=['/usr/bin/python3','-B',guest(HERE),'tree',guest(tree_out),'0','stay']
+  else:cmd=[sys.executable,'-B',str(HERE),'tree',str(tree_out),'0','stay']
+  r=Runner(out/'control',lease_seconds=1.5)
+  with (out/'stdout.log').open('wb') as so,(out/'stderr.log').open('wb') as se:
+   r.run(cmd,stdout=so,stderr=se,timeout=30,remote='Ubuntu' if remote else None)
+  raise SystemExit()
+ depth=int(sys.argv[3]);action=sys.argv[4]
+ p=out/('pid-'+str(depth)+'.json');tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(identity(os.getpid())));os.replace(tmp,p)
+ if depth<2:
+  subprocess.Popen([sys.executable,'-B',str(HERE),'tree',str(out),str(depth+1),'stay'],start_new_session=os.name!='nt',stdin=subprocess.DEVNULL)
+ if action=='exit':
+  wait_records(out);raise SystemExit(0)
+ if action=='ignore' and os.name!='nt':
+  signal.signal(signal.SIGTERM,signal.SIG_IGN)
+ time.sleep(30)

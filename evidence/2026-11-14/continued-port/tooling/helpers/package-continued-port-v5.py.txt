@@ -1,0 +1,203 @@
+"""Package the completed merged continuation without changing product execution inputs."""
+from pathlib import Path
+import argparse,datetime,hashlib,importlib.util,json,os,re,shutil,sys,time
+sys.dont_write_bytecode=True
+ROOT=Path(r'C:\Users\adyba\rust-llama')
+BASE=ROOT.parent/'rust-llama-reference/continue-20261114b'
+DATE=ROOT/'evidence/2026-11-14'
+OUT=DATE/'continued-port'
+COMPONENTS=['cuda-server','cuda-server-admission','phi-conversion','phi-inference','f16-cache','c-api-continuation','c-model-save']
+ALLOWED={'.json','.jsonl','.tsv','.csv','.txt','.log','.sha256','.md'}
+OLD_MANIFEST={'bytes':120758,'sha256':'b9abe075ca60edf35e659512bf46054f5738d66884ce5c004da5b12cd08b86b2'}
+BINDER_ID={'bytes':15900,'sha256':'ca908ccec5788190501eb4278f2b2713e39e629db7a5a4fe5e9d1346b3d1f368'}
+TRANSITION_GUARD_ID={'bytes':9602,'sha256':'e6598c9d40d908fa57430dd5e9d29b67d64a859a4b3dd48e2933b87de8f3d042'}
+def ident(path):
+ path=Path(path);h=hashlib.sha256()
+ with path.open('rb') as stream:
+  while chunk:=stream.read(1048576):h.update(chunk)
+ return {'bytes':path.stat().st_size,'sha256':h.hexdigest()}
+def ref(path):return {'path':str(path),**ident(path)}
+def save(path,value):
+ path.parent.mkdir(parents=True,exist_ok=True)
+ path.write_bytes((json.dumps(value,indent=2,sort_keys=True)+'\n').encode())
+def now():return datetime.datetime.now(datetime.timezone.utc).isoformat()
+def assert_old():
+ path=DATE/'manifest.json';assert ident(path)==OLD_MANIFEST
+ manifest=json.loads(path.read_bytes())
+ assert manifest['file_count']==617 and len(manifest['files'])==617
+ for row in manifest['files']:
+  assert ident(DATE/row['path'])=={key:row[key] for key in ['bytes','sha256']},('old evidence changed',row['path'])
+ return ref(path)
+def manifest(root,path,self_excluded):
+ rows=[]
+ for item in sorted(root.rglob('*')):
+  if item.is_file() and (not self_excluded or item!=path):
+   rows.append({'path':item.relative_to(root).as_posix(),**ident(item)})
+ value={'schema':1,'package_root':root.relative_to(ROOT).as_posix(),'file_count':len(rows),'total_bytes':sum(row['bytes'] for row in rows),'self_excluded':self_excluded,'files':rows}
+ save(path,value)
+ return ref(path)
+def main():
+ parser=argparse.ArgumentParser(description=__doc__)
+ parser.add_argument('--expected-core-index-sha256',required=True)
+ parser.add_argument('--artifact-seal',type=Path,default=BASE/'post-runtime-artifacts-v1/seal.json')
+ parser.add_argument('--runtime-launch',type=Path,default=BASE/'runtime-recovery-v1/report.json')
+ parser.add_argument('--artifact-transition',type=Path,default=BASE/'runtime-recovery-v1/artifact-transition.json')
+ parser.add_argument('--expected-artifact-transition-sha256',required=True)
+ parser.add_argument('--expected-artifact-seal-sha256',required=True)
+ parser.add_argument('--expected-runtime-launch-sha256',required=True)
+ parser.add_argument('--expected-cli-launch-sha256',required=True)
+ parser.add_argument('--expected-stale-docs-report-sha256',required=True)
+ parser.add_argument('--supplemental-report',type=Path,required=True)
+ parser.add_argument('--expected-supplemental-report-sha256',required=True)
+ parser.add_argument('--tag',default='integrated-v1-runtime')
+ args=parser.parse_args()
+ assert os.name=='nt' and re.fullmatch(r'[A-Za-z0-9_-]+',args.tag)
+ binder_path=BASE/'bind-core-artifacts-v1.py';assert ident(binder_path)==BINDER_ID
+ spec=importlib.util.spec_from_file_location('continuation_binding',binder_path)
+ binding=importlib.util.module_from_spec(spec);spec.loader.exec_module(binding)
+ transition_guard_path=BASE/'artifact-transition-guard-v3.py';assert ident(transition_guard_path)==TRANSITION_GUARD_ID
+ tspec=importlib.util.spec_from_file_location('continued_artifact_transition',transition_guard_path)
+ transition_guard=importlib.util.module_from_spec(tspec);tspec.loader.exec_module(transition_guard)
+ from owned_processes_v2 import Runner
+ sys.dont_write_bytecode=True
+ control=BASE/'continued-port-packaging-v1';control.mkdir(parents=True,exist_ok=False)
+ runner=Runner(control/'owned-processes');guards=binding.Guards()
+ report={'schema':1,'status':'running','started_utc':now(),'driver':ref(Path(__file__)),'source_guard_checks':[]}
+ def persist():save(control/'report.json',report)
+ persist()
+ ledger=[];omitted=[]
+ def copy_file(source,destination):
+  source=Path(source);destination=OUT/destination
+  assert destination.suffix.lower() in ALLOWED,('disallowed evidence suffix',str(destination))
+  assert not destination.exists(),('duplicate destination',str(destination))
+  before=ident(source);destination.parent.mkdir(parents=True,exist_ok=True)
+  shutil.copyfile(source,destination)
+  assert ident(source)==before==ident(destination)
+  guards.add(source,before)
+  ledger.append({'source':str(source),'destination':destination.relative_to(OUT).as_posix(),**before})
+ def tree(source,prefix):
+  source=Path(source);assert source.is_dir(),('missing receipt directory',str(source))
+  for path in sorted(source.rglob('*')):
+   if not path.is_file():continue
+   relative=path.relative_to(source).as_posix()
+   if '__pycache__' in path.parts:raise AssertionError(('unexpected Python bytecode',str(path)))
+   extension=path.suffix.lower()
+   if extension in ALLOWED:
+    assert path.stat().st_size<=64*1024*1024,('oversize textual receipt',str(path))
+    copy_file(path,Path(prefix)/relative)
+   elif extension in {'.py','.rs','.c','.cpp','.h','.patch','.diff'}:
+    copy_file(path,Path(prefix)/(relative+'.txt'))
+   elif extension in {'.stdout','.stderr'}:
+    copy_file(path,Path(prefix)/(relative+'.log'))
+   else:
+    row={'path':str(path),'bytes':path.stat().st_size,'reason':'external binary/model or process-control artifact'}
+    if row['bytes']<=8*1024*1024:
+     row.update(ident(path));row['identity_scope']='fresh packaging hash'
+    else:row['identity_scope']='not rehashed during packaging; executed validation receipts retain their own model/output identity checks'
+    omitted.append(row)
+ try:
+  old=assert_old();guards.add(DATE/'manifest.json',OLD_MANIFEST)
+  index_path=BASE/'core-completion-v2/index.json'
+  index=binding.load_index(index_path,args.expected_core_index_sha256,guards)
+  guards.add(transition_guard_path,TRANSITION_GUARD_ID)
+  artifact_context=transition_guard.load_transition(binding,guards,args.artifact_transition,args.expected_artifact_transition_sha256,index)
+  report['artifact_transition']=artifact_context['reference']
+  fixed=[
+   (args.artifact_seal,args.expected_artifact_seal_sha256,'artifact_seal'),
+   (args.runtime_launch,args.expected_runtime_launch_sha256,'runtime_launch'),
+   (BASE/'server-cli-launch-v1/report.json',args.expected_cli_launch_sha256,'cli_launch'),
+   (args.supplemental_report,args.expected_supplemental_report_sha256,'supplemental'),
+   (BASE/'stale-documentation-corrections-v1/applied/report.json',args.expected_stale_docs_report_sha256,'stale_documentation')]
+  loaded={}
+  for path,sha,name in fixed:
+   assert ident(path)['sha256']==sha,(name,'pin mismatch')
+   row=json.loads(path.read_bytes())
+   assert row['status']==('passed' if name=='supplemental' else 'succeeded'),(name,'unsuccessful')
+   loaded[name]=row;report[name]=guards.add(path)
+   if name=='supplemental':transition_guard.historical_references(binding,guards,row,artifact_context,report)
+   else:guards.references(row)
+   for guarded_path,expected in row.get('guarded_receipts',{}).items():
+    if name=='supplemental':transition_guard.historical_references(binding,guards,{'path':guarded_path,**expected},artifact_context,report)
+    else:guards.add(guarded_path,expected)
+  seal=loaded['artifact_seal']
+  assert binding.identity(seal['core_completion_index'])==ident(index_path)
+  assert seal==artifact_context['after']
+  assert binding.identity(loaded['runtime_launch']['artifact_seal'])==ident(args.artifact_seal)
+  assert binding.identity(loaded['runtime_launch']['initial_artifact_seal'])==binding.identity(artifact_context['record']['before_artifact_seal'])
+  assert binding.identity(loaded['runtime_launch']['artifact_transition'])==ident(args.artifact_transition)
+  assert binding.identity(loaded['cli_launch']['artifact_seal'])==ident(args.artifact_seal)
+  assert binding.identity(loaded['supplemental']['artifact_binding']['seal'])==binding.identity(artifact_context['record']['before_artifact_seal'])
+  stale=loaded['stale_documentation']
+  assert binding.identity(stale['runtime_acceptance'])==ident(args.runtime_launch) and binding.identity(stale['cli_acceptance'])==ident(BASE/'server-cli-launch-v1/report.json')
+  assert binding.identity(stale['helper'])=={'bytes':8492,'sha256':'d37fb9986f08019c71558691d6e76bbb9574bd96d188ab1f76b976576c8ccdfd'}
+  assert len(stale['changes'])==2 and {row['path'] for row in stale['changes']}=={'docs/CUDA_RUNTIME.md','crates/ffi/README.md'}
+  for row in stale['changes']:
+   assert binding.identity(row['before_snapshot'])==row['before'] and binding.identity(row['after_snapshot'])==row['after']
+   guards.add(ROOT/row['path'],row['after'])
+  assert stale['guard_checks'] and all(row['unchanged'] for row in stale['guard_checks'])
+  binding.source_guard(runner,index,'before-copy',report);guards.check('before-copy')
+  assert all((DATE/name).is_dir() for name in COMPONENTS)
+  OUT.mkdir(parents=True,exist_ok=False)
+  summary={'schema':1,'status':'succeeded','scope':'Current merged component continuation; the full frozen-source port remains incomplete.','old_617_file_manifest':old,'core_completion_index':ref(index_path),'execution_inputs':index['profiles']['windows-msvc']['execution_inputs'],'profiles':{},'exports':{'frozen_implemented':249,'extensions':4,'frozen_missing':6},'mandatory_full_port_gates_open':20,'artifacts':seal['artifacts'],'supplemental_report':ref(args.supplemental_report),'cli_launch_report':ref(BASE/'server-cli-launch-v1/report.json')}
+  summary.update({'artifact_transition':artifact_context['reference'],'initial_artifact_seal':artifact_context['record']['before_artifact_seal'],'artifact_seal':ref(args.artifact_seal),'runtime_launch_report':ref(args.runtime_launch),'stale_documentation_report':ref(BASE/'stale-documentation-corrections-v1/applied/report.json')})
+  for host in ['windows-msvc','linux-gnu']:
+   core=json.loads(binding.local(index['profiles'][host]['report']['path']).read_bytes())
+   runtime_path=BASE/'full-validation'/args.tag/host/'report.json'
+   runtime=json.loads(runtime_path.read_bytes())
+   assert runtime['status']=='succeeded' and runtime['unchanged_execution_inputs']
+   assert binding.identity(runtime['execution_inputs'])==binding.identity(index['profiles'][host]['execution_inputs'])
+   assert len(runtime['steps'])==27 and len({x['name'] for x in runtime['steps']})==27
+   guards.add(runtime_path)
+   release=next(x['tests'] for x in core['steps'] if x['name']=='release-tests')
+   ordinary={key:index['profiles'][host]['debug_tests'][key] for key in ['passed','failed','ignored','suites']}
+   assert ordinary==release
+   summary['profiles'][host]={'ordinary_debug':ordinary,'ordinary_release':release,'core_command_stages':len(core['steps']),'runtime_command_stages':len(runtime['steps']),'runtime_tests':{x['name']:x['tests'] for x in runtime['steps'] if 'tests' in x},'native_clients':runtime['native_clients'],'server_cli':loaded['cli_launch']['profiles'][host]}
+  tree(BASE/'core-completion-v2','core-completion')
+  tree(BASE/'smoke-inventory-correction-v1','smoke-inventory-correction')
+  tree(BASE/'full-validation/integrated-v1-core','core/initial-failed-attempt')
+  tree(BASE/'full-validation/integrated-v2-core','core/completed-continuation')
+  tree(BASE/'core-launch-v1','launch/core-v1')
+  tree(BASE/'core-launch-v2','launch/core-v2')
+  tree(BASE/'post-core-artifacts-v1','artifact-binding')
+  tree(BASE/'runtime-launch-v3','launch/runtime-v3')
+  tree(BASE/'runtime-recovery-v1','launch/runtime-recovery-v1')
+  tree(BASE/'post-runtime-artifacts-v1','artifact-binding-final')
+  tree(BASE/'stale-documentation-corrections-v1','documentation-corrections')
+  tree(BASE/'full-validation'/args.tag,'runtime')
+  tree(BASE/'server-cli-launch-v1','launch/server-cli')
+  tree(BASE/'server-cuda/cli-merged'/args.tag,'server-cli')
+  for name in ['supervisor-validation-v1','supervisor-validation-v2','artifact-binding-preflight-v1','integration-launch-review']:
+   if (BASE/name).is_dir():tree(BASE/name,'tooling/'+name)
+  for mode in ['debug','release']:
+   for host in ['windows-msvc','linux-gnu']:
+    path=BASE.parent/'continue-20261111-late/quant-oracle'/('public-c-replay-20261114b-'+args.tag+'-'+mode)/host
+    tree(path,'quantization-c/'+host+'/'+mode)
+  helpers=['bind-core-artifacts-v1.py','owned_processes_v1.py','owned_processes_v2.py','validate-integrated-v2.py','validate-integrated-v4.py','validate-integrated-core-v3.py','validate-integrated-core-v4.py','launch-integrated-core-v1.py','launch-integrated-core-windows-v2.py','launch-integrated-core-gnu-v2.py','launch-integrated-runtime-v3.py','launch-server-cli-merged-v2.py','server-cuda/validate-server-cli-merged-v2.py','replay-prior-c-clients.py','correct-smoke-inventory-v1.py','verify-smoke-correction-v1.py','test_owned_processes_v1.py','test_owned_processes_v2.py','test-wsl-lease-v1.py','test-wsl-lease-v2.py','test-wsl-lease-v2a.py','owned_process_fixture_v1.py','owned_process_fixture_v2.py','run-supervisor-guest-v1.py','run-supervisor-guest-v2.py']
+  helpers.extend(['artifact-transition-guard-v3.py'])
+  recovery_helper=binding.local(artifact_context['record']['helper']['path']);guards.add(recovery_helper,artifact_context['record']['helper'])
+  copy_file(recovery_helper,'tooling/helpers/'+recovery_helper.name+'.txt')
+  for name in helpers:copy_file(BASE/name,'tooling/helpers/'+name+'.txt')
+  copy_file(Path(__file__),'tooling/helpers/'+Path(__file__).name+'.txt')
+  save(OUT/'summary.json',summary);save(OUT/'copy-ledger.json',{'schema':1,'files':ledger})
+  save(OUT/'external-output-ledger.json',{'schema':1,'scope':'Unpackaged external payloads and process-control artifacts; identity_scope distinguishes freshly hashed small data from large models whose executed receipts own their identity checks.','files':omitted})
+  component_records={}
+  for name in COMPONENTS:
+   component_records[name]=manifest(DATE/name,OUT/'component-manifests'/(name+'.json'),False)
+  save(OUT/'component-index.json',{'schema':1,'components':component_records})
+  lines=['# Continued port validation - 14 November 2026','','This package records the merged Phi CPU/converter, CUDA HTTP, native model saving, and exact F16 cache continuation. The full frozen-source port remains incomplete; all twenty broad mandatory gates stay open.','','## Merged acceptance','','| Host | Ordinary debug | Ordinary release | Ignored prerequisites | Suites |','| --- | --- | --- | --- | --- |']
+  for host,row in summary['profiles'].items():
+   d=row['ordinary_debug'];r=row['ordinary_release']
+   lines.append('| '+host+' | '+str(d['passed'])+' passed | '+str(r['passed'])+' passed | '+str(d['ignored'])+' | '+str(d['suites'])+' |')
+  lines.extend(['','Each native host completes eleven core command stages and twenty runtime groups expanded into twenty-seven actual command stages. The summary records explicitly run pretrained tests separately from ordinary ignored prerequisites. Formatting, strict Clippy, offline locked builds, actual-cache audits, fixture integrity and both complete 4,082-file frozen trees are checked. The release check intentionally returns 1 because twenty mandatory full-port gates remain open.','','## Preserved correction and execution boundaries','','The first Windows core attempt failed one smoke inventory assertion that still expected eleven executable families after Phi raised the registry to thirteen. The sole selected-input change updates that assertion; implementation, numerical fixtures and tolerances are unchanged. The corrected manifest has 1,786 files. The successful debug coverage retains only the first 66 completely finished suites from twelve whole packages (410 passed, 42 ignored), then reruns all model-runtime targets and every remaining package. All partial model-runtime results from the failed run remain preserved but are excluded from successful totals. The complete release run and GNU full debug/release runs independently reconcile the aggregate counts.','','The core completion index pins each retained report, raw stream, correction snapshot and per-host driver. Four initial Cargo JSON build commands bind the merged source to four FFI libraries and four server executables. Runtime Cargo test compilation subsequently regenerates release server outputs. The resulting wrapper identity-check failure is preserved separately from the successful, complete Windows native runtime report. Recovery retains those twenty-seven successful Windows steps, runs the same twenty-seven GNU steps, and performs two release-server-only Cargo JSON builds. The explicit artifact transition verifies all four C libraries and both debug server executables unchanged while recording each release server identity before and after testing and final binding. Fresh flags are preserved; these incremental bindings do not claim clean rebuilds. Supplemental sampling/context/FILE and model-save replays remain bound to the original libraries. The actual CUDA server CLI checks bind all four final executable identities and cover health, properties, ordinary completion, SSE, invalid-device rejection and insufficient-budget rejection.','','Large pretrained model runs execute one host at a time. Native Windows job ownership and GNU subreaper/heartbeat supervision retain process receipts and exercised timeout/parent-loss checks. The earlier unsuccessful WSL parent-loss experiment is preserved alongside the SIGHUP/lease correction; supervision tests are tooling evidence, not product numerical acceptance. The scheduler-expired GNU submission never started a test process.','','## Evidence and scope','','The original 617-file dated evidence package remains byte-identical and retains its earlier claims. Seven uniform component manifests provide exact closure for the new component packages; the continuation manifest covers this package except itself. The copy ledger records byte-for-byte original sources. Executed tooling is included only as inert text. Large GGUF payloads and executable binaries remain external, with their executed receipt identity checks preserved; the external-output ledger explicitly distinguishes which small omitted payloads were freshly rehashed during packaging.','','Phi has CPU Context and GGUF acceptance; this does not admit Phi into CUDA or NativeContext. Phi-3 HF conversion has synthetic weights and official-sidecar coverage, without full pretrained HF conversion acceptance. The CUDA HTTP worker supports the documented dense Llama/Qwen2/Qwen3 formats and one generation at a time. Model saving retains measured original quirks, including the unloadable BERT output behavior. The F16 arithmetic optimization retains existing decoded weights and exact scalar results; isolated benchmark and whole-test timing observations do not close end-to-end performance or memory gates.',''])
+  (OUT/'README.md').write_bytes('\n'.join(lines).encode())
+  binding.source_guard(runner,index,'after-copy',report);guards.check('after-copy');assert_old()
+  report['copy_files_including_packaged_report']=len(ledger)+1;report['external_files']=len(omitted);report['status']='succeeded'
+  report['receipt_guard_checks']=guards.checks;report['finished_utc']=now();persist()
+  copy_file(control/'report.json','packaging-report.json')
+  save(OUT/'copy-ledger.json',{'schema':1,'files':ledger})
+  result=manifest(OUT,OUT/'manifest.json',True)
+  print(json.dumps({'status':'succeeded','package_manifest':result,'summary':ref(OUT/'summary.json')}),flush=True)
+ except BaseException as error:
+  report['status']='failed';report['error']=repr(error);report['finished_utc']=now();persist();raise
+ finally:runner.close()
+if __name__=='__main__':main()

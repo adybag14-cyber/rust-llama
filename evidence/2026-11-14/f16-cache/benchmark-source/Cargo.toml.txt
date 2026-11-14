@@ -1,0 +1,14 @@
+[package]
+name = "f16-cache-bench"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
+
+[dependencies]
+llama-model-runtime = { path = "../../../../rust-llama-worktrees/f16-cache-20261114/crates/model-runtime" }
+llama-quant = { path = "../../../../rust-llama-worktrees/f16-cache-20261114/crates/quant" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

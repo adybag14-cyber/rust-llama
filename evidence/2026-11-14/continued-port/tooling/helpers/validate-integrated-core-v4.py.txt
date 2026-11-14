@@ -1,0 +1,310 @@
+"""Core continuation after the explicitly recorded smoke inventory correction."""
+from pathlib import Path
+import argparse,ctypes,datetime,hashlib,importlib.util,json,os,re,signal,subprocess,sys,time
+WIN=os.name=='nt'
+USER_ROOT=Path(r'C:\Users\adyba') if WIN else Path('/mnt/c/Users/adyba')
+REPO=USER_ROOT/'rust-llama';REF=USER_ROOT/'rust-llama-reference'
+STAGES=frozenset({
+ 'fmt','debug-tests','release-tests','clippy','audit','fixtures','release-build','debug-library',
+ 'verify-source','verify-reference-copy','release-gates','prepare-gpt2','prepare-gptneox',
+ 'pretrained-bloom-converter','pretrained-inference','pretrained-cuda-server',
+ 'pretrained-text-server-cpu','pretrained-text-server-cuda','pretrained-converter',
+ 'pretrained-qwen2-converter','pretrained-qwen3-converter','pretrained-qwen-tokenizer',
+ 'pretrained-gpt-converter','pretrained-starcoder-converter','pretrained-phi2-converter','pretrained-native-encoder',
+ 'c-clients','new-c-clients','adapter-c-clients','encoder-c-clients','quantization-c-clients',
+})
+def parse_requests():
+ parser=argparse.ArgumentParser(description=__doc__)
+ parser.add_argument('tag',metavar='TAG')
+ parser.add_argument('stages',metavar='STAGE',nargs='*',help='Omit stages to run all; explicit names must match a known stage.')
+ args=parser.parse_args()
+ if not args.tag or args.tag!=args.tag.strip() or args.tag in ('.','..') or any(c in args.tag for c in '/\\:'):
+  parser.error('TAG must be a nonempty directory name without path separators')
+ invalid=[name for name in args.stages if name not in STAGES]
+ if invalid:parser.error('unknown or empty validation stage: '+', '.join(repr(name) for name in invalid)+'; allowed: '+', '.join(sorted(STAGES)))
+ return args.tag,set(args.stages)
+# Validate before creating any output directory. No stage arguments intentionally means all.
+TAG,REQUESTED=parse_requests()
+PROFILE='windows-msvc' if WIN else 'linux-gnu'
+OUT=REF/'continue-20261114b/full-validation'/TAG/PROFILE;OUT.mkdir(parents=True,exist_ok=False)
+ENV=dict(os.environ);ENV['CARGO_BUILD_JOBS']='2';ENV['RUST_TEST_THREADS']='2';ENV['PYTHONDONTWRITEBYTECODE']='1';sys.dont_write_bytecode=True
+if WIN:ctypes.windll.kernel32.SetErrorMode(0x0001|0x0002|0x8000)
+else:
+ TOOL=Path('/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin')
+ ENV['PATH']=str(TOOL)+':/usr/local/bin:/usr/bin:/bin';ENV['RUSTC']=str(TOOL/'rustc')
+ ENV['CARGO_TARGET_DIR']='/home/tdamre/rust-llama-target-continue';ENV['CARGO_HOME']='/home/tdamre/rust-llama-hf-converter-cargo-home'
+TARGET=Path(ENV.get('CARGO_TARGET_DIR',REPO/'target'))
+REPORT={'schema':1,'status':'running','profile':PROFILE,'tag':TAG,'started_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'steps':[],'native_clients':{}}
+C_CLIENT_GUARDS={}
+
+SUPERVISOR_PATH=Path(__file__).with_name('owned_processes_v2.py')
+SUPERVISOR_ID={'bytes':19976,'sha256':'7e0217602e4ac8bf885bc1193106aecd7c04961e7f6d0f6b054cc58724bf6716'}
+assert SUPERVISOR_PATH.stat().st_size==SUPERVISOR_ID['bytes'] and hashlib.sha256(SUPERVISOR_PATH.read_bytes()).hexdigest()==SUPERVISOR_ID['sha256'],'supervisor identity mismatch'
+from owned_processes_v2 import Runner
+RUNNER=Runner(OUT/'owned-processes')
+REPORT['process_supervisor']={'path':str(SUPERVISOR_PATH),**SUPERVISOR_ID,'scope':'Per-command suspended Windows job or Linux subreaper guardian, owned descendant cleanup on cancellation/timeout and command completion. Guest launchers use heartbeat leases.'}
+
+def ident(p):
+ h=hashlib.sha256()
+ with p.open('rb') as f:
+  while b:=f.read(1048576):h.update(b)
+ return {'bytes':p.stat().st_size,'sha256':h.hexdigest()}
+def save():(OUT/'report.json').write_bytes((json.dumps(REPORT,indent=2)+'\n').encode())
+def inputs():
+ names=RUNNER.check_output(['git','ls-files','-co','--exclude-standard'],cwd=REPO).decode().splitlines();selected=[]
+ for name in sorted(set(names)):
+  if name.startswith('evidence/') or name.endswith('.md') or name in ['release/gates.tsv','release/non-rust-allowlist.tsv']:continue
+  p=REPO/name
+  if p.is_file():selected.append({'path':name,**ident(p)})
+ payload=(json.dumps(selected,sort_keys=True,separators=(',',':'))+'\n').encode()
+ return selected,payload
+def execute(args,**kwargs):
+ return RUNNER.run(args,**kwargs)
+def run(name,args,expected=0,extra=None):
+ previous=next((r for r in REPORT['steps'] if r['name']==name),None)
+ if previous:
+  assert previous['exit_code']==expected and previous['argv']==[str(a) for a in args]
+  for stream in ['stdout','stderr']:assert ident(OUT/(name+'.'+stream+'.log'))==previous[stream]
+  return
+ start=time.time();env=dict(ENV)
+ if extra:env.update({k:str(v) for k,v in extra.items()})
+ with (OUT/(name+'.stdout.log')).open('wb') as so,(OUT/(name+'.stderr.log')).open('wb') as se:r=execute([str(a) for a in args],cwd=REPO,env=env,stdout=so,stderr=se,timeout=7200)
+ stdout=(OUT/(name+'.stdout.log')).read_text(encoding='utf-8',errors='replace')
+ tests=[tuple(map(int,m)) for m in re.findall(r'test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;',stdout)]
+ row={'name':name,'argv':[str(x) for x in args],'exit_code':r.returncode,'expected_exit_code':expected,'elapsed_seconds':round(time.time()-start,3),'stdout':ident(OUT/(name+'.stdout.log')),'stderr':ident(OUT/(name+'.stderr.log'))}
+ if tests:row['tests']={'passed':sum(v[0] for v in tests),'failed':sum(v[1] for v in tests),'ignored':sum(v[2] for v in tests),'suites':len(tests)}
+ REPORT['steps'].append(row);save()
+ if r.returncode!=expected:raise RuntimeError(name+' failed '+str(r.returncode))
+ if name=='release-gates':assert '20 mandatory gates remain open' in (OUT/(name+'.stderr.log')).read_text(encoding='utf-8')
+ print(PROFILE,name,'passed',flush=True)
+def maybe_run(name,args,expected=0,extra=None):
+ if not REQUESTED or name in REQUESTED:run(name,args,expected,extra)
+def source(original,s):
+ if not WIN and len(s)>2 and s[1]==':':return Path('/mnt/c')/s[3:].replace('\\','/')
+ return original/s
+def seal_c_input(path,expected=None):
+ path=Path(path).resolve();actual=ident(path);name=str(path)
+ if expected is not None:
+  wanted={key:expected[key] for key in ('bytes','sha256') if key in expected}
+  if 'sha256' not in wanted or any(actual[key]!=value for key,value in wanted.items()):
+   raise AssertionError(('C-client captured identity mismatch',name,wanted,actual))
+ if name in C_CLIENT_GUARDS and C_CLIENT_GUARDS[name]!=actual:
+  raise AssertionError(('C-client input changed while sealing',name,C_CLIENT_GUARDS[name],actual))
+ C_CLIENT_GUARDS[name]=actual
+ REPORT['sealed_c_client_inputs']=C_CLIENT_GUARDS
+ return actual
+def guard_c_inputs(phase):
+ if not C_CLIENT_GUARDS:return
+ failures=[]
+ for name,expected in C_CLIENT_GUARDS.items():
+  try:
+   actual=ident(Path(name))
+   if actual!=expected:failures.append({'path':name,'expected':expected,'actual':actual})
+  except OSError as error:failures.append({'path':name,'expected':expected,'error':repr(error)})
+ entry={'phase':phase,'files':len(C_CLIENT_GUARDS),'checked_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'unchanged':not failures}
+ if failures:entry['failures']=failures
+ REPORT.setdefault('c_client_guard_checks',[]).append(entry);save()
+ if failures:raise AssertionError(('C-client external input/library drift',phase,[row['path'] for row in failures]))
+def c_clients():
+ seal_c_input(Path(__file__))
+ inspector=REF/'c-split-api-port/validate-native-v1.py';seal_c_input(inspector)
+ spec=importlib.util.spec_from_file_location('old_export_inspector',inspector);module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+ coverage_path=REPO/'crates/ffi/COVERAGE.md';seal_c_input(coverage_path)
+ coverage=coverage_path.read_text(encoding='utf-8');pattern=r'\| \x60(llama_\w+)\x60 \|'
+ implemented=re.findall(pattern,coverage.split('## Implemented frozen exports')[1].split('## Rust extensions')[0]);extensions=re.findall(pattern,coverage.split('## Rust extensions')[1].split('## Not implemented')[0]);missing=re.findall(pattern,coverage.split('## Not implemented / not exported')[1])
+ assert (len(implemented),len(extensions),len(missing))==(249,4,6)
+ native=REF/('build/bin/Release/llama.dll' if WIN else 'build-ggml-linux-llama/bin/libllama.so.0.9.0');seal_c_input(native)
+ assert set(s for s in module.inspect_exports(native,OUT) if s.startswith('llama_'))==set(implemented+missing)
+ chat=REF/'continue-20261110/chat-oracle';chat_program=chat/'build-windows/Release/chat-oracle.exe' if WIN else Path('/home/tdamre/.cache/rust-llama-chat-oracle-20261110/chat-oracle')
+ seal_c_input(chat_program)
+ chat_input=chat/'inputs-v1.bin';chat_expected=chat/('original-windows-v1.bin' if WIN else 'original-linux-v1.bin')
+ seal_c_input(chat_input,{'sha256':'78b8483ebb4887f780a889b3fb04459080d3597a7980bc7c8b104d76244ca604'})
+ chat_expected_id=seal_c_input(chat_expected,{'bytes':3937927,'sha256':'9bf7ccf214053f2e421e4f8e6e36da6a861f0c6cc3221bb1caa181f588bec40b'})
+ original=REF/'model-metadata-oracle';metadata_program=original/('native-build/Release/model-metadata-oracle.exe' if WIN else 'native-build-linux/model-metadata-oracle');seal_c_input(metadata_program)
+ provenance_path=REPO/'fixtures/ffi/model-metadata/provenance.json';seal_c_input(provenance_path)
+ provenance=json.loads(provenance_path.read_bytes());expected_ids={v['path']:v for v in provenance['profiles'][PROFILE]['native_json_identities']}
+ # Seal the complete external cohort before invoking any of these clients.
+ metadata_cases=[]
+ for cohort,matrix in [('capture-v1','input-matrix-v1.json'),('capture-addon-v1','input-matrix-addon-v1.json'),('capture-corrected-v1','input-matrix-corrected-v1.json')]:
+  matrix_path=original/matrix;seal_c_input(matrix_path)
+  for case in json.loads(matrix_path.read_bytes())['cases']:
+   model=source(original,case['model']['path'])
+   for item in [case['model'],*case.get('additional_files',[])]:seal_c_input(source(original,item['path']),item)
+   for request in case['requests']:
+    item=request['request'];rp=source(original,item['path']);seal_c_input(rp,item)
+    name=request['name'];expected=original/cohort/PROFILE/'cases'/name/'native.json';eid=expected_ids[expected.relative_to(original).as_posix()]
+    seal_c_input(expected,eid);metadata_cases.append((name,model,rp,expected))
+ assert len(metadata_cases)==171 and len({row[0] for row in metadata_cases})==171
+ raw_root=REF/'continue-20261110/tokenizer-raw-name-oracle';raw_name=raw_root/'replay-final.py';seal_c_input(raw_name)
+ raw_host='windows' if WIN else 'linux';raw_original_path=raw_root/('original-'+raw_host+'-status.json');seal_c_input(raw_original_path)
+ raw_original=json.loads(raw_original_path.read_bytes())
+ assert raw_original['host']==raw_host and raw_original['status']=='succeeded' and raw_original['inputs_unchanged']
+ # The retained status pins all 80 files: models, requests, manifest, C++ harness,
+ # CMake configuration and generator. These are read-only replay inputs/tooling.
+ for name,expected in raw_original['inputs'].items():seal_c_input(raw_root/name,expected)
+ raw_manifest_path=raw_root/'input-manifest.json';seal_c_input(raw_manifest_path)
+ raw_manifest=json.loads(raw_manifest_path.read_bytes())
+ raw_expected={row['name']:row['output'] for row in raw_original['models']}
+ assert len(raw_manifest['cases'])==len(raw_expected)==38 and {row['name'] for row in raw_manifest['cases']}==set(raw_expected)
+ raw_caller=raw_root/'build-windows/Release/tokenizer-raw-name-oracle.exe' if WIN else Path('/home/tdamre/.cache/rust-llama-tokenizer-raw-name-oracle-20261110/tokenizer-raw-name-oracle')
+ seal_c_input(raw_caller,raw_original['caller'])
+ for case in raw_manifest['cases']:
+  for key in ('model','request'):seal_c_input(raw_root/case[key]['path'],case[key])
+  seal_c_input(raw_root/('original-'+raw_host)/(case['name']+'.json'),raw_expected[case['name']])
+ REPORT['c_client_guard_scope']={
+  'description':'Fresh before/after content seals for this driver, imported inspector, coverage/provenance, original export library, callers, matrices, all metadata model/additional/request/expected files, chat inputs/expected and raw-name replay tooling/inputs/expected captures. Existing capture identity pins are also enforced where available.',
+  'raw_name_inner_checks':'Caller and per-case input/reference hashes before use; Rust library hash after use; semantic JSON equality. Complete output byte equality is recorded by the retained replay but is not its acceptance condition.',
+  'raw_name_outer_checks':'Retained replay script, original status, all status-pinned input/tooling files, caller and every expected capture are sealed before both profiles and rechecked after each profile and in the enclosing final guard.',
+ }
+ save()
+ for mode in ['debug','release']:
+  guard_c_inputs('before-'+mode)
+  destination=OUT/mode;destination.mkdir();library=TARGET/mode/('llama_ffi.dll' if WIN else 'libllama_ffi.so');library_id=seal_c_input(library)
+  exports=module.inspect_exports(library,destination)
+  assert sorted(exports)==sorted(implemented+extensions),(mode,'unexpected exports',sorted(set(exports)^set(implemented+extensions)))
+  (destination/'exports.json').write_bytes((json.dumps({'library':library_id,'implemented':implemented,'extensions':extensions,'unexported':missing},indent=2)+'\n').encode())
+  chat_output=destination/'chat.bin';run('chat-c-'+mode,[chat_program,library,chat_input,chat_output]);assert ident(chat_output)==chat_expected_id
+  records=[]
+  for name,model,rp,expected in metadata_cases:
+   out=destination/(name+'.json')
+   with (destination/(name+'.stderr.log')).open('wb') as se:r=execute([str(metadata_program),str(library),str(model),str(rp),str(out)],cwd=REPO,env=ENV,stdout=subprocess.DEVNULL,stderr=se,timeout=60)
+   assert r.returncode==0,(mode,name,r.returncode);assert json.loads(out.read_bytes())==json.loads(expected.read_bytes()),(mode,name,'native metadata differs')
+   records.append({'name':name,'output':ident(out)})
+  run('raw-name-c-'+mode,[sys.executable,raw_name,raw_host,library,destination/'raw-name'])
+  assert len(records)==171 and ident(library)==library_id
+  guard_c_inputs('after-'+mode)
+  REPORT['native_clients'][mode]={'library':library_id,'exports':{'implemented':249,'extensions':4,'missing':6},'chat':{'cases':35946,'output':ident(chat_output),'caller':ident(chat_program)},'metadata':{'cases':171,'records':records,'caller':ident(metadata_program)}}
+  save();print(PROFILE,mode,'C clients passed',flush=True)
+
+COMPLETED_DEBUG_PACKAGES=['llama-behavior','llama-checkpoint','llama-conformance','llama-convert','llama-cuda-runtime','llama-device-family','llama-ffi','llama-gguf','llama-inference','llama-kernel-ir','llama-media','llama-model-quant']
+def verify_core_continuation(current,current_bytes):
+ correction_dir=REF/'continue-20261114b/smoke-inventory-correction-v1'
+ cp=correction_dir/'correction.json'
+ assert ident(cp)=={'bytes':16035,'sha256':'41cedd7835858b9ada0055c33d0636232ea48f5d86170559356b9afe4830211b'}
+ c=json.loads(cp.read_bytes())
+ prior=REF/'continue-20261114b/full-validation/integrated-v1-core/windows-msvc'
+ rp=prior/'report.json';old=json.loads(rp.read_bytes())
+ assert ident(rp)=={k:c['failed_report'][k] for k in ['bytes','sha256']}
+ assert old['status']=='failed' and [x['name'] for x in old['steps']]==['fmt','debug-tests']
+ step=old['steps'][-1];assert step['exit_code']==101
+ for stream in ['stdout','stderr']:assert ident(prior/('debug-tests.'+stream+'.log'))==step[stream]
+ assert ident(correction_dir/'execution-inputs-before.json')==c['before_manifest']
+ assert (correction_dir/'execution-inputs-before.json').read_bytes()==(prior/'execution-inputs.json').read_bytes()
+ assert ident(correction_dir/'execution-inputs-after.json')==c['after_manifest']
+ assert current_bytes==(correction_dir/'execution-inputs-after.json').read_bytes()
+ before=json.loads((prior/'execution-inputs.json').read_bytes())
+ bm={x['path']:x for x in before};am={x['path']:x for x in current}
+ delta=[{'path':n,'before':bm.get(n),'after':am.get(n)} for n in sorted(bm.keys()|am.keys()) if bm.get(n)!=am.get(n)]
+ assert delta==c['changed_execution_inputs'] and len(delta)==1 and delta[0]['path']=='crates/model-runtime/tests/runtime.rs'
+ before_test=(correction_dir/'runtime-before.rs.txt').read_bytes();after_test=(REPO/'crates/model-runtime/tests/runtime.rs').read_bytes()
+ assert before_test.replace(b'assert_eq!(report.executable_f32_slices, 11);',b'assert_eq!(report.executable_f32_slices, 13);')==after_test
+ assert ident(correction_dir/'runtime-before.rs.txt')=={k:delta[0]['before'][k] for k in ['bytes','sha256']}
+ assert ident(REPO/'crates/model-runtime/tests/runtime.rs')=={k:delta[0]['after'][k] for k in ['bytes','sha256']}
+ stdout=(prior/'debug-tests.stdout.log').read_text(encoding='utf-8')
+ stderr=(prior/'debug-tests.stderr.log').read_text(encoding='utf-8')
+ results=[{'status':a,'passed':int(b),'failed':int(d),'ignored':int(e)} for a,b,d,e in re.findall(r'test result: (ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;',stdout)]
+ calls=[line for line in stderr.splitlines() if re.match(r'^\s+Running ',line)]
+ boundary=next(i for i,line in enumerate(calls) if 'llama_model_runtime-' in line)
+ assert len(results)==len(calls)==79 and boundary==66
+ assert c['retained_target_results']==results[:boundary] and c['retained_target_calls']==calls[:boundary]
+ assert c['retained_completed_packages']==COMPLETED_DEBUG_PACKAGES
+ assert c['retained_completed_debug']=={'passed':410,'failed':0,'ignored':42,'suites':66}
+ assert all(x['status']=='ok' and x['failed']==0 for x in results[:boundary])
+ return {'correction':{'path':str(cp),**ident(cp)},'failed_attempt':{'path':str(rp),**ident(rp)},'changed_execution_inputs':delta,'retained_completed_packages':COMPLETED_DEBUG_PACKAGES if WIN else [],'retained_completed_debug':c['retained_completed_debug'] if WIN else None,'scope':'Windows reruns all of llama-model-runtime and every later package, retaining only the twelve entirely completed packages from the failed attempt. GNU runs the complete workspace. All product implementation and numeric/protocol reference bytes are unchanged; one explicit smoke inventory expectation changes11 to13.'}
+
+
+save()
+try:
+ before,before_bytes=inputs();(OUT/'execution-inputs.json').write_bytes(before_bytes);REPORT['execution_inputs']={'files':len(before),'bytes':len(before_bytes),'sha256':hashlib.sha256(before_bytes).hexdigest(),'scope':'All Git-listed tracked/unignored files except evidence/, Markdown documentation, release/gates.tsv and the derived release/non-rust-allowlist.tsv. Includes all Rust source, Cargo/toolchain/configuration, dependency controls, fixtures and fixture manifests. Documentation and final package audit are sealed separately.'}
+ REPORT['continuation']=verify_core_continuation(before,before_bytes);save()
+ REPORT['requested_stages']=sorted(REQUESTED) or ['all'];REPORT['driver']=ident(Path(__file__))
+ REPORT['git_head']=RUNNER.check_output(['git','rev-parse','HEAD'],cwd=REPO).decode().strip();REPORT['compiler']=RUNNER.check_output(['rustc','--version','--verbose'],cwd=REPO,env=ENV).decode();REPORT['cargo']=RUNNER.check_output(['cargo','--version','--verbose'],cwd=REPO,env=ENV).decode();assert 'release: 1.99.1' in REPORT['compiler'];save()
+ maybe_run('fmt',['cargo','fmt','--all','--','--check'])
+ debug_command=['cargo','test','--workspace','--all-targets','--offline','--locked']
+ if WIN:
+  for package in COMPLETED_DEBUG_PACKAGES:debug_command.extend(['--exclude',package])
+ maybe_run('debug-tests',debug_command)
+ maybe_run('release-tests',['cargo','test','--workspace','--all-targets','--release','--offline','--locked'])
+ maybe_run('clippy',['cargo','clippy','--workspace','--all-targets','--offline','--locked','--','-D','warnings'])
+ maybe_run('audit',['cargo','run','--release','--offline','--locked','-p','xtask','--','audit'])
+ maybe_run('fixtures',['cargo','run','--release','--offline','--locked','-p','xtask','--','fixtures'])
+ maybe_run('release-build',['cargo','build','--workspace','--release','--offline','--locked'])
+ maybe_run('debug-library',['cargo','build','-p','llama-ffi','--offline','--locked'])
+ pin=USER_ROOT/'Downloads/llama.cpp-master (4)/llama.cpp-master';maybe_run('verify-source',['cargo','run','--release','--offline','--locked','-p','xtask','--','verify-source',pin])
+ maybe_run('verify-reference-copy',['cargo','run','--release','--offline','--locked','-p','xtask','--','verify-source',REF/'llama.cpp-master'])
+ maybe_run('release-gates',['cargo','run','--release','--offline','--locked','-p','xtask','--','release-check'],expected=1)
+ model_env={'LLAMA_TEST_MODEL':'stories260K.gguf','LLAMA_TEST_Q4_MODEL':'stories15M-q4_0.gguf','LLAMA_TEST_BPE_MODEL':'SmolLM2-135M-Q4_K_M.gguf','LLAMA_TEST_MAMBA_MODEL':'mamba-130m-hf.f16.gguf','LLAMA_TEST_QWEN2_MODEL':'qwen2.5-0.5b-instruct-q4_k_m.gguf','LLAMA_TEST_QWEN3_MODEL':'qwen3-0.6b-q8_0.gguf','LLAMA_TEST_BERT_MODEL':'bert-bge-small-f16.gguf','LLAMA_TEST_BERT_BE_MODEL':'bert-bge-small-f16-big-endian.gguf','LLAMA_TEST_GPT2_MODEL':'gpt2-124m-f16.gguf','LLAMA_TEST_GPTNEOX_MODEL':'pythia-14m-f16.gguf'}
+ pretrained_env={k:REF/'models'/v for k,v in model_env.items()}
+ for stage,model,source_name,key in [
+  ('prepare-gpt2','gpt2-124m-f16','gpt2-oracle','LLAMA_TEST_GPT2_MODEL'),
+  ('prepare-gptneox','pythia-14m-f16','gptneox-oracle','LLAMA_TEST_GPTNEOX_MODEL')]:
+  if not REQUESTED or 'pretrained-inference' in REQUESTED or stage in REQUESTED:
+   destination=OUT/'prepared-pretrained'/(model+'.gguf')
+   destination.parent.mkdir(parents=True,exist_ok=True)
+   run(stage,['cargo','run','--release','--offline','--locked','-p','xtask','--','prepare-pretrained-fixture',model,REF/'continue-20261111'/source_name/'official-hf/model.safetensors',destination])
+   pretrained_env[key]=destination
+   REPORT.setdefault('prepared_models',{})[model]={'output_path':str(destination),**ident(destination)}
+   save()
+ if not REQUESTED or 'pretrained-bloom-converter' in REQUESTED:
+  run('pretrained-bloom-converter',['cargo','test','--release','--offline','--locked','-p','llama-convert','--test','bloom_pretrained','--','--ignored','--nocapture','--test-threads=1'],extra={'LLAMA_TEST_BLOOM_HF':REF/'continue-20261111-late/bloom-converter/official-hf','LLAMA_TEST_BLOOM_OUTPUT_ROOT':OUT/'bloom-converter-output'})
+  pretrained_env['LLAMA_TEST_BLOOM_F16_MODEL']=OUT/'bloom-converter-output/bloom-560m/f16.gguf'
+  pretrained_env['LLAMA_TEST_BLOOM_Q8_0_MODEL']=OUT/'bloom-converter-output/bloom-560m/q8_0.gguf'
+ if 'pretrained-bloom-converter' not in REQUESTED and REQUESTED:
+  old_bloom=REF/'continue-20261111-late/full-validation/integrated-v2'/PROFILE/'bloom-converter-output/bloom-560m'
+  pretrained_env['LLAMA_TEST_BLOOM_F16_MODEL']=old_bloom/'f16.gguf'
+  pretrained_env['LLAMA_TEST_BLOOM_Q8_0_MODEL']=old_bloom/'q8_0.gguf'
+ pretrained_env['LLAMA_TEST_STARCODER_F16_MODEL']=REF/'continue-20261114/starcoder-converter/pretrained-native/windows/f16.gguf'
+ pretrained_env['LLAMA_TEST_STARCODER_Q8_MODEL']=REF/'continue-20261114/starcoder-converter/pretrained-native/windows/q8_0.gguf'
+ pretrained_env['LLAMA_TEST_STARCODER2_MODEL']=REF/'models/starcoder2-3b-Q4_K_M.gguf'
+ pretrained_env['LLAMA_TEST_PHI2_F16_MODEL']=REF/'continue-20261114b/phi-convert/pretrained-native/windows/f16.gguf'
+ pretrained_env['LLAMA_TEST_PHI2_Q8_MODEL']=REF/'continue-20261114b/phi-convert/pretrained-native/windows/q8_0.gguf'
+ pretrained_env['LLAMA_TEST_PHI3_MODEL']=REF/'models/Phi-3-mini-4k-instruct-q4.gguf'
+ maybe_run('pretrained-inference',['cargo','test','--release','--offline','--locked','-p','llama-inference','-p','llama-server','--tests','--','--ignored','--nocapture','--test-threads=1','--skip','cuda_http_'],extra=pretrained_env)
+ cuda_env={'LLAMA_TEST_QWEN2_F16_MODEL':REF/'continue-20261111/qwen-converter/validation/v7/windows/pretrained/Qwen2.5-0.5B-Instruct/f16.gguf','LLAMA_TEST_QWEN2_Q8_MODEL':REF/'continue-20261111/qwen-converter/validation/v7/windows/pretrained/Qwen2.5-0.5B-Instruct/q8_0.gguf','LLAMA_TEST_QWEN3_MODEL':REF/'models/qwen3-0.6b-q8_0.gguf'}
+ maybe_run('pretrained-cuda-server',['cargo','test','--release','--offline','--locked','-p','llama-server','--test','cuda_http','--','--ignored','--nocapture','--test-threads=1'],extra=cuda_env)
+ for backend in ['cpu','cuda']:
+  maybe_run('pretrained-text-server-'+backend,['cargo','run','--release','--offline','--locked','-p','llama-server','--example','verify_model_server','--',REF/'models/stories260K.gguf',backend])
+ maybe_run('pretrained-converter',['cargo','test','-p','llama-convert','--release','--lib','pretrained_smollm2_complete_conversions','--offline','--locked','--','--ignored','--nocapture','--test-threads=1'],extra={'LLAMA_TEST_HF_MODEL':REF/'hf-converter-port/pretrained-smollm2/model','LLAMA_TEST_HF_OUTPUT':OUT/'pretrained-converter-output'})
+ maybe_run('pretrained-qwen2-converter',['cargo','test','--release','--offline','--locked','-p','llama-convert','--test','qwen_pretrained','pretrained_qwen2_native_files','--','--ignored','--exact','--nocapture'],extra={'LLAMA_TEST_QWEN_HF_ROOT':REF/'continue-20261111/qwen-converter/pretrained','LLAMA_TEST_QWEN_OUTPUT_ROOT':OUT/'qwen-converter-output'})
+ maybe_run('pretrained-qwen3-converter',['cargo','test','--release','--offline','--locked','-p','llama-convert','--test','qwen_pretrained','pretrained_qwen3_native_files','--','--ignored','--exact','--nocapture'],extra={'LLAMA_TEST_QWEN_HF_ROOT':REF/'continue-20261111/qwen-converter/pretrained','LLAMA_TEST_QWEN_OUTPUT_ROOT':OUT/'qwen-converter-output'})
+ maybe_run('pretrained-qwen-tokenizer',['cargo','test','--release','--offline','--locked','-p','llama-convert','--lib','pretrained_qwen_tokenizer_reference','--','--ignored','--nocapture'],extra={'LLAMA_TEST_QWEN_TOKENIZER_ROOT':REF/'continue-20261111/qwen-converter/pretrained'})
+ maybe_run('pretrained-gpt-converter',['cargo','test','--release','--offline','--locked','-p','llama-convert','--test','gpt_pretrained','--','--ignored','--nocapture','--test-threads=1'],extra={'LLAMA_TEST_GPT2_HF':REF/'continue-20261111/gpt2-oracle/official-hf','LLAMA_TEST_GPTNEOX_HF':REF/'continue-20261111/gptneox-oracle/official-hf','LLAMA_TEST_GPT_OUTPUT_ROOT':OUT/'gpt-converter-output'})
+ maybe_run('pretrained-starcoder-converter',['cargo','test','--release','--offline','--locked','-p','llama-convert','--test','starcoder_pretrained','--','--ignored','--nocapture','--test-threads=1'],extra={'LLAMA_TEST_STARCODER_HF':REF/'continue-20261114/starcoder-converter/official-hf/tiny_starcoder_py','LLAMA_TEST_STARCODER_OUTPUT_ROOT':OUT/'starcoder-converter-output'})
+ maybe_run('pretrained-phi2-converter',['cargo','test','--release','--offline','--locked','-p','llama-convert','--test','phi_pretrained','--','--ignored','--nocapture','--test-threads=1'],extra={'LLAMA_TEST_PHI2_HF':REF/'continue-20261114b/phi-convert/official-phi2','LLAMA_TEST_PHI2_OUTPUT_ROOT':OUT/'phi-converter-output'})
+ maybe_run('pretrained-native-encoder',['cargo','test','--release','--offline','--locked','-p','llama-ffi','context::encoder::tests::independent_pretrained_native_bert_encoder_corpus','--','--ignored','--exact','--nocapture'],extra={'LLAMA_TEST_BERT_MODEL':REF/'models/bert-bge-small-f16.gguf'})
+ if not REQUESTED or 'c-clients' in REQUESTED:c_clients()
+ if not REQUESTED or 'new-c-clients' in REQUESTED:
+  run('new-c-clients',[sys.executable,REF/'continue-20261114b/replay-prior-c-clients.py',REPO,TARGET,OUT/'new-c-clients'])
+  REPORT['new_native_clients']=json.loads((OUT/'new-c-clients/report.json').read_bytes());save()
+ if not REQUESTED or 'adapter-c-clients' in REQUESTED:
+  run('adapter-c-clients',[sys.executable,REF/'continue-20261111-next/context-oracle/replay.py','--repo',REPO,'--debug-library',TARGET/'debug'/('llama_ffi.dll' if WIN else 'libllama_ffi.so'),'--release-library',TARGET/'release'/('llama_ffi.dll' if WIN else 'libllama_ffi.so'),'--output',OUT/'adapter-c-clients'])
+  REPORT['adapter_native_clients']=json.loads((OUT/'adapter-c-clients/report.json').read_bytes());save()
+ if not REQUESTED or 'encoder-c-clients' in REQUESTED:
+  for mode in ['debug','release']:
+   destination=OUT/('encoder-c-'+mode)
+   run('encoder-c-'+mode,[sys.executable,'-B',REF/'continue-20261111-late/encoder-oracle/replay.py',TARGET/mode/('llama_ffi.dll' if WIN else 'libllama_ffi.so'),destination,'all'])
+   REPORT.setdefault('encoder_native_clients',{})[mode]=json.loads((destination/'report.json').read_bytes());save()
+   vector_destination=OUT/('encoder-vector-c-'+mode)
+   run('encoder-vector-c-'+mode,[sys.executable,'-B',REF/'continue-20261111-late/encoder-oracle/replay-vector-admission.py',TARGET/mode/('llama_ffi.dll' if WIN else 'libllama_ffi.so'),vector_destination])
+   REPORT.setdefault('encoder_vector_native_clients',{})[mode]=json.loads((vector_destination/'report.json').read_bytes());save()
+ if not REQUESTED or 'quantization-c-clients' in REQUESTED:
+  for mode in ['debug','release']:
+   label='20261114b-'+TAG+'-'+mode
+   run('quantization-c-'+mode,[sys.executable,'-B',REF/'continue-20261111-late/quant-oracle/replay-public-c-v1.py',label,TARGET/mode/('llama_ffi.dll' if WIN else 'libllama_ffi.so')])
+   result=REF/'continue-20261111-late/quant-oracle'/('public-c-replay-'+label)/PROFILE/'report.json'
+   REPORT.setdefault('quantization_native_clients',{})[mode]=json.loads(result.read_bytes());save()
+ after,after_bytes=inputs();assert before==after and before_bytes==after_bytes,'execution inputs changed during validation'
+ REPORT['unchanged_execution_inputs']=True;REPORT['status']='succeeded'
+except BaseException as e:REPORT['status']='failed';REPORT['error']=repr(e);raise
+finally:
+ try:
+  guard_c_inputs('finally')
+ except BaseException as guard_error:
+  REPORT['status']='failed';REPORT['c_client_guard_error']=repr(guard_error)
+  REPORT.setdefault('error',repr(guard_error))
+  raise
+ finally:
+  assert ident(SUPERVISOR_PATH)==SUPERVISOR_ID,'supervisor changed during validation'
+  RUNNER.close()
+  REPORT['finished_utc']=datetime.datetime.now(datetime.timezone.utc).isoformat();save();print(json.dumps({'profile':PROFILE,'status':REPORT['status'],'report':str(OUT/'report.json')}),flush=True)
+
