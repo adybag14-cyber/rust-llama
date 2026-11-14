@@ -6,6 +6,7 @@
 pub mod file_identity;
 pub mod math;
 pub mod native_args;
+pub mod tokenize_stdio;
 
 use std::ffi::{CStr, CString, c_void};
 use std::fmt;

@@ -1,0 +1,19 @@
+import pathlib,subprocess,os,json,datetime,hashlib
+root=pathlib.Path('/mnt/c/Users/adyba/rust-llama-worktrees/integration-night-20261114')
+ref=pathlib.Path('/mnt/c/Users/adyba/rust-llama-reference/tokenize-night-20261114')
+out=ref/'validation-gnu-v1';out.mkdir(exist_ok=True)
+tool=pathlib.Path('/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin')
+env=dict(os.environ);env.update(PATH=str(tool)+':/usr/bin:/bin',RUSTC=str(tool/'rustc'),CARGO_HOME='/home/tdamre/rust-llama-hf-converter-cargo-home',CARGO_TARGET_DIR='/home/tdamre/rust-llama-tokenize-night-target',CARGO_BUILD_JOBS='3',RUST_TEST_THREADS='1')
+commands=[
+ ('debug',['test','-p','rust-llama-cli','--test','tokenize_native','--offline','--locked','--','--nocapture','--test-threads=1']),
+ ('clippy',['clippy','-p','rust-llama-cli','--bin','llama-tokenize','--test','tokenize_native','--offline','--locked','--','-D','warnings']),
+ ('release',['test','-p','rust-llama-cli','--test','tokenize_native','--offline','--locked','--release','--','--nocapture','--test-threads=1'])]
+reports=[]
+for name,args in commands:
+ started=datetime.datetime.now(datetime.timezone.utc).isoformat()
+ p=subprocess.run([str(tool/'cargo'),*args],cwd=root,env=env,capture_output=True,timeout=900)
+ (out/(name+'.stdout.log')).write_bytes(p.stdout);(out/(name+'.stderr.log')).write_bytes(p.stderr)
+ report={'stage':name,'started':started,'argv':[str(tool/'cargo'),*args],'exit':p.returncode,'stdout_sha256':hashlib.sha256(p.stdout).hexdigest(),'stderr_sha256':hashlib.sha256(p.stderr).hexdigest()}
+ reports.append(report);(out/'report.json').write_text(json.dumps(reports,indent=2)+'\n')
+ print(json.dumps(report),flush=True);print(p.stdout.decode(errors='replace')[-4000:],flush=True);print(p.stderr.decode(errors='replace')[-4000:],flush=True)
+ if p.returncode:raise SystemExit(p.returncode)

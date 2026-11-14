@@ -1,0 +1,102 @@
+import pathlib,subprocess,os,json,hashlib,datetime,sys,shutil
+HOST='windows-msvc' if os.name=='nt' else 'linux-gnu'
+base=pathlib.Path(r'C:\Users\adyba' if os.name=='nt' else '/mnt/c/Users/adyba')
+root=base/'rust-llama-worktrees/integration-night-20261114'
+ref=base/'rust-llama-reference/tokenize-night-20261114'
+src=base/'Downloads/llama.cpp-master (4)/llama.cpp-master'
+work=ref/HOST
+work.mkdir(parents=True,exist_ok=True)
+fixtures=root/'fixtures/tokenize-cli'
+fixtures.mkdir(parents=True,exist_ok=True)
+(fixtures/'models').mkdir(exist_ok=True)
+source_model=src/'models/ggml-vocab-llama-spm.gguf'
+if not (fixtures/'models/llama-spm.gguf').exists(): shutil.copyfile(source_model,fixtures/'models/llama-spm.gguf')
+exe=ref/'llama-tokenize-original.exe' if os.name=='nt' else ref/'llama-tokenize-original-gnu'
+env=dict(os.environ)
+for k in list(env):
+ if k.startswith('LLAMA_ARG_'): del env[k]
+if os.name=='nt': env['PATH']=str(base/'rust-llama-reference/build-server/bin/Release')+os.pathsep+env.get('PATH','')
+else: env['LD_LIBRARY_PATH']=str(base/'rust-llama-reference/build-server-gnu-profile-v1/bin')
+models={
+ 'spm':'fixtures/tokenize-cli/models/llama-spm.gguf',
+ 'bpe':'fixtures/tokenizer/bpe/ggml-vocab-gpt-2.gguf',
+ 'wpm':'fixtures/tokenizer/ggml-vocab-bert-bge.gguf',
+ 'ugm':'fixtures/tokenizer/families/ugm-synthetic.gguf',
+ 'rwkv':'fixtures/tokenizer/families/rwkv-synthetic.gguf',
+ 'plamo':'fixtures/tokenizer/families/plamo-synthetic.gguf',
+ 'test':'fixtures/tokenizer/families/test-synthetic.gguf',
+}
+cases=[]
+def add(name,model,args,input=b'',files=None,env_model=False):
+ cases.append(dict(name=name,model=model,args=args,stdin_hex=input.hex(),files={k:v.hex() for k,v in (files or {}).items()},env_model=env_model))
+for model in ['spm','bpe','wpm']:
+ texts=['Hello world!','<s>Hello</s> [CLS] [SEP] <|endoftext|>','A£🦀界 café e\u0301','a\\nb\\r\\tc\\\'d\\"e\\\\f\\q\\x00\\x7F\\xff\\x+f\\x-f\\x f\\xfg\\x1','line\nnewline\r\nend']
+ for i,t in enumerate(texts):
+  add(f'{model}-prompt-{i}-ids',model,['-p',t,'--ids','--show-count'])
+  add(f'{model}-prompt-{i}-pieces',model,['-p',t,'--show-count'])
+  if i in (1,3):
+   add(f'{model}-prompt-{i}-literal',model,['--no-escape','--no-bos','--no-parse-special','-p',t,'--ids'])
+ inputs=[b'',b'Hello\n',b'A\r\nB\rC\n',b'A\0B\xff\xc3(\x80',b'pre\x1apost\r\n',b'hello\\nworld\\x00end']
+ for i,data in enumerate(inputs):
+  add(f'{model}-file-{i}',model,['-f','input.bin','--ids','--show-count'],files={'input.bin':data})
+  add(f'{model}-stdin-{i}',model,['--stdin','--ids','--show-count'],input=data)
+  if i in (2,3,4):
+   add(f'{model}-binary-file-pieces-{i}',model,['-bf','input.bin','--no-escape'],files={'input.bin':data})
+for model in ['ugm','rwkv','plamo','test']:
+ for i,data in enumerate([b'Hello world!\n',b'\0A\xff\xc3(\x80\r\n',b'<s>hello</s>']):
+  add(f'{model}-raw-{i}',model,['--stdin','--no-escape','--ids','--show-count'],input=data)
+  add(f'{model}-piece-{i}',model,['-f','input.bin'],files={'input.bin':data})
+for name,args,input,files in [
+ ('file-before-prompt',['-f','one.txt','-p','prompt','--ids'],b'',{'one.txt':b'file\n'}),
+ ('prompt-before-file',['-p','prompt','-f','one.txt','--ids'],b'',{'one.txt':b'file\n'}),
+ ('two-files',['-f','one.txt','-f','two.txt','--ids'],b'',{'one.txt':b'one','two.txt':b'two\n'}),
+ ('stdin-over-file-prompt',['--stdin','-f','one.txt','-p','prompt','--ids'],b'stdin\r\n',{'one.txt':b'file\n'}),
+ ('empty-file-with-prompt',['-f','one.txt','-p','prompt','--ids'],b'',{'one.txt':b''}),
+ ('missing-earlier-file',['-f','missing.txt','-f','one.txt','--ids'],b'',{'one.txt':b'file'}),
+ ('missing-file-with-stdin',['-f','missing.txt','--stdin','--ids'],b'stdin',{}),
+ ('empty-prompt',['-p','','--ids'],b'',{}),
+ ('last-empty-prompt',['-p','old','-p','','--ids'],b'',{}),
+ ('last-prompt',['-p','old','-p','new','--ids'],b'',{}),
+ ('escaped-nul-prompt',['-p',r'\x00','--ids'],b'',{}),
+ ('escaped-nul-piece',['-p',r'\x00'],b'',{}),
+ ('no-input',[],b'',{}),
+ ('underscore-options',['-p','Hello','--no_bos','--show_count','--ids'],b'',{}),
+ ('disable-enable-escape',['--no-escape','-p',r'a\nb','--escape','--ids'],b'',{}),
+ ('enable-disable-escape',['--escape','-p',r'a\nb','--no-escape','--ids'],b'',{}),
+ ('unsupported-parse-special',['-p','hello','--parse-special'],b'',{}),
+ ('unknown-option',['--nonsense'],b'',{}),
+ ('missing-value',['-p'],b'',{}),
+ ('equals-option',['--prompt=hello'],b'',{}),
+]: add(name,'spm',args,input,files)
+add('environment-model','spm',['-p','Hello','--ids'],env_model=True)
+add('environment-model-override','spm',['-m',str(root/models['bpe']),'-p','Hello','--ids'],env_model=True)
+add('no-model',None,['-p','Hello','--ids'])
+add('missing-model',None,['-m','missing-model.gguf','--stdin','--ids'],b'hello')
+add('corrupt-model',None,['-m','bad-model.gguf','-p','hello','--ids'],files={'bad-model.gguf':b'not a GGUF'})
+results=[]
+for index,c in enumerate(cases):
+ d=work/f'case-{index:03d}'; d.mkdir(exist_ok=True)
+ for name,h in c['files'].items(): (d/name).write_bytes(bytes.fromhex(h))
+ actual_env=dict(env)
+ argv=[str(exe)]
+ if c['model']:
+  if c['env_model']: actual_env['LLAMA_ARG_MODEL']=str(root/models[c['model']])
+  else: argv+=['-m',str(root/models[c['model']])]
+ argv+=c['args']
+ result=subprocess.run(argv,input=bytes.fromhex(c['stdin_hex']),cwd=d,env=actual_env,capture_output=True,timeout=45)
+ (d/'stdout.bin').write_bytes(result.stdout);(d/'stderr.bin').write_bytes(result.stderr)
+ clean=dict(c)
+ clean['requires_windows_ansi']=any(any(ord(ch)>127 for ch in arg) for arg in c['args'])
+ if c['name']=='environment-model-override': clean['args']=['-m','@MODEL:bpe@',*c['args'][2:]]
+ clean.update(exit=result.returncode,stdout_hex=result.stdout.hex(),stderr_sha256=hashlib.sha256(result.stderr).hexdigest(),stderr_bytes=len(result.stderr))
+ results.append(clean)
+ if index%25==0: print(HOST,index,c['name'],result.returncode,flush=True)
+report={'schema':1,'host':HOST,'baseline_archive_sha256':'2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122',
+ 'windows_code_page':__import__('ctypes').windll.kernel32.GetACP() if os.name=='nt' else None,
+ 'source_sha256':hashlib.sha256((src/'tools/tokenize/tokenize.cpp').read_bytes()).hexdigest(),
+ 'capture_script_sha256':hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest(),
+ 'reference_binary_sha256':hashlib.sha256(exe.read_bytes()).hexdigest(),
+ 'models':{name:{'path':path,'bytes':(root/path).stat().st_size,'sha256':hashlib.sha256((root/path).read_bytes()).hexdigest()} for name,path in models.items()},
+ 'cases':results}
+(fixtures/(HOST+'.json')).write_text(json.dumps(report,ensure_ascii=True,indent=2)+'\n',encoding='utf-8')
+print(json.dumps({'host':HOST,'cases':len(results),'successful':sum(x['exit']==0 for x in results),'failed':[(x['name'],x['exit']) for x in results if x['exit']!=0]},indent=2),flush=True)
