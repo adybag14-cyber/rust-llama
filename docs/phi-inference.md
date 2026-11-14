@@ -61,3 +61,31 @@ Each test hashes its input, supplies a 16 GiB decoded-weight budget, and also ve
 x86-64 Windows/MSVC and GNU/Linux require bitwise F32 equality, exact token IDs, and exact piece bytes against the corresponding source profile. Other platforms retain the fixed budget `2e-4 + 2e-5 * abs(expected)` with exact IDs/bytes. Context checks cover checkpoints, fork/truncate, cancellation, explicit embeddings, rotary fingerprints, nonfinite output rollback, memory limits, and token/context boundaries.
 
 These checks establish the listed CPU graph and loader behavior for pinned inputs. Full native C context admission, GPU execution, flash attention, long-context pretrained quality, server concurrency, and independent Phi adapter conformance remain separate requirements.
+
+## Measured pretrained validation
+
+After the separate cached-F16 matrix optimization, the six optimized ignored checks passed on both x86-64 native profiles. MSVC compared 104 rows / 2,995,392 floats / 35 greedy IDs; GNU compared 105 rows / 3,027,456 floats / 36 greedy IDs. Every compared float was bitwise equal and every token ID and piece byte matched. Each profile also repeated all six ordinary Phi tests: 5,341 rows / 1,695,472 bitwise-equal floats / 882 exact greedy IDs. Model files were independently rehashed after validation and all pinned identities were unchanged.
+
+The original Phi-3 native profiles produce different continuations for one prompt, which accounts for the pretrained row and ID count difference. Structural replay identities are linked through the sequential launcher and its immediately reused executable; the structural reports themselves do not independently record source or executable hashes.
+
+| Profile | Input | Total test seconds | Peak resident GiB | Peak private commit GiB |
+| --- | --- | ---: | ---: | ---: |
+| msvc | phi2-official-f16 | 143.08 | 15.55 | 15.61 |
+| msvc | phi2-official-q8_0 | 61.92 | 13.16 | 13.18 |
+| msvc | phi3-mini-4k-q4_k_m | 343.64 | 16.48 | 16.54 |
+| gnu | phi2-official-f16 | 184.24 | 15.58 | not measured |
+| gnu | phi2-official-q8_0 | 79.61 | 13.16 | not measured |
+| gnu | phi3-mini-4k-q4_k_m | 276.35 | 16.51 | not measured |
+
+The completed F16 baselines and cached replays compare as follows. Each run matched the same full original rows and IDs for its native profile.
+
+| Profile | Baseline seconds | Cached seconds | Observed elapsed ratio |
+| --- | ---: | ---: | ---: |
+| msvc | 938.69 | 143.08 | 6.56 |
+| gnu | 524.19 | 184.24 | 2.85 |
+
+All six baseline checks also completed before the source transition. No stage was interrupted. The external transition receipt records their successful completion and verifies that all owned model and measurement processes had exited before the cached replay started.
+
+These are complete test runtimes, including full-file hashing, loading, full-row comparisons and a second high-level generation pass. Windows memory uses sampled process peak counters; GNU uses /usr/bin/time -v. Cases ran sequentially on a shared development machine, so the values are planning measurements rather than isolated throughput benchmarks. For these pinned short-context tests, use an optimized build, one large pretrained model active across both hosts, and at least 24 GiB available to its worker; the 16 GiB decoded-weight allowance does not include all process memory. Other models and context sizes require their own budget.
+
+evidence/2026-11-14/phi-inference/pretrained-validation.json binds exact invocations, source and executable identities, raw receipts, completed baseline stages, resource measurements, and unchanged inputs.
