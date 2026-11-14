@@ -46,7 +46,12 @@ cannot authenticate arbitrary external model weights.
 | Device | Explicit ordinal, NVIDIA compute capability at least 6.0; measured hardware is RTX 4090 |
 | State | Reset, truncate, decode cancellation and a reported committed prefix |
 | CLI | Explicit CUDA generation and logits modes |
-| Other public routes | The HTTP server and frozen C API retain their existing CPU execution scope |
+| HTTP | Explicit CUDA HTTP/SSE generation for the admitted dense models; CPU is the default; one generation at a time. See [CUDA_SERVER.md](CUDA_SERVER.md) |
+| Frozen C API | Retains its existing CPU execution scope |
+
+Phi-2 and Phi-3 are admitted through the separate CPU `Context` path.
+Their admission does not add CUDA or native C context execution.
+See [phi-inference.md](phi-inference.md).
 
 Other architectures, packed weight types, alternate KV formats, flash
 attention, scaled/partial RoPE, adapters, multi-sequence scheduling, multi-GPU

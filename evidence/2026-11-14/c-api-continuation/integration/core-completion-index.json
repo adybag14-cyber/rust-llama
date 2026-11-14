@@ -1,0 +1,946 @@
+{
+  "schema": 1,
+  "status": "succeeded",
+  "tag": "integrated-v2-core",
+  "started_utc": "2026-11-14T19:23:31.484477+00:00",
+  "finished_utc": "2026-11-14T19:23:35.322371+00:00",
+  "builder": {
+    "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\core-completion-v2\\build-index-v1.py",
+    "bytes": 23938,
+    "sha256": "92bc4d5dbddb60a3b07ddd12b21820d99a125b87493cfe24ce1c0dc952709005"
+  },
+  "profiles": {
+    "windows-msvc": {
+      "report": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\windows-msvc\\report.json",
+        "bytes": 11132,
+        "sha256": "b9aa46757cba2d7a9f880a0a2fe7c490130a5be54ae5876dba35c85f199f525a"
+      },
+      "execution_inputs": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\windows-msvc\\execution-inputs.json",
+        "bytes": 269922,
+        "sha256": "22fe49b556c7094e5511a5ef49edf4d968a0a434b2db7365f3e53130bf9764aa",
+        "files": 1786
+      },
+      "driver": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\validate-integrated-core-v3.py",
+        "bytes": 30059,
+        "sha256": "b2dbff3040e4fa264d9021706b7b8c58fa8fbf97404268bd89d0efeaf40ebf5e"
+      },
+      "process_supervisor": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\owned_processes_v1.py",
+        "bytes": 19669,
+        "sha256": "22e3fa9fc11295ec5418ce1481941ae1541097b1f19675b6c70f6946ecda5d6f"
+      },
+      "core_stages": [
+        "fmt",
+        "debug-tests",
+        "release-tests",
+        "clippy",
+        "audit",
+        "fixtures",
+        "release-build",
+        "debug-library",
+        "verify-source",
+        "verify-reference-copy",
+        "release-gates"
+      ],
+      "stage_receipts": [
+        {
+          "name": "fmt",
+          "exit_code": 0,
+          "expected_exit_code": 0,
+          "argv": [
+            "cargo",
+            "fmt",
+            "--all",
+            "--",
+            "--check"
+          ],
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\windows-msvc\\fmt.stdout.log",
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\windows-msvc\\fmt.stderr.log",
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "name": "debug-tests",
+          "exit_code": 0,
+          "expected_exit_code": 0,
+          "argv": [
+            "cargo",
+            "test",
+            "--workspace",
+            "--all-targets",
+            "--offline",
+            "--locked",
+            "--exclude",
+            "llama-behavior",
+            "--exclude",
+            "llama-checkpoint",
+            "--exclude",
+            "llama-conformance",
+            "--exclude",
+            "llama-convert",
+            "--exclude",
+            "llama-cuda-runtime",
+            "--exclude",
+            "llama-device-family",
+            "--exclude",
+            "llama-ffi",
+            "--exclude",
+            "llama-gguf",
+            "--exclude",
+            "llama-inference",
+            "--exclude",
+            "llama-kernel-ir",
+            "--exclude",
+            "llama-media",
+            "--exclude",
+            "llama-model-quant"
+          ],
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\windows-msvc\\debug-tests.stdout.log",
+            "bytes": 40881,
+            "sha256": "35bf2b7a8ba0490ee22041d174bec35ebf375caca7d465c7321e3300dfb4b7d6"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\windows-msvc\\debug-tests.stderr.log",
+            "bytes": 8221,
+            "sha256": "c3cce655e89a8d2b1a8059782e24b6eb80c3d7effad62bddc823a2f1d379c24a"
+          },
+          "tests": {
+            "passed": 391,
+            "failed": 0,
+            "ignored": 14,
+            "suites": 87
+          }
+        },
+        {
+          "name": "release-tests",
+          "exit_code": 0,
+          "expected_exit_code": 0,
+          "argv": [
+            "cargo",
+            "test",
+            "--workspace",
+            "--all-targets",
+            "--release",
+            "--offline",
+            "--locked"
+          ],
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\windows-msvc\\release-tests.stdout.log",
+            "bytes": 84862,
+            "sha256": "895ce5f633f42d18b319f4cbe52679888a2666539e1ec68b30679e709c2bf403"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\windows-msvc\\release-tests.stderr.log",
+            "bytes": 15636,
+            "sha256": "c7318df42cde9ed1a7542d683927fba2be96a507d0212d88afd2fab86f682448"
+          },
+          "tests": {
+            "passed": 801,
+            "failed": 0,
+            "ignored": 56,
+            "suites": 153
+          }
+        },
+        {
+          "name": "clippy",
+          "exit_code": 0,
+          "expected_exit_code": 0,
+          "argv": [
+            "cargo",
+            "clippy",
+            "--workspace",
+            "--all-targets",
+            "--offline",
+            "--locked",
+            "--",
+            "-D",
+            "warnings"
+          ],
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\windows-msvc\\clippy.stdout.log",
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\windows-msvc\\clippy.stderr.log",
+            "bytes": 771,
+            "sha256": "183394fe02948ce85b9cda862c3d44e55a9d44e592ea054f8ae68160e3140373"
+          }
+        },
+        {
+          "name": "audit",
+          "exit_code": 0,
+          "expected_exit_code": 0,
+          "argv": [
+            "cargo",
+            "run",
+            "--release",
+            "--offline",
+            "--locked",
+            "-p",
+            "xtask",
+            "--",
+            "audit"
+          ],
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\windows-msvc\\audit.stdout.log",
+            "bytes": 69931,
+            "sha256": "3172ec214f7ce27bfed35cd70f65767d311b12b98bd8c4af807c301943bc78e4"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\windows-msvc\\audit.stderr.log",
+            "bytes": 108,
+            "sha256": "42ca35b44e416c05b07e33a76472813b1f86fac0bd059147572f02d1865d6a9a"
+          }
+        },
+        {
+          "name": "fixtures",
+          "exit_code": 0,
+          "expected_exit_code": 0,
+          "argv": [
+            "cargo",
+            "run",
+            "--release",
+            "--offline",
+            "--locked",
+            "-p",
+            "xtask",
+            "--",
+            "fixtures"
+          ],
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\windows-msvc\\fixtures.stdout.log",
+            "bytes": 200,
+            "sha256": "887a7e5abc6ca1bb988dc13f60af620a45c13dda6e604055ecb79125e856e322"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\windows-msvc\\fixtures.stderr.log",
+            "bytes": 111,
+            "sha256": "df44f15d8f7ce22bd6c43dd1f53515c1388937be89e4183d2e2f4fcfb9b8d617"
+          }
+        },
+        {
+          "name": "release-build",
+          "exit_code": 0,
+          "expected_exit_code": 0,
+          "argv": [
+            "cargo",
+            "build",
+            "--workspace",
+            "--release",
+            "--offline",
+            "--locked"
+          ],
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\windows-msvc\\release-build.stdout.log",
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\windows-msvc\\release-build.stderr.log",
+            "bytes": 931,
+            "sha256": "77b0b07d3aadab40eabb11ddaeee5088c8cd0282b9c5ff5dea59e739baad4b45"
+          }
+        },
+        {
+          "name": "debug-library",
+          "exit_code": 0,
+          "expected_exit_code": 0,
+          "argv": [
+            "cargo",
+            "build",
+            "-p",
+            "llama-ffi",
+            "--offline",
+            "--locked"
+          ],
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\windows-msvc\\debug-library.stdout.log",
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\windows-msvc\\debug-library.stderr.log",
+            "bytes": 141,
+            "sha256": "e0df3a0bbfcb8e5aad07bc63be55e46dd7015c9a85323e8105bca006c98aef2e"
+          }
+        },
+        {
+          "name": "verify-source",
+          "exit_code": 0,
+          "expected_exit_code": 0,
+          "argv": [
+            "cargo",
+            "run",
+            "--release",
+            "--offline",
+            "--locked",
+            "-p",
+            "xtask",
+            "--",
+            "verify-source",
+            "C:\\Users\\adyba\\Downloads\\llama.cpp-master (4)\\llama.cpp-master"
+          ],
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\windows-msvc\\verify-source.stdout.log",
+            "bytes": 66,
+            "sha256": "62879f033cc79f28340a6ccb80cae1e1d28912e2c7afaaaf70b580b2736a0922"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\windows-msvc\\verify-source.stderr.log",
+            "bytes": 241,
+            "sha256": "19e175c24c2c35a7c4e6307db976c76c7cfe3248a365d6d454f995dd9b127bc3"
+          }
+        },
+        {
+          "name": "verify-reference-copy",
+          "exit_code": 0,
+          "expected_exit_code": 0,
+          "argv": [
+            "cargo",
+            "run",
+            "--release",
+            "--offline",
+            "--locked",
+            "-p",
+            "xtask",
+            "--",
+            "verify-source",
+            "C:\\Users\\adyba\\rust-llama-reference\\llama.cpp-master"
+          ],
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\windows-msvc\\verify-reference-copy.stdout.log",
+            "bytes": 66,
+            "sha256": "62879f033cc79f28340a6ccb80cae1e1d28912e2c7afaaaf70b580b2736a0922"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\windows-msvc\\verify-reference-copy.stderr.log",
+            "bytes": 169,
+            "sha256": "d37a821eefb69ddd494aceef2a6fc5f4fad28268d4f7910c2b826bfc959a2bd6"
+          }
+        },
+        {
+          "name": "release-gates",
+          "exit_code": 1,
+          "expected_exit_code": 1,
+          "argv": [
+            "cargo",
+            "run",
+            "--release",
+            "--offline",
+            "--locked",
+            "-p",
+            "xtask",
+            "--",
+            "release-check"
+          ],
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\windows-msvc\\release-gates.stdout.log",
+            "bytes": 4225,
+            "sha256": "a4ba73d0b851cf68ca81d2857aac707ddffd71ed85da472e8556e7b1b0fb4cc1"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\windows-msvc\\release-gates.stderr.log",
+            "bytes": 284,
+            "sha256": "8b919ab796d6d2939f7e6babc7ff041e50522c6d1bc80c45873341b76440f9c1"
+          }
+        }
+      ],
+      "debug_tests": {
+        "passed": 801,
+        "failed": 0,
+        "ignored": 56,
+        "suites": 153,
+        "components": [
+          {
+            "kind": "retained_complete_packages",
+            "tests": {
+              "passed": 410,
+              "failed": 0,
+              "ignored": 42,
+              "suites": 66
+            },
+            "report": {
+              "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v1-core\\windows-msvc\\report.json",
+              "bytes": 2909,
+              "sha256": "33e176457645099211aa14bf4b6fdc1aac8b894b854f2550adc5d2eff8856b87"
+            },
+            "correction": {
+              "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\smoke-inventory-correction-v1\\correction.json",
+              "bytes": 16035,
+              "sha256": "41cedd7835858b9ada0055c33d0636232ea48f5d86170559356b9afe4830211b"
+            },
+            "stage": "debug-tests",
+            "suite_range": {
+              "start_inclusive": 0,
+              "end_exclusive": 66
+            },
+            "packages": [
+              "llama-behavior",
+              "llama-checkpoint",
+              "llama-conformance",
+              "llama-convert",
+              "llama-cuda-runtime",
+              "llama-device-family",
+              "llama-ffi",
+              "llama-gguf",
+              "llama-inference",
+              "llama-kernel-ir",
+              "llama-media",
+              "llama-model-quant"
+            ],
+            "excludes": "Every partial result from llama-model-runtime in the failed run."
+          },
+          {
+            "kind": "corrected_remainder",
+            "tests": {
+              "passed": 391,
+              "failed": 0,
+              "ignored": 14,
+              "suites": 87
+            },
+            "report": {
+              "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\windows-msvc\\report.json",
+              "bytes": 11132,
+              "sha256": "b9aa46757cba2d7a9f880a0a2fe7c490130a5be54ae5876dba35c85f199f525a"
+            },
+            "stage": "debug-tests",
+            "packages_excluded": [
+              "llama-behavior",
+              "llama-checkpoint",
+              "llama-conformance",
+              "llama-convert",
+              "llama-cuda-runtime",
+              "llama-device-family",
+              "llama-ffi",
+              "llama-gguf",
+              "llama-inference",
+              "llama-kernel-ir",
+              "llama-media",
+              "llama-model-quant"
+            ]
+          }
+        ]
+      },
+      "release_tests": {
+        "passed": 801,
+        "failed": 0,
+        "ignored": 56,
+        "suites": 153
+      },
+      "unchanged_execution_inputs": true
+    },
+    "linux-gnu": {
+      "report": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\linux-gnu\\report.json",
+        "bytes": 10193,
+        "sha256": "c00f8d66d6b893d8c3f9e686ef5efebf3e3e8a1add7c228245e2542c815a3590"
+      },
+      "execution_inputs": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\linux-gnu\\execution-inputs.json",
+        "bytes": 269922,
+        "sha256": "22fe49b556c7094e5511a5ef49edf4d968a0a434b2db7365f3e53130bf9764aa",
+        "files": 1786
+      },
+      "driver": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\validate-integrated-core-v4.py",
+        "bytes": 30059,
+        "sha256": "13479d79ef5e67a5a078f108838d716ad545c840fb355bad470b1f061cc143fe"
+      },
+      "process_supervisor": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\owned_processes_v2.py",
+        "bytes": 19976,
+        "sha256": "7e0217602e4ac8bf885bc1193106aecd7c04961e7f6d0f6b054cc58724bf6716"
+      },
+      "core_stages": [
+        "fmt",
+        "debug-tests",
+        "release-tests",
+        "clippy",
+        "audit",
+        "fixtures",
+        "release-build",
+        "debug-library",
+        "verify-source",
+        "verify-reference-copy",
+        "release-gates"
+      ],
+      "stage_receipts": [
+        {
+          "name": "fmt",
+          "exit_code": 0,
+          "expected_exit_code": 0,
+          "argv": [
+            "cargo",
+            "fmt",
+            "--all",
+            "--",
+            "--check"
+          ],
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\linux-gnu\\fmt.stdout.log",
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\linux-gnu\\fmt.stderr.log",
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "name": "debug-tests",
+          "exit_code": 0,
+          "expected_exit_code": 0,
+          "argv": [
+            "cargo",
+            "test",
+            "--workspace",
+            "--all-targets",
+            "--offline",
+            "--locked"
+          ],
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\linux-gnu\\debug-tests.stdout.log",
+            "bytes": 85326,
+            "sha256": "2fbb05d41702f343724292553681f6c5fc1388691ced82556e95c7cbc1219c1f"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\linux-gnu\\debug-tests.stderr.log",
+            "bytes": 19631,
+            "sha256": "75d72381517b60c3e17950c93a0ec2beb6dd224eb570973023fe15a89219aef2"
+          },
+          "tests": {
+            "passed": 805,
+            "failed": 0,
+            "ignored": 56,
+            "suites": 153
+          }
+        },
+        {
+          "name": "release-tests",
+          "exit_code": 0,
+          "expected_exit_code": 0,
+          "argv": [
+            "cargo",
+            "test",
+            "--workspace",
+            "--all-targets",
+            "--release",
+            "--offline",
+            "--locked"
+          ],
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\linux-gnu\\release-tests.stdout.log",
+            "bytes": 85131,
+            "sha256": "0acc585291957d2ee21997d773c8c3e7fdea2786bb584659eaaad0fa4366a4c3"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\linux-gnu\\release-tests.stderr.log",
+            "bytes": 19926,
+            "sha256": "dbd31d16b5fb7b888adaec9560108839c3f9c0d425a4ad34e9b424d96dd9bebe"
+          },
+          "tests": {
+            "passed": 805,
+            "failed": 0,
+            "ignored": 56,
+            "suites": 153
+          }
+        },
+        {
+          "name": "clippy",
+          "exit_code": 0,
+          "expected_exit_code": 0,
+          "argv": [
+            "cargo",
+            "clippy",
+            "--workspace",
+            "--all-targets",
+            "--offline",
+            "--locked",
+            "--",
+            "-D",
+            "warnings"
+          ],
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\linux-gnu\\clippy.stdout.log",
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\linux-gnu\\clippy.stderr.log",
+            "bytes": 807,
+            "sha256": "45ac542a6a6551185bd9cdf5b2ebb1e891c6f38d8655d501d2d336c67081b214"
+          }
+        },
+        {
+          "name": "audit",
+          "exit_code": 0,
+          "expected_exit_code": 0,
+          "argv": [
+            "cargo",
+            "run",
+            "--release",
+            "--offline",
+            "--locked",
+            "-p",
+            "xtask",
+            "--",
+            "audit"
+          ],
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\linux-gnu\\audit.stdout.log",
+            "bytes": 69931,
+            "sha256": "3172ec214f7ce27bfed35cd70f65767d311b12b98bd8c4af807c301943bc78e4"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\linux-gnu\\audit.stderr.log",
+            "bytes": 137,
+            "sha256": "6f0202e28adec1948eddf6a73da60e4f24a8d5c1b96764fb2cd43917c027681e"
+          }
+        },
+        {
+          "name": "fixtures",
+          "exit_code": 0,
+          "expected_exit_code": 0,
+          "argv": [
+            "cargo",
+            "run",
+            "--release",
+            "--offline",
+            "--locked",
+            "-p",
+            "xtask",
+            "--",
+            "fixtures"
+          ],
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\linux-gnu\\fixtures.stdout.log",
+            "bytes": 200,
+            "sha256": "887a7e5abc6ca1bb988dc13f60af620a45c13dda6e604055ecb79125e856e322"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\linux-gnu\\fixtures.stderr.log",
+            "bytes": 140,
+            "sha256": "6978da31cb23ce8c7df45b6fede6a0e5502db3894e902abce5629fd722fc14b5"
+          }
+        },
+        {
+          "name": "release-build",
+          "exit_code": 0,
+          "expected_exit_code": 0,
+          "argv": [
+            "cargo",
+            "build",
+            "--workspace",
+            "--release",
+            "--offline",
+            "--locked"
+          ],
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\linux-gnu\\release-build.stdout.log",
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\linux-gnu\\release-build.stderr.log",
+            "bytes": 733,
+            "sha256": "2363f027991ea8a19b381ef989cdf662c39a328737605c5a19aa6745a76f1af0"
+          }
+        },
+        {
+          "name": "debug-library",
+          "exit_code": 0,
+          "expected_exit_code": 0,
+          "argv": [
+            "cargo",
+            "build",
+            "-p",
+            "llama-ffi",
+            "--offline",
+            "--locked"
+          ],
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\linux-gnu\\debug-library.stdout.log",
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\linux-gnu\\debug-library.stderr.log",
+            "bytes": 145,
+            "sha256": "ad7ac5b35d618ffc5e45663708cc41d397b9f34a318d17867e9a33226bcb64b3"
+          }
+        },
+        {
+          "name": "verify-source",
+          "exit_code": 0,
+          "expected_exit_code": 0,
+          "argv": [
+            "cargo",
+            "run",
+            "--release",
+            "--offline",
+            "--locked",
+            "-p",
+            "xtask",
+            "--",
+            "verify-source",
+            "/mnt/c/Users/adyba/Downloads/llama.cpp-master (4)/llama.cpp-master"
+          ],
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\linux-gnu\\verify-source.stdout.log",
+            "bytes": 66,
+            "sha256": "62879f033cc79f28340a6ccb80cae1e1d28912e2c7afaaaf70b580b2736a0922"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\linux-gnu\\verify-source.stderr.log",
+            "bytes": 214,
+            "sha256": "44fc58c74bb09dc850eb01a0deaaf474b6e4175840756a3dcfb4d4624cdf8b40"
+          }
+        },
+        {
+          "name": "verify-reference-copy",
+          "exit_code": 0,
+          "expected_exit_code": 0,
+          "argv": [
+            "cargo",
+            "run",
+            "--release",
+            "--offline",
+            "--locked",
+            "-p",
+            "xtask",
+            "--",
+            "verify-source",
+            "/mnt/c/Users/adyba/rust-llama-reference/llama.cpp-master"
+          ],
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\linux-gnu\\verify-reference-copy.stdout.log",
+            "bytes": 66,
+            "sha256": "62879f033cc79f28340a6ccb80cae1e1d28912e2c7afaaaf70b580b2736a0922"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\linux-gnu\\verify-reference-copy.stderr.log",
+            "bytes": 202,
+            "sha256": "08a5ce6b14ea8f81ab6488f4fdccb543200c82296807651ea9e38725126aace7"
+          }
+        },
+        {
+          "name": "release-gates",
+          "exit_code": 1,
+          "expected_exit_code": 1,
+          "argv": [
+            "cargo",
+            "run",
+            "--release",
+            "--offline",
+            "--locked",
+            "-p",
+            "xtask",
+            "--",
+            "release-check"
+          ],
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\linux-gnu\\release-gates.stdout.log",
+            "bytes": 4225,
+            "sha256": "a4ba73d0b851cf68ca81d2857aac707ddffd71ed85da472e8556e7b1b0fb4cc1"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\linux-gnu\\release-gates.stderr.log",
+            "bytes": 216,
+            "sha256": "717e580099a2f77d21606250e4798b098041eab5ebf2983a07832c6e997da096"
+          }
+        }
+      ],
+      "debug_tests": {
+        "passed": 805,
+        "failed": 0,
+        "ignored": 56,
+        "suites": 153,
+        "components": [
+          {
+            "kind": "complete_workspace",
+            "tests": {
+              "passed": 805,
+              "failed": 0,
+              "ignored": 56,
+              "suites": 153
+            },
+            "report": {
+              "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v2-core\\linux-gnu\\report.json",
+              "bytes": 10193,
+              "sha256": "c00f8d66d6b893d8c3f9e686ef5efebf3e3e8a1add7c228245e2542c815a3590"
+            },
+            "stage": "debug-tests",
+            "packages_excluded": []
+          }
+        ]
+      },
+      "release_tests": {
+        "passed": 805,
+        "failed": 0,
+        "ignored": 56,
+        "suites": 153
+      },
+      "unchanged_execution_inputs": true
+    }
+  },
+  "history": {
+    "failed_attempt": {
+      "report": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v1-core\\windows-msvc\\report.json",
+        "bytes": 2909,
+        "sha256": "33e176457645099211aa14bf4b6fdc1aac8b894b854f2550adc5d2eff8856b87"
+      },
+      "driver": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\validate-integrated-v2.py",
+        "bytes": 25942,
+        "sha256": "9a4019f1cab521915e4c20291e4530ccd13277f2ae5eb48c7a6d0a6e9e2277f9"
+      },
+      "execution_inputs": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v1-core\\windows-msvc\\execution-inputs.json",
+        "bytes": 269922,
+        "sha256": "2fbc3ad72daaf71ec14cbe758a23d943c08966adf22c2d07d7349123e0804274",
+        "files": 1786
+      },
+      "logs": {
+        "fmt": {
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v1-core\\windows-msvc\\fmt.stdout.log",
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v1-core\\windows-msvc\\fmt.stderr.log",
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        "debug-tests": {
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v1-core\\windows-msvc\\debug-tests.stdout.log",
+            "bytes": 53829,
+            "sha256": "d4bb6b4f3aea6753e1514218f9e8c9fd5789a0c10ba2d6cd7c4434f814ce4136"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v1-core\\windows-msvc\\debug-tests.stderr.log",
+            "bytes": 8217,
+            "sha256": "2516241ba30017e5564766c99fc83a4f75f69747d8d48de65ac7d68bf59f6a74"
+          }
+        }
+      },
+      "result": "failed; retained only the completed prefix explicitly listed below"
+    },
+    "smoke_inventory_correction": {
+      "record": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\smoke-inventory-correction-v1\\correction.json",
+        "bytes": 16035,
+        "sha256": "41cedd7835858b9ada0055c33d0636232ea48f5d86170559356b9afe4830211b"
+      },
+      "driver": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\correct-smoke-inventory-v1.py",
+        "bytes": 4905,
+        "sha256": "da014102546c19503ea423c71c40d37d857df4c6830dbb91bdf853e30f37b5e9"
+      },
+      "before_manifest": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\smoke-inventory-correction-v1\\execution-inputs-before.json",
+        "bytes": 269922,
+        "sha256": "2fbc3ad72daaf71ec14cbe758a23d943c08966adf22c2d07d7349123e0804274"
+      },
+      "after_manifest": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\smoke-inventory-correction-v1\\execution-inputs-after.json",
+        "bytes": 269922,
+        "sha256": "22fe49b556c7094e5511a5ef49edf4d968a0a434b2db7365f3e53130bf9764aa"
+      },
+      "before_test_snapshot": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\smoke-inventory-correction-v1\\runtime-before.rs.txt",
+        "bytes": 24496,
+        "sha256": "ef449ae0124fb1fd00f08d7d788f9a293b2570ecdffa2fd0b646e642c8537224"
+      },
+      "after_test_snapshot": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\smoke-inventory-correction-v1\\runtime-after.rs.txt",
+        "bytes": 24496,
+        "sha256": "1d2f3f642b3eef55e26c70eee6f82987e4a5d33b7563d96fa418838fe3537267"
+      },
+      "workspace_metadata": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\smoke-inventory-correction-v1\\workspace-metadata.json",
+        "bytes": 62375,
+        "sha256": "06502b95407031d98c870e795356c2d7847be6d67ff70b148a2c2e552f473084"
+      },
+      "focused_report": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\smoke-inventory-correction-v1\\focused-report.json",
+        "bytes": 684,
+        "sha256": "847274ec4dc92805e7a9a85c0198750ec68a5f346469a977fc1b33ed1b4a4ca0"
+      },
+      "focused_logs": {
+        "stdout": {
+          "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\smoke-inventory-correction-v1\\focused.stdout.log",
+          "bytes": 178,
+          "sha256": "575054ef1c66e67beb3eb763963a1b3395451d5407e04bddcb049eb180dd7668"
+        },
+        "stderr": {
+          "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\smoke-inventory-correction-v1\\focused.stderr.log",
+          "bytes": 241,
+          "sha256": "6240627876842ec38cbcbd492dcc5caad1f2fe4331ec2d647d5a10eb23446995"
+        }
+      },
+      "focused_driver": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\verify-smoke-correction-v1.py",
+        "bytes": 1807,
+        "sha256": "c38a2961b0286c32640b96d16c79695bdb234bfb8d3f98f35563084e0d093862"
+      },
+      "change": "One test inventory assertion: executable_f32_slices 11 to 13."
+    },
+    "retained_completed_debug": {
+      "passed": 410,
+      "failed": 0,
+      "ignored": 42,
+      "suites": 66,
+      "packages": [
+        "llama-behavior",
+        "llama-checkpoint",
+        "llama-conformance",
+        "llama-convert",
+        "llama-cuda-runtime",
+        "llama-device-family",
+        "llama-ffi",
+        "llama-gguf",
+        "llama-inference",
+        "llama-kernel-ir",
+        "llama-media",
+        "llama-model-quant"
+      ],
+      "boundary": {
+        "complete_target_count": 66,
+        "first_discarded_target": "     Running unittests src\\lib.rs (target\\debug\\deps\\llama_model_runtime-3736fa5bb7b43e65.exe)",
+        "discarded_partial_tests": {
+          "passed": 93,
+          "failed": 1,
+          "ignored": 0,
+          "suites": 13
+        },
+        "policy": "Discard every partial llama-model-runtime result; rerun that entire package."
+      }
+    }
+  },
+  "same_execution_inputs": true,
+  "unchanged_execution_inputs": true,
+  "guarded_receipt_files": 72,
+  "scope": "Read-only reconciliation of completed validation receipts. No builds or tests run by this helper. Windows debug combines only the failed attempt's 66 fully completed suites in 12 packages with the corrected remainder; all partial historical model-runtime results are excluded. GNU debug and both release runs cover the complete workspace. Per-host debug totals equal release totals. Each host's actual driver and all raw stage logs are hash-pinned.",
+  "release_gate_status": {
+    "expected_exit_code": 1,
+    "mandatory_gates_still_open": 20,
+    "qualification": "Core stage execution succeeded as specified; the overall port's mandatory release gates remain open."
+  },
+  "artifact_boundary": "This index binds source and completed commands, not emitted library/server bytes. The subsequent post-core artifact seal must bind each native artifact before replay."
+}

@@ -1,0 +1,54 @@
+from pathlib import Path
+import ast,copy,hashlib,importlib.util,json,sys,tempfile
+root=Path('/tmp/ci-transition-tests-20261114');sources=json.loads((root/'exact-sources.json').read_text())
+for name,text in sources.items():(root/name).write_bytes(text.encode())
+for name in ['bind-core-artifacts-v1.py','post-ci-source-guard-v1.py','apply-post-acceptance-ci-v1.py']:ast.parse((root/name).read_text())
+spec=importlib.util.spec_from_file_location('tested_adapter',root/'post-ci-source-guard-v1.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+def ref(p):return {'path':str(p),**m._identity(p)}
+def write(p,value):p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes((json.dumps(value,sort_keys=True,separators=(',',':'))+'\n').encode())
+cases=[]
+def rejected(name,fn):
+ try:fn()
+ except (AssertionError,OSError):cases.append({'name':name,'status':'passed'});return
+ raise AssertionError('guard accepted '+name)
+repo=root/'synthetic-repository';repo.mkdir(exist_ok=True);ci=repo/m.CHANGED_PATH;ci.parent.mkdir(parents=True,exist_ok=True);ci.write_bytes((root/'workflow-after.yml.txt').read_bytes())
+marker=repo/'src/lib.rs';marker.parent.mkdir(exist_ok=True);marker.write_bytes(b'pub fn marker() {}\n')
+m._BINDING.REPO=repo
+before=[{'path':m.CHANGED_PATH,**m.OLD_WORKFLOW},{'path':'src/lib.rs',**m._identity(marker)}]
+after=[{'path':m.CHANGED_PATH,**m.NEW_WORKFLOW},before[1]]
+b=root/'execution-inputs-before.json';a=root/'execution-inputs-after.json';write(b,before);write(a,after)
+index={'schema':1,'status':'succeeded','profiles':{h:{'execution_inputs':{**ref(b),'files':2}} for h in m._BINDING.HOSTS}}
+record={'schema':1,'status':'succeeded','changed_path':m.CHANGED_PATH,'old_command':m.OLD_COMMAND,'new_command':m.NEW_COMMAND,
+ 'current_workflow_location':str(ci),'before':{'workflow':ref(root/'workflow-before.yml.txt'),'execution_inputs':{**ref(b),'files':2}},
+ 'after':{'workflow':ref(root/'workflow-after.yml.txt'),'execution_inputs':{**ref(a),'files':2}},
+ 'changed_execution_inputs':[{'path':m.CHANGED_PATH,'before':before[0],'after':after[0]}],
+ 'selection_proof':ref(root/'selection-proof.json'),'adapter':ref(root/'post-ci-source-guard-v1.py'),'helper':ref(root/'apply-post-acceptance-ci-v1.py')}
+receipt=root/'transition.json';write(receipt,record)
+def configure(value=record):
+ write(receipt,value);return m.configure_transition(receipt,m._identity(receipt)['sha256'])
+class Runner:
+ def check_output(self,*args,**kwargs):return b'.github/workflows/ci.yml\nsrc/lib.rs\n'
+configure();report={};m.source_guard(Runner(),index,'synthetic-valid',report)
+assert report['source_guard_checks'][0]['files']==2 and m.accepted_execution_inputs(index,'windows-msvc')==record['after']['execution_inputs']
+cases.append({'name':'exact-transition-and-after-manifest-accepted','status':'passed'})
+rejected('wrong-caller-sha',lambda:m.configure_transition(receipt,'0'*64))
+configure();bad=copy.deepcopy(index);bad['profiles']['linux-gnu']['execution_inputs']['sha256']='0'*64
+rejected('core-before-manifest-drift',lambda:m.accepted_execution_inputs(bad,'linux-gnu'))
+configure();old_marker=marker.read_bytes();marker.write_bytes(old_marker+b'// changed\n')
+rejected('non-ci-current-source-drift',lambda:m.source_guard(Runner(),index,'drift',{}));marker.write_bytes(old_marker)
+configure();old_ci=ci.read_bytes();ci.write_bytes(old_ci+b'\n')
+rejected('current-workflow-drift',lambda:m.accepted_execution_inputs(index,'windows-msvc'));ci.write_bytes(old_ci)
+configure();original=receipt.read_bytes();receipt.write_bytes(original+b'\n')
+rejected('transition-receipt-drift',lambda:m.accepted_execution_inputs(index,'windows-msvc'));receipt.write_bytes(original)
+configure();after_saved=a.read_bytes();a.write_bytes(after_saved+b'\n')
+rejected('after-manifest-byte-drift',lambda:m.accepted_execution_inputs(index,'windows-msvc'));a.write_bytes(after_saved)
+bad=copy.deepcopy(record);bad['new_command']=m.NEW_COMMAND+' --skip qwen';rejected('broader-ci-command-change',lambda:configure(bad))
+modified=[after[0],{**after[1],'sha256':'1'*64}];write(a,modified);bad=copy.deepcopy(record);bad['after']['execution_inputs']={**ref(a),'files':2}
+rejected('second-selected-input-delta',lambda:configure(bad));a.write_bytes(after_saved)
+bad=copy.deepcopy(record);bad['after']['workflow']=dict(bad['after']['workflow']);bad['after']['workflow']['path']=str(ci)
+rejected('mutable-current-location-used-as-snapshot',lambda:configure(bad))
+configure()
+proof=json.loads((root/'selection-proof.json').read_bytes())
+assert proof['counts']['selected_after']==11 and len(proof['removed'])==6
+result={'schema':1,'status':'passed','scope':'Local synthetic adapter fixtures only. Main repository and remote workflow were not touched. Apply helper was parsed/import-independent only; --apply was never invoked. Exact source bytes match remote-prepared helper hashes.','cases':cases,'files':{name:m._identity(root/name) for name in ['bind-core-artifacts-v1.py','post-ci-source-guard-v1.py','apply-post-acceptance-ci-v1.py','workflow-before.yml.txt','workflow-after.yml.txt','selection-proof.json']}}
+(root/'preflight.json').write_bytes((json.dumps(result,indent=2)+'\n').encode());print(json.dumps(result))

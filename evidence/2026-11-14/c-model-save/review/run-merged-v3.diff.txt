@@ -1,0 +1,147 @@
+--- run-merged-v1.py
++++ run-merged-v3.py
+@@ -19,6 +19,7 @@
+   for data in iter(lambda:stream.read(1048576),b''):h.update(data);size+=len(data)
+  return {'bytes':size,'sha256':h.hexdigest()}
+ def data_identity(data):return {'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest()}
++def row_as_identity(row):return {key:row[key] for key in ['bytes','sha256']}
+ def write_json(path,value):path.write_text(json.dumps(value,indent=2)+'\n',encoding='utf-8',newline='\n')
+ def linux(path):
+  value=str(path)
+@@ -50,13 +51,16 @@
+ def main():
+  parser=argparse.ArgumentParser(description=__doc__)
+  parser.add_argument('--run-id',required=True)
+- parser.add_argument('--core-tag',default='integrated-v1-core')
++ parser.add_argument('--core-tag',help='Optional expected final successful tag; receipt paths come from the sealed completion index')
++ parser.add_argument('--artifact-seal',type=Path,default=WORK/'post-core-artifacts-v1/seal.json')
++ parser.add_argument('--expected-artifact-seal-sha256',required=True)
+  parser.add_argument('--merged-libraries-ready',action='store_true',required=True)
+  args=parser.parse_args()
+  if os.name!='nt':parser.error('invoke this orchestration through Windows Python')
+- if any(not re.fullmatch(r'[A-Za-z0-9_-]+',v) for v in [args.run_id,args.core_tag]):parser.error('invalid run ID/core tag')
++ if not re.fullmatch(r'[0-9a-f]{64}',args.expected_artifact_seal_sha256):parser.error('expected artifact seal SHA-256 must be 64 lowercase hex digits')
++ if any(not re.fullmatch(r'[A-Za-z0-9_-]+',v) for v in [args.run_id,*([args.core_tag] if args.core_tag is not None else [])]):parser.error('invalid run ID/core tag')
+  out=WORK/'c-supplemental'/args.run_id;out.mkdir(parents=True,exist_ok=False)
+- report={'schema':1,'status':'running','run_id':args.run_id,'core_tag':args.core_tag,'driver':identity(__file__),'started_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'steps':[],'guard_checks':[],'build_source_boundary':'This orchestration performs no build. It verifies the same exact source/input manifest as completed native core reports containing release-build and debug-library steps, then pins each existing library before and after every replay. Core build-step receipts do not themselves contain these later-observed binary hashes; packaging must retain both receipts and these library identities.'}
++ report={'schema':1,'status':'running','run_id':args.run_id,'core_tag':args.core_tag,'driver':identity(__file__),'started_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'steps':[],'guard_checks':[],'build_source_boundary':'This orchestration performs no build. A caller-SHA-pinned artifact seal binds the successful core completion index, its per-host report/input/driver identities, and Cargo-produced library/server artifacts. The index preserves the failed first core attempt and scoped inventory-test correction; Windows debug coverage is the validated completed-package prefix plus the corrected full remainder, while GNU remains a full run. All eight emitted artifacts, source/input receipts and historical receipt references are rechecked before and after every replay.'}
+  sealed={str(Path(__file__)):report['driver']};expected_sources=None;library_paths={}
+  def save():write_json(out/'report.json',report)
+  def guard(phase):
+@@ -101,23 +105,78 @@
+  save()
+  try:
+   report['repo_head']=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,env=ENV).decode().strip()
++  def windows_path(value):
++   value=str(value)
++   if value.startswith('/mnt/c/'):return Path('C:\\'+value[len('/mnt/c/'):].replace('/','\\'))
++   path=Path(value)
++   if not path.is_absolute():raise RuntimeError('receipt path must be absolute: '+value)
++   return path
++  def location(value):
++   value=str(value)
++   if value.startswith('/mnt/c/'):value=str(windows_path(value))
++   return value if value.startswith('/') else str(Path(value).resolve()).casefold()
++  def expect_file(row):
++   path=windows_path(row['path']);wanted={key:row[key] for key in ['bytes','sha256']}
++   actual=identity(path)
++   if actual!=wanted:raise RuntimeError(('sealed receipt/helper changed',str(path),wanted,actual))
++   if str(path) in sealed and sealed[str(path)]!=wanted:raise RuntimeError('conflicting receipt identities')
++   sealed[str(path)]=wanted
++   return path
++  seal_bytes=args.artifact_seal.read_bytes();artifact_seal=json.loads(seal_bytes);seal_id=data_identity(seal_bytes)
++  if seal_id['sha256']!=args.expected_artifact_seal_sha256:raise RuntimeError('post-core artifact seal does not match caller pin')
++  if artifact_seal['schema']!=1 or artifact_seal['status']!='succeeded':raise RuntimeError('artifact binding did not succeed')
++  sealed[str(args.artifact_seal)]=seal_id
++  index_path=expect_file(artifact_seal['core_completion_index'])
++  index_bytes=index_path.read_bytes();index=json.loads(index_bytes)
++  if index['schema']!=1 or index['status']!='succeeded' or set(index['profiles'])!={'windows-msvc','linux-gnu'}:raise RuntimeError('core completion index did not succeed for both hosts')
++  if 'validation_driver' in artifact_seal:expect_file(artifact_seal['validation_driver'])
++  report['artifact_binding']={'seal_path':str(args.artifact_seal),'seal':seal_id,'core_completion_index':artifact_seal['core_completion_index'],'artifacts':artifact_seal['artifacts']}
++  (out/'artifact-seal.json').write_bytes(seal_bytes);(out/'core-completion-index.json').write_bytes(index_bytes)
++  history=[]
++  def history_refs(value):
++   if isinstance(value,dict):
++    if {'path','bytes','sha256'}<=value.keys():
++     path=expect_file(value)
++     history.append({'path':str(path),**sealed[str(path)]})
++    for child in value.values():history_refs(child)
++   elif isinstance(value,list):
++    for child in value:history_refs(child)
++  history_refs(index['history'])
++  if not history:raise RuntimeError('completion index lacks pinned historical receipt references')
++  unique_history={row['path']:row for row in history}
++  (out/'core-history').mkdir()
++  history_copies=[]
++  for number,(name,row) in enumerate(sorted(unique_history.items())):
++   origin=Path(name);filename=f'{number:03d}-'+origin.name
++   if origin.suffix.lower() not in {'.json','.jsonl','.tsv','.csv','.txt','.log','.sha256','.md'}:filename+='.txt'
++   if row['bytes']>16*1024*1024:raise RuntimeError('historical receipt unexpectedly large: '+name)
++   destination=out/'core-history'/filename;destination.write_bytes(origin.read_bytes())
++   if identity(destination)!=row_as_identity(row):raise RuntimeError('historical receipt copy differs')
++   history_copies.append({'source':name,'relative_path':'core-history/'+filename,**row_as_identity(row)})
++  write_json(out/'core-history-copies.json',history_copies)
++  required_stages={'fmt','debug-tests','release-tests','clippy','audit','fixtures','release-build','debug-library','verify-source','verify-reference-copy','release-gates'}
+   for profile in ['msvc','gnu']:
+-   host='windows-msvc' if profile=='msvc' else 'linux-gnu'
+-   directory=WORK/'full-validation'/args.core_tag/host
+-   manifest=directory/'execution-inputs.json';receipt=directory/'report.json'
+-   receipt_bytes=receipt.read_bytes();prior=json.loads(receipt_bytes)
+-   manifest_bytes=manifest.read_bytes();rows=json.loads(manifest_bytes)
+-   if prior['status']!='succeeded' or prior['unchanged_execution_inputs'] is not True or prior['profile']!=host or prior['tag']!=args.core_tag:raise RuntimeError('core receipt did not pass: '+host)
+-   if data_identity(manifest_bytes)!={k:prior['execution_inputs'][k] for k in ['bytes','sha256']} or len(rows)!=prior['execution_inputs']['files']:raise RuntimeError('core manifest detached from receipt: '+host)
+-   if len({r['path'] for r in rows})!=len(rows):raise RuntimeError('duplicate execution input')
+-   steps={s['name']:s for s in prior['steps']}
++   host='windows-msvc' if profile=='msvc' else 'linux-gnu';completion=index['profiles'][host];binding=artifact_seal['core'][host]
++   for key in ['report','execution_inputs','driver']:
++    expect_file(completion[key])
++    if location(binding[key]['path'])!=location(completion[key]['path']) or row_as_identity(binding[key])!=row_as_identity(completion[key]):raise RuntimeError(('artifact seal differs from completion index',host,key))
++   receipt=windows_path(completion['report']['path']);manifest=windows_path(completion['execution_inputs']['path'])
++   receipt_bytes=receipt.read_bytes();prior=json.loads(receipt_bytes);manifest_bytes=manifest.read_bytes();rows=json.loads(manifest_bytes)
++   if prior['status']!='succeeded' or prior['unchanged_execution_inputs'] is not True or prior['profile']!=host:raise RuntimeError('final native core receipt did not pass: '+host)
++   if args.core_tag is not None and prior['tag']!=args.core_tag:raise RuntimeError('unexpected final successful core tag')
++   if row_as_identity(prior['driver'])!=row_as_identity(completion['driver']):raise RuntimeError('final report driver differs from completion index')
++   if data_identity(manifest_bytes)!=row_as_identity(prior['execution_inputs']) or len(rows)!=prior['execution_inputs']['files'] or len(rows)!=completion['execution_inputs']['files']:raise RuntimeError('core manifest detached from completion report')
++   if len({row['path'] for row in rows})!=len(rows):raise RuntimeError('duplicate execution input')
++   stages=completion['core_stages'];names={entry if isinstance(entry,str) else entry['name'] for entry in stages}
++   if len(stages)!=11 or names!=required_stages:raise RuntimeError('completion index does not cover all eleven required core stages')
++   debug=completion['debug_tests']
++   if debug['failed']!=0 or debug['passed']<=0 or debug['suites']<=0 or not debug['components']:raise RuntimeError('core debug coverage chain did not pass')
++   if expected_sources is None:expected_sources=rows
++   elif expected_sources!=rows:raise RuntimeError('final native execution-input manifests differ')
++   steps={step['name']:step for step in prior['steps']}
+    if any(steps[name]['exit_code']!=0 for name in ['release-build','debug-library']):raise RuntimeError('core library builds did not pass')
+-   if expected_sources is None:expected_sources=rows
+-   elif expected_sources!=rows:raise RuntimeError('native core execution-input manifests differ')
+-   sealed[str(receipt)]=data_identity(receipt_bytes);sealed[str(manifest)]=data_identity(manifest_bytes)
+-   report.setdefault('core_receipts',{})[profile]={'report_path':str(receipt),'report':sealed[str(receipt)],'execution_input_manifest':sealed[str(manifest)],'build_steps':{name:steps[name] for name in ['release-build','debug-library']}}
+-   (out/(profile+'-core-report.json')).write_bytes(receipt_bytes)
+-   (out/(profile+'-execution-inputs.json')).write_bytes(manifest_bytes)
++   report.setdefault('core_receipts',{})[profile]={'report_path':str(receipt),'report':sealed[str(receipt)],'execution_input_manifest':sealed[str(manifest)],'driver':completion['driver'],'core_stages':stages,'debug_tests':debug,'final_tag':prior['tag'],'build_steps':{name:steps[name] for name in ['release-build','debug-library']}}
++   (out/(profile+'-core-report.json')).write_bytes(receipt_bytes);(out/(profile+'-execution-inputs.json')).write_bytes(manifest_bytes)
+    for mode in ['debug','release']:
+     library_paths[(profile,mode)]=str(ROOT/'target'/mode/'llama_ffi.dll') if profile=='msvc' else '/home/tdamre/rust-llama-target-continue/'+mode+'/libllama_ffi.so'
+   if source_inputs()!=expected_sources:raise RuntimeError('current source/input manifest differs from completed core builds')
+@@ -132,7 +191,21 @@
+    wanted={k:row[k] for k in ['bytes','sha256']}
+    if artifact_ids[row['path']]!=wanted:raise RuntimeError(('historical C input differs',name))
+    sealed[row['path']]=wanted
+-  library_ids=identities(library_paths.values());sealed.update(library_ids)
++  artifact_expected={}
++  for profile in ['msvc','gnu']:
++   host='windows-msvc' if profile=='msvc' else 'linux-gnu'
++   for mode in ['debug','release']:
++    server=str(ROOT/'target'/mode/'llama-server.exe') if profile=='msvc' else '/home/tdamre/rust-llama-target-continue/'+mode+'/llama-server'
++    for kind,path in [('library',library_paths[(profile,mode)]),('server',server)]:
++     bound=artifact_seal['artifacts'][host][mode][kind]
++     if location(bound['path'])!=location(path):raise RuntimeError(('artifact path differs',host,mode,kind))
++     cargo=bound['cargo_artifact']
++     if not cargo['package_id'] or not cargo['target_name'] or not any(location(name)==location(path) for name in cargo['filenames']):raise RuntimeError('emitted Cargo artifact does not name pinned binary')
++     if kind=='library' and 'cdylib' not in cargo['crate_types']:raise RuntimeError('library binding is not a cdylib artifact')
++     if kind=='server' and 'bin' not in cargo['target_kind']:raise RuntimeError('server binding is not a binary artifact')
++     artifact_expected[path]=row_as_identity(bound)
++  if identities(artifact_expected)!=artifact_expected:raise RuntimeError('admitted binaries differ from post-core Cargo artifact seal')
++  sealed.update(artifact_expected);library_ids={path:artifact_expected[path] for path in library_paths.values()}
+   report['libraries']={profile:{mode:{'path':library_paths[(profile,mode)],**library_ids[library_paths[(profile,mode)]]} for mode in ['debug','release']} for profile in ['msvc','gnu']}
+   report['sealed_inputs']={'files':len(sealed),'manifest':'guard-before.json'}
+   write_json(out/'guard-before.json',{'files':sealed,'execution_input_manifest':data_identity((out/'msvc-execution-inputs.json').read_bytes())})

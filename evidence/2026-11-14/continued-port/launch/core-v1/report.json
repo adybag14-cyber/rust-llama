@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "status": "failed",
+  "driver": {
+    "bytes": 2579,
+    "sha256": "b53e4ed360ba08f1489ac748d54a6a79d8fe84633563a3300f4da0cf4b52f195"
+  },
+  "validation_driver": {
+    "bytes": 25942,
+    "sha256": "9a4019f1cab521915e4c20291e4530ccd13277f2ae5eb48c7a6d0a6e9e2277f9"
+  },
+  "stages": [
+    "fmt",
+    "debug-tests",
+    "release-tests",
+    "clippy",
+    "audit",
+    "fixtures",
+    "release-build",
+    "debug-library",
+    "verify-source",
+    "verify-reference-copy",
+    "release-gates"
+  ],
+  "started_utc": "2026-11-14T18:02:07.387027+00:00",
+  "steps": [
+    {
+      "name": "allowlist",
+      "argv": [
+        "cargo",
+        "run",
+        "--release",
+        "--offline",
+        "--locked",
+        "-p",
+        "xtask",
+        "--",
+        "audit",
+        "--write"
+      ],
+      "exit_code": 0,
+      "seconds": 12.275463400001172,
+      "stdout": {
+        "bytes": 69931,
+        "sha256": "1816663113e375d1b5a54ccacee1e60861ffcd758eeaa39f3232c4ca6f5ae2dd"
+      },
+      "stderr": {
+        "bytes": 116,
+        "sha256": "e8f8b8b783be06ea0db9beb0369dcaede72ef44ebbe5cb28a18966c8e14511df"
+      }
+    },
+    {
+      "name": "windows-core",
+      "argv": [
+        "C:\\Python314\\python.exe",
+        "-B",
+        "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\validate-integrated-v2.py",
+        "integrated-v1-core",
+        "fmt",
+        "debug-tests",
+        "release-tests",
+        "clippy",
+        "audit",
+        "fixtures",
+        "release-build",
+        "debug-library",
+        "verify-source",
+        "verify-reference-copy",
+        "release-gates"
+      ],
+      "exit_code": 1,
+      "seconds": 924.3043074999987,
+      "stdout": {
+        "bytes": 210,
+        "sha256": "a4cd500791f9c2835486246166b82b945c495fd644e4105880f9c5d0f755ac93"
+      },
+      "stderr": {
+        "bytes": 926,
+        "sha256": "d676b2df3a8dec649c0263a2e831841a948e7c0d31875885dbc46f18e898604d"
+      }
+    }
+  ],
+  "error": "AssertionError({'name': 'windows-core', 'argv': ['C:\\\\Python314\\\\python.exe', '-B', 'C:\\\\Users\\\\adyba\\\\rust-llama-reference\\\\continue-20261114b\\\\validate-integrated-v2.py', 'integrated-v1-core', 'fmt', 'debug-tests', 'release-tests', 'clippy', 'audit', 'fixtures', 'release-build', 'debug-library', 'verify-source', 'verify-reference-copy', 'release-gates'], 'exit_code': 1, 'seconds': 924.3043074999987, 'stdout': {'bytes': 210, 'sha256': 'a4cd500791f9c2835486246166b82b945c495fd644e4105880f9c5d0f755ac93'}, 'stderr': {'bytes': 926, 'sha256': 'd676b2df3a8dec649c0263a2e831841a948e7c0d31875885dbc46f18e898604d'}})",
+  "finished_utc": "2026-11-14T18:17:43.962415+00:00"
+}

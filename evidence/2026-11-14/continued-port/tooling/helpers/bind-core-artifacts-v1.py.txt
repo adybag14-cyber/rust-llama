@@ -1,0 +1,262 @@
+"""Bind completed core validation to emitted FFI and actual server artifacts.
+
+External validation tooling only. Invoke on Windows after both core hosts finish:
+  python -B bind-core-artifacts-v1.py --expected-core-index-sha256 <SHA256>
+This performs four minimal offline/locked Cargo builds; schedule as HEAVY.
+Existing core attempts, reports, scripts and product sources are never modified.
+"""
+from pathlib import Path
+import argparse,datetime,hashlib,json,os,re,subprocess,sys,time,traceback
+WIN=os.name=='nt'
+SELF=Path(__file__).resolve()
+BASE=SELF.parent
+REPO=(Path(r'C:\Users\adyba') if WIN else Path('/mnt/c/Users/adyba'))/'rust-llama'
+SUPERVISOR=BASE/'owned_processes_v2.py'
+SUPERVISOR_ID={'bytes':19976,'sha256':'7e0217602e4ac8bf885bc1193106aecd7c04961e7f6d0f6b054cc58724bf6716'}
+CORE=['fmt','debug-tests','release-tests','clippy','audit','fixtures','release-build','debug-library','verify-source','verify-reference-copy','release-gates']
+HOSTS=['windows-msvc','linux-gnu']
+
+def now():return datetime.datetime.now(datetime.timezone.utc).isoformat()
+def ident(path):
+ path=Path(path);h=hashlib.sha256()
+ with path.open('rb') as f:
+  while b:=f.read(1048576):h.update(b)
+ return {'bytes':path.stat().st_size,'sha256':h.hexdigest()}
+def ref(path):return {'path':str(path),**ident(path)}
+def save(path,value):path.write_bytes((json.dumps(value,indent=2,sort_keys=True)+'\n').encode())
+def identity(row):return {k:row[k] for k in ('bytes','sha256')}
+def local(path):
+ value=str(path)
+ if WIN and value.startswith('/mnt/') and len(value)>7 and value[6]=='/':
+  return Path(value[5].upper()+':\\'+value[7:].replace('/','\\'))
+ if not WIN and len(value)>2 and value[1]==':':
+  return Path('/mnt/'+value[0].lower()+'/'+value[3:].replace('\\','/'))
+ if WIN and value.startswith('/'):
+  return Path(r'\\wsl.localhost\Ubuntu')/value.lstrip('/')
+ return Path(value)
+def guest(path):
+ p=Path(path).resolve()
+ if len(p.drive)!=2 or p.drive[1]!=':':raise ValueError('guest shared path requires a Windows drive')
+ return '/mnt/'+p.drive[0].lower()+p.as_posix()[2:]
+def absolute(value):
+ value=str(value)
+ return value.startswith('/') or (len(value)>2 and value[1]==':') or value.startswith('\\\\')
+
+class Guards:
+ def __init__(self):self.files={};self.checks=[]
+ def add(self,path,expected=None):
+  path=local(path).resolve();actual=ident(path)
+  if expected is not None:assert actual==identity(expected),('identity mismatch',str(path),expected,actual)
+  key=str(path)
+  if key in self.files:assert self.files[key]==actual,('changed while sealing',key)
+  self.files[key]=actual
+  return ref(path)
+ def references(self,value):
+  if isinstance(value,dict):
+   if all(k in value for k in ['path','bytes','sha256']) and absolute(value['path']):
+    self.add(value['path'],value)
+   for child in value.values():self.references(child)
+  elif isinstance(value,list):
+   for child in value:self.references(child)
+ def check(self,label):
+  for name,expected in self.files.items():assert ident(Path(name))==expected,('guard changed',label,name)
+  self.checks.append({'phase':label,'utc':now(),'files':len(self.files),'unchanged':True})
+
+def load_index(path,expected_sha,guards):
+ assert re.fullmatch('[0-9a-f]{64}',expected_sha),'expected core index SHA256 is required'
+ assert ident(path)['sha256']==expected_sha,'core completion index trust pin mismatch'
+ index=json.loads(path.read_bytes())
+ assert index['schema']==1 and index['status']=='succeeded'
+ assert set(index['profiles'])==set(HOSTS)
+ guards.add(path)
+ guards.references(index)
+ for host in HOSTS:
+  p=index['profiles'][host]
+  assert len(p['core_stages'])==len(CORE) and set(p['core_stages'])==set(CORE)
+  report_path=local(p['report']['path']);report=json.loads(report_path.read_bytes())
+  assert report['status']=='succeeded' and report['profile']==host and report['tag']=='integrated-v2-core'
+  assert report['unchanged_execution_inputs'] is True
+  assert identity(report['driver'])==identity(p['driver'])
+  assert identity(report['execution_inputs'])==identity(p['execution_inputs'])
+  manifest=json.loads(local(p['execution_inputs']['path']).read_bytes())
+  assert len(manifest)==p['execution_inputs']['files']==report['execution_inputs']['files']
+  assert set(report['requested_stages'])==set(CORE)
+  assert len(report['steps'])==len(CORE) and {s['name'] for s in report['steps']}==set(CORE)
+  for row in report['steps']:
+   expected=1 if row['name']=='release-gates' else 0
+   assert row['exit_code']==row['expected_exit_code']==expected
+   for stream in ['stdout','stderr']:
+    guards.add(report_path.parent/(row['name']+'.'+stream+'.log'),row[stream])
+  assert report['steps'][next(i for i,x in enumerate(report['steps']) if x['name']=='debug-tests')]['tests']['failed']==0
+  debug=p['debug_tests']
+  assert debug['failed']==0 and debug['passed']>0 and debug['suites']>0 and debug['ignored']>=0
+  assert debug['components'],'complete workspace debug coverage requires preserved components'
+  pieces=[x.get('tests',x) for x in debug['components']]
+  assert all(all(k in x for k in ('passed','failed','ignored','suites')) for x in pieces),'component test count shape'
+  assert {k:sum(x[k] for x in pieces) for k in ('passed','failed','ignored','suites')}=={k:debug[k] for k in ('passed','failed','ignored','suites')}
+  guards.references(report.get('continuation',{}))
+  supervisor=report.get('process_supervisor')
+  assert supervisor and all(k in supervisor for k in ('path','bytes','sha256'))
+  guards.add(supervisor['path'],supervisor)
+ return index
+
+def selected_inputs(runner):
+ names=runner.check_output(['git','ls-files','-co','--exclude-standard'],cwd=REPO).decode().splitlines()
+ result=[]
+ for name in sorted(set(names)):
+  if name.startswith('evidence/') or name.endswith('.md') or name in ['release/gates.tsv','release/non-rust-allowlist.tsv']:continue
+  path=REPO/name
+  if path.is_file():result.append({'path':name,**ident(path)})
+ return result
+
+def source_guard(runner,index,label,report):
+ expected=json.loads(local(index['profiles']['windows-msvc']['execution_inputs']['path']).read_bytes())
+ other=json.loads(local(index['profiles']['linux-gnu']['execution_inputs']['path']).read_bytes())
+ assert expected==other,'completed core hosts used different selected execution inputs'
+ actual=selected_inputs(runner)
+ assert actual==expected,('selected main execution inputs drifted',label)
+ report.setdefault('source_guard_checks',[]).append({'phase':label,'files':len(actual),'utc':now(),'unchanged':True})
+
+def env_for_host():
+ env=dict(os.environ);env['CARGO_BUILD_JOBS']='2';env['PYTHONDONTWRITEBYTECODE']='1'
+ if WIN:target=REPO/'target'
+ else:
+  tool=Path('/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin')
+  env['PATH']=str(tool)+':/usr/local/bin:/usr/bin:/bin';env['RUSTC']=str(tool/'rustc')
+  env['CARGO_HOME']='/home/tdamre/rust-llama-hf-converter-cargo-home'
+  target=Path('/home/tdamre/rust-llama-target-continue')
+ env['CARGO_TARGET_DIR']=str(target)
+ return env,target
+
+def chosen_artifacts(stdout,mode,target):
+ records=[json.loads(line) for line in stdout.read_text(encoding='utf-8').splitlines() if line.strip()]
+ finished=[r for r in records if r.get('reason')=='build-finished']
+ assert len(finished)==1 and finished[0]['success'] is True,'Cargo build-finished success required'
+ output={}
+ for role,target_name,source,filename in [
+   ('library','llama_ffi',REPO/'crates/ffi/src/lib.rs','llama_ffi.dll' if WIN else 'libllama_ffi.so'),
+   ('server','llama-server',REPO/'crates/llama-server/src/main.rs','llama-server.exe' if WIN else 'llama-server')]:
+  rows=[r for r in records if r.get('reason')=='compiler-artifact' and r['target']['name']==target_name and local(r['target']['src_path']).resolve()==source.resolve()]
+  assert len(rows)==1,(role,'expected one Cargo target artifact',len(rows))
+  row=rows[0];expected=(target/mode/filename).resolve()
+  assert expected in [local(p).resolve() for p in row['filenames']],(role,'emitted path mismatch',row)
+  assert row['profile']['test'] is False and row['profile']['debug_assertions']==(mode=='debug')
+  if role=='library':
+   assert 'cdylib' in row['target']['crate_types']
+  else:
+   assert row['target']['kind']==['bin'] and local(row['executable']).resolve()==expected
+  assert expected.is_file()
+  output[role]={**ref(expected),'cargo_artifact':{
+   'package_id':row['package_id'],'target_name':row['target']['name'],
+   'target_kind':row['target']['kind'],'crate_types':row['target']['crate_types'],
+   'source_path':row['target']['src_path'],'profile':row['profile'],'fresh':row['fresh'],
+   'filenames':row['filenames'],'executable':row.get('executable')}}
+ return output
+
+def build_host(args,Runner):
+ host='windows-msvc' if WIN else 'linux-gnu'
+ assert args.host==host
+ root=local(args.out);out=root/host;out.mkdir(parents=True,exist_ok=False)
+ report={'schema':1,'status':'running','host':host,'started_utc':now(),'steps':[],'artifacts':{}}
+ runner=Runner(out/'owned-processes');guards=Guards();report_path=out/'report.json'
+ try:
+  if args.expected_helper_sha256:assert ident(SELF)['sha256']==args.expected_helper_sha256
+  guards.add(SELF);guards.add(SUPERVISOR,SUPERVISOR_ID)
+  index_path=local(args.index);index=load_index(index_path,args.expected_core_index_sha256,guards)
+  report['core_completion_index']=ref(index_path);report['binding_helper']=ref(SELF)
+  report['process_supervisor']=ref(SUPERVISOR)
+  report['core']=index['profiles'][host]
+  env,target=env_for_host()
+  report['target_directory']=str(target)
+  report['environment']={k:v for k,v in env.items() if k in ['CARGO_HOME','CARGO_TARGET_DIR','CARGO_BUILD_JOBS','RUSTC','RUSTC_WRAPPER','RUSTC_WORKSPACE_WRAPPER','RUSTFLAGS','CARGO_ENCODED_RUSTFLAGS','PYTHONDONTWRITEBYTECODE'] or k.startswith('CARGO_PROFILE_') or (k.startswith('CARGO_TARGET_') and k.endswith('_RUSTFLAGS'))}
+  report['compiler']=runner.check_output(['rustc','--version','--verbose'],cwd=REPO,env=env).decode()
+  report['cargo']=runner.check_output(['cargo','--version','--verbose'],cwd=REPO,env=env).decode()
+  assert 'release: 1.99.1' in report['compiler']
+  report['git_head']=runner.check_output(['git','rev-parse','HEAD'],cwd=REPO).decode().strip()
+  source_guard(runner,index,'before-builds',report);guards.check('before-builds')
+  for mode in ['debug','release']:
+   command=['cargo','build','--offline','--locked','-p','llama-ffi','-p','llama-server','--message-format=json']
+   if mode=='release':command.append('--release')
+   stdout=out/(mode+'.cargo.jsonl');stderr=out/(mode+'.stderr.log');started=time.monotonic()
+   with stdout.open('wb') as so,stderr.open('wb') as se:
+    result=runner.run(command,cwd=REPO,env=env,stdout=so,stderr=se,timeout=7200)
+   row={'mode':mode,'argv':command,'exit_code':result.returncode,'seconds':time.monotonic()-started,'stdout':ref(stdout),'stderr':ref(stderr)}
+   report['steps'].append(row);save(report_path,report)
+   assert result.returncode==0,(host,mode,'Cargo build failed')
+   report['artifacts'][mode]=chosen_artifacts(stdout,mode,target)
+   source_guard(runner,index,'after-'+mode,report);guards.check('after-'+mode)
+   save(report_path,report)
+  for mode in ['debug','release']:
+   for artifact in report['artifacts'][mode].values():guards.add(artifact['path'],artifact)
+  guards.check('final');source_guard(runner,index,'final',report)
+  report['status']='succeeded'
+ except BaseException as error:
+  report['status']='failed';report['error']=repr(error);raise
+ finally:
+  report['guarded_receipts']=guards.files;report['receipt_guard_checks']=guards.checks
+  report['finished_utc']=now();save(report_path,report);runner.close()
+ print(json.dumps({'status':report['status'],'report':str(report_path)}),flush=True)
+
+def bind_all(args,Runner):
+ assert WIN,'combined artifact binding is orchestrated from Windows'
+ out=local(args.out);out.mkdir(parents=True,exist_ok=False)
+ runner=Runner(out/'owned-processes');guards=Guards()
+ seal={'schema':1,'status':'running','started_utc':now(),'artifacts':{},'host_reports':{},'steps':[]}
+ path=out/'seal.json';save(path,seal)
+ try:
+  index_path=local(args.index);index=load_index(index_path,args.expected_core_index_sha256,guards)
+  own=guards.add(SELF);guards.add(SUPERVISOR,SUPERVISOR_ID)
+  seal['core_completion_index']=ref(index_path)
+  seal['binding_helper']=own;seal['process_supervisor']=ref(SUPERVISOR)
+  seal['core']={host:{k:index['profiles'][host][k] for k in ['report','execution_inputs','driver','core_stages','debug_tests']} for host in HOSTS}
+  source_guard(runner,index,'before-hosts',seal);guards.check('before-hosts')
+  for host in HOSTS:
+   command=[sys.executable,'-B',str(SELF)] if host=='windows-msvc' else ['/usr/bin/python3','-B',guest(SELF)]
+   command.extend(['--host',host,'--index',str(index_path) if host=='windows-msvc' else guest(index_path),'--out',str(out) if host=='windows-msvc' else guest(out),'--expected-core-index-sha256',args.expected_core_index_sha256,'--expected-helper-sha256',own['sha256']])
+   stdout=out/(host+'.stdout.log');stderr=out/(host+'.stderr.log');started=time.monotonic()
+   with stdout.open('wb') as so,stderr.open('wb') as se:
+    result=runner.run(command,cwd=REPO,stdout=so,stderr=se,timeout=15000,remote='Ubuntu' if host=='linux-gnu' else None)
+   seal['steps'].append({'host':host,'argv':command,'exit_code':result.returncode,'seconds':time.monotonic()-started,'stdout':ref(stdout),'stderr':ref(stderr)})
+   assert result.returncode==0,(host,'artifact binding failed')
+   report_path=out/host/'report.json';report=json.loads(report_path.read_bytes())
+   assert report['status']=='succeeded' and report['host']==host
+   assert identity(report['core_completion_index'])==identity(seal['core_completion_index'])
+   assert identity(report['binding_helper'])==identity(own)
+   assert identity(report['process_supervisor'])==SUPERVISOR_ID
+   assert len(report['steps'])==2 and [r['mode'] for r in report['steps']]==['debug','release']
+   for row in report['steps']:
+    assert row['exit_code']==0
+    guards.add(row['stdout']['path'],row['stdout']);guards.add(row['stderr']['path'],row['stderr'])
+   seal['host_reports'][host]=guards.add(report_path)
+   seal['artifacts'][host]=report['artifacts']
+   for mode in ['debug','release']:
+    for role in ['library','server']:
+     artifact=report['artifacts'][mode][role]
+     guards.add(artifact['path'],artifact)
+   source_guard(runner,index,'after-'+host,seal);guards.check('after-'+host)
+   save(path,seal)
+  guards.check('final');source_guard(runner,index,'final',seal)
+  assert sum(len(m) for h in seal['artifacts'].values() for m in h.values())==8
+  seal['status']='succeeded'
+  seal['scope']='Four minimal offline locked Cargo builds bind emitted FFI cdylibs and actual server bin targets to completed core source manifests. Cargo fresh flags are preserved; this does not claim a clean rebuild. Windows continuation retains only entirely completed prior debug packages; index history and component counts preserve that chain.'
+ except BaseException as error:
+  seal['status']='failed';seal['error']=repr(error);raise
+ finally:
+  seal['guarded_receipts']=guards.files;seal['receipt_guard_checks']=guards.checks
+  seal['finished_utc']=now();save(path,seal);runner.close()
+ print(json.dumps({'status':seal['status'],'seal':ref(path)}),flush=True)
+
+def main():
+ parser=argparse.ArgumentParser(description=__doc__)
+ parser.add_argument('--index',default=str(BASE/'core-completion-v2/index.json'))
+ parser.add_argument('--out',default=str(BASE/'post-core-artifacts-v1'))
+ parser.add_argument('--expected-core-index-sha256',required=True)
+ parser.add_argument('--host',choices=HOSTS)
+ parser.add_argument('--expected-helper-sha256')
+ args=parser.parse_args()
+ assert ident(SUPERVISOR)==SUPERVISOR_ID,'supervisor trust pin mismatch'
+ from owned_processes_v2 import Runner
+ sys.dont_write_bytecode=True
+ if args.host:build_host(args,Runner)
+ else:bind_all(args,Runner)
+if __name__=='__main__':main()

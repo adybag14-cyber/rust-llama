@@ -84,7 +84,7 @@ jobs:
           LLAMA_TEST_QWEN3_MODEL: ${{ runner.temp }}/qwen3-0.6b-q8_0.gguf
           LLAMA_TEST_BERT_MODEL: ${{ runner.temp }}/bert-bge-small-f16.gguf
           LLAMA_TEST_BERT_BE_MODEL: ${{ runner.temp }}/bert-bge-small-f16-big-endian.gguf
-        run: cargo test --release --offline --locked -p llama-inference -p llama-server --tests -- --ignored --nocapture --skip official_bloom_560m --skip starcoder
+        run: cargo test --release --offline --locked -p llama-inference -p llama-server --tests -- --ignored --nocapture --skip official_bloom_560m --skip starcoder --skip pretrained_phi --skip cuda_http_ --test-threads=1
 
       - name: Pretrained native C encoder comparisons
         env:

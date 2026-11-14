@@ -1,0 +1,91 @@
+use llama_model_runtime::Matrix;
+use llama_quant::{DType, matvec};
+use std::{fs, hint::black_box, path::Path, time::Instant};
+
+fn bytes(values: &[f32]) -> Vec<u8> {
+    values.iter().flat_map(|value| value.to_le_bytes()).collect()
+}
+fn timed(mut operation: impl FnMut() -> Vec<f32>, iterations: usize) -> f64 {
+    let start = Instant::now();
+    for _ in 0..iterations {
+        drop(black_box(operation()));
+    }
+    start.elapsed().as_secs_f64() * 1000.0 / iterations as f64
+}
+fn median(values: &[f64]) -> f64 {
+    let mut values = values.to_vec();
+    values.sort_by(f64::total_cmp);
+    values[values.len() / 2]
+}
+fn case(out: &Path, rows: usize, cols: usize) {
+    let name = format!("{rows}x{cols}");
+    // Fixed integer construction: identical input bytes on both compilers.
+    // Include both signs, ordinary half values, subnormals and signed zero.
+    let mut weights = Vec::with_capacity(rows * cols * 2);
+    for index in 0..rows * cols {
+        let mixed = (index as u32).wrapping_mul(0x9e37_79b9).rotate_left(13)
+            ^ (index as u32 / cols as u32).wrapping_mul(0x85eb_ca6b);
+        let sign = ((mixed >> 16) as u16) & 0x8000;
+        let half = if index % 4093 == 0 {
+            sign | (mixed as u16 & 0x03ff)
+        } else if index % 4099 == 0 {
+            sign
+        } else {
+            sign | (((9 + ((mixed >> 24) % 9)) as u16) << 10) | (mixed as u16 & 0x03ff)
+        };
+        weights.extend_from_slice(&half.to_le_bytes());
+    }
+    let input: Vec<f32> = (0..cols).map(|index| {
+        let mixed = (index as u32).wrapping_mul(0x27d4_eb2d).rotate_left(9);
+        f32::from_bits((mixed & 0x807f_ffff) | ((124 + ((mixed >> 24) % 5)) << 23))
+    }).collect();
+    let matrix = Matrix::from_quantized(rows, cols, DType::F16, weights.clone()).unwrap();
+    let owned = matrix.owned_bytes().unwrap();
+    let values_pointer = matrix.values().as_ptr();
+    let packed_pointer = matrix.packed_bytes().unwrap().1.as_ptr();
+    let old = || matvec(DType::F16, black_box(&weights), rows, cols, black_box(&input)).unwrap();
+    let new = || matrix.multiply(black_box(&input)).unwrap();
+    let expected = old();
+    let actual = new();
+    assert_eq!(bytes(&expected), bytes(&actual), "pre-timing output bits {name}");
+    assert!(expected.iter().all(|value| value.is_finite()));
+    fs::write(out.join(format!("{name}-weights.bin")), &weights).unwrap();
+    fs::write(out.join(format!("{name}-input.bin")), bytes(&input)).unwrap();
+    fs::write(out.join(format!("{name}-output.bin")), bytes(&expected)).unwrap();
+    for _ in 0..2 {
+        drop(black_box(old()));
+        drop(black_box(new()));
+    }
+    let samples = 9;
+    let iterations = 3;
+    let mut old_ms = Vec::new();
+    let mut new_ms = Vec::new();
+    for sample in 0..samples {
+        if sample % 2 == 0 {
+            old_ms.push(timed(old, iterations));
+            new_ms.push(timed(new, iterations));
+        } else {
+            new_ms.push(timed(new, iterations));
+            old_ms.push(timed(old, iterations));
+        }
+    }
+    assert_eq!(bytes(&expected), bytes(&old()), "post-timing old output bits {name}");
+    assert_eq!(bytes(&expected), bytes(&new()), "post-timing cached output bits {name}");
+    assert_eq!(matrix.owned_bytes().unwrap(), owned);
+    assert_eq!(matrix.values().as_ptr(), values_pointer);
+    assert_eq!(matrix.packed_bytes().unwrap().1.as_ptr(), packed_pointer);
+    assert_eq!(matrix.packed_bytes().unwrap().1, weights);
+    let old_median = median(&old_ms);
+    let new_median = median(&new_ms);
+    println!(
+        "{{\"case\":\"{name}\",\"rows\":{rows},\"cols\":{cols},\"samples\":{samples},\"iterations_per_sample\":{iterations},\"output_bits_equal_before_and_after\":true,\"owned_bytes\":{owned},\"old_ms\":{old_ms:?},\"cached_ms\":{new_ms:?},\"old_median_ms\":{old_median},\"cached_median_ms\":{new_median},\"speedup\":{}}}",
+        old_median / new_median
+    );
+}
+fn main() {
+    let output = std::env::args().nth(1).expect("fresh evidence directory");
+    let output = Path::new(&output);
+    fs::create_dir_all(output).unwrap();
+    case(output, 2560, 2560);
+    case(output, 10240, 2560);
+}

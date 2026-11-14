@@ -1,0 +1,158 @@
+--- package-merged-v4.py
++++ package-merged-v8.py
+@@ -1,6 +1,6 @@
+ """Copy only small replay receipts into new evidence prefixes; never copy model payloads."""
+ from pathlib import Path
+-import argparse,datetime,hashlib,json,shutil
++import argparse,datetime,hashlib,json,os,re,shutil,subprocess
+ BASE=Path(r'C:\Users\adyba');ROOT=BASE/'rust-llama';REF=BASE/'rust-llama-reference';WORK=REF/'continue-20261114b'
+ def identity(path):
+  h=hashlib.sha256();size=0
+@@ -8,6 +8,103 @@
+   for data in iter(lambda:stream.read(1048576),b''):h.update(data);size+=len(data)
+  return {'bytes':size,'sha256':h.hexdigest()}
+ def write_json(path,value):path.write_text(json.dumps(value,indent=2)+'\n',encoding='utf-8',newline='\n')
++
++GIT_POLICY=['git','-c','core.quotePath=false','-c','core.autocrlf=false','-c','core.attributesFile='+os.devnull,'-c','core.whitespace=blank-at-eol,blank-at-eof,space-before-tab','-c','color.ui=false']
++GIT_WHITESPACE=[*GIT_POLICY,'diff','--no-index','--no-ext-diff','--no-textconv','--text','--check','--','/dev/null']
++GIT_ENV={**os.environ,'GIT_ATTR_NOSYSTEM':'1','GIT_OPTIONAL_LOCKS':'0','PYTHONDONTWRITEBYTECODE':'1','LC_ALL':'C'}
++
++def verify_whitespace_attributes(names):
++ batches=[];batch=[];size=0
++ for name in names:
++  if batch and size+len(name)>16000:batches.append(batch);batch=[];size=0
++  batch.append(name);size+=len(name)+1
++ if batch:batches.append(batch)
++ receipts=[]
++ for batch in batches:
++  command=[*GIT_POLICY,'check-attr','-z','whitespace','--',*batch]
++  result=subprocess.run(command,cwd=ROOT,env=GIT_ENV,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=30)
++  if result.returncode!=0 or result.stderr:raise RuntimeError(('whitespace attribute check failed',result.returncode))
++  fields=result.stdout.split(b'\0')
++  if fields[-1]!=b'' or len(fields[:-1])!=3*len(batch):raise RuntimeError('invalid whitespace attribute output')
++  triples=[fields[i:i+3] for i in range(0,len(fields)-1,3)]
++  if [path.decode('utf-8') for path,_,_ in triples]!=batch or any(attribute!=b'whitespace' or value!=b'unspecified' for _,attribute,value in triples):
++   raise RuntimeError('path-specific whitespace policy would hide diagnostics')
++  receipts.append({'argv':command,'exit_code':0,'stdout_bytes':len(result.stdout),'stdout_sha256':hashlib.sha256(result.stdout).hexdigest()})
++ return receipts
++
++def compact_ranges(numbers):
++ ranges=[]
++ for number in sorted(set(numbers)):
++  if ranges and number==ranges[-1][1]+1:ranges[-1][1]=number
++  else:ranges.append([number,number])
++ return ranges
++
++def copied_whitespace(destination,rows,external):
++ """Record exact diagnostics only for hash-verified immutable copied bytes."""
++ external.mkdir(parents=True,exist_ok=False)
++ diagnostics=[];preserved=[];total_findings=0
++ attribute_checks=verify_whitespace_attributes([row['destination'] for row in rows])
++ for number,row in enumerate(rows):
++  path=ROOT/row['destination'];wanted={key:row[key] for key in ['bytes','sha256']}
++  if identity(path)!=wanted or identity(row['source'])!=wanted:raise RuntimeError('raw copy identity drift before whitespace review')
++  command=[*GIT_WHITESPACE,row['destination']]
++  result=subprocess.run(command,cwd=ROOT,env=GIT_ENV,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=30)
++  stdout=external/(f'{number:04d}.stdout.log');stderr=external/(f'{number:04d}.stderr.log')
++  stdout.write_bytes(result.stdout);stderr.write_bytes(result.stderr)
++  if result.stderr:raise RuntimeError(('unexpected whitespace-check stderr',row['destination'],result.stderr.decode('utf-8',errors='replace')))
++  pattern=re.compile(r'^'+re.escape(row['destination'])+r':(\d+): (.+)$')
++  findings=[];parts=path.read_bytes().split(b'\n')
++  raw_lines=[part+b'\n' for part in parts[:-1]]+([parts[-1]] if parts[-1] else [])
++  awaiting_context=False
++  diagnostic_lines=result.stdout.decode('utf-8',errors='replace').split('\n')
++  if diagnostic_lines and diagnostic_lines[-1]=='':diagnostic_lines.pop()
++  for line in diagnostic_lines:
++   if awaiting_context:
++    if not line.startswith('+'):raise RuntimeError(('missing Git diagnostic context',row['destination'],line))
++    awaiting_context=False
++    continue
++   matched=pattern.fullmatch(line)
++   if matched:
++    line_number=int(matched.group(1));kind=matched.group(2)
++    if kind not in {'trailing whitespace.','space before tab in indent.','new blank line at EOF.'}:raise RuntimeError(('unreviewed Git diagnostic',row['destination'],kind))
++    if line_number<1 or line_number>len(raw_lines):raise RuntimeError('whitespace diagnostic line outside source')
++    raw_line=raw_lines[line_number-1]
++    classification='captured trailing bytes'
++    if kind=='trailing whitespace.' and raw_line.endswith(b'\r\n') and not raw_line[:-2].endswith((b' ',b'\t')):
++     classification='native CRLF'
++    findings.append((kind,classification,line_number));awaiting_context=kind!='new blank line at EOF.'
++   else:raise RuntimeError(('unparsed Git whitespace output',row['destination'],line))
++  if awaiting_context:raise RuntimeError(('truncated Git diagnostic context',row['destination']))
++  if result.returncode not in ({2,3} if findings else {0,1}):raise RuntimeError(('unexpected whitespace-check exit',row['destination'],result.returncode))
++  if identity(path)!=wanted or identity(row['source'])!=wanted:raise RuntimeError('raw copy identity drift after whitespace review')
++  diagnostics.append({'path':row['destination'],'argv':command,'exit_code':result.returncode,
++                      'stdout':{'path':str(stdout),**identity(stdout)},
++                      'stderr':{'path':str(stderr),**identity(stderr)},'findings':len(findings)})
++  if findings:
++   grouped={}
++   for kind,classification,line_number in findings:grouped.setdefault((kind,classification),[]).append(line_number)
++   preserved.append({'path':row['destination'],**wanted,
++                     'source':row['source'],
++                     'findings':[{'kind':kind,'classification':classification,'line_ranges':compact_ranges(numbers)}
++                                 for (kind,classification),numbers in sorted(grouped.items())]})
++   total_findings+=len(findings)
++ return {'schema':1,'status':'reviewed_immutable_copies',
++         'command':[*GIT_WHITESPACE,'<copied evidence path>'],
++         'policy':'Only exact source/destination hash-matching raw copies can receive these path/kind/line-range exceptions. Generated documentation and metadata must pass without an exception. Original bytes are preserved.',
++         'copied_files_checked':len(rows),'diagnostic_count':total_findings,'attribute_checks':attribute_checks,
++         'preserved_immutable_paths':preserved,'commands':diagnostics}
++
++def require_clean_generated(destination,raw_names):
++ generated=[path.relative_to(ROOT).as_posix() for path in sorted(destination.rglob('*')) if path.is_file() and path.relative_to(ROOT).as_posix() not in raw_names]
++ verify_whitespace_attributes(generated)
++ for path in sorted(destination.rglob('*')):
++  if not path.is_file() or path.relative_to(ROOT).as_posix() in raw_names:continue
++  name=path.relative_to(ROOT).as_posix()
++  result=subprocess.run([*GIT_WHITESPACE,name],
++                        cwd=ROOT,env=GIT_ENV,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=30)
++  if result.returncode not in {0,1} or result.stdout or result.stderr:
++   raise RuntimeError(('generated evidence must be whitespace-clean',name,result.returncode,result.stdout.decode('utf-8',errors='replace'),result.stderr.decode('utf-8',errors='replace')))
++
+ def main():
+  parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--run-id',required=True);args=parser.parse_args()
+  source=WORK/'c-supplemental'/args.run_id
+@@ -46,9 +143,11 @@
+   for name in ['report.json','guard-before.json','guard-after.json','artifact-seal.json','core-completion-index.json','core-history-copies.json','msvc-core-report.json','gnu-core-report.json','msvc-execution-inputs.json','gnu-execution-inputs.json']:
+    copy(key,source/name,Path('integration')/name)
+   tree(key,source/'core-history','integration/core-history')
+-  copy(key,WORK/'c-supplemental/preparation-review-v3.json','preparation-review.json')
++  copy(key,WORK/'c-supplemental/preparation-review-v5.json','preparation-review.json')
+   copy(key,WORK/'c-supplemental/run-v3.diff','review/run-merged-v3.diff.txt')
+-  copy(key,WORK/'c-supplemental/package-v4.diff','review/package-merged-v4.diff.txt')
++  copy(key,WORK/'c-supplemental/package-v8.diff','review/package-merged-v8.diff.txt')
++  copy(key,WORK/'c-supplemental/package-v5-preflight-failure.json','review/package-v5-preflight-failure.json')
++  copy(key,WORK/'core-completion-v2/preparation-review-v1.json','review/core-index-preparation.json')
+   job=source/'host-job.json'
+   if job.exists():copy(key,job,'integration/host-job.json')
+  for profile in ['msvc','gnu']:
+@@ -81,19 +180,26 @@
+    note='# Supplemental C ABI continuation\n\nRetained original-header sampling, CPU suffix, context-performance and FILE-pointer clients were replayed against the final merged Windows/MSVC and GNU/Linux debug/release libraries. The complete named llama export set is 249 frozen APIs plus four Rust extensions, with six frozen APIs absent. The historical 247/4/8 input seal remains byte-for-byte unchanged; the new report records exactly the saver/filter additions.\n\nSampling and CPU-suffix JSON comparisons are unchanged and exact. Context timing values remain finite/nonnegative observations with exact documented count/status/logit predicates; graph counters retain the direct-executor boundary. FILE comparisons preserve caller ownership and the previously documented restored-cursor qualification. The original comparison function ASTs were verified unchanged during preparation.\n\n'
+   else:
+    note='# Final merged C model saver validation\n\nThe unchanged strict saver wrapper ran from Windows against all four final merged native libraries. Each replay compares 24 frozen cases and all required first/second complete output files; all 96 case invocations must pass. The wrapper pins the source ZIP, both complete 4,082-file source trees, callers, native libraries, inputs and original expected outputs before/after execution.\n\nBERT exact save output follows the original omission of token_embd and is not reloadable. Original vocabulary-only saving and full nonempty UGM charsmap saving abort; the Rust checked rejection/preserved-destination behavior remains separately documented in the component receipts. The public filter returns true for all four null/live-pointer combinations. Generated GGUF payloads remain external and are not part of this evidence package.\n\n'
+-  note+='## Build and source boundary\n\n'+qualification+'\n\nBoth native execution-input manifests are retained and were required to agree exactly with one another and with current files. The outer orchestration seals all four libraries and retained C inputs before/after every replay, including final failure-path checks. Component reference receipts are historical component evidence; replay/ and integration/ contain the final merged observations.\n\n## Inventory\n\nRaw receipts are copied without byte normalization. Raw .stdout/.stderr names gain .log, and external helper diffs gain .txt; the copy ledger preserves the exact original-to-evidence mapping. copy-ledger.json binds every copied source to its destination, size and SHA-256. manifest.tsv covers every packaged file except itself; its own identity is recorded in the external packaging receipt. No old evidence, expectation, source file, or model payload is rewritten.\n'
++  note+='## Build and source boundary\n\n'+qualification+'\n\nBoth native execution-input manifests are retained and were required to agree exactly with one another and with current files. The outer orchestration seals all four libraries and retained C inputs before/after every replay, including final failure-path checks. Component reference receipts are historical component evidence; replay/ and integration/ contain the final merged observations.\n\n## Inventory\n\nRaw receipts are copied without byte normalization. Raw .stdout/.stderr names gain .log, and external helper diffs gain .txt; the copy ledger preserves the exact original-to-evidence mapping. copy-ledger.json binds every copied source to its destination, size and SHA-256. whitespace-review.json records exact Git diagnostic kinds/line ranges only for hash-verified immutable copies; generated documentation and metadata must be clean. manifest.tsv covers every packaged file except itself; its own identity is recorded in the external packaging receipt. No old evidence, expectation, source file, or model payload is rewritten.\n'
+   (destination/'README.md').write_text(note,encoding='utf-8',newline='\n')
+   write_json(destination/'copy-ledger.json',{'schema':1,'copied_files':ledgers[key],'excluded_payloads':excluded[key],'qualification':qualification})
+-  acceptance={'schema':1,'status':'passed','scope':key,'run_id':args.run_id,'orchestration_report':identity(source/'report.json'),'libraries':report['libraries'],'core_receipts':report['core_receipts'],'artifact_binding':report['artifact_binding'],'helper_review':identity(WORK/'c-supplemental/preparation-review-v3.json'),'no_build_performed':True,'build_source_boundary':qualification,'copied_file_count':len(ledgers[key]),'copied_bytes':total[key]}
++  acceptance={'schema':1,'status':'passed','scope':key,'run_id':args.run_id,'orchestration_report':identity(source/'report.json'),'libraries':report['libraries'],'core_receipts':report['core_receipts'],'artifact_binding':report['artifact_binding'],'helper_review':identity(WORK/'c-supplemental/preparation-review-v5.json'),'no_build_performed':True,'build_source_boundary':qualification,'copied_file_count':len(ledgers[key]),'copied_bytes':total[key]}
+   if key=='saver':acceptance.update(native_libraries=4,cases_per_library=24,total_case_invocations=96,component_commit='c3225d059948e4d70c7206c744963b39c6c6b66c')
+   else:acceptance.update(native_libraries=4,frozen_exports=249,rust_extensions=4,absent_frozen_exports=6,historical_exports={'implemented':247,'extensions':4,'absent':8})
+   write_json(destination/'acceptance.json',acceptance)
++  whitespace=copied_whitespace(destination,ledgers[key],source/'whitespace-review'/key)
++  write_json(destination/'whitespace-review.json',whitespace)
+   rows=[]
+   for path in sorted(destination.rglob('*')):
+    if path.is_file():rows.append({'path':path.relative_to(destination).as_posix(),**identity(path)})
+   manifest=destination/'manifest.tsv'
+   manifest.write_text('path\tbytes\tsha256\n'+''.join(f"{row['path']}\t{row['bytes']}\t{row['sha256']}\n" for row in rows),encoding='utf-8',newline='\n')
+-  summary['packages'][key]={'path':str(destination),'manifest':identity(manifest),'files_excluding_manifest':len(rows),'copied_files':len(ledgers[key]),'copied_bytes':total[key],'excluded_payload_files':len(excluded[key])}
++  raw_names={row['destination'] for row in ledgers[key]}
++  require_clean_generated(destination,raw_names)
++  for row in ledgers[key]:
++   wanted={name:row[name] for name in ['bytes','sha256']}
++   if identity(ROOT/row['destination'])!=wanted or identity(row['source'])!=wanted:raise RuntimeError('raw receipt changed before package completion')
++  summary['packages'][key]={'path':str(destination),'manifest':identity(manifest),'files_excluding_manifest':len(rows),'copied_files':len(ledgers[key]),'copied_bytes':total[key],'excluded_payload_files':len(excluded[key]),'whitespace_review':identity(destination/'whitespace-review.json'),'preserved_whitespace_paths':len(whitespace['preserved_immutable_paths']),'preserved_whitespace_diagnostics':whitespace['diagnostic_count']}
+  write_json(source/'packaging.json',summary)
+  print(json.dumps(summary),flush=True)
+ if __name__=='__main__':main()

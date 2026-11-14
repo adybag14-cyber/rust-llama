@@ -1,0 +1,209 @@
+{
+  "schema": 1,
+  "reviewed_utc": "2026-11-14 18:14:20 UTC",
+  "scope": "Read-only review of xtask source audit and the integrated core/runtime launchers plus their pinned v2 validation driver. No build or model run. The separately authorized evidence filename correction is recorded independently.",
+  "inputs": [
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\xtask\\src\\main.rs",
+      "bytes": 16555,
+      "sha256": "b82c1a2c658445d4e66bc1278584359bb579b3c05a90f461c5623989827ffcb2"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama\\crates\\llama-conformance\\src\\package.rs",
+      "bytes": 22990,
+      "sha256": "cddfb227673d04cb684c481758a063c552e62aa569d2f62fef8f373e38442518"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\launch-integrated-core-v1.py",
+      "bytes": 2579,
+      "sha256": "b53e4ed360ba08f1489ac748d54a6a79d8fe84633563a3300f4da0cf4b52f195"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\launch-integrated-runtime-v1.py",
+      "bytes": 4512,
+      "sha256": "5febcdec2eab348677e39227fd6936a7bbc07f738b79650193ce187302f35211"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\validate-integrated-v2.py",
+      "bytes": 25942,
+      "sha256": "9a4019f1cab521915e4c20291e4530ccd13277f2ae5eb48c7a6d0a6e9e2277f9"
+    }
+  ],
+  "audit": {
+    "allowlist_staleness_fails_audit": false,
+    "reason": "xtask audit gathers current files, calls package::audit and the dependency audit, and never compares release/non-rust-allowlist.tsv contents to the generated inventory. --write only regenerates that file.",
+    "implementation_lines": {
+      "xtask_audit": [
+        119
+      ],
+      "allowlist_write": [
+        143,
+        147
+      ],
+      "package_role": [
+        23
+      ],
+      "package_audit": [
+        229
+      ]
+    },
+    "resolved_evidence_classification": {
+      "files_renamed": 39,
+      "payloads_unchanged": true,
+      "existing_built_xtask_audit_exit": 0,
+      "receipt": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\f16-cache\\package-receipt-v2.json"
+    },
+    "remaining_inventory_action": "Regenerate the derived allowlist after final evidence/doc packaging for freshness. This is not required to prevent an ordinary audit failure from stale contents."
+  },
+  "stage_coverage": {
+    "core": [
+      "fmt",
+      "debug-tests",
+      "release-tests",
+      "clippy",
+      "audit",
+      "fixtures",
+      "release-build",
+      "debug-library",
+      "verify-source",
+      "verify-reference-copy",
+      "release-gates"
+    ],
+    "runtime": [
+      "prepare-gpt2",
+      "prepare-gptneox",
+      "pretrained-bloom-converter",
+      "pretrained-inference",
+      "pretrained-cuda-server",
+      "pretrained-text-server-cpu",
+      "pretrained-text-server-cuda",
+      "pretrained-converter",
+      "pretrained-qwen2-converter",
+      "pretrained-qwen3-converter",
+      "pretrained-qwen-tokenizer",
+      "pretrained-gpt-converter",
+      "pretrained-starcoder-converter",
+      "pretrained-phi2-converter",
+      "pretrained-native-encoder",
+      "c-clients",
+      "new-c-clients",
+      "adapter-c-clients",
+      "encoder-c-clients",
+      "quantization-c-clients"
+    ],
+    "driver": [
+      "fmt",
+      "debug-tests",
+      "release-tests",
+      "clippy",
+      "audit",
+      "fixtures",
+      "release-build",
+      "debug-library",
+      "verify-source",
+      "verify-reference-copy",
+      "release-gates",
+      "prepare-gpt2",
+      "prepare-gptneox",
+      "pretrained-bloom-converter",
+      "pretrained-inference",
+      "pretrained-cuda-server",
+      "pretrained-text-server-cpu",
+      "pretrained-text-server-cuda",
+      "pretrained-converter",
+      "pretrained-qwen2-converter",
+      "pretrained-qwen3-converter",
+      "pretrained-qwen-tokenizer",
+      "pretrained-gpt-converter",
+      "pretrained-starcoder-converter",
+      "pretrained-phi2-converter",
+      "pretrained-native-encoder",
+      "c-clients",
+      "new-c-clients",
+      "adapter-c-clients",
+      "encoder-c-clients",
+      "quantization-c-clients"
+    ],
+    "counts": {
+      "core": 11,
+      "runtime": 20,
+      "driver": 31
+    },
+    "overlap": [],
+    "missing": [],
+    "extra": []
+  },
+  "verified_binding": {
+    "core": "Pinned validation-driver length/hash before launch; per-profile source snapshot and unchanged input check; successful build/test commands and log hashes; exact core stage-name set after both profiles.",
+    "runtime": "Requires successful core reports and immutable core input-manifest identities equal across hosts; checks current selected source contents against core before/after each native run and in finally; rechecks validation driver and core report/input hashes; requires successful runtime reports and matching core source snapshots.",
+    "source_scope": "Tracked and unignored files except evidence/, Markdown documentation, release/gates.tsv, and derived release/non-rust-allowlist.tsv. Rust/Cargo/config/fixture inputs are included.",
+    "c_library_scope": "v2 c_clients seals actual debug/release libraries before their C replay and rechecks those seals after each profile and in final guard."
+  },
+  "findings": [
+    {
+      "id": "CORE_ARTIFACT_BINDING",
+      "status": "open provenance gap; no actual drift observed",
+      "evidence": "Core release-build/debug-library steps record command result and stdout/stderr hashes, but no produced library artifact identity. Runtime first-use library seals are not compared to a digest recorded from the core build.",
+      "locations": {
+        "driver_builds": [
+          197,
+          198
+        ],
+        "first_library_seal": [
+          169
+        ],
+        "runtime_core_inputs": [
+          21
+        ]
+      },
+      "recommendation": "Retain a post-core artifact seal for all four libraries under unchanged core source identities and make the runtime/supplemental replay wrapper enforce those expected artifact hashes before and after use. Keep active driver/receipts unchanged."
+    },
+    {
+      "id": "CORE_DRIVER_PIN_RECHECK",
+      "status": "open evidence check omission; no actual drift observed",
+      "evidence": "The core wrapper checks the pinned driver only once before initial audit/build work. Its final report checks status, unchanged source inputs and stage set, but does not require each native report.driver to equal the pinned validation_driver identity. Runtime does recheck it around its runs.",
+      "locations": {
+        "initial_pin": [
+          10
+        ],
+        "final_core_reports": [
+          28
+        ],
+        "runtime_recheck": [
+          14,
+          34
+        ]
+      },
+      "recommendation": "A separate read-only post-core check can compare both native report.driver identities and the current driver bytes to the original pin; preserve original reports."
+    },
+    {
+      "id": "OUTER_TIMEOUT_CHILD_OWNERSHIP",
+      "status": "open cleanup gap; timeout not observed in this review",
+      "evidence": "GNU execute starts each command in a new session and kills its process group only when its own 7200-second wait expires. The outer GNU core timeout is 4800 seconds; runtime has a 10200-second aggregate timeout. An outer timeout can terminate the Python driver while an isolated child session keeps running. Windows launcher subprocess.run timeout logic likewise provides only direct-child termination, with any broader cleanup dependent on the external supervisor.",
+      "locations": {
+        "new_session": [
+          56
+        ],
+        "inner_timeout_cleanup": [
+          59,
+          64
+        ],
+        "inner_budget": [
+          78
+        ],
+        "core_outer": [
+          25
+        ],
+        "runtime_outer": [
+          47
+        ]
+      },
+      "recommendation": "For subsequent launches, make termination/exception paths clean up all owned process groups/subtrees, or supervise the owned descendants explicitly. Do not mutate the currently executing v2 driver. Treat any timeout with surviving children as a failed receipt requiring cleanup."
+    }
+  ],
+  "limits": [
+    "Historical nested replay implementations were not all re-audited by this review.",
+    "No main source/test/fixture changes or builds were performed.",
+    "No successful receipt is claimed to have encountered driver/library drift or timeout."
+  ]
+}

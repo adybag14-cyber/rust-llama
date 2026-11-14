@@ -1,0 +1,31 @@
+"""Run the GNU core continuation with owned descendants and a WSL parent lease."""
+from pathlib import Path
+import datetime,hashlib,json,os,sys,time
+ROOT=Path(r'C:\Users\adyba\rust-llama');REF=ROOT.parent/'rust-llama-reference/continue-20261114b'
+OUT=REF/'core-launch-v2/linux-gnu';OUT.mkdir(parents=True,exist_ok=False)
+DRIVER=REF/'validate-integrated-core-v4.py';SUPERVISOR=REF/'owned_processes_v2.py'
+def ident(p):return {'bytes':p.stat().st_size,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()}
+D={'bytes':30059,'sha256':'13479d79ef5e67a5a078f108838d716ad545c840fb355bad470b1f061cc143fe'}
+S={'bytes':19976,'sha256':'7e0217602e4ac8bf885bc1193106aecd7c04961e7f6d0f6b054cc58724bf6716'}
+assert ident(DRIVER)==D and ident(SUPERVISOR)==S
+from owned_processes_v2 import Runner
+runner=Runner(OUT/'owned-launcher')
+CORE=['fmt','debug-tests','release-tests','clippy','audit','fixtures','release-build','debug-library','verify-source','verify-reference-copy','release-gates']
+env=dict(os.environ);env['CARGO_BUILD_JOBS']='2';env['RUST_TEST_THREADS']='2';env['PYTHONDONTWRITEBYTECODE']='1'
+R={'schema':1,'status':'running','profile':'linux-gnu','driver':ident(Path(__file__)),'validation_driver':D,'supervisor':S,'stages':CORE,'started_utc':datetime.datetime.now(datetime.timezone.utc).isoformat()}
+def save():(OUT/'report.json').write_text(json.dumps(R,indent=2)+'\n',encoding='utf-8')
+save()
+try:
+ command=['/usr/bin/python3','-B','/mnt/c/Users/adyba/rust-llama-reference/continue-20261114b/validate-integrated-core-v4.py','integrated-v2-core',*CORE];start=time.monotonic()
+ with (OUT/'driver.stdout.log').open('wb') as so,(OUT/'driver.stderr.log').open('wb') as se:
+  p=runner.run(command,cwd=ROOT,env=env,stdout=so,stderr=se,timeout=7200,remote='Ubuntu')
+ R['execution']={'argv':command,'seconds':time.monotonic()-start,'exit_code':p.returncode,'stdout':ident(OUT/'driver.stdout.log'),'stderr':ident(OUT/'driver.stderr.log')}
+ assert p.returncode==0,R['execution']
+ path=REF/'full-validation/integrated-v2-core/linux-gnu/report.json';r=json.loads(path.read_bytes())
+ assert r['status']=='succeeded' and r['unchanged_execution_inputs'] and r['driver']==D
+ assert set(x['name'] for x in r['steps'])==set(CORE)
+ R['core_report']={'path':str(path),**ident(path)};R['status']='succeeded'
+except BaseException as error:R['status']='failed';R['error']=repr(error);raise
+finally:
+ try:assert ident(DRIVER)==D and ident(SUPERVISOR)==S
+ finally:runner.close();R['finished_utc']=datetime.datetime.now(datetime.timezone.utc).isoformat();save()

@@ -1,0 +1,128 @@
+"""Verify actual server executables against the pinned post-core artifact seal."""
+from pathlib import Path
+import argparse,datetime,hashlib,importlib.util,json,os,re,sys,time
+
+ROOT=Path(r'C:\Users\adyba\rust-llama')
+BASE=ROOT.parent/'rust-llama-reference/continue-20261114b'
+HOSTS=['windows-msvc','linux-gnu']
+RUNTIME=['prepare-gpt2','prepare-gptneox','pretrained-bloom-converter','pretrained-inference','pretrained-cuda-server','pretrained-text-server-cpu','pretrained-text-server-cuda','pretrained-converter','pretrained-qwen2-converter','pretrained-qwen3-converter','pretrained-qwen-tokenizer','pretrained-gpt-converter','pretrained-starcoder-converter','pretrained-phi2-converter','pretrained-native-encoder','c-clients','new-c-clients','adapter-c-clients','encoder-c-clients','quantization-c-clients']
+PINS={
+ 'bind-core-artifacts-v1.py':{'bytes':15900,'sha256':'ca908ccec5788190501eb4278f2b2713e39e629db7a5a4fe5e9d1346b3d1f368'},
+ 'owned_processes_v2.py':{'bytes':19976,'sha256':'7e0217602e4ac8bf885bc1193106aecd7c04961e7f6d0f6b054cc58724bf6716'},
+ 'validate-integrated-v4.py':{'bytes':26151,'sha256':'0211933b7ffb56cc1f0f406ddc7502fa7834d5d94b53cc25ad33f2f8dd662672'},
+ 'server-cuda/validate-server-cli-merged-v2.py':{'bytes':9258,'sha256':'8e843b536ce8190d04d60ff4b7a81052a80b912e4d15222fed07fa9e224f1ba7'},
+}
+def ident(path):
+ path=Path(path);h=hashlib.sha256()
+ with path.open('rb') as f:
+  while b:=f.read(1048576):h.update(b)
+ return {'bytes':path.stat().st_size,'sha256':h.hexdigest()}
+def now():return datetime.datetime.now(datetime.timezone.utc).isoformat()
+def save(path,value):path.write_bytes((json.dumps(value,indent=2,sort_keys=True)+'\n').encode())
+def main():
+ parser=argparse.ArgumentParser(description=__doc__)
+ parser.add_argument('--tag',default='integrated-v1-runtime')
+ parser.add_argument('--index',default=str(BASE/'core-completion-v2/index.json'))
+ parser.add_argument('--seal',default=str(BASE/'post-core-artifacts-v1/seal.json'))
+ parser.add_argument('--out',default=str(BASE/'server-cli-launch-v1'))
+ parser.add_argument('--expected-core-index-sha256',required=True)
+ parser.add_argument('--expected-artifact-seal-sha256',required=True)
+ parser.add_argument('--expected-msvc-runtime-report-sha256',required=True)
+ parser.add_argument('--expected-gnu-runtime-report-sha256',required=True)
+ args=parser.parse_args()
+ assert os.name=='nt' and re.fullmatch(r'[A-Za-z0-9_-]+',args.tag)
+ for name,expected in PINS.items():assert ident(BASE/name)==expected,('helper pin mismatch',name)
+ spec=importlib.util.spec_from_file_location('core_binder_v1',BASE/'bind-core-artifacts-v1.py')
+ binder=importlib.util.module_from_spec(spec);spec.loader.exec_module(binder)
+ from owned_processes_v2 import Runner
+ sys.dont_write_bytecode=True
+ index_path=Path(args.index);seal_path=Path(args.seal)
+ assert ident(seal_path)['sha256']==args.expected_artifact_seal_sha256
+ seal=json.loads(seal_path.read_bytes());assert seal['status']=='succeeded'
+ assert binder.identity(seal['core_completion_index'])==ident(index_path)
+ guards=binder.Guards()
+ index=binder.load_index(index_path,args.expected_core_index_sha256,guards)
+ guards.add(seal_path);guards.references(seal)
+ for name,expected in PINS.items():guards.add(BASE/name,expected)
+ guards.add(Path(__file__))
+ runtime_reports={}
+ for host,sha in zip(HOSTS,[args.expected_msvc_runtime_report_sha256,args.expected_gnu_runtime_report_sha256]):
+  path=BASE/'full-validation'/args.tag/host/'report.json'
+  assert ident(path)['sha256']==sha
+  previous=json.loads(path.read_bytes())
+  assert previous['status']=='succeeded' and previous['unchanged_execution_inputs'] is True
+  assert previous['profile']==host and previous['tag']==args.tag
+  assert set(previous['requested_stages'])==set(RUNTIME)
+  assert previous['driver']==PINS['validate-integrated-v4.py']
+  manifest=path.parent/'execution-inputs.json'
+  assert ident(manifest)==binder.identity(index['profiles'][host]['execution_inputs'])
+  assert previous['execution_inputs']['files']==index['profiles'][host]['execution_inputs']['files']
+  assert binder.identity(previous['execution_inputs'])==ident(manifest)
+  guards.add(path);guards.add(manifest);guards.references(previous.get('process_supervisor',{}))
+  for step in previous['steps']:
+   assert step['exit_code']==step['expected_exit_code']==0
+   for stream in ['stdout','stderr']:guards.add(path.parent/(step['name']+'.'+stream+'.log'),step[stream])
+  expected_steps=set(RUNTIME)-{'c-clients','encoder-c-clients','quantization-c-clients'}
+  expected_steps.update(prefix+'-'+mode for prefix in ['chat-c','raw-name-c','encoder-c','encoder-vector-c','quantization-c'] for mode in ['debug','release'])
+  actual_steps=[row['name'] for row in previous['steps']]
+  assert len(expected_steps)==27 and len(actual_steps)==len(expected_steps) and set(actual_steps)==expected_steps
+  assert set(previous['native_clients'])=={'debug','release'}
+  for mode,row in previous['native_clients'].items():
+   assert row['library']==binder.identity(seal['artifacts'][host][mode]['library'])
+   assert row['exports']=={'implemented':249,'extensions':4,'missing':6}
+   assert row['chat']['cases']==35946 and row['metadata']['cases']==171
+  runtime_reports[host]=binder.ref(path)
+ out=Path(args.out);out.mkdir(parents=True,exist_ok=False)
+ runner=Runner(out/'owned-processes')
+ report={'schema':1,'status':'running','started_utc':now(),'core_completion_index':binder.ref(index_path),'artifact_seal':binder.ref(seal_path),'runtime_reports':runtime_reports,'driver':binder.ref(Path(__file__)),'profiles':{},'steps':[]}
+ path=out/'report.json'
+ env=dict(os.environ);env['PYTHONDONTWRITEBYTECODE']='1'
+ save(path,report)
+ try:
+  binder.source_guard(runner,index,'before-hosts',report);guards.check('before-hosts')
+  helper=BASE/'server-cuda/validate-server-cli-merged-v2.py'
+  for host in HOSTS:
+   command=[sys.executable,'-B',str(helper),args.tag] if host=='windows-msvc' else ['/usr/bin/python3','-B',binder.guest(helper),args.tag]
+   stdout=out/(host+'.stdout.log');stderr=out/(host+'.stderr.log');started=time.monotonic()
+   with stdout.open('wb') as so,stderr.open('wb') as se:
+    result=runner.run(command,cwd=ROOT,env=env,stdout=so,stderr=se,timeout=900,remote='Ubuntu' if host=='linux-gnu' else None)
+   report['steps'].append({'profile':host,'argv':command,'exit_code':result.returncode,'seconds':time.monotonic()-started,'stdout':binder.ref(stdout),'stderr':binder.ref(stderr)})
+   assert result.returncode==0,(host,'actual server CLI validation failed')
+   result_path=BASE/'server-cuda/cli-merged'/args.tag/host/'report.json'
+   result_report=json.loads(result_path.read_bytes())
+   assert result_report['status']=='succeeded' and result_report['profile']==host
+   assert result_report['unchanged_inputs'] is True
+   assert result_report['driver']==PINS['server-cuda/validate-server-cli-merged-v2.py']
+   assert result_report['source_receipt']==binder.identity(runtime_reports[host])
+   assert result_report['execution_input_manifest']==binder.identity(index['profiles'][host]['execution_inputs'])
+   assert result_report['guard_checks'] and all(x['unchanged'] for x in result_report['guard_checks'])
+   assert set(result_report['profiles'])=={'debug','release'}
+   for mode in ['debug','release']:
+    row=result_report['profiles'][mode]
+    assert row['status']=='passed' and row['exit_code']==0
+    assert row['binary']==binder.identity(seal['artifacts'][host][mode]['server'])
+    assert len(row['http'])==4 and len(row['rejections'])==2
+    assert {x['name'] for x in row['rejections']}=={'invalid-device','insufficient-budget'}
+    assert all(x['exit_code']!=0 for x in row['rejections'])
+    for stream in ['stdout','stderr']:
+     guards.add(result_path.parent/(mode+'.'+stream+'.log'),row[stream])
+     for rejection in row['rejections']:
+      guards.add(result_path.parent/(mode+'-'+rejection['name']+'.'+stream+'.log'),rejection[stream])
+    streams=[x for x in row['http'] if x.get('stream') is True]
+    assert len(streams)==1
+    guards.add(result_path.parent/(mode+'.sse.log'),streams[0])
+   report['profiles'][host]={'report':guards.add(result_path),'http_requests':sum(len(row['http']) for row in result_report['profiles'].values()),'startup_rejections':sum(len(row['rejections']) for row in result_report['profiles'].values()),'artifact_seal_matches':True}
+   guards.check('after-'+host);binder.source_guard(runner,index,'after-'+host,report);save(path,report)
+  report['status']='succeeded'
+ except BaseException as error:
+  report['status']='failed';report['error']=repr(error);raise
+ finally:
+  try:
+   guards.check('finally');binder.source_guard(runner,index,'finally',report)
+  except BaseException as error:
+   report['status']='failed';report['guard_error']=repr(error);raise
+  finally:
+   runner.close();report['guarded_receipts']=guards.files;report['receipt_guard_checks']=guards.checks
+   report['finished_utc']=now();save(path,report)
+ print(json.dumps({'status':report['status'],'report':binder.ref(path)}),flush=True)
+if __name__=='__main__':main()

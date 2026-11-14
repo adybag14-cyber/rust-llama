@@ -1,0 +1,22 @@
+from pathlib import Path
+import hashlib,json,os,re,subprocess,time
+ROOT=Path(r'C:\Users\adyba\rust-llama');OUT=ROOT.parent/'rust-llama-reference/continue-20261114b/smoke-inventory-correction-v1'
+env=dict(os.environ);env['CARGO_BUILD_JOBS']='2';env['RUST_TEST_THREADS']='2';env['PYTHONDONTWRITEBYTECODE']='1'
+def ident(p):return {'bytes':p.stat().st_size,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()}
+source=ROOT/'crates/model-runtime/tests/runtime.rs'
+assert ident(source)['sha256']=='1d2f3f642b3eef55e26c70eee6f82987e4a5d33b7563d96fa418838fe3537267'
+cmd=['cargo','test','-p','llama-model-runtime','--test','runtime','--offline','--locked','smoke_demo_is_real_execution_with_reproducible_state','--','--exact','--nocapture']
+start=time.monotonic()
+with (OUT/'focused.stdout.log').open('wb') as so,(OUT/'focused.stderr.log').open('wb') as se:
+ p=subprocess.Popen(cmd,cwd=ROOT,env=env,stdout=so,stderr=se,stdin=subprocess.DEVNULL)
+ try:rc=p.wait(timeout=120)
+ except BaseException:
+  if p.poll() is None:subprocess.run(['taskkill','/PID',str(p.pid),'/T','/F'],capture_output=True);p.wait()
+  raise
+r={'argv':cmd,'exit_code':rc,'seconds':time.monotonic()-start,'source':ident(source),'stdout':ident(OUT/'focused.stdout.log'),'stderr':ident(OUT/'focused.stderr.log')}
+(OUT/'focused-report.json').write_text(json.dumps(r,indent=2)+'\n',encoding='utf-8')
+assert rc==0 and 'test result: ok. 1 passed; 0 failed;' in (OUT/'focused.stdout.log').read_text(encoding='utf-8')
+subprocess.run(['git','diff','--check','--','crates/model-runtime/tests/runtime.rs'],cwd=ROOT,check=True)
+subprocess.run(['git','add','--','crates/model-runtime/tests/runtime.rs'],cwd=ROOT,check=True)
+subprocess.run(['git','commit','-m','Update runtime inventory smoke check for Phi admission'],cwd=ROOT,check=True)
+print(json.dumps(r))

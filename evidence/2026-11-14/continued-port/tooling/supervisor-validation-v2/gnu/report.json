@@ -1,0 +1,122 @@
+{
+  "schema": 1,
+  "status": "succeeded",
+  "host": "posix",
+  "inputs": {
+    "owned_processes_v2.py": {
+      "bytes": 19976,
+      "sha256": "7e0217602e4ac8bf885bc1193106aecd7c04961e7f6d0f6b054cc58724bf6716"
+    },
+    "owned_process_fixture_v2.py": {
+      "bytes": 3218,
+      "sha256": "467d1f11bcd17853e5ad7f3c2fe675ee85e9797b9e44c8d6dac17e716c7cd663"
+    },
+    "test_owned_processes_v2.py": {
+      "bytes": 3944,
+      "sha256": "f676dae47d1c6cf48c0f9481a6d106889418da3009b28e8eba6cd4a4ef999f0a"
+    }
+  },
+  "cases": [
+    {
+      "name": "exit-and-streams",
+      "status": "succeeded",
+      "seconds": 0.2874073099992529,
+      "detail": {
+        "exit_codes": [
+          0,
+          7
+        ]
+      }
+    },
+    {
+      "name": "timeout-nested-sessions-and-decoy",
+      "status": "succeeded",
+      "seconds": 1.3387550380030007,
+      "detail": {
+        "tree": [
+          {
+            "pid": 103095,
+            "start": 2246362
+          },
+          {
+            "pid": 103096,
+            "start": 2246370
+          },
+          {
+            "pid": 103097,
+            "start": 2246377
+          }
+        ],
+        "decoy_survived": true
+      }
+    },
+    {
+      "name": "normal-exit-cleans-orphan-and-decoy",
+      "status": "succeeded",
+      "seconds": 0.277169036999112,
+      "detail": {
+        "tree": [
+          {
+            "pid": 103100,
+            "start": 2246495
+          },
+          {
+            "pid": 103101,
+            "start": 2246499
+          },
+          {
+            "pid": 103102,
+            "start": 2246503
+          }
+        ],
+        "decoy_survived": true
+      }
+    },
+    {
+      "name": "parent-sigterm",
+      "status": "succeeded",
+      "seconds": 0.41813733000162756,
+      "detail": {
+        "tree": [
+          {
+            "pid": 103105,
+            "start": 2246527
+          },
+          {
+            "pid": 103106,
+            "start": 2246531
+          },
+          {
+            "pid": 103107,
+            "start": 2246535
+          }
+        ],
+        "supervisor_returncode": 1,
+        "hard_parent_kill": false
+      }
+    },
+    {
+      "name": "parent-sigint",
+      "status": "succeeded",
+      "seconds": 0.5024641179988976,
+      "detail": {
+        "tree": [
+          {
+            "pid": 103110,
+            "start": 2246570
+          },
+          {
+            "pid": 103111,
+            "start": 2246574
+          },
+          {
+            "pid": 103112,
+            "start": 2246579
+          }
+        ],
+        "supervisor_returncode": 1,
+        "hard_parent_kill": false
+      }
+    }
+  ]
+}

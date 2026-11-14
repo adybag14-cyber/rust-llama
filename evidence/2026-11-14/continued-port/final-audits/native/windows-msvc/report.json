@@ -1,0 +1,165 @@
+{
+  "schema": 1,
+  "status": "succeeded",
+  "profile": "windows-msvc",
+  "tag": "integrated-v1-final-audits",
+  "started_utc": "2026-11-14T20:38:35.125418+00:00",
+  "steps": [
+    {
+      "name": "audit",
+      "argv": [
+        "cargo",
+        "run",
+        "--release",
+        "--offline",
+        "--locked",
+        "-p",
+        "xtask",
+        "--",
+        "audit"
+      ],
+      "exit_code": 0,
+      "expected_exit_code": 0,
+      "elapsed_seconds": 13.259,
+      "stdout": {
+        "bytes": 69931,
+        "sha256": "c9ec4ac66f7d6b326842149fb9e1dc566c5d4d57e055b7c97a1b3bd5e331ce73"
+      },
+      "stderr": {
+        "bytes": 108,
+        "sha256": "fcf0798e499344f47bd72cd191762ade0f1e20200fe4c2a527beca2a04eaea62"
+      }
+    },
+    {
+      "name": "fixtures",
+      "argv": [
+        "cargo",
+        "run",
+        "--release",
+        "--offline",
+        "--locked",
+        "-p",
+        "xtask",
+        "--",
+        "fixtures"
+      ],
+      "exit_code": 0,
+      "expected_exit_code": 0,
+      "elapsed_seconds": 13.611,
+      "stdout": {
+        "bytes": 200,
+        "sha256": "887a7e5abc6ca1bb988dc13f60af620a45c13dda6e604055ecb79125e856e322"
+      },
+      "stderr": {
+        "bytes": 111,
+        "sha256": "df44f15d8f7ce22bd6c43dd1f53515c1388937be89e4183d2e2f4fcfb9b8d617"
+      }
+    },
+    {
+      "name": "verify-source",
+      "argv": [
+        "cargo",
+        "run",
+        "--release",
+        "--offline",
+        "--locked",
+        "-p",
+        "xtask",
+        "--",
+        "verify-source",
+        "C:\\Users\\adyba\\Downloads\\llama.cpp-master (4)\\llama.cpp-master"
+      ],
+      "exit_code": 0,
+      "expected_exit_code": 0,
+      "elapsed_seconds": 3.086,
+      "stdout": {
+        "bytes": 66,
+        "sha256": "62879f033cc79f28340a6ccb80cae1e1d28912e2c7afaaaf70b580b2736a0922"
+      },
+      "stderr": {
+        "bytes": 181,
+        "sha256": "678a2d5f1ab596b743440de6244efe067c9cfd06fbbbdd33e59065f2ddac2e54"
+      }
+    },
+    {
+      "name": "verify-reference-copy",
+      "argv": [
+        "cargo",
+        "run",
+        "--release",
+        "--offline",
+        "--locked",
+        "-p",
+        "xtask",
+        "--",
+        "verify-source",
+        "C:\\Users\\adyba\\rust-llama-reference\\llama.cpp-master"
+      ],
+      "exit_code": 0,
+      "expected_exit_code": 0,
+      "elapsed_seconds": 3.108,
+      "stdout": {
+        "bytes": 66,
+        "sha256": "62879f033cc79f28340a6ccb80cae1e1d28912e2c7afaaaf70b580b2736a0922"
+      },
+      "stderr": {
+        "bytes": 169,
+        "sha256": "44855d88c9ce8ddc8389306aeff80bb3462521afb739c3c64deb52e0c0bd1caf"
+      }
+    },
+    {
+      "name": "release-gates",
+      "argv": [
+        "cargo",
+        "run",
+        "--release",
+        "--offline",
+        "--locked",
+        "-p",
+        "xtask",
+        "--",
+        "release-check"
+      ],
+      "exit_code": 1,
+      "expected_exit_code": 1,
+      "elapsed_seconds": 0.112,
+      "stdout": {
+        "bytes": 4351,
+        "sha256": "fcab1253ced7c5e4f466221218c5a9afa35960aff562a79e9b5c062ce4cd1f39"
+      },
+      "stderr": {
+        "bytes": 284,
+        "sha256": "8b919ab796d6d2939f7e6babc7ff041e50522c6d1bc80c45873341b76440f9c1"
+      }
+    }
+  ],
+  "native_clients": {},
+  "process_supervisor": {
+    "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\owned_processes_v2.py",
+    "bytes": 19976,
+    "sha256": "7e0217602e4ac8bf885bc1193106aecd7c04961e7f6d0f6b054cc58724bf6716",
+    "scope": "Per-command suspended Windows job or Linux subreaper guardian, owned descendant cleanup on cancellation/timeout and command completion. Guest launchers use heartbeat leases."
+  },
+  "execution_inputs": {
+    "files": 1786,
+    "bytes": 269922,
+    "sha256": "12a1fd08c48879a4e3cec4c001c38f7774f8a144053ef23fc9dc71108466735a",
+    "scope": "All Git-listed tracked/unignored files except evidence/, Markdown documentation, release/gates.tsv and the derived release/non-rust-allowlist.tsv. Includes all Rust source, Cargo/toolchain/configuration, dependency controls, fixtures and fixture manifests. Documentation and final package audit are sealed separately."
+  },
+  "requested_stages": [
+    "audit",
+    "fixtures",
+    "release-gates",
+    "verify-reference-copy",
+    "verify-source"
+  ],
+  "driver": {
+    "bytes": 26151,
+    "sha256": "0211933b7ffb56cc1f0f406ddc7502fa7834d5d94b53cc25ad33f2f8dd662672"
+  },
+  "git_head": "d26b81d38e3bd2ab01bc7e092f0190c335043cfb",
+  "compiler": "rustc 1.99.1 (58cf8f9c3 2026-10-13)\nbinary: rustc\ncommit-hash: 58cf8f9c35b355199727627d07ae34a4e2846d67\ncommit-date: 2026-10-13\nhost: x86_64-pc-windows-msvc\nrelease: 1.99.1\nLLVM version: 23.1.1\n",
+  "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)\nrelease: 1.99.1\ncommit-hash: 5f94df4789f005f9a352888e8355ffc645b7ed0e\ncommit-date: 2026-08-27\nhost: x86_64-pc-windows-msvc\nlibgit2: 1.9.6 (sys:0.21.0 vendored)\nlibcurl: 8.21.0-DEV (sys:0.4.90+curl-8.21.0 vendored ssl:Schannel)\nos: Windows 10.0.26300 (Windows 11 Professional) [64-bit]\n",
+  "unchanged_execution_inputs": true,
+  "finished_utc": "2026-11-14T20:39:12.780507+00:00"
+}

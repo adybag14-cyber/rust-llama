@@ -1,0 +1,299 @@
+"""Update shared continuation documentation only after merged acceptance succeeds."""
+from pathlib import Path
+import argparse,datetime,hashlib,importlib.util,json,re,sys
+sys.dont_write_bytecode=True
+ROOT=Path(r'C:\Users\adyba\rust-llama');BASE=ROOT.parent/'rust-llama-reference/continue-20261114b'
+EXPECTED={'README.md':'5742becf30b6c4432ac51426e538f29ff51eff4c8eaf78035317694cabee60eb','docs/PORT_STATUS.md':'3781e69d10aa00a1fd3ff3209217bab2f3845a21267a5e9bd57834909114e096','release/gates.tsv':'519a53f7d4850f4b2b93edc006cbe17f386350349ad794daf2961619078f7798'}
+def ident(p):return {'bytes':p.stat().st_size,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()}
+def write(p,t):p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(t.encode())
+def main():
+ parser=argparse.ArgumentParser(description=__doc__)
+ parser.add_argument('--expected-package-summary-sha256',required=True)
+ parser.add_argument('--expected-core-index-sha256',required=True)
+ parser.add_argument('--expected-ci-transition-sha256',required=True)
+ parser.add_argument('--expected-artifact-transition-sha256',required=True)
+ args=parser.parse_args()
+ summary_path=ROOT/'evidence/2026-11-14/continued-port/summary.json'
+ assert ident(summary_path)['sha256']==args.expected_package_summary_sha256
+ summary=json.loads(summary_path.read_bytes());assert summary['status']=='succeeded'
+ binder=BASE/'post-ci-source-guard-v1.py'
+ assert ident(binder)=={'bytes':6770,'sha256':'c67f54cacd73ec0701bf258813523ceeaf140e8b43d9522e1412ed332338114f'}
+ spec=importlib.util.spec_from_file_location('docs_binding',binder);binding=importlib.util.module_from_spec(spec);spec.loader.exec_module(binding)
+ ci_path=BASE/'ci-selection-transition-v1/transition.json'
+ ci_ref=binding.configure_transition(ci_path,args.expected_ci_transition_sha256)
+ transition=json.loads(ci_path.read_bytes())
+ from owned_processes_v2 import Runner
+ out=BASE/'shared-documentation-v1';out.mkdir(parents=True,exist_ok=False)
+ runner=Runner(out/'owned-processes');guards=binding.Guards()
+ index=binding.load_index(BASE/'core-completion-v2/index.json',args.expected_core_index_sha256,guards)
+ record={'schema':1,'status':'running','driver':binding.ref(Path(__file__)),'summary':binding.ref(summary_path),'ci_transition':ci_ref,'changes':[],'final_execution_inputs':binding.accepted_execution_inputs(index,'windows-msvc')}
+ try:
+  guards.add(Path(__file__))
+  guards.add(binder,{'bytes':6770,'sha256':'c67f54cacd73ec0701bf258813523ceeaf140e8b43d9522e1412ed332338114f'})
+  guards.add(BASE/'bind-core-artifacts-v1.py',{'bytes':15900,'sha256':'ca908ccec5788190501eb4278f2b2713e39e629db7a5a4fe5e9d1346b3d1f368'})
+  guards.add(BASE/'owned_processes_v2.py',{'bytes':19976,'sha256':'7e0217602e4ac8bf885bc1193106aecd7c04961e7f6d0f6b054cc58724bf6716'})
+  guards.add(summary_path,record['summary']);guards.add(ci_path,ci_ref);guards.references(transition)
+  artifact_guard_path=BASE/'artifact-transition-guard-v3.py'
+  artifact_guard_id={'bytes':9602,'sha256':'e6598c9d40d908fa57430dd5e9d29b67d64a859a4b3dd48e2933b87de8f3d042'}
+  guards.add(artifact_guard_path,artifact_guard_id)
+  aspec=importlib.util.spec_from_file_location('documentation_artifact_guard',artifact_guard_path)
+  artifact_guard=importlib.util.module_from_spec(aspec);aspec.loader.exec_module(artifact_guard)
+  artifact_context=artifact_guard.load_transition(binding,guards,summary['artifact_transition']['path'],args.expected_artifact_transition_sha256,index)
+  assert binding.identity(summary['artifact_transition'])==binding.identity(artifact_context['reference'])==binding.identity(transition['admission']['artifact_transition'])
+  assert summary['artifacts']==artifact_context['after']['artifacts']
+  record['artifact_transition']=artifact_context['reference']
+  binding.source_guard(runner,index,'before-docs',record);guards.check('before-docs')
+  originals={}
+  for name,sha in EXPECTED.items():
+   p=ROOT/name;assert ident(p)['sha256']==sha,('shared documentation changed',name)
+   originals[name]=p.read_text(encoding='utf-8')
+   destination=out/'before'/name;destination.parent.mkdir(parents=True,exist_ok=True);destination.write_bytes(p.read_bytes())
+   assert ident(destination)['sha256']==sha;guards.add(destination)
+  hosts=['windows-msvc','linux-gnu'];stats=[summary['profiles'][h]['ordinary_debug'] for h in hosts]
+  assert all(x['failed']==0 for x in stats) and stats[0]['ignored']==stats[1]['ignored'] and stats[0]['suites']==stats[1]['suites']
+  wp,gp=stats[0]['passed'],stats[1]['passed'];ignored,suites=stats[0]['ignored'],stats[0]['suites']
+  pretrained=[];native=[];fixture=[];rust_files=[]
+  for host in hosts:
+   row=summary['profiles'][host]
+   assert row['core_command_stages']==11 and row['runtime_command_stages']==27
+   pretrained.append(row['runtime_tests']['pretrained-inference']['passed'])
+   native.append(row['runtime_tests']['pretrained-native-encoder']['passed'])
+   path=binding.local(index['profiles'][host]['report']['path']).parent
+   fixture.append(tuple(map(int,re.search(r'(\d+) fixture files covered by (\d+) integrity declarations in (\d+) manifests',(path/'fixtures.stdout.log').read_text()).groups())))
+   rust_files.append(int(re.search(r'Rust source: (\d+) files',(path/'audit.stdout.log').read_text()).group(1)))
+  assert pretrained[0]==pretrained[1] and native==[1,1] and fixture[0]==fixture[1] and rust_files[0]==rust_files[1]
+  ff,fd,fm=fixture[0];rf=rust_files[0];pre=pretrained[0]
+  final_inputs=binding.accepted_execution_inputs(index,'windows-msvc');final_sha=final_inputs['sha256']
+  assert final_inputs==binding.accepted_execution_inputs(index,'linux-gnu')
+  readme_new=f"""The current continuation adds Phi-2/Phi-3 CPU graphs and checkpoint conversion,
+CUDA-backed HTTP/SSE generation, canonical C model saving, and an exact F16
+weight-dot cache optimization. Thirteen model families have admitted execution
+slices. Phi structural acceptance compares 1,695,472 bit-identical F32 values
+and 882 exact greedy IDs per host. The three unchanged pretrained Phi models
+compare 2,995,392 values/35 IDs on MSVC and 3,027,456 values/36 IDs on GNU;
+the original hosts have a recorded EOS difference. Official Phi-2 complete
+F16/Q8_0/auto conversions are exact; Phi-3 HF conversion retains synthetic-weight
+and official-sidecar coverage. See [the current evidence index](evidence/2026-11-14/continued-port/README.md).
+
+The merged runs pass **{wp} Windows MSVC / {gp} Linux GNU ordinary tests per
+debug/release profile**, with zero failures, {ignored} explicit ignored prerequisites
+and {suites} result suites. Separate runs execute {pre} pretrained inference/server
+tests, one native BERT test and three CUDA HTTP tests per host, plus the named
+checkpoint conversions and original-header C clients. Actual debug/release
+server executables also pass HTTP/SSE and startup-rejection checks. The same
+four libraries expose **249 frozen functions plus four extensions**. All
+**{ff:,} fixture files / {fd:,} declarations / {fm} manifests** are verified.
+The complete port still has twenty open mandatory gates.
+
+The Windows debug chain preserves a failed initial smoke inventory check,
+updates only its stale expectation from eleven to thirteen families, and
+retains twelve fully completed packages before rerunning the complete remaining
+workspace. The aggregate exactly matches the full release result. The receipt
+index binds this correction, both hosts' execution inputs, build artifacts,
+raw logs and reference identities. Runtime test compilation regenerated release
+server outputs; the preserved failed wrapper check is distinct from the complete
+successful native tests. A subsequent Cargo JSON binding records final server
+identities and verifies all four C libraries unchanged. Actual CLI checks use
+those final executable identities. After native acceptance, one reviewed CI
+command change excludes only the three large Phi and three CUDA HTTP
+prerequisites from the hosted CPU job, retains its eleven CPU cases and runs
+them serially. Native acceptance explicitly runs the excluded prerequisites
+with models/hardware present. The transition preserves before/after source
+manifests; implementation and numerical fixtures are unchanged. The older
+dated results below retain their original counts and scope.
+
+"""
+  readme=originals['README.md'];needle='## Independent comparisons\n\n';assert readme.count(needle)==1
+  readme=readme.replace(needle,needle+readme_new)
+  old='The runtime retains decoded F32 weights for row access and original packed bytes for native quantized matrix arithmetic.'
+  new=old+' F16 matrix multiplication now reuses that existing exact decoded cache while preserving the frozen scalar F32-product/F64-accumulation order; the optimization adds no retained weight allocation and does not alter other dtype dispatch.'
+  assert readme.count(old)==1;readme=readme.replace(old,new)
+  old='The general converter admits Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder and StarCoder2.'
+  new='The general converter admits Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Phi-2 and Phi-3. Fresh native Phi-2 full-checkpoint conversion acceptance is recorded separately on Windows and GNU; the large Phi models retain external high-memory prerequisites rather than ordinary CI downloads.'
+  assert readme.count(old)==1;readme=readme.replace(old,new)
+  current=f"""## Current continuation - Phi, CUDA HTTP and model saving
+
+Thirteen model families have admitted native Rust execution slices. This
+continuation adds two CPU graph families, two checkpoint converters, a
+CUDA-backed HTTP worker and two frozen C exports. The implementation remains
+within the contracts below; all twenty broad full-port gates remain open.
+
+* **Phi CPU execution:** 109 original configuration cases include 77 executable
+  variants, 17 malformed cases and 15 unsupported cases. Each native structural
+  corpus compares 5,341 rows, 1,695,472 bit-identical F32 values and 882 exact
+  greedy IDs. Phi-2 preserves partial NeoX RoPE, pre-dot Q scaling, affine
+  LayerNorm and the parallel biased GELU graph. Phi-3 preserves fused SwiGLU,
+  global short/long rotary factors and the frozen source's disabled sliding
+  window mask. Strict Context cache/state, fork, truncation, cancellation,
+  resource and rollback contracts are checked. NativeContext and CUDA Phi
+  admission remain separate. See [the Phi contract](phi-inference.md).
+* **Unchanged pretrained Phi inputs:** Phi-2 F16, Phi-2 Q8_0 and official
+  Phi-3 mini Q4_K_M pass on both native hosts before and after the exact F16
+  optimization. MSVC compares 2,995,392 exact F32 values and 35 IDs; GNU
+  compares 3,027,456 values and 36 IDs. The additional GNU row/ID comes from
+  the original host's EOS behavior. Tests use a 16 GiB decoded-weight bound;
+  packed weights and runtime storage are additional. Runs are serialized
+  across hosts. Raw receipts retain measured memory and timing scope.
+* **Phi checkpoint conversion:** 220 independent requests per host include
+  168 accepted complete files totaling 143,520,895 exact bytes, 52 checked
+  rejections and 1,332 separate alias queries. The unchanged official Phi-2
+  checkpoint produces exact F16/Q8_0/auto files totaling 14,084,232,576 bytes
+  per host. Fresh merged conversions close the earlier Windows component
+  metadata-fix timing qualification. Phi-3 uses synthetic weights and pinned
+  official sidecars; no full pretrained Phi-3 HF conversion claim is made.
+  See [the conversion contract](PHI_HF_CONVERSION.md).
+* **CUDA HTTP generation:** dense Llama, Qwen2 and Qwen3 use the existing
+  F32/F16/Q4_0/Q8_0 CUDA graph contract through a dedicated worker. The
+  decoder is created, used and destroyed on the same thread. One generation
+  reservation spans request admission and cleanup, before response headers;
+  busy requests receive 429. Bounded channels, UTF-8 chunks, cancellation,
+  disconnected streams, device errors and failed startup are checked.
+  CPU remains the default. [The HTTP contract](CUDA_SERVER.md) records the
+  supported operations and allocation boundaries.
+* **Owned model saving and optimizer filter:** canonical GGUF serialization
+  uses retained runtime metadata/weights, checked preflight and atomic
+  publication, including same-path, hardlink, closed-FILE and shard cases.
+  The original BERT save omits embedding tensors and produces an unloadable
+  file; this measured quirk is preserved and documented. The all-parameter
+  optimizer filter matches the frozen constant-true behavior. The frozen
+  inventory reaches 249 of 255 names, plus four extensions. See
+  [MODEL_SAVE.md](../crates/ffi/MODEL_SAVE.md).
+* **Exact F16 cache reuse:** immutable decoded F32 rows already owned by each
+  F16 matrix replace repeated half decoding. Each F32 product, ordered F64
+  accumulation and final cast remain exact, with unchanged packed bytes and
+  memory accounting. Independent checks include 68 frozen F16 graphs,
+  6,168 exact values and 642 native matrix cases across all 29 admitted weight
+  types. Isolated two-shape median observations improve by 8.55-9.79x on
+  MSVC and 6.13-6.20x on GNU. Whole Phi-2 F16 test observations, including
+  load, hashing and full comparisons, change 938.69 to 143.08 seconds on
+  MSVC and 524.19 to 184.24 seconds on GNU. These shared-host measurements
+  are not isolated generation throughput or complete performance closure.
+  See [the F16 evidence](../evidence/2026-11-14/f16-cache/README.md).
+
+The six unimplemented frozen C names are llama_attach_threadpool,
+llama_detach_threadpool, llama_model_init_from_user, llama_numa_init,
+llama_opt_epoch and llama_opt_init. Implemented names retain their documented
+semantic/resource boundaries.
+
+## Current merged verification - 14 November continuation
+
+| Host | Ordinary debug | Ordinary release | Explicit ignored prerequisites | Result suites |
+| --- | --- | --- | --- | --- |
+| Windows MSVC | {wp} passed | {wp} passed | {ignored} | {suites} |
+| Linux GNU | {gp} passed | {gp} passed | {ignored} | {suites} |
+
+Both native hosts pass eleven core command stages and twenty runtime groups
+expanded into twenty-seven actual stages. Separate release runs execute
+{pre} pretrained inference/server tests, one native BERT encoder test and
+three CUDA HTTP tests per host. CPU and CUDA Llama HTTP examples exercise
+37 and 35 requests; the Qwen CUDA tests add 21 requests with 393 exact generated
+text bytes. Each of the four actual server binaries independently passes
+four HTTP/SSE requests and two startup rejection cases.
+
+The original-header C replay covers chat, metadata, raw names, batches,
+performance, adapters, control vectors, BERT encode/vector and model-file
+quantization, plus the merged sampling/context/FILE and canonical-save
+supplements. The completed core index and initial Cargo JSON artifact binding
+identify the C-replayed libraries. Runtime test compilation then regenerates
+release server outputs from the unchanged source. A separate post-runtime
+binding verifies all four FFI libraries and both debug server identities
+unchanged, and records final release server identities through Cargo JSON.
+The actual CLI checks use those final executables. Build freshness flags are
+retained; incremental artifact binding does not claim a clean rebuild.
+
+All **{ff:,} fixture files, {fd:,} integrity declarations and {fm} manifests**
+pass size/SHA checks on both hosts. The language audit inventories **{rf} Rust
+files**. The dependency graph remains 23 local packages plus five exactly
+reviewed registry packages with 132 materialized source files. Both complete
+**4,082-file frozen trees** are verified on both hosts. The expected release
+check exits 1 with all twenty mandatory full-port gates open.
+
+### Preserved failure and source identity
+
+The first merged Windows debug attempt reached a stale smoke assertion
+expecting eleven executable families; the runtime correctly reported thirteen.
+Only that explicit test expectation changes. The exact correction receipt
+pins the before/after file bytes and all selected input identities. The
+successful debug aggregate retains 410 passes / 42 ignores in 66 wholly completed
+suites from twelve packages, then reruns all model-runtime targets and every
+remaining package. None of the failed attempt's partial model-runtime suites
+contributes to the successful aggregate. The complete release run reconciles
+the total; GNU runs the complete workspace in both profiles.
+
+During runtime testing, Cargo regenerates the Windows release server executable,
+so the original outer wrapper correctly rejects its changed artifact hash after
+the native Windows runtime has completed successfully. The failed wrapper receipt
+remains preserved. Recovery retains the complete Windows native report, runs GNU
+with the same pinned driver and commands, and rebinds only release server targets.
+An explicit transition records every server identity and verifies all four C
+libraries unchanged; no numerical acceptance, fixture, or source check is relaxed.
+
+The native core/runtime runs use the same corrected 1,786-file execution
+manifest, SHA-256
+22fe49b556c7094e5511a5ef49edf4d968a0a434b2db7365f3e53130bf9764aa.
+Rust, Cargo, configuration, fixtures and fixture manifests are sealed before
+and after those native validation runs. A later reviewed CI-only transition
+changes one workflow command: three large Phi and three CUDA HTTP prerequisite
+tests are excluded from the ordinary hosted CPU job, while all eleven existing
+CPU cases remain selected and run serially. Those six prerequisite tests are
+explicitly exercised by the native acceptance suite. No implementation, model
+fixture, expected output or numerical tolerance changes. The final selected
+manifest after this one workflow delta is SHA-256 {final_sha}.
+Final native audits and the packaging guard verify that accepted final state.
+Documentation, evidence and the derived non-Rust inventory have separate
+packaging checks. The original 617-file dated
+evidence package remains unchanged, including its historical counts.
+See [the continued evidence index](../evidence/2026-11-14/continued-port/README.md).
+
+"""
+  port=originals['docs/PORT_STATUS.md'];needle='## Earlier 14 November executable additions\n'
+  assert port.count(needle)==1;port=port.replace(needle,current+needle)
+  gates=[line.split('\t') for line in originals['release/gates.tsv'].splitlines()]
+  rows={row[0]:row for row in gates[1:]};assert all(len(row)==4 for row in rows.values())
+  def evidence(name,value):rows[name][3]=value
+  evidence('baseline-source-identity','Fresh Windows/GNU checks verify all 4082 files in both supplied and reference trees, including additions/removals; immutable ZIP pin and unchanged old 617-file evidence tracked separately; evidence/2026-11-14/continued-port')
+  evidence('workspace-build-and-tests',f'Windows {wp} / GNU {gp} ordinary tests per debug/release profile, zero failures, {ignored} ignored prerequisites and {suites} suites; strict Clippy fmt offline locked builds; {pre} pretrained inference/server plus 1 native BERT and 3 CUDA HTTP tests per host; 11 core and 27 runtime command stages each; preserved smoke inventory correction and same-source artifact binding in evidence/2026-11-14/continued-port; current published-head CI recorded separately')
+  evidence('language-and-dependency-audit',f'Native Windows/GNU source and actual-cache audits pass; {rf} Rust files, 23 local plus 5 exactly reviewed registry packages with 132 source files; pinned archives/features/licenses; unsafe inventory is a review aid; evidence/2026-11-14/continued-port')
+  evidence('fixture-integrity',f'All {ff} fixture files covered by {fd} declarations across {fm} manifests checked by size/SHA256 on Windows/GNU; numerical/protocol parity remains separate; evidence/2026-11-14/continued-port')
+  evidence('real-model-server-subset','62 ordinary server tests plus separately exercised external prerequisites; CPU Llama 37 / CUDA Llama 35 HTTP requests and Qwen CUDA 21 requests; four actual server binaries each check 4 HTTP/SSE requests and 2 startup rejections; retained BERT embedding cohorts remain separate; evidence/2026-11-14/cuda-server-admission and continued-port')
+  evidence('native-backend-sampling-subset','Eight attach/sample-accessor exports; each of the four merged debug/release MSVC/GNU libraries compares 26 scenarios, 390 accessor rows, 77016 exact F32 words and 181356 IDs plus four CPU suffix stages, 2500 F32 words and 1250 IDs per library; current exact 249 frozen plus 4 extension exports; ownership/output/transaction boundaries retained; crates/ffi/BACKEND_SAMPLING.md and evidence/2026-11-14/c-api-continuation')
+  evidence('complete-public-abi','249 of 255 frozen exports implemented plus 4 diagnostic extensions; six frozen exports and remaining semantic scope stay open; canonical model saving and all-parameter optimizer filter now included; crates/ffi/COVERAGE.md')
+  evidence('formats-tokenizers-conversion-parity','All frozen tokenizer families plus dense Llama/Qwen2/Qwen3/GPT2/GPTNeoX/BLOOM/Falcon/StarCoder/StarCoder2/Phi2/Phi3 HF conversion, raw model metadata and native scalar C metadata within documented boundaries; Phi3 full pretrained HF conversion and other converters/tools/platform contracts stay open')
+  evidence('all-model-architectures','Thirteen admitted Rust GGUF families: Llama Qwen2 Qwen3 GPT-2 GPT-NeoX BLOOM Falcon StarCoder StarCoder2 Phi-2 Phi-3 Mamba-1 and BERT; Falcon pretrained acceptance and full 172 named-entry architecture scope remain open; Phi NativeContext/CUDA admission is separate')
+  evidence('all-cli-tools-and-updater','Inference GGUF split/merge bounded model-file quantization and dense Llama/Qwen2/Qwen3/GPT2/GPTNeoX/BLOOM/Falcon/StarCoder/StarCoder2/Phi2/Phi3 HF conversion CLIs plus explicit CUDA generation/logits exist; remaining tools/examples/unified app/installer contract remain open')
+  evidence('server-protocol-parity','Native CPU generation and BERT embedding HTTP plus owned single-generation CUDA Llama/Qwen2/Qwen3 HTTP/SSE worker; bounded admission before headers and checked startup; complete protocols routing production scheduling tools reranking decoder embeddings and other GPU families remain open')
+  additions=[
+   ['phi-inference-subset','T05','validated','109 original cases: 77 executions, 17 malformed, 15 unsupported; each host 5341 rows, 1695472 bitwise F32 values, 882 IDs; unchanged Phi2 F16/Q8 and Phi3 Q4_K_M compare 2995392 values/35 IDs MSVC and 3027456 values/36 IDs GNU with original EOS difference; strict CPU Context scope; evidence/2026-11-14/phi-inference'],
+   ['phi-hf-conversion-subset','T04','validated','220 independent requests per host: 168 exact accepted files totaling 143520895 bytes, 52 rejections plus 1332 aliases; unchanged official Phi2 F16/Q8/auto files totaling 14084232576 bytes per host with fresh merged replays; Phi3 synthetic weights/official sidecars only; evidence/2026-11-14/phi-conversion and continued-port'],
+   ['native-model-save-subset','T01,T04','validated','Canonical owned-weight GGUF save and constant-true optimizer parameter filter; 24 original first-save comparisons across four merged debug/release libraries plus retained second-save and source-assertion boundaries; original unloadable BERT save quirk preserved; crates/ffi/MODEL_SAVE.md and evidence/2026-11-14/c-model-save'],
+   ['cuda-http-server-subset','T06,T11','validated','Dedicated owner-thread CUDA decoder with single-generation reservation before headers, bounded channels/chunks and cancellation/drop/error lifecycle; dense Llama/Qwen2/Qwen3 F32/F16/Q4_0/Q8_0 F32-KV scope; real HTTP/SSE and all four actual executable profiles pass; docs/CUDA_SERVER.md and evidence/2026-11-14/continued-port'],
+   ['f16-weight-dot-cache-subset','T03,T05','validated','Exact immutable decoded-cache reuse for F16 only, preserving ordered scalar F32 products/F64 sum and packed storage; 68 frozen graphs, 6168 exact outputs and 642 cases across 29 weight types; isolated shared-host medians 8.55-9.79x MSVC / 6.13-6.20x GNU; no full throughput or memory closure; evidence/2026-11-14/f16-cache']]
+  assert all(row[0] not in rows for row in additions)
+  output=[gates[0]]
+  for row in gates[1:]:
+   if row[0]=='file-disposition-closure':output.extend(additions)
+   output.append(rows[row[0]])
+  assert sum(row[2]!='validated' for row in output[1:])==20
+  gate_text='\n'.join('\t'.join(row) for row in output)+'\n'
+  updated={'README.md':readme,'docs/PORT_STATUS.md':port,'release/gates.tsv':gate_text}
+  for name,text in updated.items():
+   assert text.endswith('\n') and not text.endswith('\n\n') and all(not line.endswith((' ','\t')) for line in text.splitlines())
+   p=ROOT/name;before=ident(p);assert before['sha256']==EXPECTED[name];write(p,text)
+   destination=out/'after'/name;destination.parent.mkdir(parents=True,exist_ok=True);destination.write_bytes(p.read_bytes())
+   record['changes'].append({'path':name,'before':before,'after':ident(p)})
+   guards.add(p);guards.add(destination)
+  binding.source_guard(runner,index,'after-docs',record);guards.check('after-docs')
+  record['status']='succeeded';record['facts']={'windows_tests':wp,'gnu_tests':gp,'ignored':ignored,'suites':suites,'pretrained':pre,'fixture_files':ff,'fixture_declarations':fd,'fixture_manifests':fm,'rust_files':rf,'mandatory_open':20}
+ except BaseException as error:
+  record['status']='failed';record['error']=repr(error);raise
+ finally:
+  try:
+   guards.check('finally');binding.source_guard(runner,index,'finally',record)
+  except BaseException as error:
+   record['status']='failed';record['guard_error']=repr(error);raise
+  finally:
+   record['receipt_guard_checks']=guards.checks;record['guarded_receipts']=guards.files
+   record['finished_utc']=datetime.datetime.now(datetime.timezone.utc).isoformat()
+   binding.save(out/'report.json',record);runner.close()
+ print(json.dumps(record['facts']),flush=True)
+if __name__=='__main__':main()

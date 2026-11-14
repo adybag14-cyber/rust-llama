@@ -10,6 +10,140 @@ The product's maintained implementation is Rust. Frozen C/C++ reference builds, 
 
 The merged workspace has local path dependencies plus five exactly reviewed Rust registry packages for converter YAML parsing. Locked dependency acquisition precedes offline gates; the audit verifies the actual archives, extracted source, versions, features and licenses. Optional OS/driver/vendor interfaces remain named external boundaries. They do not import the original llama.cpp implementation. See `release/dependency-inventory.tsv`.
 
+## Current continuation - Phi, CUDA HTTP and model saving
+
+Thirteen model families have admitted native Rust execution slices. This
+continuation adds two CPU graph families, two checkpoint converters, a
+CUDA-backed HTTP worker and two frozen C exports. The implementation remains
+within the contracts below; all twenty broad full-port gates remain open.
+
+* **Phi CPU execution:** 109 original configuration cases include 77 executable
+  variants, 17 malformed cases and 15 unsupported cases. Each native structural
+  corpus compares 5,341 rows, 1,695,472 bit-identical F32 values and 882 exact
+  greedy IDs. Phi-2 preserves partial NeoX RoPE, pre-dot Q scaling, affine
+  LayerNorm and the parallel biased GELU graph. Phi-3 preserves fused SwiGLU,
+  global short/long rotary factors and the frozen source's disabled sliding
+  window mask. Strict Context cache/state, fork, truncation, cancellation,
+  resource and rollback contracts are checked. NativeContext and CUDA Phi
+  admission remain separate. See [the Phi contract](phi-inference.md).
+* **Unchanged pretrained Phi inputs:** Phi-2 F16, Phi-2 Q8_0 and official
+  Phi-3 mini Q4_K_M pass on both native hosts before and after the exact F16
+  optimization. MSVC compares 2,995,392 exact F32 values and 35 IDs; GNU
+  compares 3,027,456 values and 36 IDs. The additional GNU row/ID comes from
+  the original host's EOS behavior. Tests use a 16 GiB decoded-weight bound;
+  packed weights and runtime storage are additional. Runs are serialized
+  across hosts. Raw receipts retain measured memory and timing scope.
+* **Phi checkpoint conversion:** 220 independent requests per host include
+  168 accepted complete files totaling 143,520,895 exact bytes, 52 checked
+  rejections and 1,332 separate alias queries. The unchanged official Phi-2
+  checkpoint produces exact F16/Q8_0/auto files totaling 14,084,232,576 bytes
+  per host. Fresh merged conversions close the earlier Windows component
+  metadata-fix timing qualification. Phi-3 uses synthetic weights and pinned
+  official sidecars; no full pretrained Phi-3 HF conversion claim is made.
+  See [the conversion contract](PHI_HF_CONVERSION.md).
+* **CUDA HTTP generation:** dense Llama, Qwen2 and Qwen3 use the existing
+  F32/F16/Q4_0/Q8_0 CUDA graph contract through a dedicated worker. The
+  decoder is created, used and destroyed on the same thread. One generation
+  reservation spans request admission and cleanup, before response headers;
+  busy requests receive 429. Bounded channels, UTF-8 chunks, cancellation,
+  disconnected streams, device errors and failed startup are checked.
+  CPU remains the default. [The HTTP contract](CUDA_SERVER.md) records the
+  supported operations and allocation boundaries.
+* **Owned model saving and optimizer filter:** canonical GGUF serialization
+  uses retained runtime metadata/weights, checked preflight and atomic
+  publication, including same-path, hardlink, closed-FILE and shard cases.
+  The original BERT save omits the token embedding tensor and produces an unloadable
+  file; this measured quirk is preserved and documented. The all-parameter
+  optimizer filter matches the frozen constant-true behavior. The frozen
+  inventory reaches 249 of 255 names, plus four extensions. See
+  [MODEL_SAVE.md](../crates/ffi/MODEL_SAVE.md).
+* **Exact F16 cache reuse:** immutable decoded F32 rows already owned by each
+  F16 matrix replace repeated half decoding. Each F32 product, ordered F64
+  accumulation and final cast remain exact, with unchanged packed bytes and
+  memory accounting. Independent checks include 68 frozen F16 graphs,
+  6,168 exact values and 642 native matrix cases across all 29 admitted weight
+  types. Isolated two-shape median observations improve by 8.55-9.79x on
+  MSVC and 6.13-6.20x on GNU. Whole Phi-2 F16 test observations, including
+  load, hashing and full comparisons, change 938.69 to 143.08 seconds on
+  MSVC and 524.19 to 184.24 seconds on GNU. These shared-host measurements
+  are not isolated generation throughput or complete performance closure.
+  See [the F16 evidence](../evidence/2026-11-14/f16-cache/README.md).
+
+The six unimplemented frozen C names are llama_attach_threadpool,
+llama_detach_threadpool, llama_model_init_from_user, llama_numa_init,
+llama_opt_epoch and llama_opt_init. Implemented names retain their documented
+semantic/resource boundaries.
+
+## Current merged verification - 14 November continuation
+
+| Host | Ordinary debug | Ordinary release | Explicit ignored prerequisites | Result suites |
+| --- | --- | --- | --- | --- |
+| Windows MSVC | 801 passed | 801 passed | 56 | 153 |
+| Linux GNU | 805 passed | 805 passed | 56 | 153 |
+
+Both native hosts pass eleven core command stages and twenty runtime groups
+expanded into twenty-seven actual stages. Separate release runs execute
+19 pretrained inference/server tests, one native BERT encoder test and
+three CUDA HTTP tests per host. CPU and CUDA Llama HTTP examples exercise
+37 and 35 requests; the Qwen CUDA tests add 21 requests with 393 exact generated
+text bytes. Each of the four actual server binaries independently passes
+four HTTP/SSE requests and two startup rejection cases.
+
+The original-header C replay covers chat, metadata, raw names, batches,
+performance, adapters, control vectors, BERT encode/vector and model-file
+quantization, plus the merged sampling/context/FILE and canonical-save
+supplements. The completed core index and initial Cargo JSON artifact binding
+identify the C-replayed libraries. Runtime test compilation then regenerates
+release server outputs from the unchanged source. A separate post-runtime
+binding verifies all four FFI libraries and both debug server identities
+unchanged, and records final release server identities through Cargo JSON.
+The actual CLI checks use those final executables. Build freshness flags are
+retained; incremental artifact binding does not claim a clean rebuild.
+
+All **1,229 fixture files, 1,240 integrity declarations and 33 manifests**
+pass size/SHA checks on both hosts. The language audit inventories **419 Rust
+files**. The dependency graph remains 23 local packages plus five exactly
+reviewed registry packages with 132 materialized source files. Both complete
+**4,082-file frozen trees** are verified on both hosts. The expected release
+check exits 1 with all twenty mandatory full-port gates open.
+
+### Preserved failure and source identity
+
+The first merged Windows debug attempt reached a stale smoke assertion
+expecting eleven executable families; the runtime correctly reported thirteen.
+Only that explicit test expectation changes. The exact correction receipt
+pins the before/after file bytes and all selected input identities. The
+successful debug aggregate retains 410 passes / 42 ignores in 66 wholly completed
+suites from twelve packages, then reruns all model-runtime targets and every
+remaining package. None of the failed attempt's partial model-runtime suites
+contributes to the successful aggregate. The complete release run reconciles
+the total; GNU runs the complete workspace in both profiles.
+
+During runtime testing, Cargo regenerates the Windows release server executable,
+so the original outer wrapper correctly rejects its changed artifact hash after
+the native Windows runtime has completed successfully. The failed wrapper receipt
+remains preserved. Recovery retains the complete Windows native report, runs GNU
+with the same pinned driver and commands, and rebinds only release server targets.
+An explicit transition records every server identity and verifies all four C
+libraries unchanged; no numerical acceptance, fixture, or source check is relaxed.
+
+The native core/runtime runs use the same corrected 1,786-file execution
+manifest, SHA-256
+22fe49b556c7094e5511a5ef49edf4d968a0a434b2db7365f3e53130bf9764aa.
+Rust, Cargo, configuration, fixtures and fixture manifests are sealed before
+and after those native validation runs. A later reviewed CI-only transition
+changes one workflow command: three large Phi and three CUDA HTTP prerequisite
+tests are excluded from the ordinary hosted CPU job, while all eleven existing
+CPU cases remain selected and run serially. Those six prerequisite tests are
+explicitly exercised by the native acceptance suite. No implementation, model
+fixture, expected output or numerical tolerance changes. The final selected
+manifest after this one workflow delta is SHA-256 12a1fd08c48879a4e3cec4c001c38f7774f8a144053ef23fc9dc71108466735a.
+Final native audits and the packaging guard verify that accepted final state.
+Documentation, evidence and the derived non-Rust inventory have separate
+packaging checks. The original 617-file dated
+evidence package remains unchanged, including its historical counts.
+See [the continued evidence index](../evidence/2026-11-14/continued-port/README.md).
+
 ## Earlier 14 November executable additions
 
 The continuation adds two CPU model families, two checkpoint converters,
