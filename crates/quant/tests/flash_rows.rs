@@ -239,3 +239,68 @@ fn original_tiled_qk_nan_channel_controls_match_dense_and_mapped_paths() {
     assert_eq!(total, 720_384);
     assert_eq!(failing, 0, "{}", details.join("\n"));
 }
+
+#[test]
+fn persistent_workers_replay_original_mapped_branches_and_exceptional_words() {
+    use llama_quant::threadpool::ThreadPool;
+    use std::collections::BTreeSet;
+    let mut selected = BTreeSet::new();
+    let mut branches = [false; 2];
+    let mut words = 0;
+    for case in fixture::load() {
+        let plan = Plan::new_with_rows(case.inputs, case.rows, case.params).unwrap();
+        let branch = match plan.branch() {
+            Branch::OneChunk => 0,
+            Branch::Tiled => 1,
+            Branch::SplitKv => panic!("source row maps do not select split-KV"),
+        };
+        let exceptional = case
+            .expected
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|bytes| !f32::from_bits(u32::from_le_bytes(*bytes)).is_finite());
+        let key = (
+            branch,
+            case.params.workers,
+            case.inputs.k.dtype() == llama_quant::DType::F16,
+            case.inputs.v.dtype() == llama_quant::DType::F16,
+            exceptional,
+        );
+        if !selected.insert(key) {
+            continue;
+        }
+        branches[branch] = true;
+        let pool = ThreadPool::new(case.params.workers, 0, true).unwrap();
+        for force in [false, true] {
+            let params = llama_quant::flash_attention::Params {
+                force_reference: force,
+                ..case.params
+            };
+            let result = Plan::new_with_rows(case.inputs, case.rows, params)
+                .unwrap()
+                .execute_with_threadpool(Selection::All, Limits::default(), &pool)
+                .unwrap();
+            assert_eq!(result.stats.mode, ExecutionMode::PersistentWorkers);
+            assert_eq!(result.stats.worker_threads, params.workers);
+            assert_eq!(result.stats.completed_partitions, params.workers);
+            assert_eq!(result.shape, case.shape);
+            assert_eq!(
+                different(
+                    &result.values,
+                    if force { case.forced } else { case.expected }
+                )
+                .0,
+                0,
+                "{} persistent mapped force={force}",
+                case.name
+            );
+            words += result.values.len();
+        }
+    }
+    assert_eq!(branches, [true; 2]);
+    println!(
+        "Persistent mapped: {} original graphs, {words} exact default/forced words",
+        selected.len()
+    );
+}

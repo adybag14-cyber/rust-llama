@@ -80,7 +80,8 @@ fn owned_work(context: &NativeContext, batch: &[NativeBatchToken]) -> Result<usi
         )?;
         bytes = add(bytes, mul(mul(context.capacity, chunk)?, 2)?)?;
         // The shared flash executor accounts its output, staged results, worker
-        // scratch, descriptors and requested worker stacks separately at call time.
+        // scratch and descriptors at call time. Scoped stacks are also charged;
+        // explicitly attached pools own their retained stacks separately.
     } else {
         bytes = add(bytes, mul(mul(chunk, width)?, 4)?)?; // all attention rows
         bytes = add(bytes, mul(context.capacity, 4)?)?; // one physical score row
@@ -173,6 +174,12 @@ impl NativeContext {
         flash_budget: usize,
         statistics: &mut NativeExecutionStats,
     ) -> Result<()> {
+        if !self.execution.flash_attention
+            && let Some(pool) = self.threadpools.for_batch(chunk.indices.len())
+        {
+            // Supported nonflash graphs have one caller-thread partition.
+            pool.resume();
+        }
         let mut slots = zeros::<usize>(chunk.indices.len())?;
         for selected in 0..chunk.streams {
             let stream = chunk.first_stream + selected;
@@ -500,6 +507,8 @@ impl NativeContext {
         } else {
             self.execution.threads
         };
+        let pool = self.threadpools.for_batch(chunk.indices.len());
+        let workers = pool.map_or(workers, |pool| workers.min(pool.threads()));
         let inputs = Inputs {
             q,
             k,
@@ -522,15 +531,16 @@ impl NativeContext {
             Plan::new(inputs, params)
         }
         .map_err(|error| invalid(error.to_string()))?;
-        let output = plan
-            .execute(
-                Selection::All,
-                Limits {
-                    max_bytes: budget,
-                    ..Limits::default()
-                },
-            )
-            .map_err(|e| Error::Unsupported(format!("native flash execution failed: {e}")))?;
+        let limits = Limits {
+            max_bytes: budget,
+            ..Limits::default()
+        };
+        let output = if let Some(pool) = pool {
+            plan.execute_with_threadpool(Selection::All, limits, pool)
+        } else {
+            plan.execute(Selection::All, limits)
+        }
+        .map_err(|e| Error::Unsupported(format!("native flash execution failed: {e}")))?;
         statistics.flash_graphs += 1;
         statistics.configured_worker_partitions += output.stats.completed_partitions;
         statistics.threads_executing_partitions += output.stats.worker_threads;

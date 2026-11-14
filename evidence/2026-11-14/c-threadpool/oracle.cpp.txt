@@ -1,0 +1,145 @@
+#include "llama.h"
+#include "ggml-cpu.h"
+#include "nlohmann/json.hpp"
+#include <cstdint>
+#include <cstring>
+#include <cstdio>
+#include <cstddef>
+#include <fstream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+#ifdef _WIN32
+#include <windows.h>
+using Lib = HMODULE;
+static Lib open_lib(const char * p) { return LoadLibraryExA(p, nullptr, LOAD_WITH_ALTERED_SEARCH_PATH); }
+static void * symbol(Lib l, const char * n) { return reinterpret_cast<void *>(GetProcAddress(l, n)); }
+#else
+#include <dlfcn.h>
+using Lib = void *;
+static Lib open_lib(const char * p) { return dlopen(p, RTLD_NOW | RTLD_LOCAL); }
+static void * symbol(Lib l, const char * n) { return dlsym(l, n); }
+#endif
+using json = nlohmann::ordered_json;
+template <class T> T load(const std::vector<Lib> & libs, const char * name) {
+    for (auto lib : libs) if (auto p = symbol(lib, name)) return reinterpret_cast<T>(p);
+    throw std::runtime_error(std::string("missing ") + name);
+}
+#define F(name) auto name = load<decltype(&::name)>(libs, #name)
+static void logger(ggml_log_level, const char *, void *) {}
+static json words(const float * values, size_t count) {
+    if (!values && count) throw std::runtime_error("missing output values");
+    json out = json::array();
+    for (size_t i = 0; i < count; ++i) { uint32_t word; std::memcpy(&word, values + i, 4); out.push_back(word); }
+    return out;
+}
+int main(int argc, char ** argv) {
+    try {
+        if (argc != 6) throw std::runtime_error("usage: oracle llama-lib ggml-base-lib ggml-cpu-lib fixtures output");
+        std::vector<Lib> libs;
+        for (int i = 1; i <= 3; ++i) { auto lib = open_lib(argv[i]); if (!lib) throw std::runtime_error("cannot load library"); libs.push_back(lib); }
+        F(llama_backend_init); F(llama_log_set); F(llama_model_default_params); F(llama_context_default_params);
+        F(llama_model_load_from_file); F(llama_model_free); F(llama_init_from_model); F(llama_free);
+        F(llama_decode); F(llama_encode); F(llama_get_logits_ith); F(llama_get_embeddings);
+        F(llama_model_n_embd); F(llama_model_get_vocab); F(llama_vocab_n_tokens);
+        F(llama_attach_threadpool); F(llama_detach_threadpool); F(llama_set_n_threads); F(llama_n_threads); F(llama_n_threads_batch);
+        F(ggml_threadpool_params_default); F(ggml_threadpool_params_init); F(ggml_threadpool_params_match);
+        F(ggml_threadpool_new); F(ggml_threadpool_free); F(ggml_threadpool_pause); F(ggml_threadpool_resume);
+        llama_log_set(logger, nullptr); llama_backend_init();
+        json report;
+        report["layout"] = {sizeof(ggml_threadpool_params), alignof(ggml_threadpool_params),
+            offsetof(ggml_threadpool_params, cpumask), offsetof(ggml_threadpool_params, n_threads),
+            offsetof(ggml_threadpool_params, prio), offsetof(ggml_threadpool_params, poll),
+            offsetof(ggml_threadpool_params, strict_cpu), offsetof(ggml_threadpool_params, paused)};
+        report["defaults"] = json::array();
+        for (int n : {-1, 0, 1, 2, 512, 513}) {
+            auto p = ggml_threadpool_params_default(n);
+            ggml_threadpool_params initialized; std::memset(&initialized, 0x55, sizeof(initialized));
+            ggml_threadpool_params_init(&initialized, n);
+            int selected = 0; for (bool cpu : p.cpumask) selected += cpu;
+            report["defaults"].push_back({{"n", p.n_threads}, {"prio", int(p.prio)}, {"poll", p.poll},
+                {"strict", p.strict_cpu}, {"paused", p.paused}, {"selected_cpus", selected},
+                {"init_matches", ggml_threadpool_params_match(&p, &initialized)}, {"init_paused", initialized.paused}});
+        }
+        report["matches"] = json::array();
+        auto p = ggml_threadpool_params_default(3);
+        for (int edit = 0; edit < 9; ++edit) {
+            auto q = p;
+            switch (edit) {
+                case 1: q.paused = true; break;
+                case 2: q.n_threads = 2; break;
+                case 3: q.prio = GGML_SCHED_PRIO_LOW; break;
+                case 4: q.poll = 0; break;
+                case 5: q.strict_cpu = true; break;
+                case 6: q.cpumask[0] = true; break;
+                case 7: q.cpumask[63] = true; break;
+                case 8: q.cpumask[511] = true; break;
+            }
+            report["matches"].push_back(ggml_threadpool_params_match(&p, &q));
+        }
+        report["cases"] = json::array();
+        std::string fixtures = argv[4];
+        for (const std::string family : {"llama", "bert"}) {
+            auto mp = llama_model_default_params(); mp.n_gpu_layers = 0; mp.load_mode = LLAMA_LOAD_MODE_NONE; mp.use_extra_bufts = false;
+            auto path = fixtures + (family == "llama" ? "/native-context-model.gguf" : "/encoder/plain.gguf");
+            auto model = llama_model_load_from_file(path.c_str(), mp); if (!model) throw std::runtime_error("model failed");
+            const int vocabulary = llama_vocab_n_tokens(llama_model_get_vocab(model));
+            const int width = llama_model_n_embd(model);
+            std::vector<std::vector<int>> settings = {
+                {1,1,0,0,0,0}, {2,3,0,0,0,0}, {4,5,1,1,0,1}, {4,5,2,0,0,0},
+                {4,5,2,3,0,1}, {4,5,5,2,0,0}, {2,3,0,2,0,1}, {2,3,2,3,50,1},
+                {1,1,3,2,0,1}, {3,2,2,5,1,0}, {2,2,2,2,100,0}, {1,1,3,2,0,1,0,8}
+            };
+            if (family == "llama") settings.push_back({4,5,2,3,0,1,1,2});
+            for (const auto & setting : settings) {
+                std::fprintf(stderr, "case %s %d %d %d %d poll=%d paused=%d\n", family.c_str(),setting[0],setting[1],setting[2],setting[3],setting[4],setting[5]); std::fflush(stderr);
+                auto cp = llama_context_default_params(); cp.n_ctx = 64; cp.n_batch = 64; cp.n_ubatch = setting.size() > 7 ? setting[7] : 8;
+                cp.n_threads = setting[0]; cp.n_threads_batch = setting[1]; cp.type_k = GGML_TYPE_F32; cp.type_v = GGML_TYPE_F32;
+                cp.flash_attn_type = setting.size() > 6 ? llama_flash_attn_type(setting[6]) : LLAMA_FLASH_ATTN_TYPE_ENABLED; cp.no_perf = true;
+                cp.embeddings = family == "bert"; cp.pooling_type = LLAMA_POOLING_TYPE_NONE;
+                auto context = llama_init_from_model(model, cp); if (!context) throw std::runtime_error("context failed");
+                auto make_pool = [&](int n) {
+                    if (!n) return ggml_threadpool_t(nullptr);
+                    auto params = ggml_threadpool_params_default(n); params.poll = setting[4]; params.paused = setting[5] != 0;
+                    auto pool = ggml_threadpool_new(&params); if (!pool) throw std::runtime_error("pool failed"); return pool;
+                };
+                auto generation = make_pool(setting[2]); auto batch_pool = make_pool(setting[3]);
+                llama_attach_threadpool(context, generation, batch_pool);
+                json entry = {{"family", family}, {"settings", setting},
+                    {"generation_present", generation != nullptr},
+                    {"batch_present", batch_pool != nullptr},
+                    {"configured", {llama_n_threads(context), llama_n_threads_batch(context)}}};
+                entry["stages"] = json::array();
+                int next = 1;
+                for (int stage = 0; stage < 5; ++stage) {
+                    std::fprintf(stderr, "stage %d\n",stage); std::fflush(stderr);
+                    if (stage == 1 && generation) { ggml_threadpool_pause(generation); ggml_threadpool_resume(generation); }
+                    if (stage == 2) llama_set_n_threads(context, setting[1], setting[0]);
+                    if (stage == 3) llama_detach_threadpool(context);
+                    if (stage == 4) llama_attach_threadpool(context, generation, nullptr);
+                    int count = stage == 0 ? 4 : stage == 2 ? 3 : stage == 3 ? 2 : 1;
+                    std::vector<llama_token> tokens; std::vector<int8_t> outputs(size_t(count), 1);
+                    for (int i = 0; i < count; ++i) tokens.push_back((next++) % vocabulary);
+                    llama_batch batch = {count, tokens.data(), nullptr, nullptr, nullptr, nullptr, outputs.data()};
+                    int rc = family == "llama" ? llama_decode(context, batch) : llama_encode(context, batch);
+                    json state = {{"stage", stage}, {"tokens", tokens}, {"status", rc},
+                        {"configured", {llama_n_threads(context), llama_n_threads_batch(context)}}};
+                    if (rc != 0) throw std::runtime_error("execution failed");
+                    if (family == "bert") state["words"] = words(llama_get_embeddings(context), size_t(count) * width);
+                    else { state["words"] = json::array(); for (int i = 0; i < count; ++i) {
+                        auto row = words(llama_get_logits_ith(context, i), size_t(vocabulary));
+                        for (const auto & value : row) state["words"].push_back(value);
+                    }}
+                    entry["stages"].push_back(state);
+                }
+                llama_detach_threadpool(context); llama_free(context);
+                if (generation) ggml_threadpool_free(generation);
+                if (batch_pool) ggml_threadpool_free(batch_pool);
+                report["cases"].push_back(entry);
+            }
+            llama_model_free(model);
+        }
+        std::ofstream out(argv[5], std::ios::binary); out << report.dump(2) << '\n';
+        return out ? 0 : 2;
+    } catch (const std::exception & error) { std::fprintf(stderr, "%s\n", error.what()); return 1; }
+}

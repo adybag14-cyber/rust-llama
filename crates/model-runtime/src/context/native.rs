@@ -228,6 +228,7 @@ pub struct NativeContext {
     key_type: NativeKvType,
     value_type: NativeKvType,
     execution: NativeExecutionOptions,
+    threadpools: llama_quant::threadpool::AttachedPools,
     last_execution: NativeExecutionStats,
 }
 
@@ -382,6 +383,7 @@ impl NativeContext {
             key_type,
             value_type,
             execution,
+            threadpools: llama_quant::threadpool::AttachedPools::default(),
             last_execution: NativeExecutionStats::default(),
         })
     }
@@ -456,6 +458,7 @@ impl NativeContext {
             key_type: self.key_type,
             value_type: self.value_type,
             execution: self.execution,
+            threadpools: self.threadpools.clone(),
             last_execution: self.last_execution,
         })
     }
@@ -507,6 +510,11 @@ impl NativeContext {
     /// successful decode. Failed/cancelled transactions retain prior statistics.
     pub fn execution_stats(&self) -> NativeExecutionStats {
         self.last_execution
+    }
+    /// Retain owned worker pools without changing the configured thread counts.
+    /// Each actual microbatch selects and clamps against its attached pool.
+    pub fn set_threadpools(&mut self, pools: llama_quant::threadpool::AttachedPools) {
+        self.threadpools.replace(pools);
     }
     pub fn set_threads(&mut self, generation: usize, batch: usize) -> Result<()> {
         let execution = NativeExecutionOptions {

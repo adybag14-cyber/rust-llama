@@ -1,0 +1,134 @@
+from pathlib import Path
+import datetime
+import hashlib
+import json
+import os
+import re
+import signal
+import struct
+import subprocess
+import sys
+import time
+
+root = Path(__file__).resolve().parent
+windows = os.name == "nt"
+profile = "msvc" if windows else "gnu"
+prefix = Path("C:/Users/adyba") if windows else Path("/mnt/c/Users/adyba")
+tree = prefix / "rust-llama-worktrees/abi-evening-20261114"
+source = prefix / "Downloads/llama.cpp-master (4)/llama.cpp-master"
+env = os.environ.copy()
+env["RUST_TEST_THREADS"] = "2"
+if windows:
+    target = tree / "target"
+else:
+    env["PATH"] = "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin:/usr/local/bin:/usr/bin:/bin"
+    env["CARGO_HOME"] = "/home/tdamre/rust-llama-hf-converter-cargo-home"
+    target = Path("/home/tdamre/rust-llama-threadpool-evening-target")
+    env["CARGO_TARGET_DIR"] = str(target)
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+receipt = {
+    "profile": profile,
+    "started_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    "environment": {key: env[key] for key in ["PATH", "RUST_TEST_THREADS", "CARGO_HOME", "CARGO_TARGET_DIR"] if key in env},
+    "commands": [],
+    "rustc": subprocess.check_output(["rustc", "-Vv"], cwd=tree, env=env, text=True),
+    "source": [{"path": str(path.relative_to(tree)).replace("\\", "/"), "sha256": digest(path)} for path in sorted((tree / "crates").rglob("*.rs"))],
+}
+
+def save():
+    (root / f"{profile}-validation-final-v1.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+
+def run(label, command, timeout=300):
+    log = root / f"{profile}-final-v1-{label}.log"
+    started = time.monotonic()
+    with log.open("wb") as output:
+        process = subprocess.Popen(command, cwd=tree, env=env, stdout=output, stderr=subprocess.STDOUT, start_new_session=not windows)
+        try:
+            code = process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            if windows:
+                subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            else:
+                os.killpg(process.pid, signal.SIGKILL)
+            process.wait()
+            code = 124
+    entry = {"label": label, "command": command, "exit": code, "seconds": time.monotonic() - started, "log": str(log), "log_sha256": digest(log)}
+    receipt["commands"].append(entry)
+    save()
+    print(json.dumps(entry), flush=True)
+    print(log.read_text(encoding="utf-8", errors="replace")[-7000:], flush=True)
+    if code:
+        raise SystemExit(code)
+
+packages = ["-p", "llama-cpu-threadpool", "-p", "llama-quant", "-p", "llama-model-runtime", "-p", "llama-ffi"]
+base = ["--offline", "--locked", "-j", "2"]
+run("format", ["cargo", "fmt", *packages, "--check"])
+run("unit", ["cargo", "test", *base, "-p", "llama-cpu-threadpool", "-p", "llama-quant", "--lib"])
+run("ffi", ["cargo", "test", *base, "-p", "llama-ffi", "--lib"])
+run("graphs-debug", ["cargo", "test", *base, "-p", "llama-quant", "--test", "flash_attention", "--test", "flash_rows", "persistent_workers", "--", "--nocapture"])
+run("clippy", ["cargo", "clippy", *base, *packages, "--all-targets", "--", "-D", "warnings"])
+run("build-debug", ["cargo", "build", *base, "-p", "llama-ffi"])
+run("build-release", ["cargo", "build", *base, "--release", "-p", "llama-ffi"])
+run("pool-release", ["cargo", "test", *base, "--release", "-p", "llama-cpu-threadpool", "--lib"])
+run("ffi-release", ["cargo", "test", *base, "--release", "-p", "llama-ffi", "--lib", "threadpool"])
+run("graphs-release", ["cargo", "test", *base, "--release", "-p", "llama-quant", "--test", "flash_attention", "--test", "flash_rows", "persistent_workers", "--", "--nocapture"])
+
+def pe_exports(path):
+    data = path.read_bytes()
+    def u16(offset): return struct.unpack_from("<H", data, offset)[0]
+    def u32(offset): return struct.unpack_from("<I", data, offset)[0]
+    pe = u32(0x3c)
+    assert data[pe:pe + 4] == b"PE\0\0"
+    optional = pe + 24
+    assert u16(optional) == 0x20b
+    sections = optional + u16(pe + 20)
+    def offset(rva):
+        for index in range(u16(pe + 6)):
+            section = sections + 40 * index
+            start = u32(section + 12)
+            if start <= rva < start + max(u32(section + 8), u32(section + 16)):
+                return u32(section + 20) + rva - start
+        raise ValueError(f"unmapped PE RVA {rva}")
+    exports = offset(u32(optional + 112))
+    names = offset(u32(exports + 32))
+    result = []
+    for index in range(u32(exports + 24)):
+        start = offset(u32(names + 4 * index))
+        result.append(data[start:data.index(b"\0", start)].decode("ascii"))
+    return set(result)
+
+header = (source / "include/llama.h").read_text(encoding="utf-8")
+header = re.sub(r"/\*.*?\*/|//[^\n]*", "", header, flags=re.S)
+frozen = set(re.findall(r"LLAMA_API[^;]*?\b(llama_[A-Za-z0-9_]+)\s*\(", header, re.S))
+assert len(frozen) == 255
+missing = {"llama_model_init_from_user", "llama_numa_init", "llama_opt_init", "llama_opt_epoch"}
+extensions = {"llama_rust_abi_layout", "llama_rust_clear_error", "llama_rust_last_error", "llama_rust_sampler_abi_layout"}
+ggml = {"ggml_threadpool_free", "ggml_threadpool_new", "ggml_threadpool_params_default", "ggml_threadpool_params_init", "ggml_threadpool_params_match", "ggml_threadpool_pause", "ggml_threadpool_resume"}
+inventories = []
+oracle = root / ("build-msvc/Release/threadpool-oracle.exe" if windows else "build-gnu/threadpool-oracle")
+original = json.loads((root / f"reference-{profile}-v4.json").read_text(encoding="utf-8"))
+for mode in ["debug", "release"]:
+    library = target / mode / ("llama_ffi.dll" if windows else "libllama_ffi.so")
+    if windows:
+        exported = pe_exports(library)
+    else:
+        output = subprocess.check_output(["/usr/bin/nm", "-D", "--defined-only", str(library)], env=env, text=True)
+        exported = {line.split()[-1].split("@")[0] for line in output.splitlines() if line.split()}
+    inventory = {"mode": mode, "library": str(library), "library_sha256": digest(library), "frozen_count": len(frozen & exported), "absent_frozen": sorted(frozen - exported), "exports": sorted(exported)}
+    inventories.append(inventory)
+    assert frozen - exported == missing, inventory
+    assert exported == (frozen - missing) | extensions | ggml, inventory
+    destination = root / f"rust-{profile}-{mode}-final-v1.json"
+    run(f"caller-{mode}", [str(oracle), str(library), str(library), str(library), str(tree / "fixtures/ffi"), str(destination)], timeout=30)
+    actual = json.loads(destination.read_text(encoding="utf-8"))
+    assert actual == original, f"original {profile} and Rust {mode} caller observations differ"
+    inventory["complete_caller_json_equal"] = True
+    inventory["caller_output_sha256"] = digest(destination)
+    print(f"{profile} {mode}: exact 251 llama exports, 4 diagnostics, 7 GGML pool helpers; all 125 stages and 73,744 words match", flush=True)
+receipt["inventories"] = inventories
+receipt["finished_utc"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+receipt["passed"] = True
+save()

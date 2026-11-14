@@ -243,9 +243,27 @@ impl BertModel {
         batch: &[NativeBatchToken],
         pooling: Pooling,
         options: Options,
+        cancel: impl FnMut() -> bool,
+    ) -> Result<Output> {
+        self.encode_native_with_threadpool(batch, pooling, options, None, cancel)
+    }
+
+    /// Execute with an already selected optional generation/batch worker pool.
+    /// The frozen planner caps requested workers to the pool's real capacity.
+    pub fn encode_native_with_threadpool(
+        &self,
+        batch: &[NativeBatchToken],
+        pooling: Pooling,
+        options: Options,
+        pool: Option<&llama_quant::threadpool::ThreadPool>,
         mut cancel: impl FnMut() -> bool,
     ) -> Result<Output> {
         let sequence_rows = self.native_plan(batch, pooling, options)?;
+        if !options.execution.flash_attention
+            && let Some(pool) = pool
+        {
+            pool.resume();
+        }
         let c = &self.config;
         let n = batch.len();
         let kv_width = c.kv_width()?;
@@ -349,6 +367,12 @@ impl BertModel {
                     0,
                 )
                 .map_err(tensor_error)?;
+                let requested = if n == 1 {
+                    options.execution.threads
+                } else {
+                    options.execution.threads_batch
+                };
+                let workers = pool.map_or(requested, |pool| requested.min(pool.threads()));
                 let plan = Plan::new(
                     Inputs {
                         q,
@@ -359,24 +383,22 @@ impl BertModel {
                     },
                     Params {
                         scale,
-                        workers: if n == 1 {
-                            options.execution.threads
-                        } else {
-                            options.execution.threads_batch
-                        },
+                        workers,
                         ..Params::default()
                     },
                 )
                 .map_err(tensor_error)?;
                 // The flash engine accounts for its own output, worker scratch and
                 // requested thread stacks; its allocation bound is independent.
-                plan.execute(
-                    Selection::All,
-                    Limits {
-                        max_bytes: MAX_WORK_BYTES,
-                        ..Limits::default()
-                    },
-                )
+                let limits = Limits {
+                    max_bytes: MAX_WORK_BYTES,
+                    ..Limits::default()
+                };
+                if let Some(pool) = pool {
+                    plan.execute_with_threadpool(Selection::All, limits, pool)
+                } else {
+                    plan.execute(Selection::All, limits)
+                }
                 .map_err(tensor_error)?
                 .values
             } else {

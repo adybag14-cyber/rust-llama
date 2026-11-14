@@ -15,6 +15,7 @@
 
 pub mod cpu_math;
 pub mod flash_attention;
+pub use llama_cpu_threadpool as threadpool;
 
 mod activation;
 mod conversion;

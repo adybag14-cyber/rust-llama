@@ -376,6 +376,7 @@ pub enum Selection {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExecutionMode {
     ScopedWorkers,
+    PersistentWorkers,
     SerialPartitions,
 }
 #[derive(Clone, Copy, Debug)]
@@ -652,13 +653,24 @@ impl<'a> Plan<'a> {
         };
         let each_scratch = add(add(mul(self.dv, 4)?, half)?, packed_v)?;
         let worker_scratch_bytes = mul(each_scratch, self.params.workers)?;
-        let descriptor_bytes = mul(
+        let mut descriptor_bytes = mul(
             self.params.workers,
             add(
                 add(size_of::<WorkerBuffers>(), size_of::<WorkerResult>())?,
                 size_of::<ScopedJoinHandle<'_, WorkerResult>>(),
             )?,
         )?;
+        if mode == ExecutionMode::PersistentWorkers {
+            // map retains mutex-protected input/output slots alongside the
+            // ordered result vector. Pool stacks are independently owned.
+            descriptor_bytes = add(
+                descriptor_bytes,
+                mul(
+                    self.params.workers,
+                    size_of::<std::sync::Mutex<(Option<WorkerBuffers>, Option<WorkerResult>)>>(),
+                )?,
+            )?;
+        }
         let threaded = mode == ExecutionMode::ScopedWorkers && self.params.workers > 1;
         let requested_thread_stack_bytes = if threaded {
             mul(self.params.workers, WORKER_STACK_BYTES)?
@@ -727,6 +739,28 @@ impl<'a> Plan<'a> {
             limits,
             ExecutionMode::ScopedWorkers,
             Faults::default(),
+            None,
+        )
+    }
+    /// Execute on caller-owned persistent workers. The plan must already have
+    /// applied the source pool-capacity clamp before selecting its partitions.
+    pub fn execute_with_threadpool(
+        &self,
+        selection: Selection,
+        limits: Limits,
+        pool: &crate::threadpool::ThreadPool,
+    ) -> Result<Output> {
+        if self.params.workers > pool.threads() {
+            return Err(Error::Invalid(
+                "plan worker count exceeds attached pool capacity",
+            ));
+        }
+        self.execute_impl(
+            selection,
+            limits,
+            ExecutionMode::PersistentWorkers,
+            Faults::default(),
+            Some(pool),
         )
     }
     /// Evaluate the same source worker partitions in the calling thread for
@@ -741,6 +775,7 @@ impl<'a> Plan<'a> {
             limits,
             ExecutionMode::SerialPartitions,
             Faults::default(),
+            None,
         )
     }
     fn execute_impl(
@@ -749,6 +784,7 @@ impl<'a> Plan<'a> {
         limits: Limits,
         mode: ExecutionMode,
         faults: Faults,
+        pool: Option<&crate::threadpool::ThreadPool>,
     ) -> Result<Output> {
         let selected = self.selected_row(selection)?;
         let requirements = self.requirements_for(selection, mode)?;
@@ -789,10 +825,34 @@ impl<'a> Plan<'a> {
             });
         }
         let mut results = reserved::<WorkerResult>(self.params.workers)?;
-        if mode == ExecutionMode::SerialPartitions || self.params.workers == 1 {
+        if mode == ExecutionMode::SerialPartitions || (self.params.workers == 1 && pool.is_none()) {
             for buffers in prepared {
                 results.push(self.run_worker(buffers, selected));
             }
+        } else if let Some(pool) = pool {
+            results = pool
+                .map(prepared, |buffers| {
+                    assert_ne!(
+                        faults.panic_at,
+                        Some(buffers.worker),
+                        "injected worker panic"
+                    );
+                    self.run_worker(buffers, selected)
+                })
+                .map_err(|error| match error {
+                    crate::threadpool::Error::InvalidParameters => {
+                        Error::Invalid("attached threadpool parameters")
+                    }
+                    crate::threadpool::Error::Allocation => Error::Allocation,
+                    crate::threadpool::Error::Spawn(error) => Error::ThreadSpawn(error),
+                    crate::threadpool::Error::WorkerPanic => Error::WorkerPanic,
+                    crate::threadpool::Error::Reentrant => {
+                        Error::Invalid("nested threadpool dispatch")
+                    }
+                    crate::threadpool::Error::GenerationExhausted => {
+                        Error::Invalid("threadpool dispatch counter exhausted")
+                    }
+                })?;
         } else {
             thread::scope(|scope| -> Result<()> {
                 let mut handles = reserved(self.params.workers)?;

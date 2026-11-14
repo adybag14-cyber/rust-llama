@@ -97,13 +97,16 @@ GPU backend. Positive GPU-layer requests fail. Automatic CPU attention dispatch
 is backed by the frozen device-support probe and separate native AUTO, ENABLED
 and DISABLED captures; a caller's ENABLED request never silently runs nonflash.
 
-The shared safe flash kernel executes actual scoped OS workers. A one-worker
-configuration executes on the caller; a larger configuration starts the stated
-number of worker threads and joins them before returning. Thread query and
-setter functions reflect the actual configuration. The microbatch's token count
-selects generation versus batch workers. Unsupported changes fail atomically.
-This reproduces the captured worker arithmetic and dispatch, without claiming
-the original persistent threadpool topology or equivalent throughput.
+The shared safe flash kernel executes actual OS workers. Without an attached
+pool, a one-worker configuration executes on the caller and larger configurations
+use scoped workers joined before returning. `llama_attach_threadpool` selects
+real persistent Rust pools; worker zero remains on the caller, and the remaining
+workers are reused. The actual microbatch token count selects generation versus
+batch workers. Requested context counts are capped to the selected pool capacity
+for execution; getters retain the requested settings. THREADPOOL.md records the
+native scheduling, attachment lifetime, exact MSVC/GNU fixtures, default affinity
+and priority admission, and explicit OpenMP boundary. Throughput remains a
+separate validation requirement.
 
 Separate and unified caches retain independent F32/F16 key/value storage.
 Half storage preserves raw u16 payloads through copies and state/session I/O,

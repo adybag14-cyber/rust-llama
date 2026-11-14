@@ -254,7 +254,8 @@ fn actual_workers_and_serial_partitions_are_distinguished_and_failures_join() {
                 Faults {
                     fail_spawn_at: Some(failed_worker),
                     panic_at: None
-                }
+                },
+                None,
             ),
             Err(Error::ThreadSpawn(_))
         ));
@@ -267,7 +268,8 @@ fn actual_workers_and_serial_partitions_are_distinguished_and_failures_join() {
             Faults {
                 fail_spawn_at: None,
                 panic_at: Some(1)
-            }
+            },
+            None,
         ),
         Err(Error::WorkerPanic)
     ));
@@ -325,4 +327,64 @@ fn selected_tiled_row_charges_packed_scratch_for_every_idle_worker() {
         ),
         Err(Error::WorkLimit { .. })
     ));
+}
+
+#[test]
+fn persistent_workers_preserve_flash_results_and_recover_after_failure() {
+    let q = [0.0, 0.0];
+    let k = [0.0, 0.0];
+    let v = [1.0, 3.0];
+    let pool = crate::threadpool::ThreadPool::new(3, 0, true).unwrap();
+    for workers in [1, 3, 2, 1, 3] {
+        let plan = Plan::new(
+            small_inputs(&q, &k, &v),
+            Params {
+                workers,
+                ..Params::default()
+            },
+        )
+        .unwrap();
+        let output = plan
+            .execute_with_threadpool(Selection::All, Limits::default(), &pool)
+            .unwrap();
+        assert_eq!(output.values, [2.0, 2.0]);
+        assert_eq!(output.stats.mode, ExecutionMode::PersistentWorkers);
+        assert_eq!(output.stats.worker_threads, workers);
+        assert_eq!(output.stats.completed_partitions, workers);
+        assert_eq!(output.requirements.requested_thread_stack_bytes, 0);
+        assert!(!pool.is_paused());
+        pool.pause();
+    }
+    let plan = Plan::new(
+        small_inputs(&q, &k, &v),
+        Params {
+            workers: 3,
+            ..Params::default()
+        },
+    )
+    .unwrap();
+    assert!(matches!(
+        plan.execute_impl(
+            Selection::All,
+            Limits::default(),
+            ExecutionMode::PersistentWorkers,
+            Faults {
+                fail_spawn_at: None,
+                panic_at: Some(1)
+            },
+            Some(&pool)
+        ),
+        Err(Error::WorkerPanic)
+    ));
+    assert_eq!(
+        plan.execute_with_threadpool(Selection::All, Limits::default(), &pool)
+            .unwrap()
+            .values,
+        [2.0, 2.0]
+    );
+    let small = crate::threadpool::ThreadPool::new(2, 0, false).unwrap();
+    assert!(
+        plan.execute_with_threadpool(Selection::All, Limits::default(), &small)
+            .is_err()
+    );
 }

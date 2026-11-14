@@ -30,7 +30,7 @@ One-chunk attention uses original F32 activation queries. F32/F16 K values form 
 
 The tiled branch uses the frozen scalar F32 GEMM accumulation, 64-column score tiles and the shared maintained CPU row policy. Its softmax exponent/sum is added to the previous F32 sum through the source F64 expression. V tile storage is initialized once for the source query tile; untouched lanes of a final partial KV tile retain the preceding packed values. Full-tile mask skipping and that retained-lane behavior are covered by independent exceptional-input graphs.
 
-Split KV assigns ceil(KV/workers) physical columns to each configured worker. Empty tail workers still execute and return their empty partial. The partial maximum, sum and V outputs are reduced in increasing worker index. The current coordinator performs the final reduction after joining workers; it reproduces source arithmetic, not the original threadpool scheduling topology.
+Split KV assigns ceil(KV/workers) physical columns to each configured worker. Empty tail workers still execute and return their empty partial. The partial maximum, sum and V outputs are reduced in increasing worker index. The coordinator performs the final reduction after all scoped or persistent workers acknowledge completion. Arithmetic and worker-index order are independent of worker lifetime; scheduling latency and throughput are separate measurements.
 
 The shared MathPolicy selects the measured scalar or SSE2 exponential/reduction policy. CompilerPolicy separately selects the independently measured MSVC/GNU NaN operand behavior from compiler vectorization. Foreign-runtime scalar exp/tanh is not emulated. Native defaults are qualified by the two captured x86_64 MSVC/GNU profiles; unverified target/compiler/runtime combinations do not inherit a native bit-parity claim.
 
@@ -38,7 +38,7 @@ Environment assumptions are round-to-nearest ties-to-even and gradual underflow.
 
 ## Actual workers and resources
 
-Plan::execute starts real scoped OS workers when more than one is requested. Source query chunks are assigned deterministically to actual workers. ExecutionStats distinguishes configured workers, completed partitions, unique actual worker threads and execution mode. Plan::execute_serial_partitions is explicitly diagnostic and reports one actual thread.
+Plan::execute starts real scoped OS workers when more than one is requested. Plan::execute_with_threadpool uses persistent workers from an owned llama-cpu-threadpool pool and requires the plan's worker count to fit that pool. Worker zero remains on the submitting thread for persistent execution; the other workers retain their identity across calls. Source query chunks are assigned deterministically to actual workers. ExecutionStats distinguishes configured workers, completed partitions, unique actual worker threads and execution mode, including PersistentWorkers. Plan::execute_serial_partitions is explicitly diagnostic and reports one actual thread.
 
 The accepted worker count is checked in 1..=256. Every worker requests a 512-KiB stack. Thread buffer/result/handle vectors are reserved fallibly; spawn errors and worker panic errors join every already-started worker before returning. Borrowed inputs cannot be mutated by a failed execution, and no caller-owned destination is partially overwritten.
 
@@ -51,6 +51,8 @@ MemoryRequirements gives mutually exclusive categories:
 - a separate allowance for standard-library thread metadata.
 
 Their sum is checked once before allocating. Borrowed Q/K/V/mask/sink/row-map buffers, caller-owned hidden/Q staging, and the caller's existing stack are excluded; consumers must charge those separately. OS bookkeeping, allocator rounding and runtime implementation overhead are not represented as an exact resident-memory guarantee.
+
+For persistent execution, the descriptor category additionally charges the pool's owned input/result cells. The retained pool stacks and OS worker metadata were created by its owner and are excluded from this per-call ledger. ThreadPool::requested_stack_bytes exposes the requested retained stack reservation separately. Every active worker completes before a borrowed callback or its numerical inputs can leave scope; callback panic handling also guards panic-payload destruction.
 
 The work preflight uses conservative scalar work units, not CPU-cycle estimates. It includes complete source tile-mask scans even for Selection::Row, score and V channel loops, scratch initialization/copies and worker bookkeeping. Both byte and work arithmetic use checked operations.
 

@@ -2,10 +2,10 @@
 
 The frozen header declares 255 llama C functions, and the original DLL contains
 those 255 unmangled symbols. Its 39 additional mangled C++ exports are outside
-this public C-header inventory. The Rust library implements **249**, leaves
-**6 unexported**, and adds **4 diagnostic/layout extensions**. This is symbol
+this public C-header inventory. The Rust library implements **251**, leaves
+**4 unexported**, and adds **4 diagnostic/layout extensions**. This is symbol
 coverage; accepted configurations and behavioral limits remain in README.md,
-SAMPLERS.md, STATE.md, EXECUTION.md, SPLITS.md, ENUMS.md, METADATA.md, CHAT.md, BATCH_EXT.md, PERFORMANCE.md, CONTEXT_PERFORMANCE.md, FILE_POINTER.md, ADAPTERS.md, ENCODER.md, BACKEND_SAMPLING.md and MODEL_SAVE.md.
+SAMPLERS.md, STATE.md, EXECUTION.md, SPLITS.md, ENUMS.md, METADATA.md, CHAT.md, BATCH_EXT.md, PERFORMANCE.md, CONTEXT_PERFORMANCE.md, FILE_POINTER.md, ADAPTERS.md, ENCODER.md, BACKEND_SAMPLING.md, MODEL_SAVE.md and THREADPOOL.md.
 
 The context-performance and FILE-pointer checkpoint adds seven real exports.
 CONTEXT_PERFORMANCE.md records measured context timing, synchronization/reset
@@ -99,6 +99,12 @@ MODEL_SAVE.md records canonical metadata, owned streaming weights, complete-file
 original MSVC/GNU captures, bounded publication, and the frozen BERT/vocabulary
 exceptions. The optimizer/training runtime remains unexported.
 
+The native CPU threadpool checkpoint adds real `llama_attach_threadpool` and
+`llama_detach_threadpool` execution, reaching 251 source exports. Seven frozen
+GGML pool parameter/lifecycle helpers are listed separately below. THREADPOOL.md
+records persistent worker ownership, default scheduling admission, exact native
+MSVC/GNU context replays and the OpenMP source boundary.
+
 ## Implemented frozen exports
 
 | Symbol |
@@ -114,6 +120,7 @@ exceptions. The optimizer/training runtime remains unexported.
 | `llama_adapter_meta_val_str_by_index` |
 | `llama_add_bos_token` |
 | `llama_add_eos_token` |
+| `llama_attach_threadpool` |
 | `llama_backend_free` |
 | `llama_backend_init` |
 | `llama_batch_ext_add` |
@@ -136,6 +143,7 @@ exceptions. The optimizer/training runtime remains unexported.
 | `llama_context_default_params` |
 | `llama_copy_state_data` |
 | `llama_decode` |
+| `llama_detach_threadpool` |
 | `llama_detokenize` |
 | `llama_encode` |
 | `llama_flash_attn_type_name` |
@@ -353,6 +361,23 @@ exceptions. The optimizer/training runtime remains unexported.
 | `llama_vocab_sep` |
 | `llama_vocab_type` |
 
+## Implemented frozen GGML threadpool helpers
+
+These symbols are outside the 255-function llama C-header inventory.
+
+| Symbol |
+|---|
+| `ggml_threadpool_free` |
+| `ggml_threadpool_new` |
+| `ggml_threadpool_params_default` |
+| `ggml_threadpool_params_init` |
+| `ggml_threadpool_params_match` |
+| `ggml_threadpool_pause` |
+| `ggml_threadpool_resume` |
+
+`ggml_threadpool_get_n_threads` is declared in the frozen header but is undefined
+in the original source and unexported by both original native CPU libraries.
+
 ## Rust extensions
 
 | Symbol |
@@ -366,8 +391,6 @@ exceptions. The optimizer/training runtime remains unexported.
 
 | Symbol |
 |---|
-| `llama_attach_threadpool` |
-| `llama_detach_threadpool` |
 | `llama_model_init_from_user` |
 | `llama_numa_init` |
 | `llama_opt_epoch` |

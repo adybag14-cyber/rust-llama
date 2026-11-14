@@ -40,6 +40,8 @@ mod sampler_grammar;
 mod sampler_vocab;
 mod split_path;
 mod state;
+mod threadpool;
+pub use threadpool::{GgmlThreadpoolParams, ThreadPoolHandle};
 mod vocab;
 pub use abi::*;
 pub use adapter::AdapterHandle;
@@ -304,3 +306,13 @@ mod model_metadata_reference_tests;
     )
 ))]
 mod sampler_perf_reference_tests;
+
+#[cfg(all(
+    test,
+    target_arch = "x86_64",
+    any(
+        all(target_os = "windows", target_env = "msvc"),
+        all(target_os = "linux", target_env = "gnu")
+    )
+))]
+mod threadpool_reference_tests;

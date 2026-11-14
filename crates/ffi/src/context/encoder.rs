@@ -52,6 +52,7 @@ pub(crate) struct BertEncoderContext {
     pub(super) pooling_id: i32,
     pub(super) causal: bool,
     pub(super) execution: NativeExecutionOptions,
+    pub(crate) threadpools: llama_quant::threadpool::AttachedPools,
     maximum_sequences: usize,
     storage: Vec<f32>,
     logits_len: usize,
@@ -84,6 +85,7 @@ impl BertEncoderContext {
             pooling_id,
             causal,
             execution,
+            threadpools: llama_quant::threadpool::AttachedPools::default(),
             maximum_sequences,
             storage: Vec::new(),
             logits_len: 0,
@@ -359,11 +361,13 @@ pub(super) unsafe fn encode(context: &mut ContextHandle, batch: LlamaBatch) -> R
     context.output_count = outputs;
     let callback = context.abort;
     let data = context.abort_data;
-    let result = encoder
-        .model
-        .encode_native_with_cancel(&batch, pooling, options, || {
-            callback.is_some_and(|callback| unsafe { callback(data) })
-        });
+    let result = encoder.model.encode_native_with_threadpool(
+        &batch,
+        pooling,
+        options,
+        encoder.threadpools.for_batch(batch.len()),
+        || callback.is_some_and(|callback| unsafe { callback(data) }),
+    );
     let result = match result {
         Ok(output) => output,
         Err(error) => {
