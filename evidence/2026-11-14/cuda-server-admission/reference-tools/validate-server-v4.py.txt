@@ -1,0 +1,59 @@
+"""Validate provider-owned preparation after the independent concurrency review."""
+from pathlib import Path
+import subprocess,os,json,time,sys,re,hashlib,datetime
+WIN=os.name=='nt';BASE=Path(r'C:\Users\adyba') if WIN else Path('/mnt/c/Users/adyba')
+ROOT=BASE/'rust-llama';REF=BASE/'rust-llama-reference'
+TAG=sys.argv[1];PROFILE='windows-msvc' if WIN else 'linux-gnu'
+OUT=REF/'continue-20261114b/server-cuda'/TAG/PROFILE;OUT.mkdir(parents=True,exist_ok=False)
+ENV=dict(os.environ);ENV.update(CARGO_BUILD_JOBS='2',RUST_TEST_THREADS='2',PYTHONDONTWRITEBYTECODE='1')
+if not WIN:
+ tool=Path('/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin')
+ ENV.update(PATH=str(tool)+':/usr/local/bin:/usr/bin:/bin',RUSTC=str(tool/'rustc'),CARGO_TARGET_DIR='/home/tdamre/rust-llama-target-continue',CARGO_HOME='/home/tdamre/rust-llama-hf-converter-cargo-home')
+models=REF/'continue-20261111/qwen-converter/validation/v7/windows/pretrained/Qwen2.5-0.5B-Instruct'
+ENV.update(LLAMA_TEST_MODEL=str(REF/'models/stories260K.gguf'),LLAMA_TEST_QWEN3_MODEL=str(REF/'models/qwen3-0.6b-q8_0.gguf'),LLAMA_TEST_QWEN2_F16_MODEL=str(models/'f16.gguf'),LLAMA_TEST_QWEN2_Q8_MODEL=str(models/'q8_0.gguf'))
+def identity(p):
+ h=hashlib.sha256()
+ with p.open('rb') as f:
+  while b:=f.read(1048576):h.update(b)
+ return {'bytes':p.stat().st_size,'sha256':h.hexdigest()}
+def inputs():
+ names=subprocess.check_output(['git','ls-files','-co','--exclude-standard'],cwd=ROOT).decode().splitlines()
+ return {n:identity(ROOT/n) for n in sorted(set(names)) if (n.startswith(('crates/','fixtures/')) and (n.endswith('.rs') or n.endswith('Cargo.toml') or n.startswith('fixtures/inference/'))) or n in ['Cargo.toml','Cargo.lock','rust-toolchain.toml','.cargo/config.toml']}
+REPORT={'schema':1,'status':'running','profile':PROFILE,'started':datetime.datetime.now(datetime.timezone.utc).isoformat(),'driver':identity(Path(__file__)),'steps':[]}
+def save(): (OUT/'report.json').write_text(json.dumps(REPORT,indent=2)+'\n',encoding='utf-8')
+def run(name,cmd):
+ start=time.time()
+ with (OUT/(name+'.stdout.log')).open('wb') as so,(OUT/(name+'.stderr.log')).open('wb') as se:
+  result=subprocess.run(cmd,cwd=ROOT,env=ENV,stdout=so,stderr=se,timeout=2400)
+ row={'name':name,'argv':cmd,'exit_code':result.returncode,'seconds':round(time.time()-start,3)}
+ for stream in ['stdout','stderr']:row[stream]=identity(OUT/(name+'.'+stream+'.log'))
+ text=(OUT/(name+'.stdout.log')).read_text(encoding='utf-8',errors='replace')
+ suites=[tuple(map(int,x)) for x in re.findall(r'test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;',text)]
+ if suites:row['tests']={'passed':sum(x[0] for x in suites),'failed':sum(x[1] for x in suites),'ignored':sum(x[2] for x in suites),'suites':len(suites)}
+ REPORT['steps'].append(row);save();print(PROFILE,json.dumps(row),flush=True)
+ if result.returncode:
+  print((OUT/(name+'.stderr.log')).read_text(encoding='utf-8',errors='replace')[-6000:]);print(text[-6000:])
+  raise RuntimeError(name+' failed')
+try:
+ run('format-apply',['cargo','fmt','--all'])
+ before=inputs();REPORT['execution_inputs']=before;
+ predecessor=json.loads((REF/'continue-20261114b/server-cuda/acceptance-v3/windows-msvc/report.json').read_text(encoding='utf-8'))
+ delta=[n for n in sorted(set(before)|set(predecessor['execution_inputs'])) if before.get(n)!=predecessor['execution_inputs'].get(n)]
+ assert delta==['crates/llama-server/src/cuda.rs','crates/llama-server/src/lib.rs','crates/llama-server/src/provider.rs','crates/llama-server/src/server.rs'],delta
+ REPORT['predecessor']={'path':'acceptance-v3/windows-msvc/report.json','identity':identity(REF/'continue-20261114b/server-cuda/acceptance-v3/windows-msvc/report.json'),'changed_inputs':delta,'reason':'Single-use PreparedGeneration reserves CUDA capacity before headers; stale-preflight and dropped-reservation regressions; decoder/runtime/model expectations unchanged'}
+ REPORT['git_head']=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT).decode().strip();save()
+ run('compiler',['rustc','--version','--verbose'])
+ run('format',['cargo','fmt','--all','--','--check'])
+ run('clippy',['cargo','clippy','--offline','--locked','-p','llama-server','--all-targets','--','-D','warnings'])
+ for mode in ['debug','release']:
+  flag=['--release'] if mode=='release' else []
+  run('server-'+mode,['cargo','test','--offline','--locked',*flag,'-p','llama-server','--all-targets'])
+  for backend in ['cpu','cuda']:
+   run('llama-'+backend+'-'+mode,['cargo','run','--offline','--locked',*flag,'-p','llama-server','--example','verify_model_server','--',ENV['LLAMA_TEST_MODEL'],backend])
+  if mode=='release': run('qwen-cuda-'+mode,['cargo','test','--offline','--locked',*flag,'-p','llama-server','--test','cuda_http','--','--ignored','--nocapture','--test-threads=1'])
+ assert before==inputs(),'component inputs changed during validation'
+ REPORT['unchanged_inputs']=True;REPORT['status']='succeeded'
+except BaseException as e:
+ REPORT['status']='failed';REPORT['error']=repr(e);raise
+finally:
+ REPORT['finished']=datetime.datetime.now(datetime.timezone.utc).isoformat();save();print(str(OUT/'report.json'),flush=True)

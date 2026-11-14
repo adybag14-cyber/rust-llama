@@ -1,0 +1,114 @@
+from pathlib import Path
+root=Path(r'C:\Users\adyba\rust-llama')
+p=root/'crates/llama-server/src/cuda.rs'
+s=p.read_text(encoding='utf-8')
+old='''        self.worker.ready()?;
+        self.metadata.validate_generation(request)
+'''
+new='''        self.worker.ready()?;
+        // A disconnected HTTP producer may already have released its transport
+        // slot while the owner thread is still resetting the decoder. Reject
+        // that interval during preflight, before an SSE response is opened.
+        if self.worker.busy.load(Ordering::Acquire) {
+            return Err(busy());
+        }
+        self.metadata.validate_generation(request)
+'''
+assert s.count(old)==1
+s=s.replace(old,new)
+test=r'''
+    #[test]
+    fn http_rejects_busy_and_cancelled_cleanup_before_stream_headers() {
+        use crate::{Server, ServerConfig};
+        use std::io::{Read, Write};
+        use std::net::{SocketAddr, TcpStream};
+
+        fn post(address: SocketAddr) -> (String, String) {
+            let body = r#"{"prompt":"hello","max_tokens":8,"stream":true}"#;
+            let mut socket = TcpStream::connect(address).unwrap();
+            socket.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            socket.set_write_timeout(Some(Duration::from_secs(5))).unwrap();
+            write!(
+                socket,
+                "POST /v1/completions HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            ).unwrap();
+            let mut response = String::new();
+            socket.take(64 * 1024).read_to_string(&mut response).unwrap();
+            let (head, body) = response.split_once("\r\n\r\n").unwrap();
+            (head.to_owned(), body.to_owned())
+        }
+
+        let (started, start_wait) = mpsc::sync_channel(1);
+        let (cleaning, cleanup_wait) = mpsc::sync_channel(1);
+        let (release, released) = mpsc::sync_channel(1);
+        let (worker, info) = Worker::start(move || {
+            let mut first = true;
+            Ok((info(), Box::new(move |_, sink, cancel| {
+                if first {
+                    first = false;
+                    started.send(()).unwrap();
+                    let start = Instant::now();
+                    while !cancel.is_cancelled() {
+                        assert!(start.elapsed() < Duration::from_secs(5));
+                        thread::park_timeout(POLL);
+                    }
+                    cleaning.send(()).unwrap();
+                    released.recv_timeout(Duration::from_secs(5)).unwrap();
+                    Err(ProviderError::cancelled())
+                } else {
+                    sink.send("fresh")?;
+                    Ok(summary())
+                }
+            })))
+        }).unwrap();
+        let model = Model::load_with_options(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../fixtures/inference/tiny-qwen2-fused-bias.gguf"),
+            &LoadOptions { context_length: 32, max_decoded_weight_bytes: 16 * 1024 * 1024 },
+        ).unwrap();
+        let provider = Arc::new(CudaProvider {
+            metadata: Arc::new(RuntimeProvider::from_model(model)),
+            worker,
+            info,
+        });
+        let server = Server::new(
+            ServerConfig { bind: "127.0.0.1:0".parse().unwrap(), ..ServerConfig::default() },
+            provider.clone(),
+        ).unwrap().spawn().unwrap();
+        let cancel = CancellationToken::new();
+        let cancel_call = cancel.clone();
+        let caller = provider.clone();
+        let call = thread::spawn(move || {
+            let mut request = request();
+            request.prompt = Prompt::Text("hello".into());
+            caller.generate(&request, &mut Collect::default(), &cancel_call)
+        });
+        start_wait.recv_timeout(Duration::from_secs(5)).unwrap();
+        // This direct caller holds no HTTP admission guard, so only the actual
+        // CUDA provider's preflight can prevent an erroneous 200 SSE response.
+        for cleanup in [false, true] {
+            if cleanup {
+                cancel.cancel();
+                cleanup_wait.recv_timeout(Duration::from_secs(5)).unwrap();
+            }
+            let (head, body) = post(server.local_addr());
+            assert!(head.starts_with("HTTP/1.1 429"), "{head}\n{body}");
+            assert!(head.contains("Retry-After: 1"), "{head}");
+            assert!(!head.contains("text/event-stream"), "{head}");
+            assert!(body.contains("server_busy"), "{body}");
+        }
+        assert_eq!(call.join().unwrap().unwrap_err().status, 499);
+        release.send(()).unwrap();
+        idle(&provider.worker);
+        let (head, body) = post(server.local_addr());
+        assert!(head.starts_with("HTTP/1.1 200"), "{head}\n{body}");
+        assert!(head.contains("text/event-stream"), "{head}");
+        assert!(body.contains("fresh") && body.ends_with("data: [DONE]\n\n"), "{body}");
+        server.shutdown().unwrap();
+    }
+'''
+assert s.rstrip().endswith('}')
+s=s.rstrip()[:-1]+test+'}\n'
+p.write_text(s,encoding='utf-8',newline='\n')
+print('Added provider preflight admission check and real TCP cancellation regression.')

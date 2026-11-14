@@ -1,0 +1,104 @@
+"""Launch the actual CUDA HTTP executable with pinned independent expectations."""
+from pathlib import Path
+import datetime,hashlib,http.client,json,os,queue,re,subprocess,sys,threading
+WIN=os.name=='nt';BASE=Path(r'C:\Users\adyba') if WIN else Path('/mnt/c/Users/adyba')
+ROOT=BASE/'rust-llama';REF=BASE/'rust-llama-reference';PROFILE='windows-msvc' if WIN else 'linux-gnu'
+OUT=REF/'continue-20261114b/server-cuda/cli-v2'/PROFILE;OUT.mkdir(parents=True,exist_ok=False)
+TARGET=ROOT/'target' if WIN else Path('/home/tdamre/rust-llama-target-continue')
+def identity(p):
+ h=hashlib.sha256()
+ with p.open('rb') as f:
+  while b:=f.read(1048576):h.update(b)
+ return {'bytes':p.stat().st_size,'sha256':h.hexdigest()}
+def inputs():
+ names=subprocess.check_output(['git','ls-files','-co','--exclude-standard'],cwd=ROOT).decode().splitlines()
+ return {n:identity(ROOT/n) for n in sorted(set(names)) if (n.startswith(('crates/','fixtures/')) and (n.endswith('.rs') or n.endswith('Cargo.toml') or n.startswith('fixtures/inference/'))) or n in ['Cargo.toml','Cargo.lock','rust-toolchain.toml','.cargo/config.toml']}
+previous=REF/'continue-20261114b/server-cuda/acceptance-v4'/PROFILE/'report.json'
+prior=json.loads(previous.read_bytes())
+assert prior['status']=='succeeded' and prior['unchanged_inputs'] is True
+before=inputs();assert before==prior['execution_inputs']
+model=REF/'models/stories260K.gguf'
+assert identity(model)=={'bytes':1185376,'sha256':'270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d'}
+reference=ROOT/'fixtures/inference'/('stories260k-reference.json' if WIN else 'stories260k-gnu-reference.json')
+native=json.loads(reference.read_bytes());case=native['cases'][0]
+R={'schema':1,'status':'running','profile':PROFILE,'driver':identity(Path(__file__)),'started_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'source_receipt':identity(previous),'model':identity(model),'reference':identity(reference),'profiles':{}}
+def save():(OUT/'report.json').write_text(json.dumps(R,indent=2)+'\n',encoding='utf-8',newline='\n')
+def request(port,method,path,body=None):
+ c=http.client.HTTPConnection('127.0.0.1',port,timeout=15)
+ try:
+  raw=None if body is None else json.dumps(body).encode()
+  c.request(method,path,raw,{} if raw is None else {'Content-Type':'application/json'})
+  response=c.getresponse();data=response.read(1048577);assert len(data)<=1048576
+  assert response.status==200,(response.status,data)
+  return dict(response.getheaders()),data
+ finally:c.close()
+save()
+try:
+ for mode in ['debug','release']:
+  binary=TARGET/mode/('llama-server.exe' if WIN else 'llama-server');binary_id=identity(binary)
+  row=R['profiles'][mode]={'binary':binary_id,'argv':[],'http':[],'rejections':[]};save()
+  base=[str(binary),'--backend','cuda','--model',str(model),'--ctx-size','512','--max-weight-mib','16','--max-generations','5','--bind','127.0.0.1:0']
+  cmd=base+['--device','0','--max-gpu-mib','64'];row['argv']=cmd
+  stdout=OUT/(mode+'.stdout.log');stderr=OUT/(mode+'.stderr.log')
+  q=queue.Queue()
+  with stdout.open('wb') as so,stderr.open('wb') as se:
+   p=subprocess.Popen(cmd,cwd=ROOT,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=se)
+   def pump():
+    for line in p.stdout:
+     so.write(line);so.flush();q.put(line)
+    q.put(None)
+   reader=threading.Thread(target=pump,daemon=True);reader.start()
+   try:
+    line=q.get(timeout=30);assert line is not None,('startup failed',p.poll())
+    found=re.fullmatch(rb'Listening on http://127\.0\.0\.1:(\d+); Rust model runtime ready\r?\n',line);assert found,line
+    port=int(found.group(1));log=stderr.read_text(encoding='utf-8')
+    allocation=re.search(r'Loaded Rust CUDA model: llama on (.+); (\d+) buffer bytes, (\d+) uploaded bytes; one generation',log)
+    assert allocation,log
+    row['device']=allocation.group(1);row['allocated_bytes']=int(allocation.group(2));row['uploaded_bytes']=int(allocation.group(3))
+    assert row['allocated_bytes']>=row['uploaded_bytes']>0
+    headers,data=request(port,'GET','/health');assert json.loads(data)['status']=='ok';row['http'].append({'route':'/health','body':json.loads(data)})
+    headers,data=request(port,'GET','/props');props=json.loads(data);assert props['max_generations']==1 and props['runtime_connected'];row['http'].append({'route':'/props','body':props})
+    body={'prompt':case['prompt'],'temperature':0,'seed':0,'max_tokens':native['max_tokens']}
+    headers,data=request(port,'POST','/completion',body);value=json.loads(data)
+    assert value['content'].encode()==bytes.fromhex(case['generated_hex'])
+    assert value['tokens_evaluated']==len(case['tokens']) and value['tokens_predicted']==len(case['greedy_tokens'])
+    assert value['stopped_eos']==case['finished_eog'];row['http'].append({'route':'/completion','body':value})
+    headers,data=request(port,'POST','/v1/completions',{**body,'stream':True})
+    assert 'text/event-stream' in headers['Content-Type']
+    assert data.endswith(b'data: [DONE]\n\n')
+    parts=[];finish=None
+    for line in data.decode().splitlines():
+     if not line.startswith('data: ') or line=='data: [DONE]':continue
+     choice=json.loads(line[6:])['choices'][0];parts.append(choice.get('text',''))
+     if choice.get('finish_reason') is not None:finish=choice['finish_reason']
+    assert ''.join(parts).encode()==bytes.fromhex(case['generated_hex'])
+    assert finish==('stop' if case['finished_eog'] else 'length')
+    row['http'].append({'route':'/v1/completions','stream':True,'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest(),'exact_generated_hex':case['generated_hex'],'finish_reason':finish})
+    (OUT/(mode+'.sse.log')).write_bytes(data)
+   finally:
+    if p.poll() is None:
+     p.stdin.write(b'quit\n');p.stdin.flush()
+     try:p.wait(timeout=10)
+     except subprocess.TimeoutExpired:p.kill();p.wait();raise
+    reader.join(timeout=5);assert not reader.is_alive()
+   row['exit_code']=p.returncode;assert p.returncode==0,p.returncode
+  row['stdout']=identity(stdout);row['stderr']=identity(stderr);save()
+  for name,args,needle in [
+   ('invalid-device',['--device','2147483647','--max-gpu-mib','64'],'CUDA'),
+   ('insufficient-budget',['--device','0','--max-gpu-mib','1'],'byte')]:
+   rejection=subprocess.run(base+args,cwd=ROOT,input=b'quit\n',capture_output=True,timeout=30)
+   (OUT/(mode+'-'+name+'.stdout.log')).write_bytes(rejection.stdout)
+   (OUT/(mode+'-'+name+'.stderr.log')).write_bytes(rejection.stderr)
+   assert rejection.returncode!=0 and b'Listening on' not in rejection.stdout,(name,rejection)
+   assert needle.lower() in rejection.stderr.decode('utf-8').lower(),rejection.stderr
+   row['rejections'].append({'name':name,'argv':base+args,'exit_code':rejection.returncode,'stdout':identity(OUT/(mode+'-'+name+'.stdout.log')),'stderr':identity(OUT/(mode+'-'+name+'.stderr.log'))})
+  assert identity(binary)==binary_id
+  row['status']='passed';save();print(PROFILE,mode,'actual CUDA server executable passed',flush=True)
+ assert before==inputs()
+ assert identity(model)==R['model'] and identity(reference)==R['reference']
+ R['unchanged_inputs']=True;R['status']='succeeded'
+except BaseException as error:
+ R['status']='failed';R['error']=repr(error);raise
+finally:
+ R['finished_utc']=datetime.datetime.now(datetime.timezone.utc).isoformat();save()
+ print(str(OUT/'report.json'),flush=True)

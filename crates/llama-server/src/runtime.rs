@@ -9,7 +9,7 @@ use crate::provider::{
 };
 use crate::stream::CancellationToken;
 use llama_behavior::json::Value;
-use llama_inference::{Error, GenerationOptions, LoadOptions, Model, Pooling};
+use llama_inference::{DecoderSession, Error, GenerationOptions, LoadOptions, Model, Pooling};
 use std::path::Path;
 
 /// Omitted seeds are deterministic until an explicit platform entropy contract
@@ -86,6 +86,10 @@ impl RuntimeProvider {
             .unwrap_or(Pooling::None))
     }
 
+    pub(crate) fn model(&self) -> &Model {
+        &self.model
+    }
+
     pub fn model_id(&self) -> &str {
         self.model.model_id()
     }
@@ -124,6 +128,62 @@ impl RuntimeProvider {
             ));
         }
         generation_options(request)
+    }
+}
+
+impl RuntimeProvider {
+    pub(crate) fn generate_with_decoder(
+        &self,
+        request: &GenerationRequest,
+        sink: &mut dyn TokenSink,
+        cancel: &CancellationToken,
+        session: Option<&mut dyn DecoderSession>,
+    ) -> Result<GenerationSummary, ProviderError> {
+        if cancel.is_cancelled() {
+            return Err(ProviderError::cancelled());
+        }
+        let options = self.options(request)?;
+        let prompt = self.prompt(request)?;
+        let mut sink_error = None;
+        let cancelled = || cancel.is_cancelled();
+        let mut emit = |text: &str| {
+            if cancel.is_cancelled() || sink_error.is_some() {
+                return false;
+            }
+            match sink.send(text) {
+                Ok(()) => true,
+                Err(error) => {
+                    sink_error = Some(error);
+                    false
+                }
+            }
+        };
+        let result = match session {
+            Some(session) => self
+                .model
+                .generate_with_session(&prompt, &options, &cancelled, &mut emit, session),
+            None => self
+                .model
+                .generate(&prompt, &options, &cancelled, &mut emit),
+        };
+        // A failed network sink has a more precise transport error than the
+        // inference callback's generic cancellation signal.
+        if let Some(error) = sink_error {
+            return Err(error);
+        }
+        if cancel.is_cancelled() {
+            return Err(ProviderError::cancelled());
+        }
+        let stats = result.map_err(map_error)?;
+        Ok(GenerationSummary {
+            finish_reason: match stats.finish_reason {
+                llama_inference::FinishReason::Eos => FinishReason::Stop,
+                llama_inference::FinishReason::StopSequence => FinishReason::StopSequence,
+                llama_inference::FinishReason::Length => FinishReason::Length,
+            },
+            prompt_tokens: stats.prompt_tokens as u64,
+            completion_tokens: stats.completion_tokens as u64,
+        })
     }
 }
 
@@ -222,7 +282,7 @@ fn generation_options(request: &GenerationRequest) -> Result<GenerationOptions, 
     })
 }
 
-fn map_error(error: Error) -> ProviderError {
+pub(crate) fn map_error(error: Error) -> ProviderError {
     match error {
         Error::Invalid(message) => ProviderError::invalid(message),
         Error::Unsupported(message) => ProviderError::unsupported(message),
@@ -298,44 +358,7 @@ impl InferenceProvider for RuntimeProvider {
         sink: &mut dyn TokenSink,
         cancel: &CancellationToken,
     ) -> Result<GenerationSummary, ProviderError> {
-        if cancel.is_cancelled() {
-            return Err(ProviderError::cancelled());
-        }
-        let options = self.options(request)?;
-        let prompt = self.prompt(request)?;
-        let mut sink_error = None;
-        let result =
-            self.model
-                .generate(&prompt, &options, &|| cancel.is_cancelled(), &mut |text| {
-                    if cancel.is_cancelled() || sink_error.is_some() {
-                        return false;
-                    }
-                    match sink.send(text) {
-                        Ok(()) => true,
-                        Err(error) => {
-                            sink_error = Some(error);
-                            false
-                        }
-                    }
-                });
-        // A failed network sink has a more precise transport error than the
-        // inference callback's generic cancellation signal.
-        if let Some(error) = sink_error {
-            return Err(error);
-        }
-        if cancel.is_cancelled() {
-            return Err(ProviderError::cancelled());
-        }
-        let stats = result.map_err(map_error)?;
-        Ok(GenerationSummary {
-            finish_reason: match stats.finish_reason {
-                llama_inference::FinishReason::Eos => FinishReason::Stop,
-                llama_inference::FinishReason::StopSequence => FinishReason::StopSequence,
-                llama_inference::FinishReason::Length => FinishReason::Length,
-            },
-            prompt_tokens: stats.prompt_tokens as u64,
-            completion_tokens: stats.completion_tokens as u64,
-        })
+        self.generate_with_decoder(request, sink, cancel, None)
     }
 
     fn apply_template(

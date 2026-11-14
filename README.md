@@ -149,6 +149,15 @@ cargo run --release --offline --locked -p llama-server -- \
 
 The server connects native/OpenAI text completions and SSE to real Rust inference, with bounded HTTP parsing, cancellation, stop strings and replay. Text chat requires a supported model template. Unsupported request options fail explicitly. Without `--model`, the executable is a diagnostics service and reports inference unavailable.
 
+To run text generation on the admitted Llama, Qwen2 or Qwen3 CUDA models, add
+`--backend cuda --device 0 --max-gpu-mib 8192`. A persistent worker keeps the
+model and cache buffers resident and resets the logical sequence between
+requests. CUDA startup failures stop the listener from opening. The provider
+permits one active generation; excess requests receive HTTP 429, including
+while a cancelled request is still cleaning up. The same HTTP/SSE routes,
+sampling, stop strings and replay apply. See [the CUDA server contract](docs/CUDA_SERVER.md)
+for supported formats, allocation accounting and cancellation boundaries.
+
 To serve a supported BERT model's embeddings:
 
 ~~~sh

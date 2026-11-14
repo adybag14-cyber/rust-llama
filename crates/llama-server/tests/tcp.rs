@@ -1052,3 +1052,76 @@ fn nonstream_deadline_always_returns_a_complete_gateway_timeout() {
     }
     server.shutdown().unwrap();
 }
+
+struct CapacityProvider {
+    inner: Arc<FixtureProvider>,
+    capacity: usize,
+}
+impl InferenceProvider for CapacityProvider {
+    fn status(&self) -> ProviderStatus {
+        self.inner.status()
+    }
+    fn models(&self) -> Vec<ModelInfo> {
+        self.inner.models()
+    }
+    fn generation_capacity(&self) -> Option<usize> {
+        Some(self.capacity)
+    }
+    fn generate(
+        &self,
+        request: &GenerationRequest,
+        sink: &mut dyn TokenSink,
+        cancel: &CancellationToken,
+    ) -> Result<GenerationSummary, ProviderError> {
+        self.inner.generate(request, sink, cancel)
+    }
+}
+
+#[test]
+fn provider_capacity_caps_admission_before_stream_headers() {
+    let inner = FixtureProvider::new(Mode::Gate);
+    let provider = Arc::new(CapacityProvider {
+        inner: inner.clone(),
+        capacity: 1,
+    });
+    let mut settings = config();
+    settings.max_generations = 4;
+    let server = Server::new(settings, provider).unwrap().spawn().unwrap();
+    let mut first = raw_request(
+        server.local_addr(),
+        "POST",
+        "/v1/completions",
+        r#"{"prompt":"first","stream":true}"#,
+        "",
+    );
+    assert!(read_head(&mut first).starts_with("HTTP/1.1 200"));
+    wait_for(|| inner.started.load(Ordering::SeqCst) == 1);
+    let second = response(
+        server.local_addr(),
+        "POST",
+        "/v1/completions",
+        r#"{"prompt":"second","stream":true}"#,
+        "",
+    );
+    assert_eq!(second.status, 429);
+    assert!(!second.head.contains("text/event-stream"));
+    assert!(second.head.contains("Retry-After: 1"));
+    inner.release.store(true, Ordering::SeqCst);
+    let mut body = Vec::new();
+    first.read_to_end(&mut body).unwrap();
+    assert!(body.ends_with(b"data: [DONE]\n\n"));
+    assert_eq!(inner.started.load(Ordering::SeqCst), 1);
+    server.shutdown().unwrap();
+}
+
+#[test]
+fn zero_provider_capacity_rejects_startup() {
+    let provider = Arc::new(CapacityProvider {
+        inner: FixtureProvider::new(Mode::Finite),
+        capacity: 0,
+    });
+    assert!(matches!(
+        Server::new(config(), provider),
+        Err(ProviderError { status: 400, .. })
+    ));
+}

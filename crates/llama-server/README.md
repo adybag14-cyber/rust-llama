@@ -1,7 +1,7 @@
 # Rust model server
 
 The executable loads supported GGUF models through the native Rust
-llama-inference crate. It serves real CPU text generation and dense BERT
+llama-inference crate. It serves real CPU/CUDA text generation and dense BERT
 embeddings. A failed model load stops startup. Without --model, it runs a
 diagnostics service whose inference requests return HTTP 503.
 
@@ -32,6 +32,20 @@ The /tokenize and /detokenize routes use the loaded model vocabulary. The
 transport currently parses special strings; parse_special=false and
 with_pieces=true still return explicit unsupported errors.
 
+## CUDA generation
+
+Use `--backend cuda --device 0 --max-gpu-mib 8192` with a supported dense
+Llama, Qwen2 or Qwen3 model in F32/F16/Q4_0/Q8_0. The permanent CUDA worker
+retains weights and resets the sequence between requests. Startup failures
+are explicit. CPU remains the default backend.
+
+GPU generation admits one request at a time; the server caps its configured
+generation limit to one and returns HTTP 429 to excess requests before SSE
+headers. Existing native/OpenAI completions, stop strings, SSE and replay use
+the same protocol implementation. GPU embedding mode is not implemented.
+
+See [the CUDA server contract](../../docs/CUDA_SERVER.md) for ownership,
+cancellation, allocation budgets, direct Rust APIs and independent tests.
 ## BERT embeddings
 
 ~~~sh

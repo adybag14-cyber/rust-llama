@@ -118,6 +118,18 @@ pub trait TokenSink {
     fn send(&mut self, text: &str) -> Result<(), ProviderError>;
 }
 
+/// A validated request with provider-owned execution capacity reserved.
+/// Dropping this value abandons the request and releases its unused capacity.
+/// Execution consumes it; providers retain any necessary reservation through
+/// decoder cleanup even if cancellation returns to the caller first.
+pub trait PreparedGeneration: Send {
+    fn generate(
+        self: Box<Self>,
+        sink: &mut dyn TokenSink,
+        cancel: &CancellationToken,
+    ) -> Result<GenerationSummary, ProviderError>;
+}
+
 /// Synchronous integration boundary for T05. Implementations must honor `cancel`
 /// between decoding steps and return promptly when `sink.send` fails. Transport
 /// limits bound admission, bytes, and queues; they cannot forcibly kill arbitrary
@@ -125,6 +137,12 @@ pub trait TokenSink {
 pub trait InferenceProvider: Send + Sync + 'static {
     fn status(&self) -> ProviderStatus;
     fn models(&self) -> Vec<ModelInfo>;
+    /// Optional hard execution bound. The HTTP server caps its admission limit
+    /// to this value before accepting requests; providers still protect direct
+    /// calls themselves. None leaves the configured server limit in force.
+    fn generation_capacity(&self) -> Option<usize> {
+        None
+    }
     /// Validate embedding availability without executing a model.
     fn embedding_info(&self) -> Result<EmbeddingInfo, ProviderError> {
         Err(ProviderError::unsupported(
@@ -148,6 +166,16 @@ pub trait InferenceProvider: Send + Sync + 'static {
     /// This must remain bounded and must not run model decoding.
     fn validate_generation(&self, _request: &GenerationRequest) -> Result<(), ProviderError> {
         Ok(())
+    }
+    /// Optionally reserve provider execution after transport admission and before
+    /// response headers. The returned task owns this exact request and releases
+    /// its reservation if transport setup fails. None uses the ordinary generate
+    /// path. This method must remain bounded and must not start model decoding.
+    fn prepare_generation(
+        &self,
+        _request: &GenerationRequest,
+    ) -> Result<Option<Box<dyn PreparedGeneration>>, ProviderError> {
+        Ok(None)
     }
     fn generate(
         &self,

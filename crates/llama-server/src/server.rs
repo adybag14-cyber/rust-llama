@@ -117,10 +117,18 @@ pub struct Server {
 }
 impl Server {
     pub fn new(
-        config: ServerConfig,
+        mut config: ServerConfig,
         provider: Arc<dyn InferenceProvider>,
     ) -> Result<Self, ProviderError> {
         config.validate()?;
+        if let Some(capacity) = provider.generation_capacity() {
+            if capacity == 0 {
+                return Err(ProviderError::invalid(
+                    "Provider generation capacity must be positive",
+                ));
+            }
+            config.max_generations = config.max_generations.min(capacity);
+        }
         let replay = ReplayStore::new(
             config.replay_bytes,
             config.replay_sessions,
@@ -1355,6 +1363,7 @@ fn complete_generation(
     let cancel = CancellationToken::new();
     let started = Instant::now();
     let guard = begin_generation(shared, cancel.clone())?;
+    let prepared = shared.provider.prepare_generation(&generation)?;
     let id = format!("cmpl-rust-{}", guard.id);
     let (tx, rx) = mpsc::sync_channel(1);
     let state = shared.clone();
@@ -1368,10 +1377,11 @@ fn complete_generation(
             started: Instant::now(),
             timeout: state.config.generation_timeout,
         };
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            state
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match prepared {
+            Some(prepared) => prepared.generate(&mut sink, &producer_cancel),
+            None => state
                 .provider
-                .generate(&generation, &mut sink, &producer_cancel)
+                .generate(&generation, &mut sink, &producer_cancel),
         }))
         .unwrap_or_else(|_| Err(ProviderError::internal("Inference provider panicked")));
         let _ = tx.send(result.map(|summary| (sink.text, summary)));
@@ -1643,6 +1653,7 @@ fn stream_generation(
     // Reserve an admission slot before allocating/replacing a replay session.
     let preliminary_cancel = CancellationToken::new();
     let guard = begin_generation(shared, preliminary_cancel.clone())?;
+    let prepared = shared.provider.prepare_generation(&generation)?;
     let id = format!("cmpl-rust-{}", guard.id);
     let target =
         if let Some(conversation) = request.header("x-conversation-id") {
@@ -1697,7 +1708,10 @@ fn stream_generation(
             if wire == Wire::Chat {
                 sink.event(sink.chunk("", true, None))?;
             }
-            state.provider.generate(&generation, &mut sink, &cancel)
+            match prepared {
+                Some(prepared) => prepared.generate(&mut sink, &cancel),
+                None => state.provider.generate(&generation, &mut sink, &cancel),
+            }
         }))
         .unwrap_or_else(|_| Err(ProviderError::internal("Inference provider panicked")));
         match result {
