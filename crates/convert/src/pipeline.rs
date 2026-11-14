@@ -38,6 +38,7 @@ pub struct Conversion {
     input_root: PathBuf,
     plan: crate::tensors::Plan,
     extra: Option<ExtraRope>,
+    phi_extra: Option<crate::phi::ExtraRope>,
     metadata: Metadata,
     dimensions: Vec<Vec<u64>>,
     layout: WriteLayout,
@@ -83,20 +84,44 @@ impl Conversion {
         } else {
             extra_rope(&config, profile, &limits)?
         };
+        let phi_extra = if options.vocab_only {
+            None
+        } else {
+            crate::phi::extra_rope(&config, &limits)?
+        };
+        if let Some(extra) = &phi_extra {
+            for generated in &extra.tensors {
+                if plan
+                    .tensors
+                    .iter()
+                    .any(|t| t.name.as_bytes() == generated.name)
+                {
+                    return Err(Error::Invalid("duplicate generated Phi-3 RoPE tensor"));
+                }
+            }
+        }
         let count = plan
             .tensors
             .len()
-            .checked_add(usize::from(extra.is_some()))
+            .checked_add(usize::from(extra.is_some()) + 2 * usize::from(phi_extra.is_some()))
             .ok_or(Error::Limit("output tensor count"))?;
         if count > limits.gguf.max_tensors {
             return Err(Error::Limit("output tensor count"));
         }
         let parameters = plan
             .parameters
-            .checked_add(extra.as_ref().map_or(0, |e| e.shape[0]))
+            .checked_add(
+                extra.as_ref().map_or(0, |e| e.shape[0])
+                    + phi_extra.as_ref().map_or(0, |e| {
+                        e.tensors.iter().map(|t| t.dimensions[0]).sum::<u64>()
+                    }),
+            )
             .ok_or(Error::Limit("parameter total"))?;
         let mut metadata = Metadata::default();
         metadata.string("general.architecture", config.family.name())?;
+        if let Some(extra) = &phi_extra {
+            metadata.float("phi3.rope.scaling.attn_factor", extra.attention_factor)?;
+        }
         metadata.string("general.type", "model")?;
         let naming = crate::authorship::write(
             &mut source,
@@ -133,7 +158,7 @@ impl Conversion {
             shape.extend(tensor.shape.iter().rev().copied());
             dimensions.push(shape);
         }
-        let descriptors = descriptors(&plan, &dimensions, extra.as_ref())?;
+        let descriptors = descriptors(&plan, &dimensions, extra.as_ref(), phi_extra.as_ref())?;
         let metadata_refs = metadata_refs(&metadata)?;
         // The same checked shared writer calculates encoded_header_bytes and
         // aligned layout. No duplicated wire-size calculation or byte patching.
@@ -151,11 +176,18 @@ impl Conversion {
         if expected_bytes > limits.max_output_bytes {
             return Err(Error::Limit("total output bytes"));
         }
-        let offset = usize::from(extra.is_some());
+        let offset = usize::from(extra.is_some()) + 2 * usize::from(phi_extra.is_some());
         if let Some(extra) = &extra
             && layout.tensor_bytes[0] != extra.bytes as u64
         {
             return Err(Error::Invalid("RoPE planned byte count"));
+        }
+        if let Some(extra) = &phi_extra {
+            for (i, tensor) in extra.tensors.iter().enumerate() {
+                if layout.tensor_bytes[i] != tensor.bytes.len() as u64 {
+                    return Err(Error::Invalid("Phi-3 planned factor byte count"));
+                }
+            }
         }
         for (tensor, &bytes) in plan.tensors.iter().zip(&layout.tensor_bytes[offset..]) {
             if bytes != tensor.encoded_bytes as u64 {
@@ -178,6 +210,7 @@ impl Conversion {
             input_root,
             plan,
             extra,
+            phi_extra,
             metadata,
             dimensions,
             layout,
@@ -194,7 +227,12 @@ impl Conversion {
     /// sink. write_file uses a separate completed temporary file for publication.
     pub fn write_to<W: Write>(&self, output: &mut W) -> Result<()> {
         let metadata = metadata_refs(&self.metadata)?;
-        let tensors = descriptors(&self.plan, &self.dimensions, self.extra.as_ref())?;
+        let tensors = descriptors(
+            &self.plan,
+            &self.dimensions,
+            self.extra.as_ref(),
+            self.phi_extra.as_ref(),
+        )?;
         if self.summary.vocab_only {
             let mut bounded = HeaderPrefix {
                 output,
@@ -233,6 +271,12 @@ impl Conversion {
             )?;
             output.write_all(&data)?;
             total = write_padding(output, total, data.len() as u64, layout.alignment)?;
+        }
+        if let Some(extra) = &self.phi_extra {
+            for tensor in &extra.tensors {
+                output.write_all(&tensor.bytes)?;
+                total = write_padding(output, total, tensor.bytes.len() as u64, layout.alignment)?;
+            }
         }
         for tensor in &self.plan.tensors {
             let data =
@@ -465,11 +509,12 @@ fn descriptors<'a>(
     plan: &'a crate::tensors::Plan,
     dimensions: &'a [Vec<u64>],
     extra: Option<&'a ExtraRope>,
+    phi_extra: Option<&'a crate::phi::ExtraRope>,
 ) -> Result<Vec<RawTensorDescriptor<'a>>> {
     let mut result = Vec::new();
     reserve(
         &mut result,
-        plan.tensors.len() + usize::from(extra.is_some()),
+        plan.tensors.len() + usize::from(extra.is_some()) + 2 * usize::from(phi_extra.is_some()),
         "output tensor references",
     )?;
     if let Some(extra) = extra {
@@ -478,6 +523,15 @@ fn descriptors<'a>(
             dimensions: &extra.shape,
             dtype: DType::F32,
         });
+    }
+    if let Some(extra) = phi_extra {
+        for tensor in &extra.tensors {
+            result.push(RawTensorDescriptor {
+                name: tensor.name,
+                dimensions: &tensor.dimensions,
+                dtype: DType::F32,
+            });
+        }
     }
     for (tensor, shape) in plan.tensors.iter().zip(dimensions) {
         result.push(RawTensorDescriptor {

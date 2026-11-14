@@ -872,3 +872,41 @@ mod starcoder_alias_reference {
         assert_eq!(total, 1_248);
     }
 }
+
+#[cfg(test)]
+mod phi2_alias_reference {
+    use super::map_name;
+    use crate::util::{JsonBudget, integer, object, text};
+    use llama_checkpoint::Value as Json;
+
+    #[test]
+    fn frozen_phi2_alias_lookup() {
+        let root = JsonBudget::new(llama_checkpoint::Limits::default())
+            .parse(include_bytes!(
+                "../tests/fixtures/phi-conversion/aliases.json"
+            ))
+            .unwrap();
+        let root = object(&root).unwrap();
+        let mut total = 0;
+        for family in root.get("families").unwrap().as_array().unwrap() {
+            let family = object(family).unwrap();
+            let tables = match text(family.get("architecture").unwrap()).unwrap() {
+                "phi2" => crate::phi_tables::PHI2_TENSOR_NAMES,
+                "phi3" => crate::phi_tables::PHI3_TENSOR_NAMES,
+                _ => panic!("unknown independent fixture architecture"),
+            };
+            let layers = integer(family.get("layers").unwrap()).unwrap() as usize;
+            for case in family.get("cases").unwrap().as_array().unwrap() {
+                let row = object(case).unwrap();
+                let name = text(row.get("name").unwrap()).unwrap();
+                let actual = map_name(name, layers, tables).unwrap();
+                match row.get("result").unwrap() {
+                    Json::Null => assert!(actual.is_none(), "{name}"),
+                    expected => assert_eq!(actual.unwrap().name, text(expected).unwrap(), "{name}"),
+                }
+                total += 1;
+            }
+        }
+        assert_eq!(total, 1_332);
+    }
+}

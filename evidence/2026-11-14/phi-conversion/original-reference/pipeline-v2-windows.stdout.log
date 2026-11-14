@@ -1,0 +1,216 @@
+phi2-base-f32 accepted 
+phi2-base-f16 accepted 
+phi2-base-bf16 accepted 
+phi2-base-q8_0 accepted 
+phi2-base-tq1_0 accepted 
+phi2-base-tq2_0 accepted 
+phi2-base-auto accepted 
+phi2-input-f16 accepted 
+phi2-input-bf16 accepted 
+phi2-input-f64 accepted 
+phi2-input-i8 accepted 
+phi2-input-u8 accepted 
+phi2-input-i16 accepted 
+phi2-input-i32 accepted 
+phi2-input-i64 accepted 
+phi2-input-bool accepted 
+phi2-tail-q8_0 accepted 
+phi2-tail-tq1_0 accepted 
+phi2-tail-tq2_0 accepted 
+phi2-full-block-tq1_0 accepted 
+phi2-full-block-tq2_0 accepted 
+phi2-fuse-request accepted 
+phi2-vocab-only accepted 
+phi2-raw-config rejected The checkpoint you are trying to load has model type `unregistered_phi_fixture` but Transformers does not recognize this architecture. This could be because of an issue with the checkpoint, or because your version of Transformers is out of date.
+
+You can update Transformers with the command `pip install --upgrade transformers`. If this does not work, and the checkpoint is very new, then there may not be a release version that supports this model yet. In this case, you can get the most up-to-date code by installing Transformers from source with the command `pip install git+https://github.com/huggingface/transformers.git`
+phi2-null-model-type rejected The checkpoint you are trying to load has model type `None` but Transformers does not recognize this architecture. This could be because of an issue with the checkpoint, or because your version of Transformers is out of date.
+
+You can update Transformers with the command `pip install --upgrade transformers`. If this does not work, and the checkpoint is very new, then there may not be a release version that supports this model yet. In this case, you can get the most up-to-date code by installing Transformers from source with the command `pip install git+https://github.com/huggingface/transformers.git`
+phi2-missing-model-type rejected 
+phi2-nested-raw rejected The checkpoint you are trying to load has model type `unknown_wrapper` but Transformers does not recognize this architecture. This could be because of an issue with the checkpoint, or because your version of Transformers is out of date.
+
+You can update Transformers with the command `pip install --upgrade transformers`. If this does not work, and the checkpoint is very new, then there may not be a release version that supports this model yet. In this case, you can get the most up-to-date code by installing Transformers from source with the command `pip install git+https://github.com/huggingface/transformers.git`
+phi2-nested-normalized accepted 
+phi2-unknown-tensor rejected Can not map tensor 'unknown_phi_tensor.weight'
+phi2-canonical-names accepted 
+phi2-text-wrapper rejected Can not map tensor 'text_model.lm_head.bias'
+phi2-indexed-shards accepted 
+phi2-common-filtering accepted 
+phi2-noncanonical-shape accepted 
+phi2-rank3 accepted 
+phi2-rank1 accepted 
+phi2-rank4 accepted 
+phi2-empty accepted 
+phi2-default-max_position_embeddings accepted 
+phi2-null-max_position_embeddings rejected required argument is not an integer
+phi2-default-hidden_size accepted 
+phi2-null-hidden_size rejected unsupported operand type(s) for *: 'int' and 'NoneType'
+phi2-default-num_attention_heads accepted 
+phi2-null-num_attention_heads rejected object of type 'NoneType' has no len()
+phi2-default-num_hidden_layers accepted 
+phi2-null-num_hidden_layers rejected 'NoneType' object cannot be interpreted as an integer
+phi2-default-intermediate_size accepted 
+phi2-null-intermediate_size accepted 
+phi2-default-partial_rotary_factor accepted 
+phi2-null-partial_rotary_factor rejected 'partial_rotary_factor'
+phi2-default-rope_theta accepted 
+phi2-null-rope_theta accepted 
+phi2-default-layer_norm_eps accepted 
+phi2-null-layer_norm_eps rejected required argument is not a float
+phi2-invalid-id-map rejected Argument id2label should be a dictionary.
+phi2-alternate-layers accepted 
+phi2-readonly-attention accepted 
+phi2-sliding accepted 
+phi2-custom-head-dim accepted 
+phi2-zero-heads rejected division by zero
+phi2-float-heads rejected object of type 'float' has no len()
+phi2-rotary-rounding accepted 
+phi2-rotary-zero accepted 
+phi2-rotary-negative rejected 'I' format requires 0 <= number <= 4294967295
+phi2-rotary-string rejected invalid literal for int() with base 10: '0.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.5'
+phi2-tokenizer-class-None accepted 
+phi2-tokenizer-class-PreTrainedTokenizerFast accepted 
+phi2-tokenizer-class-GPT2TokenizerFast accepted 
+phi2-tokenizer-class-CodeGenTokenizer accepted 
+phi2-tokenizer-class-CodeGenTokenizerFast accepted 
+phi2-inferred-tokenizer accepted 
+phi2-ignore-sentencepiece accepted 
+phi2-codegen-bos-True rejected Currently GPT2's fast tokenizer does NOT support adding a BOS token. Instead you should use GPT2's slow tokenizer class `CodeGenTokenizer` as follows: 
+`CodeGenTokenizer.from_pretrained('C:\Users\adyba\rust-llama-reference\continue-20261114b\phi-convert\original-v2\windows\cases\phi2-codegen-bos-True\model')`
+or
+`AutoTokenizer.from_pretrained('C:\Users\adyba\rust-llama-reference\continue-20261114b\phi-convert\original-v2\windows\cases\phi2-codegen-bos-True\model', use_fast=False)`
+This issue will be fixed soon, see: https://github.com/huggingface/tokenizers/pull/1005. so that the fast tokenizer works correctly.
+phi2-codegen-bos-False accepted 
+phi2-codegen-bos-None accepted 
+phi2-codegen-bos-1 rejected Currently GPT2's fast tokenizer does NOT support adding a BOS token. Instead you should use GPT2's slow tokenizer class `CodeGenTokenizer` as follows: 
+`CodeGenTokenizer.from_pretrained('C:\Users\adyba\rust-llama-reference\continue-20261114b\phi-convert\original-v2\windows\cases\phi2-codegen-bos-1\model')`
+or
+`AutoTokenizer.from_pretrained('C:\Users\adyba\rust-llama-reference\continue-20261114b\phi-convert\original-v2\windows\cases\phi2-codegen-bos-1\model', use_fast=False)`
+This issue will be fixed soon, see: https://github.com/huggingface/tokenizers/pull/1005. so that the fast tokenizer works correctly.
+phi2-ignored-kv-count accepted 
+phi2-epsilon-precedence accepted 
+phi2-ignored-rope-linear accepted 
+phi2-ignored-rope-yarn accepted 
+phi2-ignored-rope-longrope accepted 
+phi2-ignored-rope-mystery accepted 
+phi3-base-f32 accepted 
+phi3-base-f16 accepted 
+phi3-base-bf16 accepted 
+phi3-base-q8_0 accepted 
+phi3-base-tq1_0 accepted 
+phi3-base-tq2_0 accepted 
+phi3-base-auto accepted 
+phi3-input-f16 accepted 
+phi3-input-bf16 accepted 
+phi3-input-f64 accepted 
+phi3-input-i8 accepted 
+phi3-input-u8 accepted 
+phi3-input-i16 accepted 
+phi3-input-i32 accepted 
+phi3-input-i64 accepted 
+phi3-input-bool accepted 
+phi3-tail-q8_0 accepted 
+phi3-tail-tq1_0 accepted 
+phi3-tail-tq2_0 accepted 
+phi3-full-block-tq1_0 accepted 
+phi3-full-block-tq2_0 accepted 
+phi3-fuse-request accepted 
+phi3-vocab-only accepted 
+phi3-raw-config accepted 
+phi3-null-model-type accepted 
+phi3-missing-model-type accepted 
+phi3-nested-raw accepted 
+phi3-nested-normalized accepted 
+phi3-unknown-tensor rejected Can not map tensor 'unknown_phi_tensor.weight'
+phi3-canonical-names accepted 
+phi3-text-wrapper rejected Can not map tensor 'text_model.lm_head.weight'
+phi3-indexed-shards accepted 
+phi3-common-filtering accepted 
+phi3-noncanonical-shape accepted 
+phi3-rank3 accepted 
+phi3-rank1 accepted 
+phi3-rank4 accepted 
+phi3-empty accepted 
+phi3-default-max_position_embeddings accepted 
+phi3-null-max_position_embeddings rejected required argument is not an integer
+phi3-default-hidden_size accepted 
+phi3-null-hidden_size rejected unsupported operand type(s) for *: 'float' and 'NoneType'
+phi3-default-num_attention_heads accepted 
+phi3-null-num_attention_heads rejected unsupported operand type(s) for //: 'int' and 'NoneType'
+phi3-default-num_hidden_layers accepted 
+phi3-null-num_hidden_layers rejected 'NoneType' object cannot be interpreted as an integer
+phi3-default-intermediate_size accepted 
+phi3-null-intermediate_size rejected object of type 'NoneType' has no len()
+phi3-default-partial_rotary_factor accepted 
+phi3-null-partial_rotary_factor accepted 
+phi3-default-rope_theta accepted 
+phi3-null-rope_theta rejected 'rope_theta'
+phi3-default-rms_norm_eps accepted 
+phi3-null-rms_norm_eps rejected required argument is not a float
+phi3-default-original_max_position_embeddings accepted 
+phi3-null-original_max_position_embeddings rejected 'original_max_position_embeddings'
+phi3-default-num_key_value_heads accepted 
+phi3-null-num_key_value_heads accepted 
+phi3-invalid-id-map accepted 
+phi3-alternate-layers accepted 
+phi3-readonly-attention accepted 
+phi3-sliding accepted 
+phi3-custom-head-dim accepted 
+phi3-zero-heads rejected division by zero
+phi3-float-heads rejected object of type 'float' has no len()
+phi3-rotary-rounding accepted 
+phi3-rotary-zero accepted 
+phi3-rotary-negative rejected 'I' format requires 0 <= number <= 4294967295
+phi3-rotary-string rejected invalid literal for int() with base 10: '0.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.50.5'
+phi3-null-sliding accepted 
+phi3-original-shorter accepted 
+phi3-raw-missing-original rejected 'original_max_position_embeddings'
+phi3-tokenizer-class-None accepted 
+phi3-tokenizer-class-LlamaTokenizer accepted 
+phi3-tokenizer-class-LlamaTokenizerFast accepted 
+phi3-tokenizer-class-GPT2TokenizerFast accepted 
+phi3-no-tokenizer-config accepted 
+phi3-missing-tokenizer-class rejected 'tokenizer_class'
+phi3-missing-spm rejected Error: Missing C:\Users\adyba\rust-llama-reference\continue-20261114b\phi-convert\original-v2\windows\cases\phi3-missing-spm\model\tokenizer.model
+phi3-vocab-0 rejected list assignment index out of range
+phi3-vocab-280 rejected list assignment index out of range
+phi3-vocab-324 accepted 
+phi3-vocab-None rejected 'NoneType' object cannot be interpreted as an integer
+phi3-vocab--1 rejected list assignment index out of range
+phi3-overlay-order accepted 
+phi3-json-index-out-high rejected list index out of range
+phi3-json-index-out-negative rejected list index out of range
+phi3-json-index-float accepted 
+phi3-json-index-string accepted 
+phi3-json-index-unicode-string accepted 
+phi3-json-index-bool accepted 
+phi3-decoder-index-out-high rejected list index out of range
+phi3-decoder-index-out-negative rejected list index out of range
+phi3-decoder-index-negative accepted 
+phi3-decoder-index-unicode accepted 
+phi3-factors-normalized-longrope accepted 
+phi3-factors-raw-longrope accepted 
+phi3-factors-vocab-longrope accepted 
+phi3-factors-normalized-su accepted 
+phi3-factors-raw-su accepted 
+phi3-factors-vocab-su accepted 
+phi3-factors-normalized-yarn accepted 
+phi3-factors-raw-yarn accepted 
+phi3-factors-vocab-yarn accepted 
+phi3-factors-normalized-mystery rejected The rope scaling type mystery is not supported yet
+phi3-factors-raw-mystery rejected The rope scaling type mystery is not supported yet
+phi3-factors-vocab-mystery accepted 
+phi3-factors-missing-short rejected 'Missing the required key rope_scaling.long_factor or rope_scaling_short_factor'
+phi3-factors-empty-long accepted 
+phi3-factors-wrong-count rejected The length of rope long and short factors must be 4.0. long_factors = 2, short_factors = 2.
+phi3-factors-null-long accepted 
+phi3-factors-missing-type rejected 'Missing the required key rope_scaling.type'
+phi3-factors-new-type-key accepted 
+phi3-factors-negative-factor accepted 
+phi3-scale-64 accepted 
+phi3-scale-128 accepted 
+phi3-scale-4096 accepted 
+phi3-phi4-gpt2-branch accepted 
+phi3-gpt2-vocabulary accepted 
+{"host": "windows", "cases": 201, "accepted": 152, "bytes": 124987079}

@@ -143,11 +143,32 @@ fn sentencepiece_vocab(
 ) -> Result<usize> {
     let parsed = sentencepiece::Model::parse(raw, limits.max_vocabulary, limits.max_proto_fields)?;
     let _source_special_getters = parsed.special_ids;
-    let size = vocab_size(
-        config.find(&["vocab_size_per_layer_input", "vocab_size"])?,
-        parsed.pieces.len(),
-        limits.max_vocabulary,
-    )?;
+    let phi3 = config.family == Architecture::Phi3;
+    let size = if phi3 {
+        let size = config
+            .get("vocab_size")?
+            .map(integer)
+            .transpose()?
+            .map(usize::try_from)
+            .transpose()
+            .map_err(|_| Error::Invalid("Phi-3 vocabulary size"))?
+            .unwrap_or(parsed.pieces.len());
+        if size > limits.max_vocabulary {
+            return Err(Error::Limit("Phi-3 vocabulary size"));
+        }
+        if size < parsed.pieces.len() {
+            return Err(Error::Invalid(
+                "Phi-3 vocabulary is smaller than SentencePiece",
+            ));
+        }
+        size
+    } else {
+        vocab_size(
+            config.find(&["vocab_size_per_layer_input", "vocab_size"])?,
+            parsed.pieces.len(),
+            limits.max_vocabulary,
+        )?
+    };
     let mut tokens = Vec::new();
     let mut scores = Vec::new();
     let mut types = Vec::new();
@@ -206,10 +227,16 @@ fn sentencepiece_vocab(
                     .ok_or(Error::Invalid("added token content is absent"))?,
             )?;
             let Some(id) = index else {
+                if phi3 {
+                    return Err(Error::Invalid(
+                        "Phi-3 configured token index exceeds vocabulary",
+                    ));
+                }
                 continue;
             };
-            let special = value.get("special").is_some_and(truth) || looks_special(token);
-            let token = if special {
+            let special =
+                value.get("special").is_some_and(truth) || (!phi3 && looks_special(token));
+            let token = if special || phi3 {
                 string(token)?
             } else {
                 token.replace('▁', " ")
@@ -217,6 +244,38 @@ fn sentencepiece_vocab(
             tokens[id] = Value::String(token.into_bytes());
             scores[id] = Value::F32(-1000.0);
             types[id] = Value::I32(if special { 3 } else { 4 });
+        }
+    }
+    if phi3
+        && let Some(added) = files
+            .tokenizer
+            .as_ref()
+            .map(object)
+            .transpose()?
+            .and_then(|o| o.get("added_tokens"))
+    {
+        let added = added
+            .as_array()
+            .ok_or(Error::Invalid("Phi-3 JSON added tokens require an array"))?;
+        for value in added {
+            let item = object(value)?;
+            let id = phi3_position(
+                item.get("id")
+                    .ok_or(Error::Invalid("Phi-3 JSON token ID is absent"))?,
+                size,
+                profile,
+            )?;
+            let token = text(
+                item.get("content")
+                    .ok_or(Error::Invalid("Phi-3 JSON token content is absent"))?,
+            )?;
+            tokens[id] = Value::String(crate::bytes(token.as_bytes())?);
+            scores[id] = Value::F32(-1000.0);
+            types[id] = Value::I32(if item.get("special").is_some_and(truth) {
+                3
+            } else {
+                4
+            });
         }
     }
     out.string("tokenizer.ggml.model", "llama")?;
@@ -238,6 +297,37 @@ fn sentencepiece_vocab(
     }
     Ok(size)
 }
+
+// Phi-3's tokenizer.json overlay explicitly calls Python int(id), whereas
+// added_tokens.json directly indexes the list. Preserve that distinction.
+fn phi3_position(value: &Json, size: usize, profile: SourceProfile) -> Result<usize> {
+    let index = match value {
+        Json::Text(value) => key_position(
+            value
+                .as_str()
+                .ok_or(Error::Invalid("Phi-3 token ID is not Unicode"))?,
+            size,
+            profile,
+        )?,
+        Json::Number(Number::Float(value)) => {
+            if !value.is_finite() {
+                return Err(Error::Invalid("Phi-3 token index is nonfinite"));
+            }
+            let truncated = value.trunc();
+            if truncated < -(size as f64) || truncated >= size as f64 {
+                return Err(Error::Invalid("Phi-3 token index exceeds vocabulary"));
+            }
+            Some(if truncated < 0.0 {
+                (size as i64 + truncated as i64) as usize
+            } else {
+                truncated as usize
+            })
+        }
+        _ => position(value, size)?,
+    };
+    index.ok_or(Error::Invalid("Phi-3 token index exceeds vocabulary"))
+}
+
 pub(crate) fn write(
     source: &mut SourceDirectory,
     config: &Config,
@@ -261,19 +351,40 @@ pub(crate) fn write(
     {
         out.boolean("tokenizer.ggml.add_space_prefix", truth(value))?;
     }
-    let spm = if matches!(
-        config.family,
-        Architecture::Gpt2
-            | Architecture::GptNeoX
-            | Architecture::Bloom
-            | Architecture::Falcon
-            | Architecture::StarCoder
-            | Architecture::StarCoder2
-    ) {
+    // Phi-3 deliberately checks this exact class string and requires the
+    // key when a tokenizer_config sidecar exists. Other classes use its
+    // SentencePiece path without constructing an AutoTokenizer.
+    let phi3_gpt2 = if config.family == Architecture::Phi3 {
+        match files.config.as_ref() {
+            Some(value) => {
+                let value = object(value)?
+                    .get("tokenizer_class")
+                    .ok_or(Error::Invalid("Phi-3 tokenizer_class is absent"))?;
+                matches!(value, Json::Text(t) if t.as_str() == Some("GPT2Tokenizer"))
+            }
+            None => false,
+        }
+    } else {
+        false
+    };
+    let spm = if phi3_gpt2
+        || matches!(
+            config.family,
+            Architecture::Gpt2
+                | Architecture::GptNeoX
+                | Architecture::Bloom
+                | Architecture::Falcon
+                | Architecture::StarCoder
+                | Architecture::StarCoder2
+                | Architecture::Phi2
+        ) {
         None
     } else {
         source.read_optional("tokenizer.model")?
     };
+    if config.family == Architecture::Phi3 && !phi3_gpt2 && spm.is_none() {
+        return Err(Error::Invalid("Phi-3 tokenizer.model is absent"));
+    }
     let (bound, load_merges) = if let Some(raw) = spm {
         (
             Some(sentencepiece_vocab(

@@ -189,7 +189,15 @@ pub(crate) fn prepare<'a>(
             .auto_tokenizer_fallback()?,
     };
     let is_llama = matches!(class, "LlamaTokenizer" | "LlamaTokenizerFast");
-    let is_gpt2 = matches!(class, "GPT2Tokenizer" | "GPT2TokenizerFast");
+    let is_codegen = matches!(class, "CodeGenTokenizer" | "CodeGenTokenizerFast");
+    let is_gpt2 = matches!(class, "GPT2Tokenizer" | "GPT2TokenizerFast") || is_codegen;
+    if is_codegen
+        && config
+            .and_then(|c| c.get("add_bos_token"))
+            .is_some_and(truth)
+    {
+        return Err(Error::Invalid("CodeGenTokenizerFast rejects add_bos_token"));
+    }
     let is_qwen2 = matches!(class, "Qwen2Tokenizer" | "Qwen2TokenizerFast");
     let is_neox = matches!(class, "GPTNeoXTokenizer" | "GPTNeoXTokenizerFast");
     let is_bloom = matches!(class, "BloomTokenizer" | "BloomTokenizerFast");
@@ -461,6 +469,8 @@ pub(crate) fn write(
             | crate::config::Architecture::Falcon
             | crate::config::Architecture::StarCoder
             | crate::config::Architecture::StarCoder2
+            | crate::config::Architecture::Phi2
+            | crate::config::Architecture::Phi3
     );
     // These source subclasses directly use the GPT2 vocabulary routine,
     // whose native Tokenizers deserializer admits legacy untagged BPE.

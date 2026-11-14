@@ -19,6 +19,8 @@ pub(crate) enum Architecture {
     Falcon,
     StarCoder,
     StarCoder2,
+    Phi2,
+    Phi3,
 }
 impl Architecture {
     pub fn name(self) -> &'static str {
@@ -32,6 +34,8 @@ impl Architecture {
             Self::Falcon => "falcon",
             Self::StarCoder => "starcoder",
             Self::StarCoder2 => "starcoder2",
+            Self::Phi2 => "phi2",
+            Self::Phi3 => "phi3",
         }
     }
     pub fn tensor_names(self) -> &'static [crate::frozen::TensorName] {
@@ -45,6 +49,8 @@ impl Architecture {
             Self::Falcon => crate::falcon_tables::FALCON_TENSOR_NAMES,
             Self::StarCoder => crate::starcoder_tables::STARCODER_TENSOR_NAMES,
             Self::StarCoder2 => crate::starcoder_tables::STARCODER2_TENSOR_NAMES,
+            Self::Phi2 => crate::phi_tables::PHI2_TENSOR_NAMES,
+            Self::Phi3 => crate::phi_tables::PHI3_TENSOR_NAMES,
         }
     }
 }
@@ -89,6 +95,8 @@ impl Config {
                     | "falcon"
                     | "gpt_bigcode"
                     | "starcoder2"
+                    | "phi"
+                    | "phi3"
             ) && AUTO_CONFIG_PATTERNS.contains(&name)
         }) {
             return Err(Error::Unsupported(
@@ -107,6 +115,8 @@ impl Config {
                     | "falcon"
                     | "gpt_bigcode"
                     | "starcoder2"
+                    | "phi"
+                    | "phi3"
             )
         );
         let mut head = None;
@@ -147,6 +157,8 @@ impl Config {
                         Some("falcon") => crate::falcon_tables::FALCON_DEFAULTS,
                         Some("gpt_bigcode") => crate::starcoder_tables::STARCODER_DEFAULTS,
                         Some("starcoder2") => crate::starcoder_tables::STARCODER2_DEFAULTS,
+                        Some("phi") => crate::phi_tables::PHI2_DEFAULTS,
+                        Some("phi3") => crate::phi_tables::PHI3_DEFAULTS,
                         _ => LLAMA_DEFAULTS,
                     }
                     .as_bytes(),
@@ -207,6 +219,8 @@ impl Config {
             "FalconForCausalLM" | "RWForCausalLM" => Architecture::Falcon,
             "GPTBigCodeForCausalLM" => Architecture::StarCoder,
             "Starcoder2ForCausalLM" => Architecture::StarCoder2,
+            "PhiForCausalLM" => Architecture::Phi2,
+            "Phi3ForCausalLM" | "Phi4ForCausalLMV" => Architecture::Phi3,
             _ => {
                 return Err(Error::Unsupported(
                     "architecture is not an admitted dense conversion",
@@ -260,7 +274,8 @@ impl Config {
         }
         match self.root_value_model_type() {
             Some("qwen2" | "qwen3") => Ok("Qwen2TokenizerFast"),
-            Some("llama") => Ok("LlamaTokenizerFast"),
+            Some("llama" | "phi3") => Ok("LlamaTokenizerFast"),
+            Some("phi") => Ok("CodeGenTokenizerFast"),
             Some("gpt2" | "gpt_bigcode" | "starcoder2") => Ok("GPT2TokenizerFast"),
             Some("gpt_neox") => Ok("GPTNeoXTokenizerFast"),
             Some("bloom") => Ok("BloomTokenizerFast"),
@@ -342,7 +357,7 @@ impl Config {
                 return Some(value);
             }
             if key == "num_key_value_heads"
-                && (matches!(self.root_value_model_type(), Some("llama"))
+                && (matches!(self.root_value_model_type(), Some("llama" | "phi" | "phi3"))
                     && present(self.root().get(key)).is_none()
                     || (self.root_value_model_type() != Some("starcoder2")
                         && matches!(self.root().get(key), Some(Json::Null))))
@@ -439,6 +454,9 @@ impl Config {
         })
     }
     pub fn metadata(&self, out: &mut Metadata, output: OutputType) -> Result<()> {
+        if matches!(self.family, Architecture::Phi2 | Architecture::Phi3) {
+            return crate::phi::metadata(self, out, output);
+        }
         if self.family == Architecture::StarCoder {
             return crate::starcoder::metadata(self, out, output);
         }
@@ -712,6 +730,9 @@ fn auto_config_valid(root: &Object, selected: Option<&str>) -> bool {
     {
         return false;
     }
+    if selected == Some("phi3") {
+        return crate::phi::valid_auto_config(root);
+    }
     if selected == Some("falcon") {
         return crate::falcon::valid_auto_config(root);
     }
@@ -820,6 +841,23 @@ pub(crate) struct Rope<'a> {
     from_normalized_root: bool,
 }
 impl<'a> Rope<'a> {
+    pub fn root_value(&self, key: &str) -> Result<Option<&'a Json>> {
+        if let Some(value) = self.root.and_then(|r| r.get(key)) {
+            // A normalized model's legacy type overwrites rope_type before
+            // TextModel sees the configuration.
+            if key != "rope_type" || !self.from_normalized_root {
+                return Ok(Some(value));
+            }
+        }
+        if self.isolated {
+            return Ok(self.root.and_then(|r| r.get(key)));
+        }
+        self.full(key)
+    }
+    pub fn phi3_normalized_type(&self) -> bool {
+        self.from_normalized_root && self.config.root_value_model_type() == Some("phi3")
+    }
+
     pub fn full(&self, key: &str) -> Result<Option<&'a Json>> {
         if key == "rope_type"
             && self.from_normalized_root
