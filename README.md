@@ -2,7 +2,7 @@
 
 A native Rust implementation of the functionality in the supplied `llama.cpp-master.zip`.
 
-**This is an active, incomplete port.** The repository builds and runs real pretrained Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, StarCoder, StarCoder2 and Mamba-1 generation plus BERT embedding models on its Rust CPU runtime, including packed Q4 inference. Falcon CPU execution has independent synthetic-model coverage; pretrained Falcon acceptance remains open. The CLI also executes complete dense Llama, Qwen2 and Qwen3 F32/F16/Q4_0/Q8_0 graphs on CUDA. The full frozen-source contract still includes all model architectures, tensor operations, backends, converters, multimodal models, tools, browser features and native clients. Those requirements remain tracked; this checkpoint is not a complete replacement for llama.cpp.
+**This is an active, incomplete port.** The repository builds and runs real pretrained Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, StarCoder, StarCoder2, Phi-2, Phi-3 and Mamba-1 generation plus BERT embedding models on its Rust CPU runtime, including packed Q4 inference. Falcon CPU execution has independent synthetic-model coverage; pretrained Falcon acceptance remains open. The CLI and HTTP server also execute complete dense Llama, Qwen2 and Qwen3 F32/F16/Q4_0/Q8_0 graphs on CUDA. The full frozen-source contract still includes all model architectures, tensor operations, backends, converters, multimodal models, tools, browser features and native clients. Those requirements remain tracked; this checkpoint is not a complete replacement for llama.cpp.
 
 The authoritative source input is the 41,458,461-byte ZIP with SHA-256:
 
@@ -50,6 +50,15 @@ variants. The pinned StarCoder2 3B Q4_K_M replay uses `--max-weight-mib 16384`
 for its decoded F32 row cache. That limit excludes packed weights and other
 process allocations.
 
+Dense `phi2` models add affine LayerNorm, pre-dot Q scaling, partial NeoX RoPE
+and parallel biased GELU. Dense `phi3` models add RMSNorm, fused SwiGLU and
+optional global short/long rotary factors. Their separate CPU graphs preserve
+the frozen source's scaling and residual order, including its disabled Phi-3
+sliding-window mask. See [the Phi runtime contract](docs/phi-inference.md).
+The pinned Phi-2 F16/Q8_0 and Phi-3 mini Q4_K_M tests use
+`--max-weight-mib 16384`; packed weights and other process allocations are
+additional.
+
 Other CLI commands expose validated GGUF metadata, tokenization, detokenization and per-token logits:
 
 ```sh
@@ -79,7 +88,7 @@ with checked boundaries for consumed settings and tensor names.
 
 ## Convert a Hugging Face checkpoint
 
-The native Rust converter accepts local dense Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder and StarCoder2 Safetensors checkpoints. Falcon includes the frozen RW class alias; [its conversion contract](docs/FALCON_HF_CONVERSION.md) preserves the measured source configuration and QKV quirks:
+The native Rust converter accepts local dense Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Phi-2 and Phi-3 Safetensors checkpoints. Falcon includes the frozen RW class alias; [its conversion contract](docs/FALCON_HF_CONVERSION.md) preserves the measured source configuration and QKV quirks:
 
 ~~~sh
 cargo run --release --offline --locked -p llama-convert --bin convert-hf-to-gguf -- \
@@ -102,6 +111,12 @@ the original GPTBigCode/StarCoder2 aliases, metadata and tokenizer behavior.
 Tiny StarCoder has unchanged pretrained checkpoint acceptance. StarCoder2 HF
 conversion has synthetic-weight and official-sidecar coverage; its independent
 pretrained GGUF inference result does not establish pretrained HF conversion.
+
+The [Phi conversion contract](docs/PHI_HF_CONVERSION.md) covers Phi-2 metadata,
+CodeGen tokenization, Phi-3 SentencePiece overlays and generated long/short
+rotary factors. The independent official Phi-2 F16/Q8_0/auto outputs are
+complete-file comparisons. Phi-3 HF acceptance uses synthetic weights and
+unchanged official sidecars; its pretrained GGUF runtime test is separate.
 
 ## Quantize a GGUF model
 
@@ -180,24 +195,29 @@ See the [server behavior and supported options](crates/llama-server/README.md). 
 | Model-file quantization | Native bounded streaming conversion with 35 source file modes across eight admitted metadata families, a standalone quantize CLI, legacy/GGUF importance ingestion, mixed precision, ordered overrides, pruning, copy/requantization, split preservation and frozen C entrypoints. See [the complete contract](crates/model-quant/README.md). |
 | Tensors | Checked four-dimensional layouts, immutable shared views, a CPU DAG evaluator, 100 executable operation IDs plus NONE input leaves, scalar unary/GLU formulas for supported typed families, convolution/pooling/resize, recurrent and gated-delta operators, hyper-connections, Lightning Indexer, extended forward/backward RoPE, masked/sink/ALiBi softmax, owned SGD/AdamW state, threaded custom callbacks, vision/loss kernels, and a checked FLASH_ATTN_EXT adapter over the shared native CPU flash kernel. |
 | Formats and vocabulary | Bounded shared raw/text GGUF v2/v3 reader and owned shard sets, byte-preserving ordered little-endian streaming writer, bounded split/merge executable, raw/indexed Safetensors reading with retained file capabilities, scalar endian conversion, Llama SPM, BERT WordPiece, BPE with all 64 reachable metadata-selected profiles / 99 aliases, Unigram, RWKV, PLaMo2/PLaMo3, explicit no-vocabulary mode, and exhaustive frozen Unicode/UTF-8 behavior. |
-| Model runtime | Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Mamba and BERT Rust model graphs from typed weights; contexts, KV/recurrent state, transactions, adapters and state serialization. The GGUF facade loads dense Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Mamba-1 and dense BERT. The distinct Llama NativeContext supports independent F32/F16 K/V, source CPU flash/AUTO resolution, actual configured workers and unified row maps for admitted dense-Llama configurations. Explicit nonflash execution remains single-worker. Strict contexts account for owned state and retained checkpoints before mutation. |
-| Inference and applications | Pretrained GGUF generation and BERT embeddings, CLI, real-model HTTP/SSE and embedding endpoints, and 247 implemented frozen C API exports, including context-attached sampler chains and sampled-output accessors, LoRA adapters, control vectors, native BERT encoding, model-file quantization, context performance/warmup/system information, and caller-owned FILE model/LoRA loading within documented cursor and ownership boundaries. |
-| Checkpoint conversion | Native dense Llama/Qwen2/Qwen3/GPT2/GPTNeoX/BLOOM/Falcon/StarCoder/StarCoder2 HF Safetensors to GGUF conversion, bounded sidecars and tensor working sets, source tokenizer/metadata behavior including the Qwen Split expression, Falcon punctuation and digit-triple stages, pinned NFC and class resolution, seven output type selections and complete-file publication. |
+| Model runtime | Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Mamba and BERT Rust model graphs from typed weights; contexts, KV/recurrent state, transactions, adapters and state serialization. The GGUF facade loads dense Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Mamba-1 and dense BERT. The distinct Llama NativeContext supports independent F32/F16 K/V, source CPU flash/AUTO resolution, actual configured workers and unified row maps for admitted dense-Llama configurations. Explicit nonflash execution remains single-worker. Strict contexts account for owned state and retained checkpoints before mutation. |
+| Inference and applications | Pretrained GGUF generation and BERT embeddings, CLI, real-model HTTP/SSE and embedding endpoints, and 249 implemented frozen C API exports, including canonical model saving and the all-parameter optimizer filter, context-attached sampler chains and sampled-output accessors, LoRA adapters, control vectors, native BERT encoding, model-file quantization, context performance/warmup/system information, and caller-owned FILE model/LoRA loading within documented cursor and ownership boundaries. |
+| Checkpoint conversion | Native dense Llama/Qwen2/Qwen3/GPT2/GPTNeoX/BLOOM/Falcon/StarCoder/StarCoder2/Phi2/Phi3 HF Safetensors to GGUF conversion, bounded sidecars and tensor working sets, source tokenizer/metadata behavior including the Qwen Split expression, Falcon punctuation and digit-triple stages, pinned NFC and class resolution, seven output type selections and complete-file publication. |
 | Devices | Persistent native Rust dense Llama/Qwen2/Qwen3 CUDA model execution, retained weights/KV/scratch and typed PTX kernels; generated OpenCL kernel execution and other backend foundations. Full architecture, format, scheduler, hardware and performance coverage remains open. |
 | Other imported functionality | Selected native media processing, samplers, chat formatters, separate raw-byte native GBNF and safe character grammar APIs, RPC/CBLAS/DSP utilities and Rust audit/packaging tools. |
+
+The [native saver contract](crates/ffi/MODEL_SAVE.md) covers the C API's admitted
+Llama and BERT owners, atomic publication and source quirks. In particular,
+the frozen BERT saver omits token embeddings and produces an unloadable file;
+Rust preserves those original bytes. Saving does not extend model admission.
 
 Detailed support boundaries are in the crate READMEs and [PORT_STATUS.md](docs/PORT_STATUS.md). Numeric registries, backend probes and example programs are not counted as complete implementations.
 
 ## Independent comparisons
 
-The 14 November continuation adds StarCoder and StarCoder2 CPU execution and
+The earlier 14 November checkpoint added StarCoder and StarCoder2 CPU execution and
 HF conversion, Qwen2/Qwen3 CUDA graphs, and eight sampled-output C API exports.
 The [StarCoder runtime contract](docs/starcoder-inference.md),
 [CUDA contract](docs/CUDA_RUNTIME.md) and [current status](docs/PORT_STATUS.md)
 record the admitted variants and remaining boundaries. Component and combined
 receipts are indexed under [evidence/2026-11-14](evidence/2026-11-14).
 
-The combined 14 November runs pass **768 Windows MSVC / 772 Linux GNU
+That checkpoint's combined runs passed **768 Windows MSVC / 772 Linux GNU
 ordinary tests in each of debug and release**, with zero failures, 49 explicit
 prerequisites ignored and 147 result suites per run. Formatting, strict Clippy,
 locked offline builds, sixteen separately invoked pretrained inference/server

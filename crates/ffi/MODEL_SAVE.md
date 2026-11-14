@@ -119,12 +119,17 @@ maintained in this Rust repository. Replaying against a new DLL or ELF library
 uses the unchanged original outputs and a fresh destination directory:
 
 ```text
-python -B replay.py --profile msvc --library <absolute DLL path> --out <fresh Windows directory>
-python -B replay.py --profile gnu --library <absolute Linux .so path> --out <fresh Windows directory>
+python -B replay_guarded.py --profile msvc --library <absolute DLL path> --out <fresh Windows directory>
+python -B replay_guarded.py --profile gnu --library <absolute Linux .so path> --out <fresh Windows directory>
 ```
 
 The GNU command invokes the retained Ubuntu oracle through WSL. It accepts
 debug or release libraries without recapturing or rewriting expectations.
+The guarded wrapper pins the tested Rust library, both original clients and
+libraries, every input and expected first/second output, the authoritative ZIP
+and both complete 4,082-file source trees before and after execution. Supply
+`--expected-library-sha256` to require a previously recorded build identity.
+The underlying `replay.py` remains unchanged.
 
 ## Validation on 2026-11-14
 
