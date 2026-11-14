@@ -6,6 +6,7 @@
 mod bert_loader;
 mod bloom_loader;
 mod falcon_loader;
+mod gemma_loader;
 mod gpt2_loader;
 mod gptneox_loader;
 mod loader;

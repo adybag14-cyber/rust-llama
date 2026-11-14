@@ -1,0 +1,48 @@
+from pathlib import Path
+import os, subprocess, json, hashlib, shutil
+BASE=Path(__file__).resolve().parent
+REF=BASE.parents[1]
+SOURCE=REF/'llama.cpp-master'
+PRIOR=REF/'continue-20261114b/phi-runtime'
+s=(PRIOR/'tiny-phi.cpp').read_text()
+s=s.replace('tiny-phi','tiny-gemma')
+a=s.index('  if(arch=="phi3"){');b=s.index('  gguf_set_val_str(out.get(),"general.name"',a);s=s[:a]+s[b:]
+s=s.replace('  const int kw=(width/heads)*kv,vocab=512,kind=r.value("matrix_type",0);','  const int hd=r.value("head_dim",width/heads),qw=hd*heads,kw=hd*kv,vocab=512,kind=r.value("matrix_type",0);')
+s=s.replace('  if(arch=="phi2"||r.value("untied",false))','  if(r.value("untied",false))')
+s=s.replace('if(arch=="phi2"||r.value("output_bias",false))','if(r.value("output_bias",false))')
+s=s.replace('if(arch=="phi2")vec("output_norm.bias",width);','')
+s=s.replace('if(arch=="phi2")vec(p+"attn_norm.bias",width);','')
+s=s.replace('(arch+(arch=="phi2"?".attention.layer_norm_epsilon":".attention.layer_norm_rms_epsilon"))','(arch+".attention.layer_norm_rms_epsilon")')
+s=s.replace('  if(!r.value("omit_rope_dim",false))u32("rope.dimension_count",r.value("rope_dim",width/heads));','  if(!r.value("omit_rope_dim",false))u32("rope.dimension_count",r.value("rope_dim",hd));\n  u32("attention.key_length",hd);u32("attention.value_length",r.value("value_length",hd));')
+s=s.replace('width+2*kw','qw+2*kw')
+s=s.replace('vec(p+"attn_q.bias",width)','vec(p+"attn_q.bias",qw)')
+s=s.replace('mat(p+"attn_q.weight",width,width)','mat(p+"attn_q.weight",width,qw)')
+s=s.replace('   mat(p+"attn_output.weight",width,width);if(arch=="phi2")vec(p+"attn_output.bias",width);','   mat(p+"attn_output.weight",qw,width);')
+s=s.replace('   if(arch=="phi3")vec(p+"ffn_norm.weight",width,true);','   vec(p+"ffn_norm.weight",width,true);\n   if(arch=="gemma2"){vec(p+"attn_post_norm.weight",width,true);vec(p+"ffn_post_norm.weight",width,true);}')
+s=s.replace('   mat(p+"ffn_up.weight",width,arch=="phi2"?ff:2*ff);if(arch=="phi2")vec(p+"ffn_up.bias",ff);','   mat(p+"ffn_up.weight",width,ff);mat(p+"ffn_gate.weight",width,ff);')
+s=s.replace('if(arch=="phi2")vec(p+"ffn_down.bias",width);','')
+a=s.index('  if(r.contains("long_factors"))');b=s.index('  if(r.value("head_array"',a)
+s=s[:a]+'''  if(r.contains("swa_rope_base"))gguf_set_val_f32(out.get(),(arch+".rope.freq_base_swa").c_str(),r["swa_rope_base"].get<float>());
+  if(r.contains("attention_cap"))gguf_set_val_f32(out.get(),(arch+".attn_logit_softcapping").c_str(),r["attention_cap"].get<float>());
+  if(r.contains("final_cap"))gguf_set_val_f32(out.get(),(arch+".final_logit_softcapping").c_str(),r["final_cap"].get<float>());
+  if(r.contains("sliding_pattern"))u32("attention.sliding_window_pattern",r["sliding_pattern"].get<uint32_t>());
+  if(r.contains("sliding_pattern_array")){
+   auto a=r["sliding_pattern_array"].get<std::vector<uint32_t>>();
+   gguf_set_arr_data(out.get(),(arch+".attention.sliding_window_pattern").c_str(),GGUF_TYPE_UINT32,a.data(),a.size());
+  }
+'''+s[b:]
+a=s.index('   if(s.name=="rope_factors_long.weight"');b=s.index('   if(r.value("overflow_output_norm"',a);s=s[:a]+s[b:]
+(BASE/'tiny-gemma.cpp').write_text(s,encoding='utf8',newline='\n')
+shutil.copy2(PRIOR/'phi-inference-oracle.cpp',BASE/'gemma-inference-oracle.cpp')
+cmake='cmake_minimum_required(VERSION 3.20)\nproject(gemma_independent_oracle LANGUAGES CXX)\nset(CMAKE_CXX_STANDARD 17)\n'
+for target in ['tiny-gemma','gemma-inference-oracle']:
+ cmake+='add_executable('+target+' '+target+'.cpp)\n'
+ cmake+='target_include_directories('+target+' PRIVATE '+' '.join('"'+(SOURCE/p).as_posix()+'"' for p in ['include','ggml/include','vendor'])+')\n'
+ cmake+='target_link_libraries('+target+' PRIVATE '+' '.join('"'+(REF/p).as_posix()+'"' for p in ['build/src/Release/llama.lib','build/ggml/src/Release/ggml.lib','build/ggml/src/Release/ggml-base.lib'])+')\n'
+ cmake+='target_compile_options('+target+' PRIVATE /utf-8)\n'
+(BASE/'CMakeLists.txt').write_text(cmake,encoding='utf8',newline='\n')
+for name,args in [('configure',['cmake','-S',str(BASE),'-B',str(BASE/'native-build'),'-A','x64']),('build',['cmake','--build',str(BASE/'native-build'),'--config','Release','-j','2'])]:
+ with (BASE/(name+'.log')).open('wb') as f:
+  p=subprocess.run(args,stdout=f,stderr=subprocess.STDOUT,timeout=180)
+ if p.returncode:raise RuntimeError((name,p.returncode,(BASE/(name+'.log')).read_text(errors='replace')[-6000:]))
+print('Original-library Gemma generator/oracle built')

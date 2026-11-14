@@ -12,6 +12,8 @@ pub enum ExecutionSlice {
     Starcoder2DenseF32,
     Phi2DenseF32,
     Phi3DenseF32,
+    GemmaDenseF32,
+    Gemma2DenseF32,
     BloomDenseF32,
     FalconDenseF32,
     GptNeoXDenseF32,
@@ -445,7 +447,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "gemma",
         source_factory: Some("llama_model_gemma"),
         source_files: &["src/models/gemma.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::GemmaDenseF32),
     },
     Architecture {
         id: 52,
@@ -453,7 +455,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "gemma2",
         source_factory: Some("llama_model_gemma2"),
         source_files: &["src/models/gemma2.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::Gemma2DenseF32),
     },
     Architecture {
         id: 53,

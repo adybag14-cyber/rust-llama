@@ -14,6 +14,7 @@ pub mod bloom;
 pub mod context;
 pub mod falcon;
 pub mod fixtures;
+pub mod gemma;
 pub mod gpt2;
 pub mod gptneox;
 pub mod llama;
@@ -39,6 +40,7 @@ pub use context::{
 };
 pub use falcon::{FalconConfig, FalconLayer, FalconModel, FalconWeights};
 pub use fixtures::{SmokeReport, smoke_demo};
+pub use gemma::{Gemma2Config, GemmaConfig, GemmaLayer, GemmaModel, GemmaQkv, GemmaWeights};
 pub use gpt2::{Gpt2Config, Gpt2Layer, Gpt2Model, Gpt2Weights};
 pub use gptneox::{GptNeoXConfig, GptNeoXLayer, GptNeoXModel, GptNeoXWeights};
 pub use llama::{LlamaConfig, LlamaLayer, LlamaModel, LlamaWeights};
@@ -113,6 +115,7 @@ pub enum Model {
     Mamba(MambaModel),
     Qwen2(Qwen2Model),
     Qwen3(Qwen3Model),
+    Gemma(GemmaModel),
     Gpt2(Gpt2Model),
     Starcoder(StarcoderModel),
     Starcoder2(Starcoder2Model),
@@ -129,6 +132,13 @@ impl Model {
             Self::Mamba(_) => &registry::ARCHITECTURES[60],
             Self::Qwen2(_) => &registry::ARCHITECTURES[24],
             Self::Qwen3(_) => &registry::ARCHITECTURES[28],
+            Self::Gemma(m) => {
+                &registry::ARCHITECTURES[if m.config().second_generation.is_some() {
+                    52
+                } else {
+                    51
+                }]
+            }
             Self::Gpt2(_) => &registry::ARCHITECTURES[7],
             Self::Starcoder(_) => &registry::ARCHITECTURES[11],
             Self::Starcoder2(_) => &registry::ARCHITECTURES[59],
@@ -145,6 +155,7 @@ impl Model {
             Self::Mamba(m) => m.config().width,
             Self::Qwen2(m) => m.config().width,
             Self::Qwen3(m) => m.config().width,
+            Self::Gemma(m) => m.config().width,
             Self::Gpt2(m) => m.config().width,
             Self::Starcoder(m) => m.config().width,
             Self::Starcoder2(m) => m.config().width,
@@ -161,6 +172,7 @@ impl Model {
             Self::Mamba(m) => m.config().vocabulary,
             Self::Qwen2(m) => m.config().vocabulary,
             Self::Qwen3(m) => m.config().vocabulary,
+            Self::Gemma(m) => m.config().vocabulary,
             Self::Gpt2(m) => m.config().vocabulary,
             Self::Starcoder(m) => m.config().vocabulary,
             Self::Starcoder2(m) => m.config().vocabulary,
@@ -177,6 +189,7 @@ impl Model {
             Self::Mamba(m) => m.config().max_context,
             Self::Qwen2(m) => m.config().max_context,
             Self::Qwen3(m) => m.config().max_context,
+            Self::Gemma(m) => m.config().max_context,
             Self::Gpt2(m) => m.config().max_context,
             Self::Starcoder(m) => m.config().max_context,
             Self::Starcoder2(m) => m.config().max_context,
@@ -193,6 +206,7 @@ impl Model {
             Self::Mamba(m) => m.layer_count(),
             Self::Qwen2(m) => m.layer_count(),
             Self::Qwen3(m) => m.layer_count(),
+            Self::Gemma(m) => m.layer_count(),
             Self::Gpt2(m) => m.layer_count(),
             Self::Starcoder(m) => m.layer_count(),
             Self::Starcoder2(m) => m.layer_count(),
@@ -209,6 +223,7 @@ impl Model {
             Self::Mamba(m) => m.fingerprint(),
             Self::Qwen2(m) => m.fingerprint(),
             Self::Qwen3(m) => m.fingerprint(),
+            Self::Gemma(m) => m.fingerprint(),
             Self::Gpt2(m) => m.fingerprint(),
             Self::Starcoder(m) => m.fingerprint(),
             Self::Starcoder2(m) => m.fingerprint(),
@@ -225,6 +240,7 @@ impl Model {
             Self::Mamba(m) => m.weight(name),
             Self::Qwen2(m) => m.weight(name),
             Self::Qwen3(m) => m.weight(name),
+            Self::Gemma(m) => m.weight(name),
             Self::Gpt2(m) => m.weight(name),
             Self::Starcoder(m) => m.weight(name),
             Self::Starcoder2(m) => m.weight(name),
@@ -241,6 +257,7 @@ impl Model {
             Self::Mamba(m) => m.embedding(token),
             Self::Qwen2(m) => m.embedding(token),
             Self::Qwen3(m) => m.embedding(token),
+            Self::Gemma(m) => m.embedding(token),
             Self::Gpt2(m) => m.embedding(token),
             Self::Starcoder(m) => m.embedding(token),
             Self::Starcoder2(m) => m.embedding(token),
