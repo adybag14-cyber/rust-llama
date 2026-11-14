@@ -1,0 +1,20 @@
+import subprocess,os,pathlib,json,hashlib
+root=pathlib.Path(r'C:\Users\adyba\rust-llama-worktrees\tools-evening-20261114')
+out=pathlib.Path(r'C:\Users\adyba\rust-llama-reference\hash-evening-20261114\raw-windows-check');out.mkdir(exist_ok=True)
+env=os.environ.copy();env['CARGO_BUILD_JOBS']='2'
+steps=[]
+for name,args in [('fmt',['cargo','fmt','-p','rust-llama-cli','-p','llama-server']),('build',['cargo','build','--offline','--locked','-p','rust-llama-cli','--bin','llama-gguf-hash'])]:
+ p=subprocess.run(args,cwd=root,env=env,capture_output=True,timeout=35)
+ (out/(name+'.stdout.log')).write_bytes(p.stdout);(out/(name+'.stderr.log')).write_bytes(p.stderr)
+ steps.append({'stage':name,'exit':p.returncode,'argv':args});print(json.dumps(steps[-1]),flush=True)
+ if p.returncode:print(p.stderr.decode(errors='replace')[-2500:]);raise SystemExit(p.returncode)
+exe=str(root/'target/debug/llama-gguf-hash.exe')
+cases=json.loads((root/'fixtures/gguf-hash/original-windows.json').read_text())
+for i,c in enumerate(cases):
+ p=subprocess.run([exe,*c['args']],cwd=root/'fixtures/gguf-hash',capture_output=True,timeout=5)
+ for field,actual in [('stdout_hex',p.stdout),('stderr_hex',p.stderr)]:
+  assert actual.replace(b'\r\n',b'\n').replace(exe.encode(),b'<EXE>').hex()==c[field],(i,field)
+ assert p.returncode==c['exit'],i
+report={'status':'passed','native_original_cases':len(cases),'steps':steps,'binary_sha256':hashlib.sha256(pathlib.Path(exe).read_bytes()).hexdigest(),'source_sha256':hashlib.sha256((root/'crates/cli/src/gguf_hash.rs').read_bytes()).hexdigest()}
+(out/'report.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf8')
+print(json.dumps(report))

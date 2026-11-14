@@ -168,3 +168,192 @@ fn complete_blob_padding_and_manifest_resource_bounds_are_checked() {
     assert!(String::from_utf8_lossy(&result.stderr).contains("row limit"));
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[cfg(unix)]
+#[test]
+fn frozen_unix_raw_arguments_paths_and_executable_name() {
+    use std::ffi::OsString;
+    use std::os::unix::{ffi::OsStringExt, fs::symlink};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    struct Directory(PathBuf);
+    impl Drop for Directory {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    let directory = Directory(std::env::temp_dir().join(format!(
+        "rust-llama-hash-raw-{}-{}",
+        std::process::id(),
+        SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+    )));
+    fs::create_dir(&directory.0).unwrap();
+    let document =
+        json::parse(&fs::read_to_string(fixtures().join("raw-unix-arguments.json")).unwrap())
+            .unwrap();
+    for input in document.get("inputs").and_then(Value::as_array).unwrap() {
+        let name = unhex(input.get("name_hex").and_then(Value::as_str).unwrap());
+        assert!(!name.iter().any(|byte| matches!(byte, b'/' | b'\\' | 0)));
+        let contents = if let Some(source) = input.get("source").and_then(Value::as_str) {
+            assert_eq!(source, "all-types.gguf");
+            fs::read(fixtures().join(source)).unwrap()
+        } else {
+            unhex(input.get("bytes_hex").and_then(Value::as_str).unwrap())
+        };
+        fs::write(directory.0.join(OsString::from_vec(name)), contents).unwrap();
+    }
+    let original_executable = PathBuf::from(env!("CARGO_BIN_EXE_llama-gguf-hash"));
+    let alias = directory.0.join(OsString::from_vec(b"hash-\xff".to_vec()));
+    symlink(&original_executable, &alias).unwrap();
+    let cases = document.get("cases").and_then(Value::as_array).unwrap();
+    assert_eq!(cases.len(), 7);
+    for (index, case) in cases.iter().enumerate() {
+        let arguments: Vec<_> = case
+            .get("args_hex")
+            .and_then(Value::as_array)
+            .unwrap()
+            .iter()
+            .map(|arg| OsString::from_vec(unhex(arg.as_str().unwrap())))
+            .collect();
+        let executable = if case
+            .get("raw_executable_alias")
+            .and_then(Value::as_bool)
+            .unwrap()
+        {
+            &alias
+        } else {
+            &original_executable
+        };
+        let output = Command::new(executable)
+            .args(arguments)
+            .current_dir(&directory.0)
+            .output()
+            .unwrap();
+        assert_eq!(
+            output.status.code().map(i64::from),
+            case.get("exit").and_then(Value::as_i64),
+            "case {index}"
+        );
+        for (stream, field) in [
+            (&output.stdout, "stdout_hex"),
+            (&output.stderr, "stderr_hex"),
+        ] {
+            assert_eq!(
+                replace(stream, executable.as_os_str().as_encoded_bytes(), b"<EXE>"),
+                unhex(case.get(field).and_then(Value::as_str).unwrap()),
+                "case {index}: {field}"
+            );
+        }
+    }
+}
+
+#[test]
+fn manifest_directory_retains_the_native_open_and_read_distinction() {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let folder = std::env::temp_dir().join(format!(
+        "rust-llama-hash-directory-{}-{}",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir(&folder).unwrap();
+    fs::create_dir(folder.join("manifest-dir")).unwrap();
+    let document =
+        json::parse(&fs::read_to_string(fixtures().join("directory-manifest.json")).unwrap())
+            .unwrap();
+    let profile = if cfg!(windows) {
+        "windows-msvc"
+    } else {
+        "linux-gnu"
+    };
+    let expected = document.get("profiles").unwrap().get(profile).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_llama-gguf-hash"))
+        .args(["--check", "manifest-dir"])
+        .arg(fixtures().join("all-types.gguf"))
+        .current_dir(&folder)
+        .output()
+        .unwrap();
+    fs::remove_dir_all(folder).unwrap();
+    assert_eq!(
+        output.status.code().map(i64::from),
+        expected.get("exit_code").and_then(Value::as_i64)
+    );
+    assert_eq!(
+        output.stdout,
+        unhex(expected.get("stdout_hex").and_then(Value::as_str).unwrap())
+    );
+    assert_eq!(
+        output.stderr,
+        unhex(expected.get("stderr_hex").and_then(Value::as_str).unwrap())
+    );
+}
+
+#[test]
+fn manifest_c_whitespace_and_native_text_mode_match_original() {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    struct Directory(PathBuf);
+    impl Drop for Directory {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    let folder = Directory(std::env::temp_dir().join(format!(
+        "rust-llama-hash-manifest-text-{}-{}",
+        std::process::id(),
+        SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+    )));
+    fs::create_dir(&folder.0).unwrap();
+    fs::copy(
+        fixtures().join("all-types.gguf"),
+        folder.0.join("all-types.gguf"),
+    )
+    .unwrap();
+    let document =
+        json::parse(&fs::read_to_string(fixtures().join("manifest-native-text.json")).unwrap())
+            .unwrap();
+    let profile = if cfg!(windows) {
+        "windows-msvc"
+    } else {
+        "linux-gnu"
+    };
+    let cases = document
+        .get("profiles")
+        .unwrap()
+        .get(profile)
+        .unwrap()
+        .get("cases")
+        .and_then(Value::as_array)
+        .unwrap();
+    assert_eq!(cases.len(), 5);
+    for case in cases {
+        let name = case.get("manifest").and_then(Value::as_str).unwrap();
+        assert!(!name.contains(['/', '\\']));
+        fs::write(
+            folder.0.join(name),
+            unhex(case.get("manifest_hex").and_then(Value::as_str).unwrap()),
+        )
+        .unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_llama-gguf-hash"))
+            .args(["--check", name, "all-types.gguf"])
+            .current_dir(&folder.0)
+            .output()
+            .unwrap();
+        assert_eq!(
+            output.status.code().map(i64::from),
+            case.get("exit_code").and_then(Value::as_i64),
+            "{name}"
+        );
+        assert_eq!(
+            output.stdout,
+            unhex(case.get("stdout_hex").and_then(Value::as_str).unwrap()),
+            "{name}"
+        );
+        assert_eq!(
+            output.stderr,
+            unhex(case.get("stderr_hex").and_then(Value::as_str).unwrap()),
+            "{name}"
+        );
+    }
+}

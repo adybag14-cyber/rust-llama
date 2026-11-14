@@ -42,6 +42,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut gpu_mib: Option<usize> = None;
     let mut embedding_options = EmbeddingOptions::default();
     let mut load_options = LoadOptions::default();
+    let mut compact = false;
+    let mut initial_weight_bytes = None;
     let mut args = std::env::args_os().skip(1);
     while let Some(arg) = args.next() {
         let arg = arg
@@ -50,7 +52,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         match arg {
             "--help" | "-h" => {
                 println!(
-                    "Rust llama-server\n\nUsage: llama-server [--model PATH.gguf] [--bind 127.0.0.1:8080]\n                    [--api-key KEY] [--allow-origin ORIGIN]\n                    [--max-connections N] [--max-generations N]\n                    [--ctx-size N] [--max-weight-mib N]\n                    [--backend cpu|cuda] [--device N] [--max-gpu-mib N]\n                    [--embeddings] [--pooling model|none|mean|cls|last]\n                    [--embd-normalize N] [--max-embedding-inputs N]\n\n--model / -m loads an explicitly supported GGUF with the Rust runtime.\n--backend defaults to cpu; cuda uses a persistent worker for supported dense Llama/Qwen2/Qwen3.\nCUDA supports F32/F16/Q4_0/Q8_0 matrices and F32 KV; unsupported formats fail at startup.\n--device selects the CUDA ordinal (default 0); --max-gpu-mib bounds requested buffers (default 8192).\nCUDA permits one active request and caps --max-generations to 1; excess requests receive HTTP 429.\nCUDA embeddings, model offload splitting and continuous batching remain unimplemented.\nLoad failures stop startup; unsupported model features are reported explicitly.\n--ctx-size / -c bounds the context (default 1024, capped at the training context).\n--max-weight-mib bounds the decoded F32 weight cache (default 2048 MiB).\nPacked weights and runtime state are additional allocations, outside that weight budget.\nWithout --model, health and generation report HTTP 503.\nGeneration supports temperature, explicit u32 seed, token limit and stop strings.\nAn omitted seed is 0; the ambient-random seed sentinel is not implemented.\n--embeddings enables embedding routes on supported models.\nPooled embeddings use normalization 2 (Euclidean) by default; unpooled vectors remain raw.\nNative routes preserve token-level vectors; /v1/embeddings requires pooling.\nThe server stays running until stdin receives 'quit' or the process exits.\nTLS and the full original protocol/CLI surface are not yet implemented."
+                    "Rust llama-server\n\nUsage: llama-server [--model PATH.gguf] [--bind 127.0.0.1:8080]\n                    [--api-key KEY] [--allow-origin ORIGIN]\n                    [--max-connections N] [--max-generations N]\n                    [--ctx-size N] [--max-weight-mib N]\n                    [--compact-weights] [--max-initial-weight-mib N]\n                    [--backend cpu|cuda] [--device N] [--max-gpu-mib N]\n                    [--embeddings] [--pooling model|none|mean|cls|last]\n                    [--embd-normalize N] [--max-embedding-inputs N]\n\n--model / -m loads an explicitly supported GGUF with the Rust runtime.\n--backend defaults to cpu; cuda uses a persistent worker for supported dense Llama/Qwen2/Qwen3.\nCUDA supports F32/F16/Q4_0/Q8_0 matrices and F32 KV; unsupported formats fail at startup.\n--device selects the CUDA ordinal (default 0); --max-gpu-mib bounds requested buffers (default 8192).\nCUDA permits one active request and caps --max-generations to 1; excess requests receive HTTP 429.\nCUDA embeddings, model offload splitting and continuous batching remain unimplemented.\nLoad failures stop startup; unsupported model features are reported explicitly.\n--ctx-size / -c bounds the context (default 1024, capped at the training context).\n--max-weight-mib bounds the logical decoded F32 weight size (default 2048 MiB).\n--compact-weights selects CPU Gemma/Gemma2 packed storage, with a separate initial retained tensor budget.\n--max-initial-weight-mib sets that compact budget (default 2048 MiB); requires --compact-weights.\nThe decoded-size budget excludes packed storage; the compact initial budget covers retained tensor payload.\nTokenizer, KV state and temporary allocations are additional; neither budget is a process memory limit.\nWithout --model, health and generation report HTTP 503.\nGeneration supports temperature, explicit u32 seed, token limit and stop strings.\nAn omitted seed is 0; the ambient-random seed sentinel is not implemented.\n--embeddings enables embedding routes on supported models.\nPooled embeddings use normalization 2 (Euclidean) by default; unpooled vectors remain raw.\nNative routes preserve token-level vectors; /v1/embeddings requires pooling.\nThe server stays running until stdin receives 'quit' or the process exits.\nTLS and the full original protocol/CLI surface are not yet implemented."
                 );
                 return Ok(());
             }
@@ -59,6 +61,24 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     return Err("--model may be supplied only once".into());
                 }
                 model_path = Some(PathBuf::from(next_value(&mut args, arg)?));
+            }
+            "--compact-weights" => {
+                if compact {
+                    return Err("--compact-weights may be supplied only once".into());
+                }
+                compact = true;
+            }
+            "--max-initial-weight-mib" => {
+                if initial_weight_bytes.is_some() {
+                    return Err("--max-initial-weight-mib may be supplied only once".into());
+                }
+                initial_weight_bytes = Some(
+                    text_value(&mut args, arg)?
+                        .parse::<usize>()?
+                        .checked_mul(1024 * 1024)
+                        .filter(|&bytes| bytes != 0)
+                        .ok_or("compact initial weight budget must be positive and fit usize")?,
+                );
             }
             "--backend" => {
                 if backend.is_some() {
@@ -138,6 +158,15 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     if embeddings && model_path.is_none() {
         return Err("--embeddings requires --model".into());
     }
+    if initial_weight_bytes.is_some() && !compact {
+        return Err("--max-initial-weight-mib requires --compact-weights".into());
+    }
+    if compact && (backend != "cpu" || embeddings) {
+        return Err("--compact-weights requires CPU text generation".into());
+    }
+    if compact && model_path.is_none() {
+        return Err("--compact-weights requires --model".into());
+    }
     let provider: Arc<dyn InferenceProvider> = match model_path {
         Some(path) if backend == "cuda" => {
             let options = CudaOptions {
@@ -158,7 +187,15 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             Arc::new(provider)
         }
         Some(path) => {
-            let mut provider = RuntimeProvider::load_with_options(&path, &load_options)?;
+            let mut provider = if compact {
+                RuntimeProvider::from_model(llama_inference::Model::load_compact_gemma(
+                    &path,
+                    &load_options,
+                    initial_weight_bytes.unwrap_or(2048 * 1024 * 1024),
+                )?)
+            } else {
+                RuntimeProvider::load_with_options(&path, &load_options)?
+            };
             if embeddings {
                 provider = provider.with_embeddings(embedding_options)?;
             }

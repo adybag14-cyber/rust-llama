@@ -1,0 +1,103 @@
+{
+  "status": "passed",
+  "head": "2cda80f2678bd52b10897e538c38532006bb3f01",
+  "source_manifest_sha256": "49e2e0b2f80aef8a4c4ef432f4fdb409bed4d7ec7b24240077ebd9e073799eaa",
+  "steps": [
+    {
+      "name": "format-check",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "fmt",
+        "--check",
+        "-p",
+        "rust-llama-cli",
+        "-p",
+        "llama-server"
+      ],
+      "exit_code": 0,
+      "seconds": 1.359
+    },
+    {
+      "name": "digest-units",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-digest",
+        "-p",
+        "llama-conformance",
+        "--lib"
+      ],
+      "exit_code": 0,
+      "seconds": 0.831
+    },
+    {
+      "name": "native-hash",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "rust-llama-cli",
+        "--test",
+        "gguf_hash_native",
+        "--",
+        "--nocapture"
+      ],
+      "exit_code": 0,
+      "seconds": 8.326
+    },
+    {
+      "name": "compact-app-options",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "rust-llama-cli",
+        "-p",
+        "llama-server",
+        "--test",
+        "compact_cli",
+        "--",
+        "--nocapture"
+      ],
+      "exit_code": 0,
+      "seconds": 2.494
+    },
+    {
+      "name": "clippy",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "clippy",
+        "--offline",
+        "--locked",
+        "-p",
+        "rust-llama-cli",
+        "-p",
+        "llama-server",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit_code": 0,
+      "seconds": 6.12
+    }
+  ],
+  "post_test_wrapper_correction": {
+    "stage": "post-test Git inventory wrapper",
+    "exit_code": 128,
+    "reason": "The Windows-owned worktree .git file contains a Windows absolute gitdir. GNU git cannot resolve that path.",
+    "correction": "Use the separately captured Windows tracked-source inventory, then hash every listed source locally in GNU. All hashes agree. No product check was rerun or omitted."
+  },
+  "binaries": {
+    "/home/tdamre/rust-llama-hash-evening-target/debug/llama-gguf-hash": "471d467c7195f51bd4fc0d600772f99bc9cf6d7b84226e5f0f0acfc77992f617",
+    "/home/tdamre/rust-llama-hash-evening-target/debug/rust-llama": "6ec2ea9f45f99f67c91a49abbd4ffe00c26322e3eb3543e321fff894b6d3befb",
+    "/home/tdamre/rust-llama-hash-evening-target/debug/llama-server": "3c9b20c169262db67d50e546d5d602ecab184b99534d883e3ecc80067388888c"
+  }
+}

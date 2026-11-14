@@ -1,0 +1,110 @@
+{
+  "status": "passed",
+  "head": "2cda80f2678bd52b10897e538c38532006bb3f01",
+  "source_manifest_sha256": "49e2e0b2f80aef8a4c4ef432f4fdb409bed4d7ec7b24240077ebd9e073799eaa",
+  "steps": [
+    {
+      "name": "format",
+      "argv": [
+        "cargo",
+        "fmt",
+        "-p",
+        "rust-llama-cli",
+        "-p",
+        "llama-server"
+      ],
+      "exit_code": 0,
+      "seconds": 0.552
+    },
+    {
+      "name": "format-check",
+      "argv": [
+        "cargo",
+        "fmt",
+        "--check",
+        "-p",
+        "rust-llama-cli",
+        "-p",
+        "llama-server"
+      ],
+      "exit_code": 0,
+      "seconds": 0.247
+    },
+    {
+      "name": "digest-units",
+      "argv": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-digest",
+        "-p",
+        "llama-conformance",
+        "--lib"
+      ],
+      "exit_code": 0,
+      "seconds": 0.302
+    },
+    {
+      "name": "native-hash",
+      "argv": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "rust-llama-cli",
+        "--test",
+        "gguf_hash_native",
+        "--",
+        "--nocapture"
+      ],
+      "exit_code": 0,
+      "seconds": 8.514
+    },
+    {
+      "name": "compact-app-options",
+      "argv": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "rust-llama-cli",
+        "-p",
+        "llama-server",
+        "--test",
+        "compact_cli",
+        "--",
+        "--nocapture"
+      ],
+      "exit_code": 0,
+      "seconds": 2.341
+    },
+    {
+      "name": "clippy",
+      "argv": [
+        "cargo",
+        "clippy",
+        "--offline",
+        "--locked",
+        "-p",
+        "rust-llama-cli",
+        "-p",
+        "llama-server",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit_code": 0,
+      "seconds": 3.837
+    }
+  ],
+  "binaries": {
+    "C:\\Users\\adyba\\rust-llama-worktrees\\tools-evening-20261114\\target\\debug\\llama-gguf-hash.exe": "402c7ea3117d1e9feb932ae6e2abaddda52930de2f54d2e0484d2a0c37e1a247",
+    "C:\\Users\\adyba\\rust-llama-worktrees\\tools-evening-20261114\\target\\debug\\rust-llama.exe": "bd16a7c403ed6ad96df58d1ab804cd0b10d10a8f90125ee289c38765465121a0",
+    "C:\\Users\\adyba\\rust-llama-worktrees\\tools-evening-20261114\\target\\debug\\llama-server.exe": "7c99966eacba7619b3f6a706f40b47bf4b3698cab7f4b2b1e94178b349f1e04c"
+  }
+}

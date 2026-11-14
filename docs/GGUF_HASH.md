@@ -41,7 +41,9 @@ hyphens. Extra arguments after that filename are ignored. The original parser
 advertises `-h` and `-c` but only enters its option loop for `--`, so those
 short forms remain filenames. Use `--help` and `--check`.
 
-Manifest fields are whitespace-separated, byte-sensitive and case-sensitive.
+Manifest fields use C-locale whitespace (including vertical tab and form feed),
+are byte-sensitive and case-sensitive. On Windows, the first Ctrl-Z byte ends
+the text-mode input, matching the original `ifstream`; Unix retains that byte.
 The first matching duplicate entry wins; trailing fields are ignored.
 Without an explicit algorithm, selection prefers SHA-256, SHA-1, XXH64 and
 then UUID. A manifest listing at least one recognized algorithm is accepted
@@ -73,7 +75,17 @@ Source quirks are preserved rather than silently changing established IDs:
 | 5 | Manifest cannot be opened |
 
 Missing or malformed models return a diagnostic and code 1 instead of
-reproducing the original unchecked null-context abort. Manifest input is
+reproducing the original unchecked null-context abort. Native OS paths are
+retained. On the measured Windows ACP-1252 profile, the original crashes when
+opening an existing non-ASCII filename such as `café.gguf`. Rust opens that
+path and emits its UTF-8 label. Accepted non-ASCII manifest paths also emit
+UTF-8 labels, whereas the original emits active-code-page bytes (measured as
+ACP-1252 for `café.txt`). These native-path and output-encoding extensions
+are explicit differences; exact Windows byte parity is limited to ASCII path
+labels. No parity is claimed for the aborted original model invocation. Unix path and argument
+bytes, including unknown long options, are preserved without lossy text
+conversion. A directory manifest reports an open failure on Windows (5) and unknown
+format after a successful open on Linux (4). Manifest input is
 bounded to 32 MiB and one million lines. Overflowing aggregate SHA bit counts
 are rejected before streaming. These are explicit safety boundaries.
 
@@ -81,7 +93,11 @@ are rejected before streaming. These are explicit safety boundaries.
 
 The committed corpus was captured from unmodified frozen Windows MSVC and
 Linux GNU executables and their separately built original GGML libraries.
-Both original captures agree for all 144 requests. The Rust executable
+Both original captures agree for the original 144 shared requests. Six
+additional cases per host cover manifest directories, C whitespace and native
+text-mode EOF; platform-specific outputs are retained. Seven additional
+GNU-only cases exercise raw non-UTF-8 arguments, model/manifest paths and
+executable names. The complete corpora contain 150 Windows and 157 GNU cases. The Rust executable
 replays their complete stdout, stderr and exit codes. Only the original
 Windows CRT newline conversion and executable argv[0] are normalized.
 

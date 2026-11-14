@@ -1,0 +1,26 @@
+import pathlib,subprocess,os,json,time,hashlib,sys
+root=pathlib.Path(r'C:\Users\adyba\rust-llama-worktrees\tools-evening-20261114')
+base=pathlib.Path(r'C:\Users\adyba\rust-llama-reference\continue-20261114-evening\integration')
+out=base/'root-focused-msvc-v1';out.mkdir(parents=True,exist_ok=False)
+env=os.environ.copy();env.update({'CARGO_BUILD_JOBS':'2','RUST_TEST_THREADS':'2'})
+steps=[]
+def run(name,args,limit=1200):
+ start=time.time();p=subprocess.run(args,cwd=root,env=env,capture_output=True,timeout=limit)
+ (out/(name+'.stdout.log')).write_bytes(p.stdout);(out/(name+'.stderr.log')).write_bytes(p.stderr)
+ rec={'name':name,'argv':args,'exit_code':p.returncode,'seconds':round(time.time()-start,3)};steps.append(rec);print(json.dumps(rec),flush=True)
+ (out/'steps.json').write_text(json.dumps(steps,indent=2)+'\n',newline='\n')
+ if p.returncode: print(p.stderr.decode(errors='replace')[-4000:],flush=True);raise SystemExit(p.returncode)
+run('format',['cargo','fmt','-p','rust-llama-cli','-p','llama-server'],120)
+p=root/'crates/cli/src/main.rs';p.write_bytes(p.read_bytes().replace(b'\r\n',b'\n').replace(b'\n',b'\r\n'))
+run('format-check',['cargo','fmt','--check','-p','rust-llama-cli','-p','llama-server'],120)
+run('digest-units',['cargo','test','--offline','--locked','-p','llama-digest','-p','llama-conformance','--lib'])
+run('native-hash',['cargo','test','--offline','--locked','-p','rust-llama-cli','--test','gguf_hash_native','--','--nocapture'])
+run('compact-app-options',['cargo','test','--offline','--locked','-p','rust-llama-cli','-p','llama-server','--test','compact_cli','--','--nocapture'])
+run('clippy',['cargo','clippy','--offline','--locked','-p','rust-llama-cli','-p','llama-server','--all-targets','--','-D','warnings'])
+files=subprocess.run(['git','ls-files','-z'],cwd=root,capture_output=True,check=True).stdout.decode().split('\0')
+source={p:hashlib.sha256((root/p).read_bytes()).hexdigest() for p in files if p and ((p.endswith('.rs') and p.startswith('crates/')) or p.endswith('Cargo.toml') or p=='Cargo.lock')}
+for p in ['crates/cli/tests/compact_cli.rs','crates/llama-server/tests/compact_cli.rs']:
+ source[p]=hashlib.sha256((root/p).read_bytes()).hexdigest()
+(out/'source-sha256.json').write_text(json.dumps(source,indent=2,sort_keys=True)+'\n',newline='\n')
+report={'status':'passed','head':subprocess.run(['git','rev-parse','HEAD'],cwd=root,capture_output=True,text=True,check=True).stdout.strip(),'source_manifest_sha256':hashlib.sha256((out/'source-sha256.json').read_bytes()).hexdigest(),'steps':steps,'binaries':{str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in [root/'target/debug/llama-gguf-hash.exe',root/'target/debug/rust-llama.exe',root/'target/debug/llama-server.exe']}}
+(out/'report.json').write_text(json.dumps(report,indent=2)+'\n',newline='\n');print(json.dumps(report),flush=True)

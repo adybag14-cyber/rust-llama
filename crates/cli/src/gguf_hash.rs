@@ -60,11 +60,9 @@ enum Action {
 }
 
 fn usage(out: &mut impl Write, executable: &OsStr) -> io::Result<()> {
-    writeln!(
-        out,
-        "\nusage: {} [options] GGUF_IN\n\nHash a GGUF file\noptions:",
-        executable.to_string_lossy()
-    )?;
+    out.write_all(b"\nusage: ")?;
+    out.write_all(executable.as_encoded_bytes())?;
+    writeln!(out, " [options] GGUF_IN\n\nHash a GGUF file\noptions:")?;
     for line in [
         "  -h, --help              show this help message and exit",
         "      --xxh64             use xxh64 hash",
@@ -80,39 +78,42 @@ fn usage(out: &mut impl Write, executable: &OsStr) -> io::Result<()> {
     writeln!(out)
 }
 
-fn parse(args: &[OsString]) -> Result<Action, String> {
+fn parse(args: &[OsString]) -> Result<Action, Vec<u8>> {
     let mut options = Options::default();
     let mut index = 0;
     // Preserve the source parser's long-option-only loop and ignored trailing
     // arguments. Its advertised -h/-c forms are actually interpreted as paths.
     while let Some(raw) = args
         .get(index)
-        .and_then(|s| s.to_str())
-        .filter(|s| s.starts_with("--"))
+        .map(|s| s.as_encoded_bytes())
+        .filter(|s| s.starts_with(b"--"))
     {
-        let arg = raw.replace('_', "-");
-        match arg.as_str() {
-            "--help" => return Ok(Action::Help),
-            "--xxh64" => options.enabled[0] = true,
-            "--sha1" => options.enabled[1] = true,
-            "--sha256" => options.enabled[2] = true,
-            "--uuid" => options.enabled[3] = true,
-            "--all" => options.enabled[..3].fill(true),
-            "--no-layer" => options.no_layer = true,
-            "--check" => {
+        let arg: Vec<u8> = raw
+            .iter()
+            .map(|&byte| if byte == b'_' { b'-' } else { byte })
+            .collect();
+        match arg.as_slice() {
+            b"--help" => return Ok(Action::Help),
+            b"--xxh64" => options.enabled[0] = true,
+            b"--sha1" => options.enabled[1] = true,
+            b"--sha256" => options.enabled[2] = true,
+            b"--uuid" => options.enabled[3] = true,
+            b"--all" => options.enabled[..3].fill(true),
+            b"--no-layer" => options.no_layer = true,
+            b"--check" => {
                 index += 1;
-                let path = args
-                    .get(index)
-                    .ok_or_else(|| format!("error: invalid parameter for argument:{arg}"))?;
+                let path = args.get(index).ok_or_else(|| {
+                    [b"error: invalid parameter for argument:".as_slice(), &arg].concat()
+                })?;
                 options.manifest = (!path.is_empty()).then(|| PathBuf::from(path));
             }
-            _ => return Err(format!("error: unknown argument: {arg}")),
+            _ => return Err([b"error: unknown argument: ".as_slice(), &arg].concat()),
         }
         index += 1;
     }
     options.input = args
         .get(index)
-        .ok_or_else(|| "error: bad arguments".to_string())?
+        .ok_or_else(|| b"error: bad arguments".to_vec())?
         .into();
     Ok(Action::Hash(options))
 }
@@ -123,10 +124,25 @@ struct Manifest {
 }
 impl Manifest {
     fn read(file: File) -> io::Result<Self> {
+        // On Unix an ifstream can open a directory, but its getline loop yields
+        // no fields. Preserve the original unknown-format result after a
+        // successful open; platforms that reject open keep exit code five.
+        if file.metadata()?.is_dir() {
+            return Ok(Self {
+                present: [false; 4],
+                entries: BTreeMap::new(),
+            });
+        }
         let mut bytes = Vec::new();
         file.take(MANIFEST_LIMIT + 1).read_to_end(&mut bytes)?;
         if bytes.len() as u64 > MANIFEST_LIMIT {
             return Err(io::Error::other("manifest exceeds the 32 MiB limit"));
+        }
+        // The frozen Windows ifstream opens in text mode: the first Ctrl-Z
+        // terminates its input. Unix streams retain that byte as ordinary data.
+        #[cfg(windows)]
+        if let Some(end) = bytes.iter().position(|&byte| byte == 0x1a) {
+            bytes.truncate(end);
         }
         let mut result = Self {
             present: [false; 4],
@@ -137,7 +153,7 @@ impl Manifest {
                 return Err(io::Error::other("manifest exceeds the row limit"));
             }
             let mut fields = line
-                .split(u8::is_ascii_whitespace)
+                .split(|byte| matches!(*byte, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r'))
                 .filter(|field| !field.is_empty());
             if let Some(algorithm) = fields.next().and_then(Algorithm::parse) {
                 result.present[algorithm.index()] = true;
@@ -492,7 +508,8 @@ fn main() -> ExitCode {
     let action = match parse(&args) {
         Ok(action) => action,
         Err(message) => {
-            let _ = writeln!(err, "{message}");
+            let _ = err.write_all(&message);
+            let _ = err.write_all(b"\n");
             let _ = usage(&mut out, &executable);
             return ExitCode::FAILURE;
         }

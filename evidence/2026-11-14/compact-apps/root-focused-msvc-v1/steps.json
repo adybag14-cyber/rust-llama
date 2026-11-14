@@ -1,0 +1,100 @@
+[
+  {
+    "name": "format",
+    "argv": [
+      "cargo",
+      "fmt",
+      "-p",
+      "rust-llama-cli",
+      "-p",
+      "llama-server"
+    ],
+    "exit_code": 0,
+    "seconds": 0.552
+  },
+  {
+    "name": "format-check",
+    "argv": [
+      "cargo",
+      "fmt",
+      "--check",
+      "-p",
+      "rust-llama-cli",
+      "-p",
+      "llama-server"
+    ],
+    "exit_code": 0,
+    "seconds": 0.247
+  },
+  {
+    "name": "digest-units",
+    "argv": [
+      "cargo",
+      "test",
+      "--offline",
+      "--locked",
+      "-p",
+      "llama-digest",
+      "-p",
+      "llama-conformance",
+      "--lib"
+    ],
+    "exit_code": 0,
+    "seconds": 0.302
+  },
+  {
+    "name": "native-hash",
+    "argv": [
+      "cargo",
+      "test",
+      "--offline",
+      "--locked",
+      "-p",
+      "rust-llama-cli",
+      "--test",
+      "gguf_hash_native",
+      "--",
+      "--nocapture"
+    ],
+    "exit_code": 0,
+    "seconds": 8.514
+  },
+  {
+    "name": "compact-app-options",
+    "argv": [
+      "cargo",
+      "test",
+      "--offline",
+      "--locked",
+      "-p",
+      "rust-llama-cli",
+      "-p",
+      "llama-server",
+      "--test",
+      "compact_cli",
+      "--",
+      "--nocapture"
+    ],
+    "exit_code": 0,
+    "seconds": 2.341
+  },
+  {
+    "name": "clippy",
+    "argv": [
+      "cargo",
+      "clippy",
+      "--offline",
+      "--locked",
+      "-p",
+      "rust-llama-cli",
+      "-p",
+      "llama-server",
+      "--all-targets",
+      "--",
+      "-D",
+      "warnings"
+    ],
+    "exit_code": 0,
+    "seconds": 3.837
+  }
+]

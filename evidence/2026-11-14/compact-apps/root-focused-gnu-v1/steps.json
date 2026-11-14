@@ -1,0 +1,87 @@
+[
+  {
+    "name": "format-check",
+    "argv": [
+      "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+      "fmt",
+      "--check",
+      "-p",
+      "rust-llama-cli",
+      "-p",
+      "llama-server"
+    ],
+    "exit_code": 0,
+    "seconds": 1.359
+  },
+  {
+    "name": "digest-units",
+    "argv": [
+      "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+      "test",
+      "--offline",
+      "--locked",
+      "-p",
+      "llama-digest",
+      "-p",
+      "llama-conformance",
+      "--lib"
+    ],
+    "exit_code": 0,
+    "seconds": 0.831
+  },
+  {
+    "name": "native-hash",
+    "argv": [
+      "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+      "test",
+      "--offline",
+      "--locked",
+      "-p",
+      "rust-llama-cli",
+      "--test",
+      "gguf_hash_native",
+      "--",
+      "--nocapture"
+    ],
+    "exit_code": 0,
+    "seconds": 8.326
+  },
+  {
+    "name": "compact-app-options",
+    "argv": [
+      "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+      "test",
+      "--offline",
+      "--locked",
+      "-p",
+      "rust-llama-cli",
+      "-p",
+      "llama-server",
+      "--test",
+      "compact_cli",
+      "--",
+      "--nocapture"
+    ],
+    "exit_code": 0,
+    "seconds": 2.494
+  },
+  {
+    "name": "clippy",
+    "argv": [
+      "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+      "clippy",
+      "--offline",
+      "--locked",
+      "-p",
+      "rust-llama-cli",
+      "-p",
+      "llama-server",
+      "--all-targets",
+      "--",
+      "-D",
+      "warnings"
+    ],
+    "exit_code": 0,
+    "seconds": 6.12
+  }
+]

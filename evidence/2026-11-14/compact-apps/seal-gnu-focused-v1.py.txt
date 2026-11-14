@@ -1,0 +1,22 @@
+import pathlib,json,hashlib,subprocess,time
+base=pathlib.Path('/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/integration')
+root=pathlib.Path('/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114')
+out=base/'root-focused-gnu-v1'
+windows=base/'root-focused-msvc-v1'
+source=json.loads((windows/'source-sha256.json').read_text())
+for path,sha in source.items():
+ assert hashlib.sha256((root/path).read_bytes()).hexdigest()==sha,('source changed',path)
+original=(out/'steps.json').read_bytes();steps=json.loads(original)
+assert len(steps)==5 and all(x['exit_code']==0 for x in steps)
+(out/'source-sha256.json').write_bytes((windows/'source-sha256.json').read_bytes())
+binding_failure={'stage':'post-test Git inventory wrapper','exit_code':128,'reason':'The Windows-owned worktree .git file contains a Windows absolute gitdir. GNU git cannot resolve that path.','correction':'Use the separately captured Windows tracked-source inventory, then hash every listed source locally in GNU. All hashes agree. No product check was rerun or omitted.'}
+(out/'preserved-wrapper-failure.json').write_text(json.dumps(binding_failure,indent=2)+'\n')
+win=json.loads((windows/'report.json').read_text())
+binaries=[pathlib.Path('/home/tdamre/rust-llama-hash-evening-target/debug')/n for n in ['llama-gguf-hash','rust-llama','llama-server']]
+report={'status':'passed','head':win['head'],'source_manifest_sha256':hashlib.sha256((out/'source-sha256.json').read_bytes()).hexdigest(),'steps':steps,'post_test_wrapper_correction':binding_failure,'binaries':{str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in binaries}}
+(out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
+print(json.dumps({'status':'passed','head':report['head'],'verified_source_files':len(source),'product_checks':len(steps)}),flush=True)
+args=['/usr/bin/python3',str(base/'replay-compact-apps.py'),'--root',str(root),'--binary-dir',str(binaries[0].parent),'--output',str(base/'compact-app-gnu-debug-v1'),'--profile','gnu','--revision',report['head']+' plus root-focused-gnu-v1/source-sha256.json']
+p=subprocess.run(args,cwd=root,capture_output=True,timeout=300)
+(out/'compact-app-replay.stdout.log').write_bytes(p.stdout);(out/'compact-app-replay.stderr.log').write_bytes(p.stderr)
+print(p.stdout.decode());print(p.stderr.decode());raise SystemExit(p.returncode)
