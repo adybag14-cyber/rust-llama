@@ -684,3 +684,186 @@ fn gemma_swa_and_physical_padding_after_position_256_match_original() {
     }
     print_metrics("positions through 259, sliding windows 3 and 257", &metrics);
 }
+
+fn runtime_gemma_matrices(
+    native: &llama_model_runtime::GemmaModel,
+) -> Vec<&llama_model_runtime::Matrix> {
+    use llama_model_runtime::GemmaQkv;
+    let weights = native.weights();
+    let mut matrices = vec![&weights.token_embedding];
+    for layer in &weights.layers {
+        match &layer.qkv {
+            GemmaQkv::Separate {
+                query, key, value, ..
+            } => matrices.extend([query, key, value]),
+            GemmaQkv::Fused { projection, .. } => matrices.push(projection),
+        }
+        matrices.extend([&layer.attention_output, &layer.gate, &layer.up, &layer.down]);
+    }
+    matrices
+}
+
+#[test]
+fn gemma_compact_weights_preserve_frozen_outputs_fingerprints_and_cross_storage_state() {
+    let corpus = Corpus::new();
+    let reference = document(
+        source_profile("tiny-msvc-reference.json", "tiny-gnu-reference.json"),
+        source_profile(
+            "7bd964b8e482bb5500328674df77912e501750e79e6c2d821a9fccae462a435a",
+            "2104f5986d7222377cc8cb2c580cbf0b623928aa6e633eda1b61cdacab39a56f",
+        ),
+    );
+    let data = values(&reference);
+    let mut metrics = Metrics::default();
+    let mut accepted = 0;
+    for case in corpus.cases() {
+        if string(field(case, "rust_scope")) != "supported" {
+            continue;
+        }
+        let name = string(field(case, "name"));
+        let native = array(field(&reference, "cases"))
+            .iter()
+            .find(|c| string(field(c, "name")) == name)
+            .unwrap();
+        let paths = corpus.paths(case);
+        let files = if boolean(field(case, "explicit")) {
+            GgufSet::open_splits(&paths).unwrap()
+        } else {
+            GgufSet::open(&paths[0]).unwrap()
+        };
+        let compact = Model::load_compact_gemma_from_gguf(
+            files,
+            &LoadOptions {
+                context_length: 64,
+                ..Default::default()
+            },
+            64 * 1024 * 1024,
+        )
+        .unwrap();
+        let eager = corpus.load(case).unwrap();
+        let compact_runtime = compact.runtime_model().unwrap();
+        let eager_runtime = eager.runtime_model().unwrap();
+        assert_eq!(
+            compact_runtime.fingerprint(),
+            eager_runtime.fingerprint(),
+            "{name}"
+        );
+        let llama_model_runtime::Model::Gemma(compact_native) = compact_runtime.as_ref() else {
+            unreachable!()
+        };
+        let llama_model_runtime::Model::Gemma(eager_native) = eager_runtime.as_ref() else {
+            unreachable!()
+        };
+        let compact_weights = runtime_gemma_matrices(compact_native);
+        let eager_weights = runtime_gemma_matrices(eager_native);
+        assert_eq!(compact_weights.len(), eager_weights.len());
+        let before: usize = compact_weights
+            .iter()
+            .map(|m| m.owned_bytes().unwrap())
+            .sum();
+        let eager_bytes: usize = eager_weights.iter().map(|m| m.owned_bytes().unwrap()).sum();
+        assert!(before <= eager_bytes, "{name}");
+        for (compact, eager) in compact_weights.iter().zip(eager_weights) {
+            assert_eq!(*compact, eager, "{name}");
+            assert_eq!(
+                compact.has_decoded_values(),
+                compact.packed_bytes().is_none(),
+                "{name}"
+            );
+        }
+        let mut eager_context =
+            Context::new(eager_runtime.clone(), ContextOptions::default()).unwrap();
+        eager_context
+            .decode_batch(&[BatchToken::token(0, 0, 1), BatchToken::token(0, 1, 2)])
+            .unwrap();
+        let state = eager_context.save_state().unwrap();
+        let mut compact_context =
+            Context::new(compact_runtime.clone(), ContextOptions::default()).unwrap();
+        compact_context.restore_state(&state).unwrap();
+        assert_eq!(
+            compact_context
+                .decode_batch(&[BatchToken::token(0, 2, 3)])
+                .unwrap(),
+            eager_context
+                .decode_batch(&[BatchToken::token(0, 2, 3)])
+                .unwrap(),
+            "{name}",
+        );
+        check_model(
+            &compact,
+            field(native, "reference"),
+            &data,
+            name,
+            &mut metrics,
+        );
+        assert_eq!(
+            compact_weights
+                .iter()
+                .map(|m| m.owned_bytes().unwrap())
+                .sum::<usize>(),
+            before,
+            "{name}"
+        );
+        assert!(
+            compact_weights
+                .iter()
+                .all(|m| m.has_decoded_values() == m.packed_bytes().is_none()),
+            "{name}"
+        );
+        accepted += 1;
+    }
+    assert_eq!(accepted, 57);
+    print_metrics(
+        "57 compact variants, native rows and eager state identity",
+        &metrics,
+    );
+}
+
+#[test]
+fn gemma_compact_initial_and_decoded_weight_limits_are_independent() {
+    let corpus = Corpus::new();
+    for name in ["gemma-q4-k", "gemma2-q4-k"] {
+        let path = corpus.paths(corpus.case(name)).remove(0);
+        let files = GgufSet::open(&path).unwrap();
+        let packed: usize = files
+            .tensors()
+            .iter()
+            .map(|t| usize::try_from(t.byte_len).unwrap())
+            .sum();
+        let decoded = usize::try_from(files.tensor_elements()).unwrap() * 4;
+        assert!(decoded > packed * 4);
+        let options = LoadOptions {
+            max_decoded_weight_bytes: decoded,
+            context_length: 64,
+        };
+        assert!(matches!(
+            Model::load_compact_gemma(&path, &options, packed - 1),
+            Err(Error::Invalid(message)) if message.contains("compact model requires")
+        ));
+        assert!(matches!(
+            Model::load_compact_gemma(&path, &LoadOptions { max_decoded_weight_bytes: decoded - 1, ..options.clone() }, packed),
+            Err(Error::Invalid(message)) if message.contains("decoded model requires")
+        ));
+        assert!(matches!(
+            Model::load_compact_gemma(&path, &options, 0),
+            Err(Error::Invalid(_))
+        ));
+        let model = Model::load_compact_gemma(&path, &options, packed).unwrap();
+        assert_eq!(model.decoded_weight_bytes(), decoded);
+        assert_eq!(model.context_length(), 64);
+        assert_eq!(
+            model.logits_for_tokens(&[1, 2, 3]).unwrap(),
+            corpus
+                .load(corpus.case(name))
+                .unwrap()
+                .logits_for_tokens(&[1, 2, 3])
+                .unwrap()
+        );
+    }
+    let llama =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/ffi/native-context-model.gguf");
+    assert!(matches!(
+        Model::load_compact_gemma(llama, &LoadOptions::default(), 64 * 1024 * 1024),
+        Err(Error::Unsupported(message)) if message.contains("requires Gemma")
+    ));
+}

@@ -126,6 +126,16 @@ pub(super) fn matrix(
     rows: usize,
     cols: usize,
 ) -> Result<Matrix> {
+    matrix_with_storage(g, used, name, rows, cols, false)
+}
+pub(super) fn matrix_with_storage(
+    g: &mut GgufSet,
+    used: &mut BTreeSet<String>,
+    name: &str,
+    rows: usize,
+    cols: usize,
+    compact: bool,
+) -> Result<Matrix> {
     let t = g
         .tensor(name)
         .ok_or_else(|| Error::Invalid(format!("missing tensor {name}")))?;
@@ -150,7 +160,11 @@ pub(super) fn matrix(
             return Err(unsupported("big-endian packed matrix arithmetic"));
         }
     }
-    Ok(Matrix::from_quantized(rows, cols, dtype, bytes)?)
+    Ok(if compact {
+        Matrix::from_quantized_compact(rows, cols, dtype, bytes)?
+    } else {
+        Matrix::from_quantized(rows, cols, dtype, bytes)?
+    })
 }
 pub(super) fn bias(
     g: &mut GgufSet,
@@ -237,6 +251,45 @@ fn validate_options(options: &LoadOptions) -> Result<()> {
         ));
     }
     Ok(())
+}
+
+pub(crate) fn load_compact_gemma(
+    path: &Path,
+    options: &LoadOptions,
+    max_initial_weight_bytes: usize,
+) -> Result<Model> {
+    validate_options(options)?;
+    load_compact_gemma_files(
+        GgufSet::open(path)?,
+        path,
+        options,
+        max_initial_weight_bytes,
+    )
+}
+pub(crate) fn load_compact_gemma_files(
+    g: GgufSet,
+    path: &Path,
+    options: &LoadOptions,
+    max_initial_weight_bytes: usize,
+) -> Result<Model> {
+    validate_options(options)?;
+    if max_initial_weight_bytes == 0 {
+        return Err(Error::Invalid(
+            "compact weight budget must be nonzero".into(),
+        ));
+    }
+    let m = g.metadata();
+    let architecture = m
+        .get("general.architecture")
+        .and_then(Value::as_str)
+        .ok_or_else(|| Error::Invalid("missing general.architecture".into()))?;
+    shared_metadata(m, architecture)?;
+    if !matches!(architecture, "gemma" | "gemma2") {
+        return Err(unsupported(
+            "compact model loading currently requires Gemma or Gemma2",
+        ));
+    }
+    crate::gemma_loader::load_storage(g, path, options, Some(max_initial_weight_bytes))
 }
 
 pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result<Model> {

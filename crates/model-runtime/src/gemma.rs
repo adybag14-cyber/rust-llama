@@ -232,7 +232,7 @@ impl GemmaQkv {
             _ => None,
         }
     }
-    fn fingerprint(&self, hash: &mut Fingerprint) {
+    fn fingerprint(&self, hash: &mut Fingerprint) -> Result<()> {
         let (biases, matrices) = match self {
             Self::Separate {
                 query,
@@ -263,7 +263,7 @@ impl GemmaQkv {
             }
         };
         for matrix in matrices {
-            hash.matrix(matrix);
+            hash.try_matrix(matrix)?;
         }
         for bias in biases {
             hash.usize(usize::from(bias.is_some()));
@@ -271,6 +271,7 @@ impl GemmaQkv {
                 hash.floats(bias);
             }
         }
+        Ok(())
     }
 }
 
@@ -350,7 +351,7 @@ impl GemmaModel {
             weights,
             fingerprint: 0,
         };
-        result.fingerprint = result.calculate_fingerprint();
+        result.fingerprint = result.calculate_fingerprint()?;
         Ok(result)
     }
     pub fn config(&self) -> &GemmaConfig {
@@ -390,7 +391,7 @@ impl GemmaModel {
                 vocabulary: self.config.vocabulary,
             });
         }
-        Ok(self.weights.token_embedding.row(token as usize)?.to_vec())
+        self.weights.token_embedding.row_owned(token as usize)
     }
     pub(crate) fn step(
         &self,
@@ -504,7 +505,7 @@ impl GemmaModel {
         math::finite(&logits, "Gemma logits")?;
         Ok((embedding, logits))
     }
-    fn calculate_fingerprint(&self) -> u64 {
+    fn calculate_fingerprint(&self) -> Result<u64> {
         let mut hash = Fingerprint::new();
         hash.bytes(b"gemma-dense-neox-v1");
         let c = &self.config;
@@ -521,7 +522,7 @@ impl GemmaModel {
             hash.usize(value);
         }
         hash.floats(&[c.rms_epsilon, c.rope_base]);
-        hash.matrix(&self.weights.token_embedding);
+        hash.try_matrix(&self.weights.token_embedding)?;
         hash.floats(&self.weights.output_norm);
         hash.usize(usize::from(c.second_generation.is_some()));
         if let Some(g2) = &c.second_generation {
@@ -537,7 +538,7 @@ impl GemmaModel {
         }
         for layer in &self.weights.layers {
             hash.floats(&layer.attention_norm);
-            layer.qkv.fingerprint(&mut hash);
+            layer.qkv.fingerprint(&mut hash)?;
             hash.floats(&layer.feed_forward_norm);
             for norm in [&layer.attention_post_norm, &layer.feed_forward_post_norm]
                 .into_iter()
@@ -546,10 +547,10 @@ impl GemmaModel {
                 hash.floats(norm);
             }
             for matrix in [&layer.attention_output, &layer.gate, &layer.up, &layer.down] {
-                hash.matrix(matrix);
+                hash.try_matrix(matrix)?;
             }
         }
-        hash.finish()
+        Ok(hash.finish())
     }
 }
 

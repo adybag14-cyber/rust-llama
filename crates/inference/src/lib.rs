@@ -175,6 +175,28 @@ impl Model {
         let path = files.primary_path().to_path_buf();
         loader::load_files(files, &path, options)
     }
+    /// Opt in to compact Gemma/Gemma2 packed weights without changing other
+    /// architecture loaders or the eager defaults. The separate initial budget
+    /// bounds retained tensor payload, excluding tokenizer/cache/temporary data.
+    /// The usual decoded F32 budget still bounds the full logical weight size:
+    /// explicit runtime Matrix::values()/row() calls can materialize that cache.
+    /// Generation and embedding gathers keep compact matrices unmaterialized.
+    pub fn load_compact_gemma(
+        path: impl AsRef<Path>,
+        options: &LoadOptions,
+        max_initial_weight_bytes: usize,
+    ) -> Result<Self> {
+        loader::load_compact_gemma(path.as_ref(), options, max_initial_weight_bytes)
+    }
+    /// The compact path for a checked GGUF set, including explicit split lists.
+    pub fn load_compact_gemma_from_gguf(
+        files: llama_gguf::GgufSet,
+        options: &LoadOptions,
+        max_initial_weight_bytes: usize,
+    ) -> Result<Self> {
+        let path = files.primary_path().to_path_buf();
+        loader::load_compact_gemma_files(files, &path, options, max_initial_weight_bytes)
+    }
     pub fn model_id(&self) -> &str {
         &self.id
     }

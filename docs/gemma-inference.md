@@ -29,6 +29,29 @@ The F32 KV cache retains all positions. Sliding attention masks old entries with
 
 The loader checks layer limits, dimensions, head grouping, metadata types, positive RMS epsilon, positive finite soft caps and rotary bases, tensor consumption, and decoded-weight budgets. Supported rotary metadata selects ordinary unscaled full-head NeoX rotation. Explicit errors cover partial or scaled rotation, unequal key/value head widths, per-layer head/FFN arrays, noncausal execution, pooled embedding output, experts, active non-F32 normalization/bias vectors, and extra unimplemented tensors. High-level capacity is capped at the training context.
 
+## Optional compact loading
+
+The ordinary factories keep their eager storage behavior. `Model::load_compact_gemma(path, &options, max_initial_weight_bytes)` explicitly selects compact Gemma/Gemma2 storage. `load_compact_gemma_from_gguf` accepts an already checked GGUF set, including explicit splits. Other architectures return an explicit unsupported error through these factories.
+
+Both budgets are enforced before weights are read. `LoadOptions::max_decoded_weight_bytes` still limits the full logical F32 weight size. The separate initial budget limits retained tensor payload: original packed matrix bytes and decoded vector/F32 weights. One-row matrices are conservatively charged at their F32 size. These are tensor budgets, not whole-process RSS limits; tokenizer data, context/cache state, scratch, object headers, and allocator overhead are additional.
+
+```rust
+let model = llama_inference::Model::load_compact_gemma(
+    "gemma.gguf",
+    &llama_inference::LoadOptions {
+        max_decoded_weight_bytes: 16 * 1024 * 1024 * 1024,
+        context_length: 512,
+    },
+    2 * 1024 * 1024 * 1024,
+)?;
+```
+
+Compact matrices validate every decoded element with at most 256 KiB of scratch. Matrix multiplication calls the existing native packed kernels with unchanged numerical order. Gemma embedding gathers decode only the requested row; its fingerprint streams the same F32 element bytes and packed identity as eager storage. Generation and state operations leave these full decoded caches unmaterialized. Existing eager constructors and other architecture loaders retain their previous behavior.
+
+Explicit `Matrix::values()` and borrowed `row()` access can materialize and retain the full decoded matrix. Use `row_owned()` for a bounded embedding gather or `try_values_with_budget()` for fallible full-cache access with a supplied byte limit. Concurrent full-cache requests share one initialization. A failed full allocation is cached, and packed execution remains available. `owned_bytes()` includes any successfully materialized F32 cache as well as packed payload. Callers must allow the logical decoded budget in addition to retained packed bytes if they choose full-cache access.
+
+The compact acceptance test repeats all 57 executable original variants: 3,591 rows, 1,158,408 bitwise-equal floats, and 684 exact greedy IDs per measured profile. It verifies eager/compact fingerprints, state restore across storage modes, initial and logical decoded budget boundaries, and unchanged compact storage after generation. Together with the original corpus and padding checks, seven Gemma tests compare 8,874 rows, 2,763,504 floats, and 1,377 greedy IDs on each profile. Four additional matrix unit tests cover all admitted native storage formats, nonzero representative weights, nonfinite and malformed inputs, explicit cache budgets, fallible clones, and concurrent cache access. All 38 model-runtime unit tests pass on MSVC and GNU. Evidence for this focused storage change is in `evidence/2026-11-14/gemma-compact`; pretrained memory measurements remain a separate acceptance step.
+
 ## Independent fixtures
 
 The original GGUF writer and scalar quantizers create the synthetic inputs. Separate MSVC and GNU captures execute the original C API with one CPU worker, F32 KV, and flash attention disabled. Their expected values are captured independently of Rust and stored losslessly as little-endian F32, with whole-row deduplication. Source, executable, library, input, driver, and output identities are recorded in `fixtures/inference/gemma/provenance.json` and `padding-provenance.json`.
@@ -49,7 +72,7 @@ cargo test --offline --locked -p llama-inference --test gemma --release -- --noc
 
 The comparison budget is fixed at `2e-4 + 2e-5 * abs(expected)`. On the measured x86-64 MSVC and GNU profiles, tests additionally require bitwise F32 equality. Token IDs and token piece bytes require exact equality on every profile.
 
-Each measured host compares 5,283 rows, 1,605,096 floating-point values, and 693 greedy IDs across the two corpora. Every compared float is bitwise equal, with maximum absolute error zero. Five ordinary tests also cover capacity/token/resource boundaries, explicit-embedding equivalence, checkpoint restore, sequence fork/truncate, cancellation rollback, model fingerprint identity, and nonfinite-output rollback. Debug and optimized runs both pass on each measured host.
+Each measured host compares 5,283 rows, 1,605,096 floating-point values, and 693 greedy IDs across the two corpora. Every compared float is bitwise equal, with maximum absolute error zero. Five original ordinary tests also cover capacity/token/resource boundaries, explicit-embedding equivalence, checkpoint restore, sequence fork/truncate, cancellation rollback, model fingerprint identity, and nonfinite-output rollback. The original five tests pass in debug and optimized builds on each measured host.
 
 These fixtures establish the listed dense CPU graph and loader behavior. The synthetic inputs do not establish pretrained model quality. Native C context admission, GPU execution, flash attention, long-context pretrained quality, and independent Gemma adapter conformance remain separate requirements. The model registry describes the executable slices without claiming full-family completion.
 

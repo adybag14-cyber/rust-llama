@@ -351,6 +351,26 @@ impl Fingerprint {
             self.bytes(bytes);
         }
     }
+    /// Hash the same F32 element stream and packed identity without filling a
+    /// compact matrix's decoded cache. Fallible scratch allocation is explicit.
+    pub fn try_matrix(&mut self, matrix: &Matrix) -> Result<()> {
+        self.usize(matrix.rows());
+        self.usize(matrix.cols());
+        self.usize(matrix.rows() * matrix.cols());
+        matrix.for_each_decoded_chunk(|values| {
+            for value in values {
+                self.bytes(&value.to_bits().to_le_bytes());
+            }
+            Ok(())
+        })?;
+        if let Some((dtype, bytes)) = matrix.storage_identity() {
+            self.bytes(b"packed-matvec-v1");
+            self.bytes(&dtype.to_le_bytes());
+            self.usize(bytes.len());
+            self.bytes(bytes);
+        }
+        Ok(())
+    }
     pub fn finish(self) -> u64 {
         self.0
     }

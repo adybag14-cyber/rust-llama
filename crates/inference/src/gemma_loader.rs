@@ -1,6 +1,7 @@
 //! Native dense Gemma GGUF graph loading.
 use crate::loader::{
-    bias, details, float, matrix, require_causal, require_unscaled_rope, uint, unsupported, vector,
+    bias, details, float, matrix_with_storage, require_causal, require_unscaled_rope, uint,
+    unsupported, vector,
 };
 use crate::{Error, Executor, LoadOptions, Model, Result};
 use llama_gguf::{GgufSet, Value};
@@ -92,7 +93,51 @@ fn validate_active_vector_storage(g: &GgufSet, layers: usize, second: bool) -> R
     Ok(())
 }
 
-pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result<Model> {
+pub(super) fn load(g: GgufSet, path: &Path, options: &LoadOptions) -> Result<Model> {
+    load_storage(g, path, options, None)
+}
+pub(super) fn load_storage(
+    mut g: GgufSet,
+    path: &Path,
+    options: &LoadOptions,
+    max_initial_weight_bytes: Option<usize>,
+) -> Result<Model> {
+    if let Some(budget) = max_initial_weight_bytes {
+        let mut required = 0usize;
+        for tensor in g.tensors() {
+            // Actual matrices retain their file payload. A one-row matrix is
+            // conservatively charged its full F32 size, as are all vectors.
+            let bytes = if tensor.dimensions.get(1).is_some_and(|rows| *rows > 1) {
+                usize::try_from(tensor.byte_len)
+                    .map_err(|_| Error::Invalid("packed tensor byte count overflow".into()))?
+            } else {
+                tensor
+                    .elements()?
+                    .checked_mul(4)
+                    .ok_or_else(|| Error::Invalid("decoded vector byte count overflow".into()))?
+            };
+            required = required
+                .checked_add(bytes)
+                .ok_or_else(|| Error::Invalid("compact model byte count overflow".into()))?;
+        }
+        if required > budget {
+            return Err(Error::Invalid(format!(
+                "compact model requires {required} initial weight bytes, exceeding budget {budget}"
+            )));
+        }
+    }
+    let matrix =
+        |g: &mut GgufSet, used: &mut BTreeSet<String>, name: &str, rows: usize, cols: usize| {
+            matrix_with_storage(
+                g,
+                used,
+                name,
+                rows,
+                cols,
+                max_initial_weight_bytes.is_some(),
+            )
+        };
+
     let metadata = g.metadata();
     let arch = metadata
         .get("general.architecture")
