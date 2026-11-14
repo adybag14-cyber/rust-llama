@@ -132,7 +132,10 @@ pub(crate) fn pooling_metadata(
     budget: &mut JsonBudget,
     out: &mut Metadata,
 ) -> Result<()> {
-    if !matches!(config.family, Architecture::Qwen2 | Architecture::Qwen3) {
+    if !matches!(
+        config.family,
+        Architecture::Qwen2 | Architecture::Qwen3 | Architecture::Bert
+    ) {
         return Ok(());
     }
     let modules = source
@@ -141,9 +144,18 @@ pub(crate) fn pooling_metadata(
         .transpose()?;
     let mut selected = None;
     if let Some(modules) = modules {
-        let modules = modules.as_array().ok_or(Error::Invalid(
-            "sentence-transformer modules must be an array",
-        ))?;
+        let modules = match &modules {
+            Json::Array(values) => values.as_slice(),
+            // The original iterates this JSON value. Empty dictionaries and
+            // strings therefore perform no iterations and use the fallback.
+            Json::Object(value) if value.is_empty() => &[],
+            Json::Text(value) if value.as_str() == Some("") => &[],
+            _ => {
+                return Err(Error::Invalid(
+                    "sentence-transformer modules are not iterable objects",
+                ));
+            }
+        };
         for module in modules {
             let module = object(module)?;
             let kind = text(
@@ -152,11 +164,14 @@ pub(crate) fn pooling_metadata(
                     .ok_or(Error::Invalid("module type is absent"))?,
             )?;
             if kind.ends_with("Pooling") {
-                selected = Some(string(text(
-                    module
-                        .get("path")
-                        .ok_or(Error::Invalid("pooling module path is absent"))?,
-                )?)?);
+                let path = module
+                    .get("path")
+                    .ok_or(Error::Invalid("pooling module path is absent"))?;
+                selected = if matches!(path, Json::Null) {
+                    None
+                } else {
+                    Some(string(text(path)?)?)
+                };
                 break;
             }
         }

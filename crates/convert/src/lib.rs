@@ -3,6 +3,8 @@
 #![deny(unsafe_code)]
 
 mod authorship;
+mod bert;
+mod bert_tables;
 mod bloom;
 mod bloom_tables;
 pub mod codec;
@@ -20,6 +22,8 @@ mod hf_bpe;
 mod hf_probe;
 mod hf_schema;
 mod hf_unicode;
+mod hf_wordpiece;
+mod hf_wordpiece_data;
 mod model_card;
 mod names;
 mod phi;
@@ -229,3 +233,6 @@ mod hf_bloom_reference;
 
 #[cfg(test)]
 mod hf_falcon_reference;
+
+#[cfg(test)]
+mod hf_bert_reference;

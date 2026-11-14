@@ -23,6 +23,7 @@ pub(crate) enum Architecture {
     Phi3,
     Gemma,
     Gemma2,
+    Bert,
 }
 impl Architecture {
     pub fn name(self) -> &'static str {
@@ -40,6 +41,7 @@ impl Architecture {
             Self::Phi3 => "phi3",
             Self::Gemma => "gemma",
             Self::Gemma2 => "gemma2",
+            Self::Bert => "bert",
         }
     }
     pub fn tensor_names(self) -> &'static [crate::frozen::TensorName] {
@@ -57,6 +59,7 @@ impl Architecture {
             Self::Phi3 => crate::phi_tables::PHI3_TENSOR_NAMES,
             Self::Gemma => crate::gemma_tables::GEMMA_TENSOR_NAMES,
             Self::Gemma2 => crate::gemma_tables::GEMMA2_TENSOR_NAMES,
+            Self::Bert => crate::bert_tables::BERT_TENSOR_NAMES,
         }
     }
 }
@@ -69,13 +72,30 @@ pub(crate) struct Config {
     pub architecture: String,
     pub family: Architecture,
     pub layers: usize,
+    pub profile: crate::codec::SourceProfile,
 }
 impl Config {
+    #[cfg(test)]
     pub fn new(
         raw: Json,
         input_path: &str,
         budget: &mut JsonBudget,
         limits: &Limits,
+    ) -> Result<Self> {
+        Self::new_with_profile(
+            raw,
+            input_path,
+            budget,
+            limits,
+            crate::codec::SourceProfile::current(),
+        )
+    }
+    pub fn new_with_profile(
+        raw: Json,
+        input_path: &str,
+        budget: &mut JsonBudget,
+        limits: &Limits,
+        profile: crate::codec::SourceProfile,
     ) -> Result<Self> {
         let root = object(&raw)?;
         let model_type = optional_text(root.get("model_type"))?;
@@ -105,6 +125,7 @@ impl Config {
                     | "phi3"
                     | "gemma"
                     | "gemma2"
+                    | "bert"
             ) && AUTO_CONFIG_PATTERNS.contains(&name)
         }) {
             return Err(Error::Unsupported(
@@ -127,11 +148,12 @@ impl Config {
                     | "phi3"
                     | "gemma"
                     | "gemma2"
+                    | "bert"
             )
         );
         let mut head = None;
         if normalized {
-            normalized = auto_config_valid(root, selected)
+            normalized = auto_config_valid(root, selected, profile)
                 && (!matches!(selected, Some("qwen2" | "qwen3"))
                     || crate::qwen::valid_auto_config(root))
                 && (selected != Some("gpt_neox") || crate::gpt::valid_neox_config(root));
@@ -171,6 +193,7 @@ impl Config {
                         Some("phi3") => crate::phi_tables::PHI3_DEFAULTS,
                         Some("gemma") => crate::gemma_tables::GEMMA_DEFAULTS,
                         Some("gemma2") => crate::gemma_tables::GEMMA2_DEFAULTS,
+                        Some("bert") => crate::bert_tables::BERT_DEFAULTS,
                         _ => LLAMA_DEFAULTS,
                     }
                     .as_bytes(),
@@ -191,6 +214,7 @@ impl Config {
             architecture: String::new(),
             family: Architecture::Llama,
             layers: 0,
+            profile,
         };
         // This is the actual order of the source's config-key rewrites.
         for key in [
@@ -233,6 +257,7 @@ impl Config {
             "Starcoder2ForCausalLM" => Architecture::StarCoder2,
             "GemmaForCausalLM" => Architecture::Gemma,
             "Gemma2ForCausalLM" => Architecture::Gemma2,
+            "BertModel" | "BertForMaskedLM" | "BertForSequenceClassification" => Architecture::Bert,
             "PhiForCausalLM" => Architecture::Phi2,
             "Phi3ForCausalLM" | "Phi4ForCausalLMV" => Architecture::Phi3,
             _ => {
@@ -291,6 +316,7 @@ impl Config {
             Some("llama" | "phi3") => Ok("LlamaTokenizerFast"),
             Some("phi") => Ok("CodeGenTokenizerFast"),
             Some("gemma" | "gemma2") => Ok("GemmaTokenizerFast"),
+            Some("bert") => Ok("BertTokenizerFast"),
             Some("gpt2" | "gpt_bigcode" | "starcoder2") => Ok("GPT2TokenizerFast"),
             Some("gpt_neox") => Ok("GPTNeoXTokenizerFast"),
             Some("bloom") => Ok("BloomTokenizerFast"),
@@ -376,7 +402,7 @@ impl Config {
                     && present(self.root().get(key)).is_none()
                     || (!matches!(
                         self.root_value_model_type(),
-                        Some("starcoder2" | "gemma" | "gemma2")
+                        Some("starcoder2" | "gemma" | "gemma2" | "bert")
                     ) && matches!(self.root().get(key), Some(Json::Null))))
             {
                 return self.root().get("num_attention_heads").or_else(|| {
@@ -407,6 +433,9 @@ impl Config {
             value
         };
         Ok(Some(object(value)?))
+    }
+    pub(crate) fn normalized_key(&self, key: &str) -> Result<bool> {
+        Ok(self.defaults.is_some() && self.nested()?.is_none_or(|n| n.get(key).is_none()))
     }
     pub fn get(&self, key: &str) -> Result<Option<&Json>> {
         Ok(self
@@ -503,6 +532,9 @@ impl Config {
                 out.put(&name, value)?;
             }
         }
+        if self.family == Architecture::Bert {
+            out.boolean("bert.attention.causal", false)?;
+        }
         Ok(())
     }
     fn common_metadata(&self, out: &mut Metadata, output: OutputType) -> Result<()> {
@@ -548,6 +580,10 @@ impl Config {
             if let Some(value) = present(self.find(fields)?) {
                 if matches!(key, "llama.context_length" | "llama.embedding_length") {
                     out.json_uint(key, value)?;
+                } else if self.family == Architecture::Bert {
+                    if !matches!(value, Json::Object(v) if v.is_empty()) {
+                        crate::bloom::head_count(out, key, value)?;
+                    }
                 } else {
                     out.json_number_or_array(key, value)?;
                 }
@@ -693,17 +729,21 @@ fn first_architecture(value: &Json) -> Result<Option<&str>> {
         .ok_or(Error::Invalid("architectures must be an array"))?;
     values.first().map(text).transpose()
 }
-fn auto_config_valid(root: &Object, selected: Option<&str>) -> bool {
+fn auto_config_valid(
+    root: &Object,
+    selected: Option<&str>,
+    profile: crate::codec::SourceProfile,
+) -> bool {
     for key in ["label2id", "id2label"] {
         if present(root.get(key)).is_some_and(|v| v.as_object().is_none()) {
             return false;
         }
     }
     if let Some(value) = present(root.get("id2label")).and_then(Json::as_object) {
-        if value
-            .entries()
-            .any(|(k, _)| k.as_str().is_none_or(|s| s.trim().parse::<i64>().is_err()))
-        {
+        if value.entries().any(|(k, _)| {
+            k.as_str()
+                .is_none_or(|s| crate::hf_bpe::IndexKey::from_key(s, profile).is_err())
+        }) {
             return false;
         }
     } else if let Some(value) = present(root.get("num_labels"))
@@ -759,7 +799,7 @@ fn auto_config_valid(root: &Object, selected: Option<&str>) -> bool {
     if selected == Some("falcon") {
         return crate::falcon::valid_auto_config(root);
     }
-    if matches!(selected, Some("gpt2" | "bloom" | "gpt_bigcode")) {
+    if matches!(selected, Some("gpt2" | "bloom" | "gpt_bigcode" | "bert")) {
         // These classes do not validate a rotary configuration or head division.
         return true;
     }

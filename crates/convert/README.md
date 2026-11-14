@@ -1,6 +1,6 @@
 # Native dense HF to GGUF conversion
 
-`llama-convert` converts local Hugging Face dense Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Gemma and Gemma2 Safetensors checkpoints into the frozen converter's GGUF bytes. The library owns and bounds its inputs, plans the output before publication, and streams one output tensor at a time. The `convert-hf-to-gguf` binary exposes this implemented path.
+`llama-convert` converts local Hugging Face dense Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Gemma, Gemma2 and BERT Safetensors checkpoints into the frozen converter's GGUF bytes. The library owns and bounds its inputs, plans the output before publication, and streams one output tensor at a time. The `convert-hf-to-gguf` binary exposes this implemented path.
 
 The authority is the user-provided llama.cpp archive with SHA-256
 `2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122`.
@@ -31,12 +31,12 @@ convert-hf-to-gguf /path/to/model --outtype f16 --dry-run
 
 | Area | Implemented behavior |
 | --- | --- |
-| Architecture | `LlamaForCausalLM`, `LLaMAForCausalLM`, `LlamaModel`, `Qwen2ForCausalLM`, `Qwen2Model`, `Qwen3ForCausalLM`, `Qwen3Model`, `GPT2LMHeadModel`, `GPTNeoXForCausalLM`, `BloomForCausalLM`, `BloomModel`, `FalconForCausalLM` and `RWForCausalLM`; `GPTBigCodeForCausalLM` and `Starcoder2ForCausalLM`; `PhiForCausalLM`, `Phi3ForCausalLM` and the `Phi4ForCausalLMV` text path; `GemmaForCausalLM` and `Gemma2ForCausalLM`; dense text checkpoints |
+| Architecture | `LlamaForCausalLM`, `LLaMAForCausalLM`, `LlamaModel`, `Qwen2ForCausalLM`, `Qwen2Model`, `Qwen3ForCausalLM`, `Qwen3Model`, `GPT2LMHeadModel`, `GPTNeoXForCausalLM`, `BloomForCausalLM`, `BloomModel`, `FalconForCausalLM` and `RWForCausalLM`; `GPTBigCodeForCausalLM` and `Starcoder2ForCausalLM`; `PhiForCausalLM`, `Phi3ForCausalLM` and the `Phi4ForCausalLMV` text path; `GemmaForCausalLM` and `Gemma2ForCausalLM`; `BertModel`, `BertForMaskedLM` and `BertForSequenceClassification`; dense text checkpoints |
 | Inputs | Local Safetensors files and indexed shards selected by the frozen prefix/index/global-name rules, with retained file owners and bounded JSON parsing |
 | Output | Little-endian GGUF; `auto`, F32, F16, BF16, Q8_0, TQ1_0 and TQ2_0; source shape-dependent F16 fallback |
-| Tensor mapping | Frozen architecture-specific aliases, filtering and insertion order; Llama Q/K row permutation, Qwen unpermuted rows, Qwen3 Q/K norm tensors, GPT-2 Conv1D transposes, NeoX/BLOOM fused-QKV reordering, grouped Falcon QKV reordering, BLOOM name normalization, Gemma/Gemma2 norm offsets, and compatible QKV fusion including biases |
-| Metadata | Family-specific config defaults and supported nested text config; original metadata order and types; model-card YAML, generation configuration, special tokens, chat templates, naming and Qwen pooling sidecars |
-| Vocabulary | SentencePiece model vocabulary; reviewed Hugging Face BPE ingestion from local tokenizer JSON |
+| Tensor mapping | Frozen architecture-specific aliases, filtering and insertion order; Llama Q/K row permutation, Qwen unpermuted rows, Qwen3 Q/K norm tensors, GPT-2 Conv1D transposes, NeoX/BLOOM fused-QKV reordering, grouped Falcon QKV reordering, BLOOM name normalization, Gemma/Gemma2 norm offsets, BERT head/alias filtering, and compatible QKV fusion including biases |
+| Metadata | Family-specific config defaults and supported nested text config; original metadata order and types; model-card YAML, generation configuration, special tokens, chat templates, naming, Qwen/BERT pooling sidecars and source-defined BERT classifier labels |
+| Vocabulary | SentencePiece model vocabulary; reviewed Hugging Face BPE and BERT WordPiece ingestion from local tokenizer JSON; ordinary BERT `vocab.txt` fallback |
 | RoPE conversion | Metadata for source-supported configurations; generated Llama 3 F32 `rope_freqs.weight` and Phi-3 F32 long/short factors on the measured native source profiles |
 | Vocabulary-only output | Original unpadded metadata-only GGUF header |
 | Publication | Complete temporary file, flush, length verification and sync before rename into place |
@@ -51,7 +51,7 @@ A non-null sidecar tokenizer class takes precedence. An absent/null class uses t
 
 ## Deliberate boundaries
 
-These are thirteen dense architecture conversion paths in the larger port. Other architecture families, mixture-of-experts conversion, multimodal projectors, adapters, PyTorch pickle input, remote model acquisition, source prequantization layouts, big-endian output, output sharding, executable remote tokenizer code, and general upstream CLI option compatibility remain outside this crate's admitted path. The converter rejects these when selected; completion of this crate does not close the project's full conversion or release gates.
+These are fourteen dense architecture conversion paths in the larger port. Other architecture families, mixture-of-experts conversion, multimodal projectors, adapters, PyTorch pickle input, remote model acquisition, source prequantization layouts, big-endian output, output sharding, executable remote tokenizer code, and general upstream CLI option compatibility remain outside this crate's admitted path. The converter rejects these when selected; completion of this crate does not close the project's full conversion or release gates.
 
 Qwen HybridDNA tokenizers, InternS1 specialized vocabulary, reranker head extraction, the `linear.weight` embedding projection rewrite, Qwen mixture-of-experts and recurrent/Next/MTP variants remain outside the admitted dense path. Nested wrapper architectures retain their origin when checking these boundaries; a Qwen3 text config does not silently erase a reranker or InternS1 origin. Supported sentence-transformer sidecars select mean, CLS or last-token pooling with the frozen precedence. Conversion support for this metadata does not establish an embedding or reranking inference implementation.
 
@@ -72,6 +72,8 @@ StarCoder and StarCoder2 preserve the checkpoint's linear-weight orientation. St
 Phi-2 writes its separate affine-normalization and partial-RoPE metadata, including fixed KV-head/FFN rules and CodeGen tokenizer behavior. Phi-3 writes its RMS normalization, original context and sliding-window metadata; generates source LongRoPE factors; and follows its distinct SentencePiece overlay path. Only the exact GPT2Tokenizer class string selects Phi-3's GPT-2 branch. The independent corpus, unchanged Phi-2 pretrained acceptance and exact boundaries are in [PHI_HF_CONVERSION.md](../../docs/PHI_HF_CONVERSION.md).
 
 Gemma and Gemma2 preserve their separate metadata overrides, retained-half norm offset rounding, exact redundant-head filtering and required SentencePiece vocabulary. Gemma2 writes its soft caps and sliding window; Gemma's additional legacy special-vocabulary pass emits its EOT default/override. Their complete original output corpus, public tokenizer provenance and exact boundaries are in [GEMMA_HF_CONVERSION.md](../../docs/GEMMA_HF_CONVERSION.md).
+
+BERT preserves noncausal metadata, token types, absolute positions, source classifier-label rules, head filtering and sentence-transformer pooling metadata. Its bounded WordPiece path reproduces native normalization, pretokenization, greedy segmentation, added tokens and decoding, including ordinary local `vocab.txt` construction. The complete-file corpus and unchanged BGE checkpoint conversion plus exact embedding acceptance are in [BERT_HF_CONVERSION.md](../../docs/BERT_HF_CONVERSION.md). Other BERT subclasses remain outside this admitted path.
 
 ## Source-build profiles
 
@@ -103,7 +105,7 @@ Defaults are explicit and configurable through `Limits`:
 | Parsed protobuf fields | 4,000,000 |
 | Tokenizer work operations | 64,000,000 |
 | Transformer layers | 512 |
-| Nested BLOOM/Falcon/StarCoder/Gemma dimension-metadata arrays | 64 levels (fixed ingestion bound) |
+| Nested BLOOM/Falcon/StarCoder/Gemma/BERT dimension-metadata arrays | 64 levels (fixed ingestion bound) |
 
 Checkpoint headers, cumulative JSON nodes/text, path work, YAML events/depth/aliases, and GGUF metadata have additional independently configured limits. Size arithmetic is checked and heap reservation is fallible. Input tensors, prepared components, permutations and joined QKV buffers are charged before allocation. The working budget is conservative and cumulative for one output tensor; freeing an intermediate buffer does not refund its charge. It is not a process RSS, allocator, OS cache, wall-clock or total-file-system budget.
 
@@ -139,6 +141,8 @@ Ordinary `cargo test -p llama-convert --offline --locked` exercises the bundled 
 | --- | --- |
 | Complete Llama converter | 64 cases per native host: 57 accepted files totaling 8,091,032 exact bytes, and 7 original rejections |
 | Complete GPT-2/GPT-NeoX converter | 101 cases per native host: 77 accepted files totaling 143,810,730 exact bytes and 24 source rejections |
+| Complete BERT converter | 267 cases per native host: 173 accepted files totaling 112,964,056 exact bytes, 94 source rejections and 1,572 tensor-map queries; saved JSON and ordinary `vocab.txt` construction |
+| BERT WordPiece primitives / class | Every 1,112,064 Unicode scalar in five normalization modes, 9,840 contextual normalization requests, 61 backend configurations and 83 HF class configurations; 6,764 successful encoding requests plus independent decoding cases |
 | Complete Gemma/Gemma2 converter | 421 cases per native host: 339 accepted complete files totaling 45,474,704 exact bytes, 82 source rejections and 1,334 tensor-map queries; synthetic weights plus unchanged public Gemma tokenizer data |
 | Complete Phi-2/Phi-3 converter | 220 cases per native host: 168 accepted files totaling 143,520,895 exact bytes, 52 source rejections and 1,332 tensor-map queries; synthetic weights and official sidecars |
 | Complete StarCoder/StarCoder2 converter | 194 cases per native host: 163 accepted files totaling 357,723,535 exact bytes, 31 original rejections and 1,248 tensor-map lookups; synthetic weights and official sidecars |
@@ -175,8 +179,10 @@ The separate StarCoder ignored test uses the unchanged official bigcode/tiny_sta
 
 The separate Phi ignored test uses the unchanged official microsoft/phi-2 checkpoint at revision 810d367871c1d460086d9f82db8696f2e0a0fcd0. Set LLAMA_TEST_PHI2_HF to its pinned checkpoint directory and LLAMA_TEST_PHI2_OUTPUT_ROOT to a fresh output root. The phi_pretrained test checks all fourteen input hashes before and after conversion and three complete F16/Q8_0/auto files, totaling 14,084,232,576 bytes per native profile. Phi-3 official sidecar coverage is separate from unverified pretrained HF weight conversion.
 
+The separate BERT ignored tests use unchanged official `BAAI/bge-small-en-v1.5` at revision `5c38ec7c405ec4b44b94cc5a9bb96e735b38267a`. The source input directory must be named `public-bge-checkpoint`, because the original derives its generated model name from the basename. Set `LLAMA_TEST_BERT_HF` to that input and `LLAMA_TEST_BERT_HF_OUTPUT` to a fresh output directory. The conversion test checks all pinned files and three complete F16/Q8_0/auto outputs totaling 171,854,080 bytes. Set `LLAMA_TEST_CONVERTED_BERT` to the resulting F16 file for the exact embedding test: 13,056 F32 values, 25 token vectors and nine pooled vectors against the independent native runtime. Run the two `bert_pretrained` ignored tests individually, conversion first; [BERT_HF_CONVERSION.md](../../docs/BERT_HF_CONVERSION.md) gives the commands. The `llama-inference` edge is a workspace dev dependency used only by that acceptance test.
+
 Numerical checks compare exact bytes and F32 words, including signs and payloads of NaNs where the captured profile defines them. No approximate self-generated expected outputs replace the original references.
 
 ## Attribution
 
-Retain [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [METADATA_NOTICES.md](METADATA_NOTICES.md) [ROPE_NOTICES.md](ROPE_NOTICES.md) [BLOOM_NOTICES.md](BLOOM_NOTICES.md) [FALCON_NOTICES.md](FALCON_NOTICES.md) [STARCODER_NOTICES.md](STARCODER_NOTICES.md) [PHI_NOTICES.md](PHI_NOTICES.md) and [GEMMA_NOTICES.md](GEMMA_NOTICES.md). The reviewed YAML dependency cohort, archive/source hashes, resolved features and complete license texts live under `docs/dependencies` and `release/reviewed-dependencies.json`. The dependency audit rejects unreviewed identities, source replacement, feature drift, source-cache changes, native links and build scripts.
+Retain [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [METADATA_NOTICES.md](METADATA_NOTICES.md) [ROPE_NOTICES.md](ROPE_NOTICES.md) [BLOOM_NOTICES.md](BLOOM_NOTICES.md) [FALCON_NOTICES.md](FALCON_NOTICES.md) [STARCODER_NOTICES.md](STARCODER_NOTICES.md) [PHI_NOTICES.md](PHI_NOTICES.md) [GEMMA_NOTICES.md](GEMMA_NOTICES.md) and [BERT_NOTICES.md](BERT_NOTICES.md). The reviewed YAML dependency cohort, archive/source hashes, resolved features and complete license texts live under `docs/dependencies` and `release/reviewed-dependencies.json`. The dependency audit rejects unreviewed identities, source replacement, feature drift, source-cache changes, native links and build scripts.

@@ -87,6 +87,16 @@ fn reorder(values: &mut [Unit], scratch: &mut [Unit], work: &mut usize) -> Resul
 }
 
 pub(crate) fn normalize(input: &str, max_bytes: usize, work: &mut usize) -> Result<String> {
+    transform(input, max_bytes, work, true)
+}
+
+/// Canonical decomposition uses the same independently pinned Unicode tables
+/// and stable ordering as NFC, while retaining the decomposed scalar stream.
+pub(crate) fn decompose(input: &str, max_bytes: usize, work: &mut usize) -> Result<String> {
+    transform(input, max_bytes, work, false)
+}
+
+fn transform(input: &str, max_bytes: usize, work: &mut usize, recompose: bool) -> Result<String> {
     if input.len() > max_bytes {
         return Err(Error::Limit("HF NFC working bytes"));
     }
@@ -166,7 +176,7 @@ pub(crate) fn normalize(input: &str, max_bytes: usize, work: &mut usize) -> Resu
     let mut used = 0usize;
     let mut starter: Option<usize> = None;
     let mut previous_class = 0;
-    for index in 0..values.len() {
+    for index in 0..if recompose { values.len() } else { 0 } {
         charge(work, 1)?;
         let value = values[index];
         let composite = starter
@@ -182,6 +192,9 @@ pub(crate) fn normalize(input: &str, max_bytes: usize, work: &mut usize) -> Resu
             used += 1;
             previous_class = value.class;
         }
+    }
+    if !recompose {
+        used = values.len();
     }
     let output_bytes = values[..used].iter().try_fold(0usize, |n, value| {
         n.checked_add(value.ch.len_utf8())

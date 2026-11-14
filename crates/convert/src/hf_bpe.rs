@@ -22,7 +22,7 @@ const SPECIAL: &[&str] = &[
 ];
 
 #[derive(Debug)]
-enum IndexKey {
+pub(crate) enum IndexKey {
     Integer { negative: bool, digits: String },
     Float(f64),
 }
@@ -47,7 +47,7 @@ impl IndexKey {
             )),
         }
     }
-    fn from_key(value: &str, profile: SourceProfile) -> Result<Self> {
+    pub(crate) fn from_key(value: &str, profile: SourceProfile) -> Result<Self> {
         let value = crate::python_unicode::strip(value, profile)?;
         let (negative, input) = if let Some(value) = value.strip_prefix('-') {
             (true, value)
@@ -91,7 +91,7 @@ impl IndexKey {
         let order = a.len().cmp(&b.len()).then_with(|| a.cmp(b));
         if an { order.reverse() } else { order }
     }
-    fn cmp(&self, other: &Self) -> Ordering {
+    pub(crate) fn cmp(&self, other: &Self) -> Ordering {
         match (self, other) {
             (
                 Self::Integer {
@@ -201,11 +201,13 @@ pub(crate) fn prepare<'a>(
     let is_qwen2 = matches!(class, "Qwen2Tokenizer" | "Qwen2TokenizerFast");
     let is_neox = matches!(class, "GPTNeoXTokenizer" | "GPTNeoXTokenizerFast");
     let is_bloom = matches!(class, "BloomTokenizer" | "BloomTokenizerFast");
+    let is_bert = matches!(class, "BertTokenizer" | "BertTokenizerFast");
     if !is_llama
         && !is_gpt2
         && !is_qwen2
         && !is_neox
         && !is_bloom
+        && !is_bert
         && class != "PreTrainedTokenizerFast"
     {
         return Err(Error::Unsupported(
@@ -237,7 +239,12 @@ pub(crate) fn prepare<'a>(
             }
         }
     }
-    let mut backend = Backend::from_json(raw, limits)?;
+    let mut backend =
+        if is_bert || model_config.is_some_and(|c| c.family == crate::config::Architecture::Bert) {
+            Backend::from_bert_json(raw, limits)?
+        } else {
+            Backend::from_json(raw, limits)?
+        };
     backend.override_direct_prefix(config, is_llama, is_bloom)?;
     // Python class defaults are applied before legacy map overrides.
     let mut attributes: Vec<Vec<Added<'a>>> = Vec::new();
@@ -247,6 +254,15 @@ pub(crate) fn prepare<'a>(
         let default =
             if (is_qwen2 && matches!(index, 1 | 2 | 4)) || ((is_gpt2 || is_neox) && index < 3) {
                 Some("<|endoftext|>")
+            } else if is_bert {
+                match index {
+                    2 => Some("[UNK]"),
+                    3 => Some("[SEP]"),
+                    4 => Some("[PAD]"),
+                    5 => Some("[CLS]"),
+                    6 => Some("[MASK]"),
+                    _ => None,
+                }
             } else if is_llama || is_bloom {
                 match index {
                     0 => Some("<s>"),
@@ -411,6 +427,9 @@ pub(crate) fn prepare<'a>(
         }
     }
     backend.add_tokens(&updates)?;
+    if is_bert {
+        backend.override_bert_normalizer(root, config)?;
+    }
     if is_llama || is_neox {
         let enabled = |key: &str, default| config.and_then(|c| c.get(key)).map_or(default, truth);
         let resolve = |index: usize, enabled: bool| -> Result<Option<(&str, u32)>> {
@@ -461,6 +480,7 @@ pub(crate) fn write(
         root.get("model")
             .ok_or(Error::Invalid("tokenizer model is absent"))?,
     )?;
+    let bert = config.family == crate::config::Architecture::Bert;
     let gpt_family = matches!(
         config.family,
         crate::config::Architecture::Gpt2
@@ -471,6 +491,7 @@ pub(crate) fn write(
             | crate::config::Architecture::StarCoder2
             | crate::config::Architecture::Phi2
             | crate::config::Architecture::Phi3
+            | crate::config::Architecture::Bert
     );
     // These source subclasses directly use the GPT2 vocabulary routine,
     // whose native Tokenizers deserializer admits legacy untagged BPE.
@@ -595,7 +616,9 @@ pub(crate) fn write(
         for index in 0..bound {
             let token = backend.by_id.get(index).and_then(|v| *v);
             let Some(token) = token else {
-                tokens.push(Value::String(format!("[PAD{index}]").into_bytes()));
+                tokens.push(Value::String(
+                    format!("{}[PAD{index}]", if bert { "▁" } else { "" }).into_bytes(),
+                ));
                 types.push(Value::I32(5));
                 continue;
             };
@@ -623,13 +646,35 @@ pub(crate) fn write(
             if kind == 4 {
                 token = token.replace('▁', " ");
             }
+            if bert && kind != 3 {
+                token = if let Some(tail) = token.strip_prefix("##") {
+                    string(tail)?
+                } else {
+                    let mut prefixed = string("▁")?;
+                    prefixed
+                        .try_reserve(token.len())
+                        .map_err(|_| Error::Limit("BERT phantom-space token"))?;
+                    prefixed.push_str(&token);
+                    prefixed
+                };
+            }
             tokens.push(Value::String(token.into_bytes()));
             types.push(Value::I32(kind));
         }
-        out.string("tokenizer.ggml.model", "gpt2")?;
+        if bert {
+            out.uint(
+                "tokenizer.ggml.token_type_count",
+                config
+                    .get("type_vocab_size")?
+                    .map(crate::util::u32_value)
+                    .transpose()?
+                    .unwrap_or(1),
+            )?;
+        }
+        out.string("tokenizer.ggml.model", if bert { "bert" } else { "gpt2" })?;
         out.string("tokenizer.ggml.pre", kind)?;
         arrays(out, tokens, None, types)?;
-        Ok((None, true))
+        Ok((bert.then_some(bound), !bert))
     }
 }
 fn arrays(

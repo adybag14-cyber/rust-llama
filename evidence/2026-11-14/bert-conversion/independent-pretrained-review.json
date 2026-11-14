@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "reviewer": "/root/model_architectures",
+  "date_utc": "2026-11-14",
+  "scope": "Read-only independent review of BERT pretrained acceptance; no edits or builds in converter worktree.",
+  "test_source": "C:\\Users\\adyba\\rust-llama-worktrees\\convert-evening-20261114\\crates\\convert\\tests\\bert_pretrained.rs",
+  "manifest": "C:\\Users\\adyba\\rust-llama-worktrees\\convert-evening-20261114\\crates\\convert\\tests\\fixtures\\bert-conversion\\pretrained-reference.json",
+  "method": "Opened both newly captured frozen-native embedding reference files and historical inference fixtures; verified full-file SHA-256 against the manifest; required equal case counts, prompts, token IDs and per-case row counts; packed every token row and mean/first/last pooling row as little-endian F32 and required byte equality.",
+  "profiles": [
+    {
+      "host": "windows",
+      "native_sha256": "e7ed05f118d6469bc065c6c14d298e35328d3042d9cdc4568dbfa65e41b2a477",
+      "historical_sha256": "3ef1810174b8c73311a3510713ef0a852469e629fc8aa8673c899cb21a4e6f2b",
+      "cases": 3,
+      "compared_f32": 13056,
+      "bitwise_equal_f32": 13056
+    },
+    {
+      "host": "linux",
+      "native_sha256": "e76982bec684c46fd80a3d037cb23d0926bb8f1112d8cd2a64288eecadf25a0e",
+      "historical_sha256": "6a8b5264ee12fa4a66c84cb93178c7dcaecb01a87ae9fdd2ed9846b573b6f310",
+      "cases": 3,
+      "compared_f32": 13056,
+      "bitwise_equal_f32": 13056
+    }
+  ],
+  "observed_exit_code": 0,
+  "observed_stdout": "windows native and historical independent hashes valid; 13056 F32 words identical\nlinux native and historical independent hashes valid; 13056 F32 words identical\n",
+  "findings": []
+}

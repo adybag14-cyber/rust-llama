@@ -381,7 +381,9 @@ pub(crate) fn write(
     limits: &Limits,
     profile: SourceProfile,
 ) -> Result<()> {
-    let files = Files::load(source, budget)?;
+    let mut files = Files::load(source, budget)?;
+    let serialized_tokenizer = files.tokenizer.is_some();
+    crate::bert::fill_tokenizer(source, &mut files, config, budget, limits)?;
     if files.tokenizer.is_none() && source.read_optional("tekken.json")?.is_some() {
         return Err(Error::Unsupported("Mistral Tekken conversion vocabulary"));
     }
@@ -422,6 +424,7 @@ pub(crate) fn write(
                 | Architecture::StarCoder
                 | Architecture::StarCoder2
                 | Architecture::Phi2
+                | Architecture::Bert
         ) {
         None
     } else {
@@ -446,7 +449,7 @@ pub(crate) fn write(
     special::write(
         source,
         config.root(),
-        files.tokenizer.as_ref(),
+        files.tokenizer.as_ref().filter(|_| serialized_tokenizer),
         files.config.as_ref(),
         budget,
         out,
