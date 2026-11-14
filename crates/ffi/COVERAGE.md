@@ -2,10 +2,10 @@
 
 The frozen header declares 255 llama C functions, and the original DLL contains
 those 255 unmangled symbols. Its 39 additional mangled C++ exports are outside
-this public C-header inventory. The Rust library implements **247**, leaves
-**8 unexported**, and adds **4 diagnostic/layout extensions**. This is symbol
+this public C-header inventory. The Rust library implements **249**, leaves
+**6 unexported**, and adds **4 diagnostic/layout extensions**. This is symbol
 coverage; accepted configurations and behavioral limits remain in README.md,
-SAMPLERS.md, STATE.md, EXECUTION.md, SPLITS.md, ENUMS.md, METADATA.md, CHAT.md, BATCH_EXT.md, PERFORMANCE.md, CONTEXT_PERFORMANCE.md, FILE_POINTER.md, ADAPTERS.md, ENCODER.md and BACKEND_SAMPLING.md.
+SAMPLERS.md, STATE.md, EXECUTION.md, SPLITS.md, ENUMS.md, METADATA.md, CHAT.md, BATCH_EXT.md, PERFORMANCE.md, CONTEXT_PERFORMANCE.md, FILE_POINTER.md, ADAPTERS.md, ENCODER.md, BACKEND_SAMPLING.md and MODEL_SAVE.md.
 
 The context-performance and FILE-pointer checkpoint adds seven real exports.
 CONTEXT_PERFORMANCE.md records measured context timing, synchronization/reset
@@ -90,8 +90,14 @@ The context-sampling checkpoint adds eight exports with real Rust CPU prefix
 execution, source-defined CPU suffixes and context-owned sampled outputs.
 BACKEND_SAMPLING.md records supported stages, exact original MSVC/GNU accessor
 observations, per-sequence limits, checked attachment lifetimes and remaining
-backend-stage gaps. The debug/release PE and ELF inventory is 247 frozen
-exports plus four extensions; no absent API has a placeholder symbol.
+backend-stage gaps. That checkpoint's debug/release PE and ELF inventory was
+247 frozen exports plus four extensions; no absent API has a placeholder symbol.
+
+The model-save checkpoint adds `llama_model_save_to_file` and the unconditional
+`llama_opt_param_filter_all` callback helper, reaching 249 source exports.
+MODEL_SAVE.md records canonical metadata, owned streaming weights, complete-file
+original MSVC/GNU captures, bounded publication, and the frozen BERT/vocabulary
+exceptions. The optimizer/training runtime remains unexported.
 
 ## Implemented frozen exports
 
@@ -207,6 +213,7 @@ exports plus four extensions; no absent API has a placeholder symbol.
 | `llama_model_quantize_default_params` |
 | `llama_model_rope_freq_scale_train` |
 | `llama_model_rope_type` |
+| `llama_model_save_to_file` |
 | `llama_model_size` |
 | `llama_n_batch` |
 | `llama_n_ctx` |
@@ -222,6 +229,7 @@ exports plus four extensions; no absent API has a placeholder symbol.
 | `llama_n_ubatch` |
 | `llama_n_vocab` |
 | `llama_new_context_with_model` |
+| `llama_opt_param_filter_all` |
 | `llama_perf_context` |
 | `llama_perf_context_print` |
 | `llama_perf_context_reset` |
@@ -361,13 +369,11 @@ exports plus four extensions; no absent API has a placeholder symbol.
 | `llama_attach_threadpool` |
 | `llama_detach_threadpool` |
 | `llama_model_init_from_user` |
-| `llama_model_save_to_file` |
 | `llama_numa_init` |
 | `llama_opt_epoch` |
 | `llama_opt_init` |
-| `llama_opt_param_filter_all` |
 
-## Remaining model construction and save prerequisites
+## Remaining model construction prerequisites
 
 `llama_model_init_from_user` takes a caller-supplied `gguf_context` and a
 callback receiving live `ggml_tensor` objects with backend-owned storage.
@@ -376,14 +382,3 @@ allocation/backend ownership and initialization callback behavior. Treating an
 original C++ GGUF object's opaque storage as a guessed Rust structure, or
 linking its implementation, would violate the native Rust boundary. The current
 safe GGUF parser/writer does not itself supply that C ABI.
-
-`llama_model_save_to_file` is also not an input-file copy. The frozen
-`llama-model-saver.cpp` rebuilds canonical metadata from resolved hparams and
-vocabulary, then serializes actual model tensors in architecture creation order.
-It includes defaulted fields, tokenizer policies, alias/optional-tensor handling
-and model-specific metadata types. Current ModelData owns scalar getter metadata
-and execution weights, but not a complete resolved native export representation.
-A correct saver needs that owned representation and independent complete-file
-captures across admitted architectures, quantized weights and vocabulary
-families. Both functions therefore remain absent rather than exporting a
-passthrough or an opaque foreign-object cast.

@@ -27,6 +27,7 @@ mod file_pointer;
 mod logging;
 mod memory;
 mod model;
+mod model_save;
 mod quantization;
 pub use quantization::{
     LlamaModelImatrixData, LlamaModelKvOverride, LlamaModelKvOverrideValue,
@@ -180,6 +181,19 @@ ffi!(llama_version() -> *const c_char, ptr::null(), {
 });
 ffi!(llama_backend_init() -> (), (), { Ok(()) });
 ffi!(llama_backend_free() -> (), (), { Ok(()) });
+// Frozen src/llama-context.cpp ignores both arguments. This predicate has no
+// tensor ownership or training-runtime dependency, and accepts null arguments.
+ffi!(
+    llama_opt_param_filter_all(
+        tensor: *const std::ffi::c_void,
+        userdata: *mut std::ffi::c_void,
+    ) -> bool,
+    true,
+    {
+        let _ = (tensor, userdata);
+        Ok(true)
+    }
+);
 ffi!(llama_model_default_params() -> LlamaModelParams, LlamaModelParams::default(), {
     Ok(LlamaModelParams::default())
 });

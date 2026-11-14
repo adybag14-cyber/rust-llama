@@ -39,6 +39,7 @@ pub(crate) struct ModelData {
     pub metadata: crate::model_metadata::MetadataCache,
     pub adapters: std::sync::Mutex<BTreeMap<usize, usize>>,
     pub tensor_names: std::collections::BTreeSet<String>,
+    pub save: Result<crate::model_save::SaveState>,
 }
 impl Drop for ModelData {
     fn drop(&mut self) {
@@ -289,7 +290,7 @@ unsafe fn load_splits(
     unsafe { load_set(files, p, vocab_only) }
 }
 unsafe fn load_set(
-    files: GgufSet,
+    mut files: GgufSet,
     p: LlamaModelParams,
     vocab_only: bool,
 ) -> Result<*mut ModelHandle> {
@@ -497,6 +498,8 @@ unsafe fn load_set(
         .map(|tensor| tensor.name.clone())
         .collect();
     let architecture = architecture.to_owned();
+    let save =
+        crate::model_save::SaveState::capture(&mut files, &tokenizer, &architecture, vocab_only);
     let model = if vocab_only {
         None
     } else {
@@ -548,6 +551,7 @@ unsafe fn load_set(
         metadata,
         adapters: std::sync::Mutex::new(BTreeMap::new()),
         tensor_names,
+        save,
     });
     Ok(Box::into_raw(Box::new(ModelHandle { data, owned: true })))
 }
