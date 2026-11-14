@@ -1,0 +1,111 @@
+[
+  {
+    "argv": [
+      "gcc",
+      "-O2",
+      "-c",
+      "/mnt/c/Users/adyba/Downloads/llama.cpp-master (4)/llama.cpp-master/vendor/hash/xxhash/xxhash.c",
+      "-I",
+      "/mnt/c/Users/adyba/Downloads/llama.cpp-master (4)/llama.cpp-master/vendor/hash",
+      "-o",
+      "/mnt/c/Users/adyba/rust-llama-reference/hash-evening-20261114/linux-gnu/xxhash.o"
+    ],
+    "exit": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "gcc",
+      "-O2",
+      "-c",
+      "/mnt/c/Users/adyba/Downloads/llama.cpp-master (4)/llama.cpp-master/vendor/hash/sha256/sha256.c",
+      "-I",
+      "/mnt/c/Users/adyba/Downloads/llama.cpp-master (4)/llama.cpp-master/vendor/hash",
+      "-o",
+      "/mnt/c/Users/adyba/rust-llama-reference/hash-evening-20261114/linux-gnu/sha256.o"
+    ],
+    "exit": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "g++",
+      "-x",
+      "c++",
+      "-O2",
+      "-c",
+      "/mnt/c/Users/adyba/Downloads/llama.cpp-master (4)/llama.cpp-master/vendor/hash/sha1/sha1.c",
+      "-I",
+      "/mnt/c/Users/adyba/Downloads/llama.cpp-master (4)/llama.cpp-master/vendor/hash",
+      "-o",
+      "/mnt/c/Users/adyba/rust-llama-reference/hash-evening-20261114/linux-gnu/sha1.o"
+    ],
+    "exit": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "g++",
+      "-std=c++17",
+      "-O2",
+      "/mnt/c/Users/adyba/Downloads/llama.cpp-master (4)/llama.cpp-master/examples/gguf-hash/gguf-hash.cpp",
+      "/mnt/c/Users/adyba/rust-llama-reference/hash-evening-20261114/linux-gnu/xxhash.o",
+      "/mnt/c/Users/adyba/rust-llama-reference/hash-evening-20261114/linux-gnu/sha256.o",
+      "/mnt/c/Users/adyba/rust-llama-reference/hash-evening-20261114/linux-gnu/sha1.o",
+      "-I",
+      "/mnt/c/Users/adyba/Downloads/llama.cpp-master (4)/llama.cpp-master/ggml/include",
+      "-I",
+      "/mnt/c/Users/adyba/Downloads/llama.cpp-master (4)/llama.cpp-master/vendor",
+      "-L",
+      "/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+      "-lggml-base",
+      "-Wl,-rpath,/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+      "-o",
+      "/mnt/c/Users/adyba/rust-llama-reference/hash-evening-20261114/linux-gnu/llama-gguf-hash-original"
+    ],
+    "exit": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  {
+    "argv": [
+      "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+      "test",
+      "--offline",
+      "--locked",
+      "-p",
+      "llama-digest",
+      "-p",
+      "llama-conformance",
+      "-p",
+      "rust-llama-cli"
+    ],
+    "exit": 0,
+    "stdout": "\nrunning 20 tests\ntest benchmark::tests::statistics_use_sorted_samples_and_population_variance ... ok\ntest benchmark::tests::warmups_are_excluded ... ok\ntest compare::tests::detects_mutation_and_truncation ... ok\ntest fixtures::tests::both_imported_schemas_validate_their_actual_fields ... ok\ntest compare::tests::numeric_budget_edges ... ok\ntest fixtures::tests::drift_wrong_size_missing_data_and_unrecorded_fixtures_fail ... ok\ntest fixtures::tests::malformed_headers_paths_hashes_and_duplicate_rows_are_rejected ... ok\ntest inventory::tests::cmake_test_names_and_multiline_overrides_survive ... ok\ntest inventory::tests::hidden_executable_paths_are_rewrite_obligations ... ok\ntest inventory::tests::ownership_specific_over_general ... ok\ntest inventory::tests::removed_enum_comments_are_ignored ... ok\ntest inventory::tests::drift_detection_catches_added_removed_changed_bytes ... ok\ntest package::tests::cache_exclusions_require_root_location_and_cargo_signature ... ok\ntest package::tests::manifest_detects_same_length_corruption_and_extra_files ... ok\ntest package::tests::source_audit_rejects_foreign_code ... ok\ntest package::tests::special_data_roles_do_not_allow_arbitrary_foreign_implementations ... ok\ntest package::tests::archive_reproducible_and_no_caches ... ok\ntest process::tests::missing_program_and_invalid_budget_are_errors ... ok\ntest process::tests::binary_stdin_and_bounded_capture_do_not_deadlock ... ok\ntest process::tests::timeout_terminates_single_process ... ok\n\ntest result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s\n\n\nrunning 3 tests\ntest accepted_speculative_prefix_preserves_future_sampling ... ok\ntest unicode_chat_survives_json_and_incremental_grammar ... ok\ntest bounded_malformed_corpus_never_panics_across_media_and_json ... ok\n\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 5 tests\ntest sha256::tests::crc_reference ... ok\ntest sha256::tests::million_a_vector_and_chunk_boundaries ... ok\ntest sha1::tests::standard_vectors_and_stream_boundaries ... ok\ntest sha256::tests::published_sha_vectors ... ok\ntest xxh64::tests::standard_vectors ... ok\n\ntest result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 3 tests\ntest broken_and_missing_models_fail_cleanly ... ok\ntest metadata_and_alignment_are_excluded_from_model_identity ... ok\ntest frozen_executable_manifest_and_payload_contract ... ok\n\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.29s\n\n\nrunning 2 tests\ntest failed_delete_merge_preserves_every_original_split ... ok\ntest frozen_original_split_merge_cli_cases ... ok\n\ntest result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.76s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n",
+    "stderr": "   Compiling llama-quant v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114/crates/quant)\n   Compiling llama-behavior v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114/crates/llama-behavior)\n   Compiling llama-digest v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114/crates/digest)\n   Compiling llama-gguf v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114/crates/gguf)\n   Compiling llama-model-runtime v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114/crates/model-runtime)\n   Compiling llama-tokenizer v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114/crates/tokenizer)\n   Compiling llama-platform-loader v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114/crates/platform-loader)\n   Compiling llama-device-family v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114/crates/device-family)\n   Compiling llama-inference v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114/crates/inference)\n   Compiling llama-conformance v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114/crates/llama-conformance)\n   Compiling llama-cuda-runtime v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114/crates/cuda-runtime)\n   Compiling llama-media v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114/crates/llama-media)\n   Compiling rust-llama-cli v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114/crates/cli)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.99s\n     Running unittests src/lib.rs (/home/tdamre/rust-llama-hash-evening-target/debug/deps/llama_conformance-d2a2616222be5a47)\n     Running tests/cross_track.rs (/home/tdamre/rust-llama-hash-evening-target/debug/deps/cross_track-ef5a15bc03394798)\n     Running unittests src/lib.rs (/home/tdamre/rust-llama-hash-evening-target/debug/deps/llama_digest-c1b8d3fe928d1626)\n     Running unittests src/gguf_hash.rs (/home/tdamre/rust-llama-hash-evening-target/debug/deps/llama_gguf_hash-451d8646f511c7da)\n     Running unittests src/gguf_split.rs (/home/tdamre/rust-llama-hash-evening-target/debug/deps/llama_gguf_split-6448c29933c124a7)\n     Running unittests src/main.rs (/home/tdamre/rust-llama-hash-evening-target/debug/deps/rust_llama-66af0a1cdf42263d)\n     Running tests/gguf_hash_native.rs (/home/tdamre/rust-llama-hash-evening-target/debug/deps/gguf_hash_native-0b9142acb40f5a3c)\n     Running tests/gguf_split_native.rs (/home/tdamre/rust-llama-hash-evening-target/debug/deps/gguf_split_native-770d54d5bc8a70f6)\n   Doc-tests llama_conformance\n   Doc-tests llama_digest\n"
+  },
+  {
+    "argv": [
+      "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+      "clippy",
+      "--offline",
+      "--locked",
+      "-p",
+      "llama-digest",
+      "-p",
+      "llama-conformance",
+      "-p",
+      "rust-llama-cli",
+      "--all-targets",
+      "--",
+      "-D",
+      "warnings"
+    ],
+    "exit": 101,
+    "stdout": "",
+    "stderr": "    Checking llama-quant v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114/crates/quant)\n    Checking llama-behavior v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114/crates/llama-behavior)\n    Checking llama-digest v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114/crates/digest)\n    Checking llama-platform-loader v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114/crates/platform-loader)\n    Checking llama-gguf v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114/crates/gguf)\n    Checking llama-model-runtime v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114/crates/model-runtime)\n    Checking llama-tokenizer v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114/crates/tokenizer)\n    Checking llama-device-family v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114/crates/device-family)\n    Checking llama-conformance v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114/crates/llama-conformance)\n    Checking llama-inference v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114/crates/inference)\n    Checking llama-media v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114/crates/llama-media)\n    Checking llama-cuda-runtime v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114/crates/cuda-runtime)\n    Checking rust-llama-cli v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114/crates/cli)\nerror: using `chunks_exact` with a constant chunk size\n  --> crates/cli/tests/gguf_hash_native.rs:12:10\n   |\n12 | ...  .chunk...ct(2)\n   |       ^^^^^...^^^^^ help: consider using `as_chunks` instead: `as_chunks::<2>().0.iter()`\n   |\n   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#chunks_exact_to_as_chunks\n   = note: `-D clippy::chunks-exact-to-as-chunks` implied by `-D warnings`\n   = help: to override `-D warnings` add `#[allow(clippy::chunks_exact_to_as_chunks)]`\n\nerror: could not compile `rust-llama-cli` (test \"gguf_hash_native\") due to 1 previous error\nwarning: build failed, waiting for other jobs to finish...\n"
+  }
+]

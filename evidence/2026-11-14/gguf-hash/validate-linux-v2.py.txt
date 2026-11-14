@@ -1,0 +1,37 @@
+import pathlib,subprocess,os,json,hashlib,datetime
+root=pathlib.Path('/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114')
+ref=pathlib.Path('/mnt/c/Users/adyba/rust-llama-reference/hash-evening-20261114')
+out=ref/'linux-gnu-v2';out.mkdir(exist_ok=True)
+src=pathlib.Path('/mnt/c/Users/adyba/Downloads/llama.cpp-master (4)/llama.cpp-master')
+lib=pathlib.Path('/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin')
+exe=out/'llama-gguf-hash-original'
+commands=[]
+def run(args,cwd=out,env=None):
+ p=subprocess.run(list(map(str,args)),cwd=cwd,env=env,capture_output=True,timeout=180)
+ commands.append({'argv':list(map(str,args)),'exit':p.returncode,'stdout':p.stdout.decode(errors='replace'),'stderr':p.stderr.decode(errors='replace')})
+ (out/'build.json').write_text(json.dumps(commands,indent=2)+'\n')
+ if p.returncode:raise RuntimeError(commands[-1])
+ return p
+for name,compiler,flags in [('xxhash','gcc',[]),('sha256','gcc',[]),('sha1','g++',['-x','c++'])]:
+ run([compiler,*flags,'-O2','-c',src/f'vendor/hash/{name}/{name}.c','-I',src/'vendor/hash','-o',out/f'{name}.o'])
+run(['g++','-std=c++17','-O2',src/'examples/gguf-hash/gguf-hash.cpp',out/'xxhash.o',out/'sha256.o',out/'sha1.o','-I',src/'ggml/include','-I',src/'vendor','-L',lib,'-lggml-base','-Wl,-rpath,'+str(lib),'-o',exe])
+cases=json.loads((root/'fixtures/gguf-hash/original-windows.json').read_text())
+linux=[];mismatches=[]
+for i,case in enumerate(cases):
+ p=subprocess.run([str(exe),*case['args']],cwd=root/'fixtures/gguf-hash',capture_output=True,timeout=30)
+ outbytes=p.stdout.replace(os.fsencode(str(exe)),b'<EXE>');errbytes=p.stderr.replace(os.fsencode(str(exe)),b'<EXE>')
+ row={'args':case['args'],'exit':p.returncode,'stdout_hex':outbytes.hex(),'stderr_hex':errbytes.hex()}
+ if row!=case:mismatches.append(i)
+ linux.append(row)
+(root/'fixtures/gguf-hash/original-linux.json').write_text(json.dumps(linux,indent=2)+'\n')
+report={'utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'cases':len(cases),'windows_mismatches':mismatches,'executable':{'path':str(exe),'sha256':hashlib.sha256(exe.read_bytes()).hexdigest(),'bytes':exe.stat().st_size},'library':{'path':str(lib/'libggml-base.so'),'sha256':hashlib.sha256((lib/'libggml-base.so').read_bytes()).hexdigest()},'build_commands':commands}
+(out/'capture-report.json').write_text(json.dumps(report,indent=2)+'\n')
+print(json.dumps({k:v for k,v in report.items() if k!='build_commands'}),flush=True)
+if mismatches:raise SystemExit(1)
+env=dict(os.environ)
+tool=pathlib.Path('/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin')
+env.update(PATH=str(tool)+':/usr/bin:/bin',RUSTC=str(tool/'rustc'),CARGO_HOME='/home/tdamre/rust-llama-hf-converter-cargo-home',CARGO_TARGET_DIR='/home/tdamre/rust-llama-hash-evening-target',CARGO_BUILD_JOBS='2',RUST_TEST_THREADS='2')
+for tag,args in [('debug',['test','--offline','--locked','-p','llama-digest','-p','llama-conformance','-p','rust-llama-cli']),('release',['test','--release','--offline','--locked','-p','rust-llama-cli','--test','gguf_hash_native']),('clippy',['clippy','--offline','--locked','-p','llama-digest','-p','llama-conformance','-p','rust-llama-cli','--all-targets','--','-D','warnings'])]:
+ p=run([tool/'cargo',*args],cwd=root,env=env)
+ (out/f'{tag}.stdout.log').write_bytes(p.stdout);(out/f'{tag}.stderr.log').write_bytes(p.stderr)
+ print(json.dumps({'stage':tag,'exit':p.returncode,'stdout_tail':p.stdout.decode(errors='replace')[-3000:],'stderr_tail':p.stderr.decode(errors='replace')[-3000:]}),flush=True)
