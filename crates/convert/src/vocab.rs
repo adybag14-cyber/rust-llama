@@ -144,7 +144,21 @@ fn sentencepiece_vocab(
     let parsed = sentencepiece::Model::parse(raw, limits.max_vocabulary, limits.max_proto_fields)?;
     let _source_special_getters = parsed.special_ids;
     let phi3 = config.family == Architecture::Phi3;
-    let size = if phi3 {
+    let configured_size = config.find(&["vocab_size_per_layer_input", "vocab_size"])?;
+    let negative_size = if matches!(config.family, Architecture::Gemma | Architecture::Gemma2) {
+        configured_size
+            .filter(|v| truth(v))
+            .map(integer)
+            .transpose()?
+            .filter(|n| *n < 0)
+    } else {
+        None
+    };
+    let size = if negative_size.is_some() {
+        // Python range(n) and list*n are empty for negative n. The subclass
+        // still emits its scalar tokenizer fields and unbounded EOT default.
+        0
+    } else if phi3 {
         let size = config
             .get("vocab_size")?
             .map(integer)
@@ -200,6 +214,22 @@ fn sentencepiece_vocab(
     }
     if let Some(added) = files.added.as_ref() {
         for (name, id) in object(added)?.entries() {
+            if let Some(bound) = negative_size {
+                let ignored = match id {
+                    Json::Number(Number::Integer(n)) => {
+                        !n.is_negative() || n.as_i64().is_some_and(|n| n >= bound)
+                    }
+                    Json::Bool(_) => true,
+                    Json::Number(Number::Float(n)) => *n >= bound as f64,
+                    _ => false,
+                };
+                if !ignored {
+                    return Err(Error::Invalid(
+                        "added token indexes empty negative vocabulary",
+                    ));
+                }
+                continue;
+            }
             let Some(id) = position(id, size)? else {
                 continue;
             };
@@ -216,6 +246,21 @@ fn sentencepiece_vocab(
         && let Some(added) = object(config)?.get("added_tokens_decoder")
     {
         for (id, value) in object(added)?.entries() {
+            if let Some(bound) = negative_size {
+                let key = id
+                    .as_str()
+                    .ok_or(Error::Invalid("added token key is not Unicode"))?;
+                // A valid negative key with magnitude <= -bound, or any
+                // nonnegative key, is skipped by Python's signed comparison.
+                // A more negative key indexes an empty list and must fail.
+                let magnitude = usize::try_from(bound.unsigned_abs())
+                    .map_err(|_| Error::Limit("negative vocabulary bound"))?;
+                key_position(key, magnitude, profile)?;
+                object(value)?
+                    .get("content")
+                    .ok_or(Error::Invalid("added token content is absent"))?;
+                continue;
+            }
             let id = id
                 .as_str()
                 .ok_or(Error::Invalid("added token index is not Unicode"))?;
@@ -385,6 +430,9 @@ pub(crate) fn write(
     if config.family == Architecture::Phi3 && !phi3_gpt2 && spm.is_none() {
         return Err(Error::Invalid("Phi-3 tokenizer.model is absent"));
     }
+    if matches!(config.family, Architecture::Gemma | Architecture::Gemma2) && spm.is_none() {
+        return Err(Error::Invalid("Gemma tokenizer.model is absent"));
+    }
     let (bound, load_merges) = if let Some(raw) = spm {
         (
             Some(sentencepiece_vocab(
@@ -410,6 +458,36 @@ pub(crate) fn write(
             profile,
         },
     )?;
+    if config.family == Architecture::Gemma {
+        // The old prefix/suffix/middle/fsep setter names do not exist in the
+        // frozen writer. SpecialVocab still resolves their input overrides;
+        // only its EOT field is emitted. Repeated common fields retain their
+        // original insertion order through Metadata::put.
+        special::write(
+            source,
+            config.root(),
+            files.tokenizer.as_ref(),
+            files.config.as_ref(),
+            budget,
+            out,
+            special::SpecialOptions {
+                bound: None,
+                load_merges: false,
+                types: &["prefix", "suffix", "middle", "fsep", "eot"],
+                defaults: &[
+                    ("prefix", 67),
+                    ("suffix", 69),
+                    ("middle", 68),
+                    ("fsep", 70),
+                    ("eot", 107),
+                ],
+                profile,
+            },
+        )?;
+    }
+    if matches!(config.family, Architecture::Gemma | Architecture::Gemma2) {
+        out.boolean("tokenizer.ggml.add_space_prefix", false)?;
+    }
     if config.family == Architecture::Llama
         && let Some(value) = config.get("vocab_size")?
     {

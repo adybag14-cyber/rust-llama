@@ -21,6 +21,8 @@ pub(crate) enum Architecture {
     StarCoder2,
     Phi2,
     Phi3,
+    Gemma,
+    Gemma2,
 }
 impl Architecture {
     pub fn name(self) -> &'static str {
@@ -36,6 +38,8 @@ impl Architecture {
             Self::StarCoder2 => "starcoder2",
             Self::Phi2 => "phi2",
             Self::Phi3 => "phi3",
+            Self::Gemma => "gemma",
+            Self::Gemma2 => "gemma2",
         }
     }
     pub fn tensor_names(self) -> &'static [crate::frozen::TensorName] {
@@ -51,6 +55,8 @@ impl Architecture {
             Self::StarCoder2 => crate::starcoder_tables::STARCODER2_TENSOR_NAMES,
             Self::Phi2 => crate::phi_tables::PHI2_TENSOR_NAMES,
             Self::Phi3 => crate::phi_tables::PHI3_TENSOR_NAMES,
+            Self::Gemma => crate::gemma_tables::GEMMA_TENSOR_NAMES,
+            Self::Gemma2 => crate::gemma_tables::GEMMA2_TENSOR_NAMES,
         }
     }
 }
@@ -97,6 +103,8 @@ impl Config {
                     | "starcoder2"
                     | "phi"
                     | "phi3"
+                    | "gemma"
+                    | "gemma2"
             ) && AUTO_CONFIG_PATTERNS.contains(&name)
         }) {
             return Err(Error::Unsupported(
@@ -117,6 +125,8 @@ impl Config {
                     | "starcoder2"
                     | "phi"
                     | "phi3"
+                    | "gemma"
+                    | "gemma2"
             )
         );
         let mut head = None;
@@ -159,6 +169,8 @@ impl Config {
                         Some("starcoder2") => crate::starcoder_tables::STARCODER2_DEFAULTS,
                         Some("phi") => crate::phi_tables::PHI2_DEFAULTS,
                         Some("phi3") => crate::phi_tables::PHI3_DEFAULTS,
+                        Some("gemma") => crate::gemma_tables::GEMMA_DEFAULTS,
+                        Some("gemma2") => crate::gemma_tables::GEMMA2_DEFAULTS,
                         _ => LLAMA_DEFAULTS,
                     }
                     .as_bytes(),
@@ -219,6 +231,8 @@ impl Config {
             "FalconForCausalLM" | "RWForCausalLM" => Architecture::Falcon,
             "GPTBigCodeForCausalLM" => Architecture::StarCoder,
             "Starcoder2ForCausalLM" => Architecture::StarCoder2,
+            "GemmaForCausalLM" => Architecture::Gemma,
+            "Gemma2ForCausalLM" => Architecture::Gemma2,
             "PhiForCausalLM" => Architecture::Phi2,
             "Phi3ForCausalLM" | "Phi4ForCausalLMV" => Architecture::Phi3,
             _ => {
@@ -276,6 +290,7 @@ impl Config {
             Some("qwen2" | "qwen3") => Ok("Qwen2TokenizerFast"),
             Some("llama" | "phi3") => Ok("LlamaTokenizerFast"),
             Some("phi") => Ok("CodeGenTokenizerFast"),
+            Some("gemma" | "gemma2") => Ok("GemmaTokenizerFast"),
             Some("gpt2" | "gpt_bigcode" | "starcoder2") => Ok("GPT2TokenizerFast"),
             Some("gpt_neox") => Ok("GPTNeoXTokenizerFast"),
             Some("bloom") => Ok("BloomTokenizerFast"),
@@ -359,8 +374,10 @@ impl Config {
             if key == "num_key_value_heads"
                 && (matches!(self.root_value_model_type(), Some("llama" | "phi" | "phi3"))
                     && present(self.root().get(key)).is_none()
-                    || (self.root_value_model_type() != Some("starcoder2")
-                        && matches!(self.root().get(key), Some(Json::Null))))
+                    || (!matches!(
+                        self.root_value_model_type(),
+                        Some("starcoder2" | "gemma" | "gemma2")
+                    ) && matches!(self.root().get(key), Some(Json::Null))))
             {
                 return self.root().get("num_attention_heads").or_else(|| {
                     self.defaults
@@ -454,6 +471,9 @@ impl Config {
         })
     }
     pub fn metadata(&self, out: &mut Metadata, output: OutputType) -> Result<()> {
+        if matches!(self.family, Architecture::Gemma | Architecture::Gemma2) {
+            return crate::gemma::metadata(self, out, output);
+        }
         if matches!(self.family, Architecture::Phi2 | Architecture::Phi3) {
             return crate::phi::metadata(self, out, output);
         }
@@ -729,6 +749,9 @@ fn auto_config_valid(root: &Object, selected: Option<&str>) -> bool {
         )
     {
         return false;
+    }
+    if matches!(selected, Some("gemma" | "gemma2")) {
+        return crate::gemma::valid_auto_config(root, selected == Some("gemma2"));
     }
     if selected == Some("phi3") {
         return crate::phi::valid_auto_config(root);

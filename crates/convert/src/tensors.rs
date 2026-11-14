@@ -25,6 +25,7 @@ pub(crate) struct Component {
     pub shape: Vec<u64>,
     heads: Option<usize>,
     transform: crate::gpt::Transform,
+    norm_shift: bool,
 }
 #[derive(Debug)]
 pub(crate) struct Tensor {
@@ -186,6 +187,8 @@ impl Plan {
                 shape,
                 heads,
                 transform,
+                norm_shift: matches!(config.family, Architecture::Gemma | Architecture::Gemma2)
+                    && raw_name.ends_with("norm.weight"),
             };
             if options.fuse_qkv
                 && let Some((layer, slot, bias)) = qkv_slot(&mapped.name)
@@ -354,6 +357,9 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
 fn filter_name(raw: &[u8], family: Architecture, max: usize) -> Result<Option<String>> {
     if raw.len() > max {
         return Err(Error::Limit("source tensor name"));
+    }
+    if matches!(family, Architecture::Gemma | Architecture::Gemma2) && raw == b"lm_head.weight" {
+        return Ok(None);
     }
     // Only the frozen Llama subclass strips this wrapper, before TextModel's
     // multimodal filter. Qwen, GPT and BLOOM inherit the base name unchanged.
@@ -649,6 +655,9 @@ impl Tensor {
             let mut prepared = budget.buffer(prepared_bytes)?;
             codec::prepare_into_with_profile(part.source, &raw, false, profile, &mut prepared)?;
             drop(raw);
+            if part.norm_shift {
+                crate::gemma::shift_norm(&mut prepared, kind, profile)?;
+            }
             if !part.transform.is_identity() {
                 let mut transformed = budget.buffer(prepared.len())?;
                 part.transform
@@ -908,5 +917,43 @@ mod phi2_alias_reference {
             }
         }
         assert_eq!(total, 1_332);
+    }
+}
+
+#[cfg(test)]
+mod gemma_alias_reference {
+    use super::map_name;
+    use crate::util::{JsonBudget, integer, object, text};
+    use llama_checkpoint::Value as Json;
+
+    #[test]
+    fn frozen_gemma_alias_lookup() {
+        let root = JsonBudget::new(llama_checkpoint::Limits::default())
+            .parse(include_bytes!(
+                "../tests/fixtures/gemma-conversion/aliases.json"
+            ))
+            .unwrap();
+        let root = object(&root).unwrap();
+        let mut total = 0;
+        for family in root.get("families").unwrap().as_array().unwrap() {
+            let family = object(family).unwrap();
+            let tables = match text(family.get("architecture").unwrap()).unwrap() {
+                "gemma" => crate::gemma_tables::GEMMA_TENSOR_NAMES,
+                "gemma2" => crate::gemma_tables::GEMMA2_TENSOR_NAMES,
+                _ => panic!("unknown independent fixture architecture"),
+            };
+            let layers = integer(family.get("layers").unwrap()).unwrap() as usize;
+            for case in family.get("cases").unwrap().as_array().unwrap() {
+                let row = object(case).unwrap();
+                let name = text(row.get("name").unwrap()).unwrap();
+                let actual = map_name(name, layers, tables).unwrap();
+                match row.get("result").unwrap() {
+                    Json::Null => assert!(actual.is_none(), "{name}"),
+                    expected => assert_eq!(actual.unwrap().name, text(expected).unwrap(), "{name}"),
+                }
+                total += 1;
+            }
+        }
+        assert_eq!(total, 1_334);
     }
 }

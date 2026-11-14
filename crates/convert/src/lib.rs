@@ -1,4 +1,4 @@
-//! Bounded native conversion of dense Hugging Face Llama, Qwen, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Phi-2 and Phi-3 checkpoints.
+//! Bounded native conversion of dense Hugging Face Llama, Qwen, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Gemma and Gemma2 checkpoints.
 //! The frozen Python converter remains an external comparison oracle only.
 #![deny(unsafe_code)]
 
@@ -11,6 +11,8 @@ mod falcon;
 mod falcon_tables;
 mod falcon_unicode_data;
 mod frozen;
+mod gemma;
+mod gemma_tables;
 mod gpt;
 mod gpt_tables;
 mod hf_backend;

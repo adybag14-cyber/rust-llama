@@ -3,7 +3,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 const HELP: &str =
-    "Convert a supported dense Hugging Face Llama, Qwen, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Phi-2 or Phi-3 Safetensors directory to GGUF.
+    "Convert a supported dense Hugging Face Llama, Qwen, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Gemma or Gemma2 Safetensors directory to GGUF.
 
 Usage: convert-hf-to-gguf [OPTIONS] MODEL_DIRECTORY
 
@@ -23,7 +23,7 @@ Options:
 
 The admitted architectures are LlamaForCausalLM, LLaMAForCausalLM, LlamaModel,
 Qwen2ForCausalLM, Qwen2Model, Qwen3ForCausalLM, Qwen3Model, GPT2LMHeadModel
-GPTNeoXForCausalLM, BloomForCausalLM, BloomModel, FalconForCausalLM, RWForCausalLM,\nGPTBigCodeForCausalLM, Starcoder2ForCausalLM, PhiForCausalLM, Phi3ForCausalLM\nand the Phi4ForCausalLMV text path.
+GPTNeoXForCausalLM, BloomForCausalLM, BloomModel, FalconForCausalLM, RWForCausalLM,\nGPTBigCodeForCausalLM, Starcoder2ForCausalLM, PhiForCausalLM, Phi3ForCausalLM\nthe Phi4ForCausalLMV text path, GemmaForCausalLM and Gemma2ForCausalLM.
 See crates/convert/README.md for tokenizer, dtype and conversion boundaries.
 Other upstream converters and options remain explicit unsupported work.
 ";
