@@ -1,0 +1,63 @@
+from pathlib import Path
+import datetime,hashlib,json,subprocess,time,os
+BASE=Path(__file__).resolve().parent
+OUT=BASE/'pretrained-acquisition'
+CACHE=Path(r'C:\Users\adyba\rust-llama-reference\models')
+OUT.mkdir(exist_ok=False)
+CACHE.mkdir(exist_ok=True)
+def now():return datetime.datetime.now(datetime.timezone.utc).isoformat()
+def ident(p):
+ with p.open('rb') as f:d=hashlib.file_digest(f,'sha256').hexdigest()
+ return {'bytes':p.stat().st_size,'sha256':d}
+def put(d):(OUT/'manifest.json').write_text(json.dumps(d,indent=2)+'\n',encoding='utf8',newline='\n')
+models=[
+ {'name':'gemma-2b-q4_k_m','repo':'mradermacher/gemma-2b-GGUF','revision':'f19bd461ed945ea910fa222b988bbd703750b0bc','file':'gemma-2b.Q4_K_M.gguf','cache_name':'gemma-2b.Q4_K_M.gguf','bytes':1630263104,'sha256':'d0303d2fb2399cba8a60ed5adf60e65c8380b4131eee3916e2f99e8db762baf8','base_model':'google/gemma-2b'},
+ {'name':'gemma2-2b-it-q4_k_m','repo':'bartowski/gemma-2-2b-it-GGUF','revision':'855f67caed130e1befc571b52bd181be2e858883','file':'gemma-2-2b-it-Q4_K_M.gguf','cache_name':'gemma-2-2b-it-Q4_K_M.gguf','bytes':1708582752,'sha256':'e0aee85060f168f0f2d8473d7ea41ce2f3230c1bc1374847505ea599288a7787','base_model':'google/gemma-2-2b-it'}
+]
+report={'schema':1,'status':'running','started_utc':now(),'authorization':'User requested completion of port; root authorized two modest public pretrained GGUFs after synthetic commit. No credentials or gated-license acceptance.','license':'gemma','license_url':'https://ai.google.dev/gemma/terms','models':models}
+put(report)
+def fetch(url,path,max_time=90,resume=False):
+ args=['curl.exe','-4','--fail','--location','--silent','--show-error','--retry','3','--retry-delay','2','--connect-timeout','20','--max-time',str(max_time)]
+ if resume:args+=['--continue-at','-']
+ args+=['--output',str(path),url]
+ start=time.monotonic()
+ r=subprocess.run(args,capture_output=True,timeout=max_time*4+30)
+ (OUT/(path.name+'.stderr.log')).write_bytes(r.stderr)
+ receipt={'url':url,'argv':args,'exit_code':r.returncode,'runtime_seconds':time.monotonic()-start}
+ if path.exists():receipt.update(ident(path))
+ if r.returncode:raise RuntimeError(json.dumps(receipt))
+ return receipt
+try:
+ for model in models:
+  print(json.dumps({'state':'metadata','name':model['name']}),flush=True)
+  md=OUT/model['name'];md.mkdir()
+  api=fetch('https://huggingface.co/api/models/'+model['repo']+'/revision/'+model['revision'],md/'model-api.json')
+  tree=fetch('https://huggingface.co/api/models/'+model['repo']+'/tree/'+model['revision']+'?recursive=true&expand=false',md/'tree-api.json')
+  content=json.loads((md/'model-api.json').read_text())
+  assert content['sha']==model['revision'] and content.get('gated') is False and content.get('private') is False
+  assert content.get('cardData',{}).get('license')=='gemma'
+  files=json.loads((md/'tree-api.json').read_text())
+  remote=next(x for x in files if x['path']==model['file'])
+  assert remote['size']==model['bytes'] and remote['lfs']['oid']==model['sha256']
+  readme=fetch('https://huggingface.co/'+model['repo']+'/resolve/'+model['revision']+'/README.md',md/'README.md')
+  model['sidecars']={'api':api,'tree':tree,'readme':readme}
+  model['gated']=False;model['license']=content['cardData']['license']
+  put(report)
+  final=CACHE/model['cache_name']
+  if final.exists():
+   assert ident(final)=={'bytes':model['bytes'],'sha256':model['sha256']}
+   model['acquisition']={'status':'reused_exact_existing_cache','path':str(final),**ident(final)}
+  else:
+   print(json.dumps({'state':'downloading','name':model['name'],'bytes':model['bytes']}),flush=True)
+   part=final.with_suffix(final.suffix+'.part')
+   receipt=fetch('https://huggingface.co/'+model['repo']+'/resolve/'+model['revision']+'/'+model['file'],part,1800,True)
+   assert ident(part)=={'bytes':model['bytes'],'sha256':model['sha256']}
+   part.rename(final)
+   model['acquisition']={'status':'downloaded_and_hash_verified','path':str(final),**receipt}
+  print(json.dumps({'state':'verified','name':model['name'],'path':str(final)}),flush=True)
+  put(report)
+ report['terms_snapshot']=fetch(report['license_url'],OUT/'gemma-terms.html')
+ report['status']='succeeded';report['finished_utc']=now();put(report)
+except BaseException as e:
+ report['status']='failed';report['error']=repr(e);report['failed_utc']=now();put(report)
+ raise

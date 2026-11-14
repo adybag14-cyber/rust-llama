@@ -50,7 +50,7 @@ Compact matrices validate every decoded element with at most 256 KiB of scratch.
 
 Explicit `Matrix::values()` and borrowed `row()` access can materialize and retain the full decoded matrix. Use `row_owned()` for a bounded embedding gather or `try_values_with_budget()` for fallible full-cache access with a supplied byte limit. Concurrent full-cache requests share one initialization. A failed full allocation is cached, and packed execution remains available. `owned_bytes()` includes any successfully materialized F32 cache as well as packed payload. Callers must allow the logical decoded budget in addition to retained packed bytes if they choose full-cache access.
 
-The compact acceptance test repeats all 57 executable original variants: 3,591 rows, 1,158,408 bitwise-equal floats, and 684 exact greedy IDs per measured profile. It verifies eager/compact fingerprints, state restore across storage modes, initial and logical decoded budget boundaries, and unchanged compact storage after generation. Together with the original corpus and padding checks, seven Gemma tests compare 8,874 rows, 2,763,504 floats, and 1,377 greedy IDs on each profile. Four additional matrix unit tests cover all admitted native storage formats, nonzero representative weights, nonfinite and malformed inputs, explicit cache budgets, fallible clones, and concurrent cache access. All 38 model-runtime unit tests pass on MSVC and GNU. Evidence for this focused storage change is in `evidence/2026-11-14/gemma-compact`; pretrained memory measurements remain a separate acceptance step.
+The compact acceptance test repeats all 57 executable original variants: 3,591 rows, 1,158,408 bitwise-equal floats, and 684 exact greedy IDs per measured profile. It verifies eager/compact fingerprints, state restore across storage modes, initial and logical decoded budget boundaries, and unchanged compact storage after generation. Together with the original corpus and padding checks, seven Gemma tests compare 8,874 rows, 2,763,504 floats, and 1,377 greedy IDs on each profile. Four additional matrix unit tests cover all admitted native storage formats, nonzero representative weights, nonfinite and malformed inputs, explicit cache budgets, fallible clones, and concurrent cache access. All 38 model-runtime unit tests pass on MSVC and GNU. Evidence for this focused storage change is in `evidence/2026-11-14/gemma-compact`; pretrained memory measurements are recorded below and in the separate pretrained evidence package.
 
 ## Independent fixtures
 
@@ -62,7 +62,45 @@ Three additional native captures exercise positions through 259 with full attent
 
 Two reference-input corrections remain documented. The initial Gemma2 generator used incorrect postnorm tensor names; its failures were retained and the generator was corrected to the frozen registry names before successful captures. The all-dense Gemma2 variant was reclassified as invalid after both original profiles asserted that a sliding layer is required. No expected numeric values or comparison budgets were changed to admit a Rust result.
 
-## Checks and measured results
+## Pretrained input contract
+
+The optional pretrained checks use public, ungated quantizations of Google Gemma models. The complete input identity, acquisition URLs and receipts, model cards, license snapshots, and independent original CPU captures are recorded in `fixtures/inference/gemma/pretrained-provenance.json`. The original checkpoint weights are not part of the repository.
+
+| Model input | Public GGUF repository and immutable revision | GGUF SHA-256 |
+| --- | --- | --- |
+| Gemma 2B Q4_K_M | `mradermacher/gemma-2b-GGUF` at `f19bd461ed945ea910fa222b988bbd703750b0bc` | `d0303d2fb2399cba8a60ed5adf60e65c8380b4131eee3916e2f99e8db762baf8` |
+| Gemma2 2B IT Q4_K_M | `bartowski/gemma-2-2b-it-GGUF` at `855f67caed130e1befc571b52bd181be2e858883` | `e0aee85060f168f0f2d8473d7ea41ce2f3230c1bc1374847505ea599288a7787` |
+
+Both sources identify the Gemma Terms of Use. The preserved terms, prohibited-use policy, notice, and unmodified quantization model cards accompany the fixture metadata. No gated-license acceptance or credential changes were used to acquire the two inputs.
+
+Each original profile captures the full vocabulary logits and final prompt embeddings for three short text prompts, followed by three greedy predictions per prompt. The Rust checks also verify tokenization, token piece bytes, detokenization, and a second high-level generation pass. Each model/profile compares 36 rows and 9 greedy IDs: 5,406,720 floating-point values for Gemma and 5,410,560 for Gemma2. The existing numerical budgets and exact native-profile requirements apply unchanged. These cases establish short-context conformance for these pinned inputs; they do not measure general task quality or long-context quality.
+
+Set `LLAMA_TEST_GEMMA_MODEL` and `LLAMA_TEST_GEMMA2_MODEL` to the exact files, then run:
+
+```text
+cargo test --offline --locked -p llama-inference --test gemma --release pretrained_gemma -- --ignored --nocapture --test-threads=1
+```
+
+The tests use the explicit compact factory with a 2 GiB initial tensor budget, a 16 GiB logical decoded-weight budget, and context length 64. They verify rejection under the default smaller logical decoded budget and check that inference never materializes the full matrix caches. Run large models sequentially and check available host memory; a logical weight allowance is not a whole-process memory allowance.
+
+## Pretrained measured results
+
+Both models pass on both measured release profiles. Per profile, the two tests compare 72 rows, 10,817,280 F32 values, and 18 greedy IDs. Every compared float is bitwise equal, with maximum absolute error zero. All tokenization, token piece, detokenization, high-level generation and compact-cache assertions pass.
+
+| Profile | Model | Compact load (s) | Peak process RSS (GiB) | Complete test (s) |
+| --- | --- | ---: | ---: | ---: |
+| msvc | gemma | 14.487 | 1.607 | 179.867 |
+| msvc | gemma2 | 14.914 | 1.680 | 187.567 |
+| gnu | gemma | 25.375 | 1.632 | 214.359 |
+| gnu | gemma2 | 23.738 | 1.687 | 218.701 |
+
+Gemma retains 1,623,920,640 bytes of matrix payload against 10,024,689,664 logical decoded weight bytes. Gemma2 retains 1,701,568,512 bytes against 10,457,367,552 logical decoded weight bytes. The tests verify that the non-F32 matrices stay packed through both output comparison and high-level generation. Logical decoded sizes come from checked loader accounting; an eager pretrained process was not allocated, so these results do not claim a measured eager-memory reduction.
+
+Peak RSS includes tokenizer metadata, vectors, KV state, scratch, fixture data and allocator costs. Windows measures peak working set with GetProcessMemoryInfo; GNU uses /usr/bin/time -v. The complete test time includes full-file SHA-256 hashing, loading, output validation and a second generation pass, so it is not an isolated token-throughput benchmark. Original-capture timing has a different workload and is preserved only as provenance.
+
+All large runs were sequential. Both Windows tests passed a 6 GiB available-physical-memory guard. After their measured peaks stayed below 1.81 GB, the GNU checks used a documented 4 GiB available host and guest physical guard plus 4 GiB available host commit, with at least 2 GiB reserve relative to the measured model footprint at launch. No unrelated process was stopped. Exact preflight readings, source/binary identities, raw outputs and the revision rationale are in evidence/2026-11-14/gemma-pretrained.
+
+## Synthetic measured results
 
 Run the ordinary acceptance tests with:
 
@@ -76,4 +114,4 @@ Each measured host compares 5,283 rows, 1,605,096 floating-point values, and 693
 
 These fixtures establish the listed dense CPU graph and loader behavior. The synthetic inputs do not establish pretrained model quality. Native C context admission, GPU execution, flash attention, long-context pretrained quality, and independent Gemma adapter conformance remain separate requirements. The model registry describes the executable slices without claiming full-family completion.
 
-Evidence and raw validation receipts are under `evidence/2026-11-14/gemma-inference`. `docs/gemma-inference-fixture-manifest.tsv` binds the committed fixture files by byte length and SHA-256.
+Synthetic graph receipts are under `evidence/2026-11-14/gemma-inference`, compact storage receipts under `evidence/2026-11-14/gemma-compact`, and pretrained receipts under `evidence/2026-11-14/gemma-pretrained`. `docs/gemma-inference-fixture-manifest.tsv` binds the committed fixture files by byte length and SHA-256.

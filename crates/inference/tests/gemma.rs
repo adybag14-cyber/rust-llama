@@ -867,3 +867,118 @@ fn gemma_compact_initial_and_decoded_weight_limits_are_independent() {
         Err(Error::Unsupported(message)) if message.contains("requires Gemma")
     ));
 }
+
+fn check_pretrained_gemma(family: &str, variable: &str) {
+    let path = std::env::var_os(variable).unwrap_or_else(|| panic!("set {variable}"));
+    let (reference_path, reference_hash) = match family {
+        "gemma" => (
+            source_profile(
+                "pretrained-gemma-msvc-reference.json",
+                "pretrained-gemma-gnu-reference.json",
+            ),
+            source_profile(
+                "327da4afdb390f9e82e0ac8fa36262ae778ba4bc2834c47a2f654e316d692f46",
+                "e748fb9ebc6e2ac986b9fb5f66cebc62a32a11ee587a6643d11e898c71e8b480",
+            ),
+        ),
+        "gemma2" => (
+            source_profile(
+                "pretrained-gemma2-msvc-reference.json",
+                "pretrained-gemma2-gnu-reference.json",
+            ),
+            source_profile(
+                "e4080bc13a5910660625505ecba79538816d84ed2720a1cff102c391f06ebf5f",
+                "b96f36a51403a493865fe21257465561adeafc54b8778848926f989ec76a283e",
+            ),
+        ),
+        _ => panic!("unknown pretrained family"),
+    };
+    let record = document(reference_path, reference_hash);
+    let hash_start = std::time::Instant::now();
+    let (bytes, hash) =
+        llama_conformance::digest::hash_reader(fs::File::open(&path).unwrap()).unwrap();
+    assert_eq!(bytes, field(&record, "model_bytes").as_u64().unwrap());
+    assert_eq!(hash, string(field(&record, "model_sha256")));
+    let name = string(field(&record, "name"));
+    eprintln!(
+        "gemma-pretrained-input: {name} sha256={hash} bytes={bytes} hash_seconds={:.3}",
+        hash_start.elapsed().as_secs_f64()
+    );
+    let native = field(&record, "reference");
+    let context_length = number(field(native, "n_ctx"));
+    let initial_budget = number(field(&record, "initial_weight_budget"));
+    assert!(matches!(
+        Model::load_compact_gemma(
+            &path,
+            &LoadOptions { context_length, ..Default::default() },
+            initial_budget,
+        ),
+        Err(Error::Invalid(message)) if message.contains("decoded model requires")
+    ));
+    let load_start = std::time::Instant::now();
+    let model = Model::load_compact_gemma(
+        &path,
+        &LoadOptions {
+            max_decoded_weight_bytes: number(field(&record, "decoded_weight_budget")),
+            context_length,
+        },
+        initial_budget,
+    )
+    .unwrap();
+    let runtime = model.runtime_model().unwrap();
+    let llama_model_runtime::Model::Gemma(gemma) = runtime.as_ref() else {
+        unreachable!()
+    };
+    let matrices = runtime_gemma_matrices(gemma);
+    let initial_bytes: usize = matrices.iter().map(|m| m.owned_bytes().unwrap()).sum();
+    assert!(initial_bytes <= initial_budget);
+    assert!(
+        matrices
+            .iter()
+            .all(|m| m.has_decoded_values() == m.packed_bytes().is_none())
+    );
+    eprintln!(
+        "gemma-pretrained-load: {name} load_seconds={:.3} retained_matrix_bytes={initial_bytes} logical_decoded_weight_bytes={} initial_weight_budget={initial_budget}",
+        load_start.elapsed().as_secs_f64(),
+        model.decoded_weight_bytes()
+    );
+    let mut metrics = Metrics::default();
+    check_model(&model, native, &values(&record), name, &mut metrics);
+    assert_eq!(
+        metrics.greedy,
+        number(field(field(&record, "metrics"), "greedy_ids"))
+    );
+    assert_eq!(
+        metrics.floats,
+        number(field(field(&record, "metrics"), "floats"))
+    );
+    assert_eq!(
+        metrics.rows,
+        number(field(field(&record, "metrics"), "rows"))
+    );
+    assert_eq!(
+        matrices
+            .iter()
+            .map(|m| m.owned_bytes().unwrap())
+            .sum::<usize>(),
+        initial_bytes
+    );
+    assert!(
+        matrices
+            .iter()
+            .all(|m| m.has_decoded_values() == m.packed_bytes().is_none())
+    );
+    print_metrics(name, &metrics);
+}
+
+#[test]
+#[ignore = "requires pinned public Gemma-2B Q4_K_M via LLAMA_TEST_GEMMA_MODEL"]
+fn pretrained_gemma_2b_q4_k_m_matches_original_native_profile() {
+    check_pretrained_gemma("gemma", "LLAMA_TEST_GEMMA_MODEL");
+}
+
+#[test]
+#[ignore = "requires pinned public Gemma2-2B-it Q4_K_M via LLAMA_TEST_GEMMA2_MODEL"]
+fn pretrained_gemma2_2b_it_q4_k_m_matches_original_native_profile() {
+    check_pretrained_gemma("gemma2", "LLAMA_TEST_GEMMA2_MODEL");
+}
