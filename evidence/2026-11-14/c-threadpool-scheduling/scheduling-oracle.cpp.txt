@@ -1,0 +1,182 @@
+#include "llama.h"
+#include "ggml-cpu.h"
+#include "nlohmann/json.hpp"
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <thread>
+#include <vector>
+#ifdef _WIN32
+#include <windows.h>
+#include <tlhelp32.h>
+using Lib = HMODULE;
+static Lib open_lib(const char * p) { return LoadLibraryExA(p, nullptr, LOAD_WITH_ALTERED_SEARCH_PATH); }
+static void * symbol(Lib l, const char * n) { return reinterpret_cast<void *>(GetProcAddress(l,n)); }
+using Tid = DWORD;
+static Tid current_id() { return GetCurrentThreadId(); }
+#else
+#include <dirent.h>
+#include <dlfcn.h>
+#include <sched.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+using Lib = void *;
+static Lib open_lib(const char * p) { return dlopen(p, RTLD_NOW | RTLD_LOCAL); }
+static void * symbol(Lib l, const char * n) { return dlsym(l,n); }
+using Tid = pid_t;
+static Tid current_id() { return static_cast<Tid>(syscall(SYS_gettid)); }
+#endif
+using json = nlohmann::ordered_json;
+template <class T> T load(const std::vector<Lib> & libs, const char * name) {
+    for (auto lib : libs) if (auto p = symbol(lib,name)) return reinterpret_cast<T>(p);
+    throw std::runtime_error(std::string("missing ")+name);
+}
+#define F(name) auto name = load<decltype(&::name)>(libs,#name)
+static void logger(ggml_log_level, const char *, void *) {}
+static std::vector<Tid> ids() {
+    std::vector<Tid> result;
+#ifdef _WIN32
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD,0);
+    if (snapshot == INVALID_HANDLE_VALUE) throw std::runtime_error("thread snapshot failed");
+    THREADENTRY32 entry{}; entry.dwSize = sizeof(entry);
+    if (Thread32First(snapshot,&entry)) do {
+        if (entry.th32OwnerProcessID == GetCurrentProcessId()) result.push_back(entry.th32ThreadID);
+    } while (Thread32Next(snapshot,&entry));
+    CloseHandle(snapshot);
+#else
+    DIR * directory = opendir("/proc/self/task");
+    if (!directory) throw std::runtime_error("task listing failed");
+    while (auto entry = readdir(directory)) {
+        if (entry->d_name[0] >= '0' && entry->d_name[0] <= '9') result.push_back(std::stoi(entry->d_name));
+    }
+    closedir(directory);
+#endif
+    std::sort(result.begin(),result.end());
+    return result;
+}
+static json observe(Tid id) {
+    std::vector<int> cpus;
+#ifdef _WIN32
+    HANDLE thread = OpenThread(THREAD_QUERY_INFORMATION,FALSE,id);
+    if (!thread) throw std::runtime_error("OpenThread failed");
+    GROUP_AFFINITY affinity{};
+    int priority = GetThreadPriority(thread);
+    BOOL ok = GetThreadGroupAffinity(thread,&affinity);
+    THREAD_POWER_THROTTLING_STATE power{}; power.Version = THREAD_POWER_THROTTLING_CURRENT_VERSION;
+    BOOL power_ok = GetThreadInformation(thread,ThreadPowerThrottling,&power,sizeof(power));
+    DWORD power_error = power_ok ? 0 : GetLastError();
+    CloseHandle(thread);
+    if (!ok || priority == THREAD_PRIORITY_ERROR_RETURN || affinity.Group != 0) throw std::runtime_error("thread query failed/group unsupported");
+    for (int i=0;i<64;++i) if (static_cast<uint64_t>(affinity.Mask) & (uint64_t(1)<<i)) cpus.push_back(i);
+    return {{"cpus",cpus},{"policy",0},{"priority",priority},{"power_control",power.ControlMask},{"power_state",power.StateMask},{"power_error",power_error}};
+#else
+    cpu_set_t affinity; CPU_ZERO(&affinity);
+    sched_param param{};
+    int policy = sched_getscheduler(id);
+    if (sched_getaffinity(id,sizeof(affinity),&affinity) || sched_getparam(id,&param) || policy < 0) throw std::runtime_error("thread query failed");
+    for (int i=0;i<CPU_SETSIZE;++i) if (CPU_ISSET(i,&affinity)) cpus.push_back(i);
+    return {{"cpus",cpus},{"policy",policy},{"priority",param.sched_priority}};
+#endif
+}
+static json state(const std::set<Tid> & baseline, int workers) {
+    json result;
+    // Startup scheduling is asynchronous. Require the expected worker count
+    // and stable actual OS snapshots, rather than deriving expected settings.
+    std::string previous;
+    for (int attempt=0;attempt<100;++attempt) {
+        std::vector<json> observed;
+        for (Tid id : ids()) if (!baseline.count(id)) observed.push_back(observe(id));
+        std::sort(observed.begin(),observed.end(),[](const json & a,const json & b) { return a.dump()<b.dump(); });
+        result={{"caller",observe(current_id())},{"workers",observed}};
+        std::string current=result.dump();
+        if (static_cast<int>(observed.size())==workers && current==previous) return result;
+        previous=current;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    throw std::runtime_error("worker state did not settle");
+}
+static void custom(struct ggml_tensor * dst, const struct ggml_tensor *, int ith, int nth, void * data) {
+    auto & values = *static_cast<std::vector<json> *>(data);
+    values.at(static_cast<size_t>(ith))={{"index",ith},{"count",nth},{"state",observe(current_id())}};
+    static_cast<float *>(dst->data)[ith] = static_cast<float>(ith);
+}
+int main(int argc,char ** argv) {
+    try {
+        if (argc!=8) throw std::runtime_error("usage: scheduling llama base cpu fixtures output mode settings-json");
+        std::vector<Lib> libs;
+        for (int i=1;i<=3;++i) { auto lib=open_lib(argv[i]); if (!lib) throw std::runtime_error("cannot load library"); libs.push_back(lib); }
+        auto setting=json::parse(argv[7]);
+        int n=setting.at(0), priority=setting.at(1), mask_mode=setting.at(4);
+        bool strict=setting.at(2), paused=setting.at(3), resume=setting.at(5), seed_low=setting.at(6), flash=setting.at(7);
+        F(ggml_threadpool_params_default); F(ggml_threadpool_new); F(ggml_threadpool_free); F(ggml_threadpool_pause); F(ggml_threadpool_resume);
+        F(llama_log_set); F(llama_backend_init); llama_log_set(logger,nullptr); llama_backend_init();
+        F(llama_model_default_params); F(llama_context_default_params); F(llama_model_load_from_file); F(llama_init_from_model);
+        F(llama_attach_threadpool); F(llama_detach_threadpool); F(llama_free); F(llama_model_free);
+        F(llama_decode); F(llama_get_logits_ith); F(llama_model_get_vocab); F(llama_vocab_n_tokens);
+        bool core=std::string(argv[6])=="core";
+        llama_model * model=nullptr; llama_context * context=nullptr; int vocabulary=0;
+        if (!core) {
+            auto mp=llama_model_default_params(); mp.n_gpu_layers=0; mp.load_mode=LLAMA_LOAD_MODE_NONE; mp.use_extra_bufts=false;
+            auto path=std::string(argv[4])+"/native-context-model.gguf";
+            model=llama_model_load_from_file(path.c_str(),mp); if (!model) throw std::runtime_error("model failed");
+            auto cp=llama_context_default_params(); cp.n_ctx=64;cp.n_batch=64;cp.n_ubatch=8;cp.n_threads=flash?n:1;cp.n_threads_batch=flash?n:1;
+            cp.type_k=GGML_TYPE_F32;cp.type_v=GGML_TYPE_F32;cp.flash_attn_type=flash?LLAMA_FLASH_ATTN_TYPE_ENABLED:LLAMA_FLASH_ATTN_TYPE_DISABLED;cp.no_perf=true;
+            context=llama_init_from_model(model,cp); if(!context) throw std::runtime_error("context failed");
+            vocabulary=llama_vocab_n_tokens(llama_model_get_vocab(model));
+        }
+        json report={{"settings",setting},{"mode",core?"core":"llama"}};
+        auto baseline_ids=ids();std::set<Tid> baseline(baseline_ids.begin(),baseline_ids.end());
+        report["baseline"]=state(baseline,0);
+        auto initial_cpus=report["baseline"]["caller"]["cpus"].get<std::vector<int>>();
+        if(initial_cpus.empty() || initial_cpus.back()>=512) throw std::runtime_error("unexpected CPU domain");
+        if(seed_low) {
+            auto p=ggml_threadpool_params_default(1);p.poll=0;p.prio=GGML_SCHED_PRIO_LOW;
+            auto seed=ggml_threadpool_new(&p);if(!seed)throw std::runtime_error("seed failed");ggml_threadpool_free(seed);
+        }
+        report["inherited"]=state(baseline,0);
+        auto p=ggml_threadpool_params_default(n);p.poll=0;p.prio=ggml_sched_priority(priority);p.strict_cpu=strict;p.paused=paused;
+        if(mask_mode==1 || mask_mode==3) {p.cpumask[initial_cpus.front()]=true;p.cpumask[initial_cpus.back()]=true;}
+        if(mask_mode==2 || mask_mode==3) p.cpumask[511]=true;
+        auto pool=ggml_threadpool_new(&p);if(!pool)throw std::runtime_error("pool failed");
+        report["after_new"]=state(baseline,n-1);
+        if(resume) ggml_threadpool_resume(pool);
+        report["after_resume"]=state(baseline,n-1);
+        if(context) llama_attach_threadpool(context,pool,nullptr);
+        report["work"]=json::array();
+        for(int stage=0;stage<2;++stage) {
+            if(stage)ggml_threadpool_pause(pool);
+            json result;
+            if(core) {
+                F(ggml_init);F(ggml_free);F(ggml_new_tensor_1d);F(ggml_map_custom1);F(ggml_new_graph);F(ggml_build_forward_expand);F(ggml_graph_plan);F(ggml_graph_compute);
+                auto ctx=ggml_init({2*1024*1024,nullptr,false});if(!ctx)throw std::runtime_error("ggml init failed");
+                auto input=ggml_new_tensor_1d(ctx,GGML_TYPE_F32,n);
+                std::vector<json> observed(static_cast<size_t>(n));
+                auto output=ggml_map_custom1(ctx,input,custom,GGML_N_TASKS_MAX,&observed);
+                auto graph=ggml_new_graph(ctx);ggml_build_forward_expand(graph,output);
+                auto plan=ggml_graph_plan(graph,n,pool);std::vector<uint8_t> work(plan.work_size);plan.work_data=work.data();
+                auto rc=ggml_graph_compute(graph,&plan);if(rc!=GGML_STATUS_SUCCESS)throw std::runtime_error("graph failed");
+                result["indexed"]=observed;ggml_free(ctx);
+            } else {
+                std::vector<llama_token> tokens=stage?std::vector<llama_token>{5}:std::vector<llama_token>{1,2,3,4};
+                std::vector<int8_t> outputs(tokens.size(),1);
+                llama_batch batch={static_cast<int32_t>(tokens.size()),tokens.data(),nullptr,nullptr,nullptr,nullptr,outputs.data()};
+                int rc=llama_decode(context,batch);result["status"]=rc;if(rc)throw std::runtime_error("decode failed");
+                result["words"]=json::array();
+                for(size_t row=0;row<tokens.size();++row) {
+                    auto values=llama_get_logits_ith(context,static_cast<int32_t>(row));if(!values)throw std::runtime_error("no logits");
+                    for(int col=0;col<vocabulary;++col) {uint32_t word;std::memcpy(&word,values+col,4);result["words"].push_back(word);}
+                }
+            }
+            result["state"]=state(baseline,n-1);report["work"].push_back(result);
+        }
+        if(context) {llama_detach_threadpool(context);llama_free(context);llama_model_free(model);}
+        ggml_threadpool_free(pool);
+        report["after_free"]=state(baseline,0);
+        std::ofstream out(argv[5],std::ios::binary);out<<report.dump(2)<<'\n';return out?0:2;
+    } catch(const std::exception & e) {std::fprintf(stderr,"%s\n",e.what());return 1;}
+}

@@ -1,6 +1,6 @@
 //! Frozen GGML CPU threadpool helpers and llama context attachment.
 use crate::*;
-use llama_quant::threadpool::{AttachedPools, ThreadPool};
+use llama_quant::threadpool::{AttachedPools, Priority, Scheduling, ThreadPool};
 use std::sync::Arc;
 
 /// Frozen ggml.h layout. Bytes represent C bools so malformed foreign input
@@ -29,6 +29,10 @@ impl GgmlThreadpoolParams {
 }
 pub struct ThreadPoolHandle {
     pool: Arc<ThreadPool>,
+}
+
+fn pool_debug(message: &CStr) {
+    let _ = logging::emit(1, message); // Frozen GGML_LOG_LEVEL_DEBUG.
 }
 
 ffi!(
@@ -75,12 +79,13 @@ ffi!(
         for &entry in &params.cpumask {
             boolean(entry)?;
         }
-        if params.prio != 0 || strict || params.cpumask.iter().any(|&cpu| cpu != 0) {
-            return Err("CPU threadpool affinity and custom priority are not implemented".into());
-        }
+        let priority = Priority::try_from(params.prio).map_err(|e| e.to_string())?;
+        let scheduling = Scheduling::new(params.cpumask.map(|cpu| cpu != 0), priority, strict)
+            .with_debug_logger(pool_debug);
         let threads =
             usize::try_from(params.n_threads).map_err(|_| "negative CPU threadpool size")?;
-        let pool = ThreadPool::new(threads, params.poll, paused).map_err(|e| e.to_string())?;
+        let pool = ThreadPool::new_with_scheduling(threads, params.poll, paused, scheduling)
+            .map_err(|e| e.to_string())?;
         Ok(Box::into_raw(Box::new(ThreadPoolHandle {
             pool: Arc::new(pool),
         })))
@@ -158,7 +163,7 @@ mod tests {
     use super::*;
     use std::mem::{offset_of, size_of};
     #[test]
-    fn frozen_parameter_helpers_ignore_paused_and_reject_unsupported_construction() {
+    fn frozen_parameter_helpers_ignore_paused_and_reject_malformed_construction() {
         assert_eq!(size_of::<GgmlThreadpoolParams>(), 528);
         assert_eq!(offset_of!(GgmlThreadpoolParams, n_threads), 512);
         assert_eq!(offset_of!(GgmlThreadpoolParams, paused), 525);
@@ -169,6 +174,10 @@ mod tests {
             assert!(ggml_threadpool_params_match(&first, &second));
             second.cpumask[511] = 1;
             assert!(!ggml_threadpool_params_match(&first, &second));
+            second.cpumask[511] = 2;
+            assert!(ggml_threadpool_new(&mut second).is_null());
+            second = first;
+            second.prio = 4;
             assert!(ggml_threadpool_new(&mut second).is_null());
             ggml_threadpool_params_init(&mut second, -1);
             assert_eq!(second.n_threads, -1);

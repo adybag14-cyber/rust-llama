@@ -174,11 +174,12 @@ impl NativeContext {
         flash_budget: usize,
         statistics: &mut NativeExecutionStats,
     ) -> Result<()> {
-        if !self.execution.flash_attention
-            && let Some(pool) = self.threadpools.for_batch(chunk.indices.len())
-        {
-            // Supported nonflash graphs have one caller-thread partition.
-            pool.resume();
+        if let Some(pool) = self.threadpools.for_batch(chunk.indices.len()) {
+            // Kick off the caller partition before graph arithmetic, including
+            // scalar/nonflash work. Unlike explicit resume, paused dispatch
+            // applies the selected pool's caller affinity and priority.
+            pool.for_each(1, |_| {})
+                .map_err(|e| invalid(e.to_string()))?;
         }
         let mut slots = zeros::<usize>(chunk.indices.len())?;
         for selected in 0..chunk.streams {

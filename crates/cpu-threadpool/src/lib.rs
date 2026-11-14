@@ -2,9 +2,13 @@
 //!
 //! Worker zero runs on the submitting thread, as in frozen ggml-cpu. Other
 //! workers are reused; dispatch serializes callers and joins every partition
-//! before borrowed inputs may leave scope. OS affinity and priority are not
-//! configured by this crate. The C facade rejects those unsupported requests.
+//! before borrowed inputs may leave scope. Native Windows and GNU/Linux
+//! scheduling preserves the frozen CPU mask, priority and resume timing.
 #![deny(unsafe_op_in_unsafe_fn)]
+
+mod scheduling;
+use scheduling::WorkerSchedule;
+pub use scheduling::{Priority, Scheduling};
 
 use std::cell::Cell;
 use std::fmt;
@@ -19,6 +23,7 @@ pub const WORKER_STACK_BYTES: usize = 512 * 1024;
 #[derive(Debug)]
 pub enum Error {
     InvalidParameters,
+    UnsupportedScheduling,
     Allocation,
     Spawn(std::io::Error),
     WorkerPanic,
@@ -29,6 +34,9 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidParameters => f.write_str("invalid CPU threadpool parameters"),
+            Self::UnsupportedScheduling => {
+                f.write_str("CPU affinity and priority are unsupported on this target")
+            }
             Self::Allocation => f.write_str("CPU threadpool allocation failed"),
             Self::Spawn(e) => write!(f, "CPU worker creation failed: {e}"),
             Self::WorkerPanic => f.write_str("CPU threadpool worker panicked"),
@@ -100,12 +108,28 @@ pub struct ThreadPool {
     dispatch: Mutex<()>,
     workers: Vec<JoinHandle<()>>,
     threads: usize,
+    caller_schedule: WorkerSchedule,
 }
 impl ThreadPool {
     pub fn new(threads: usize, poll: u32, paused: bool) -> Result<Self> {
+        Self::new_with_scheduling(threads, poll, paused, Scheduling::default())
+    }
+
+    /// Construct a pool with the frozen native CPU scheduling policy.
+    /// OS scheduling failures warn but do not prevent construction. An
+    /// unpaused pool immediately applies worker-zero settings to this caller;
+    /// a paused pool defers those settings until its first paused dispatch.
+    pub fn new_with_scheduling(
+        threads: usize,
+        poll: u32,
+        paused: bool,
+        scheduling: Scheduling,
+    ) -> Result<Self> {
         if !(1..=MAX_THREADS).contains(&threads) || poll > 100 {
             return Err(Error::InvalidParameters);
         }
+        scheduling.validate_target()?;
+        let mut cursor = 0;
         let mut workers = Vec::new();
         workers
             .try_reserve_exact(threads - 1)
@@ -123,17 +147,24 @@ impl ThreadPool {
             dispatch: Mutex::new(()),
             workers,
             threads,
+            caller_schedule: WorkerSchedule::default(),
         };
         for index in 1..threads {
             let shared = pool.shared.clone();
+            let schedule = scheduling.next(&mut cursor);
             // On a failed spawn, Drop stops and joins every earlier worker.
             pool.workers.push(
                 thread::Builder::new()
                     .name(format!("llama-cpu-{index}"))
                     .stack_size(WORKER_STACK_BYTES)
-                    .spawn(move || worker(shared, index))
+                    .spawn(move || worker(shared, index, schedule))
                     .map_err(Error::Spawn)?,
             );
+        }
+        // The source assigns background workers first, then caller zero.
+        pool.caller_schedule = scheduling.next(&mut cursor);
+        if !paused {
+            pool.caller_schedule.apply();
         }
         Ok(pool)
     }
@@ -195,6 +226,9 @@ impl ThreadPool {
             state.pending = threads - 1;
             state.panicked = false;
             state.job = Some(job);
+            if self.shared.paused.load(Ordering::Acquire) {
+                self.caller_schedule.apply();
+            }
             self.shared.paused.store(false, Ordering::Release);
             self.shared.generation.store(generation, Ordering::Release);
             self.shared.wake.notify_all();
@@ -254,13 +288,17 @@ impl ThreadPool {
 
 fn run(job: Job, index: usize) -> bool {
     let _active = Active::enter();
-    let outcome = catch_unwind(AssertUnwindSafe(|| {
+    contain_panic(|| {
         // SAFETY: workers invoke only the currently published job; the submitter
         // waits for their completion acknowledgement before dropping the data.
         unsafe {
             (job.call)(job.data, index);
         }
-    }));
+    })
+}
+
+fn contain_panic(function: impl FnOnce()) -> bool {
+    let outcome = catch_unwind(AssertUnwindSafe(function));
     match outcome {
         Ok(()) => false,
         Err(payload) => {
@@ -274,7 +312,9 @@ fn run(job: Job, index: usize) -> bool {
     }
 }
 
-fn worker(shared: Arc<Shared>, index: usize) {
+fn worker(shared: Arc<Shared>, index: usize, schedule: WorkerSchedule) {
+    // Background settings apply even when construction starts paused.
+    schedule.apply();
     let mut seen = 0;
     let mut seen_wake = 0;
     'work: loop {
