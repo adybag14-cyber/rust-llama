@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "name": "ragged-unified0",
+  "params": {
+    "n_ctx": 512,
+    "n_batch": 64,
+    "n_ubatch": 4,
+    "n_seq_max": 4,
+    "threads": 1,
+    "threads_batch": 2,
+    "type_k": 0,
+    "type_v": 1,
+    "flash": 1,
+    "unified": false,
+    "embeddings": false
+  },
+  "steps": [
+    {
+      "op": "decode",
+      "tokens": [
+        {
+          "id": 3,
+          "pos": 0,
+          "seq": [
+            1
+          ],
+          "output": true
+        },
+        {
+          "id": 5,
+          "pos": 0,
+          "seq": [
+            0
+          ],
+          "output": true
+        },
+        {
+          "id": 7,
+          "pos": 1,
+          "seq": [
+            1
+          ],
+          "output": true
+        },
+        {
+          "id": 9,
+          "pos": 1,
+          "seq": [
+            0
+          ],
+          "output": true
+        }
+      ]
+    },
+    {
+      "op": "decode",
+      "tokens": [
+        {
+          "id": 13,
+          "pos": 2,
+          "seq": [
+            0
+          ],
+          "output": true
+        },
+        {
+          "id": 15,
+          "pos": 0,
+          "seq": [
+            2
+          ],
+          "output": true
+        },
+        {
+          "id": 17,
+          "pos": 2,
+          "seq": [
+            1
+          ],
+          "output": true
+        }
+      ]
+    },
+    {
+      "op": "copy",
+      "source": 1,
+      "destination": 3
+    },
+    {
+      "op": "decode",
+      "tokens": [
+        {
+          "id": 19,
+          "pos": 3,
+          "seq": [
+            3
+          ],
+          "output": true
+        }
+      ]
+    }
+  ]
+}

@@ -529,12 +529,10 @@ fn execute(mut options: Options, out: &mut impl Write) -> Result<u8, Box<dyn std
     Ok(code)
 }
 
-fn main() -> ExitCode {
+fn run(mut out: impl Write, mut err: impl Write) -> ExitCode {
     let mut args = std::env::args_os();
     let executable = args.next().unwrap_or_else(|| "llama-gguf-hash".into());
     let args: Vec<_> = args.collect();
-    let mut out = io::stdout().lock();
-    let mut err = io::stderr().lock();
     let action = match parse(&args) {
         Ok(action) => action,
         Err(message) => {
@@ -549,16 +547,36 @@ fn main() -> ExitCode {
         Action::Hash(options) => execute(options, &mut out),
     };
     match result {
-        Ok(code) => match out.flush() {
-            Ok(()) => ExitCode::from(code),
-            Err(error) => {
-                let _ = writeln!(err, "error: {error}");
-                ExitCode::FAILURE
-            }
-        },
+        Ok(code) => ExitCode::from(code),
         Err(error) => {
             let _ = writeln!(err, "error: {error}");
             ExitCode::FAILURE
         }
+    }
+}
+
+fn main() -> ExitCode {
+    #[cfg(all(windows, target_env = "msvc"))]
+    let mut out = llama_platform_loader::native_stdio::stdout();
+    #[cfg(all(windows, target_env = "msvc"))]
+    let mut err = llama_platform_loader::native_stdio::stderr();
+    #[cfg(not(all(windows, target_env = "msvc")))]
+    let mut out = io::stdout().lock();
+    #[cfg(not(all(windows, target_env = "msvc")))]
+    let mut err = io::stderr().lock();
+
+    let result = run(&mut out, &mut err);
+    // Rust process termination must not leave the CRT-owned output buffered,
+    // including the early parser-error/help paths.
+    let output_failed = if let Err(error) = out.flush() {
+        let _ = writeln!(err, "error: {error}");
+        true
+    } else {
+        false
+    };
+    if err.flush().is_err() || output_failed {
+        ExitCode::FAILURE
+    } else {
+        result
     }
 }

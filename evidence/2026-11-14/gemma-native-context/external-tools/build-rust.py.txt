@@ -1,0 +1,18 @@
+from pathlib import Path
+import datetime,hashlib,json,os,subprocess,time,sys
+BASE=Path(__file__).resolve().parent
+WIN=os.name=='nt';PROFILE='msvc' if WIN else 'gnu'
+W=Path(r'C:\Users\adyba\rust-llama-worktrees\models-evening-20261114') if WIN else Path('/mnt/c/Users/adyba/rust-llama-worktrees/models-evening-20261114')
+OUT=BASE/(sys.argv[1] if len(sys.argv)>1 else 'build-rust-'+PROFILE);OUT.mkdir(exist_ok=False)
+env=os.environ.copy()
+if WIN: cargo=[r'C:\Users\adyba\.cargo\bin\cargo.exe','+1.99.1']
+else:
+ tool='/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin'
+ env.update({'CARGO_HOME':'/home/tdamre/rust-llama-hf-converter-cargo-home','CARGO_TARGET_DIR':'/home/tdamre/rust-llama-gemma-evening-target','RUSTC':tool+'/rustc','PATH':tool+':'+env.get('PATH','')});cargo=[tool+'/cargo']
+command=cargo+['build','--offline','--locked','--release','-p','llama-ffi','-j','1']
+report={'schema':1,'profile':PROFILE,'started_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'argv':command,'status':'running'}
+def put(): (OUT/'report.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf8',newline='\n')
+put();start=time.monotonic()
+with (OUT/'stdout.log').open('wb') as so,(OUT/'stderr.log').open('wb') as se:
+ p=subprocess.run(command,cwd=W,env=env,stdout=so,stderr=se,timeout=1200)
+report.update({'exit_code':p.returncode,'seconds':time.monotonic()-start,'status':'succeeded' if p.returncode==0 else 'failed','finished_utc':datetime.datetime.now(datetime.timezone.utc).isoformat()});put();print(json.dumps(report));raise SystemExit(p.returncode)

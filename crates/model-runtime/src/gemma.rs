@@ -1,7 +1,7 @@
 //! Dense Gemma graph translated from the frozen src/models/gemma.cpp.
 //! Scaled inputs, full-head NeoX RoPE, pre-dot Q scaling and gated GELU.
 //! Gemma2 adds per-branch post norms, SWA masks and attention/logit soft-caps.
-use crate::llama::KvLayer;
+use crate::llama::{KvLayer, LayerProjection};
 use crate::{AdapterSet, Error, Fingerprint, Matrix, Result, check_epsilon, check_positive, math};
 
 #[derive(Debug, Clone)]
@@ -393,6 +393,18 @@ impl GemmaModel {
         }
         self.weights.token_embedding.row_owned(token as usize)
     }
+    pub(crate) fn prepare_input(&self, hidden: &mut [f32]) -> Result<()> {
+        if hidden.len() != self.config.width {
+            return Err(Error::InvalidState("Gemma input width".into()));
+        }
+        math::finite(hidden, "Gemma input")?;
+        let scale = (self.config.width as f32).sqrt();
+        for x in hidden {
+            *x *= scale;
+        }
+        Ok(())
+    }
+
     pub(crate) fn step(
         &self,
         mut hidden: Vec<f32>,
@@ -402,7 +414,6 @@ impl GemmaModel {
         cancel: &mut impl FnMut() -> bool,
     ) -> Result<(Vec<f32>, Vec<f32>)> {
         let c = &self.config;
-        let head_dim = c.head_dim()?;
         if hidden.len() != c.width || cache.len() != self.layer_count() || position >= c.max_context
         {
             return Err(Error::InvalidState(
@@ -410,9 +421,8 @@ impl GemmaModel {
             ));
         }
         math::finite(&hidden, "Gemma input")?;
-        let kv_width = c.kv_width()?;
         let expected = position
-            .checked_mul(kv_width)
+            .checked_mul(c.kv_width()?)
             .ok_or_else(|| Error::InvalidState("Gemma KV position overflow".into()))?;
         if cache
             .iter()
@@ -422,10 +432,51 @@ impl GemmaModel {
                 "Gemma KV length does not match position".into(),
             ));
         }
-        let input_scale = (c.width as f32).sqrt();
-        for x in &mut hidden {
-            *x *= input_scale;
+        self.prepare_input(&mut hidden)?;
+        for (index, kv) in cache.iter_mut().enumerate() {
+            if cancel() {
+                return Err(Error::Cancelled);
+            }
+            let projected = self.project_layer(index, &hidden, position, adapters)?;
+            kv.keys.extend(projected.key);
+            kv.values.extend(projected.value);
+            let sliding = c
+                .second_generation
+                .as_ref()
+                .filter(|g2| g2.sliding_layers[index]);
+            let visible_start =
+                sliding.map_or(0, |g2| (position + 1).saturating_sub(g2.sliding_window));
+            let attention =
+                gemma_attention(&projected.query, &kv.keys, &kv.values, c, visible_start)?;
+            hidden = self.finish_layer(index, hidden, &attention, adapters)?;
         }
+        self.finish_hidden(&hidden, adapters)
+    }
+
+    /// The same projection is used by sequential and native layer-wise batches.
+    /// Position limits belong to the caller: the native C context can use positions
+    /// beyond the training-context length without changing ordinary unscaled RoPE.
+    pub(crate) fn project_layer(
+        &self,
+        index: usize,
+        hidden: &[f32],
+        position: usize,
+        adapters: &AdapterSet,
+    ) -> Result<LayerProjection> {
+        let c = &self.config;
+        let layer = self.weights.layers.get(index).ok_or_else(|| {
+            Error::InvalidState("Gemma layer projection index is outside the model".into())
+        })?;
+        let head_dim = c.head_dim()?;
+        let normalized = math::rms_norm(hidden, &layer.attention_norm, c.rms_epsilon)?;
+        let (mut q, mut k, v) = layer.qkv.project(c, index, &normalized, adapters)?;
+        let sliding = c
+            .second_generation
+            .as_ref()
+            .filter(|g2| g2.sliding_layers[index]);
+        let rope_base = sliding.map_or(c.rope_base, |g2| g2.sliding_rope_base);
+        math::rope_neox(&mut q, head_dim, position, rope_base);
+        math::rope_neox(&mut k, head_dim, position, rope_base);
         let scale_width = if c.second_generation.is_some() && self.layer_count() == 46 {
             c.width / c.heads
         } else {
@@ -437,63 +488,71 @@ impl GemmaModel {
             ));
         }
         let scale = (scale_width as f32).sqrt().recip();
-        for (index, (layer, kv)) in self.weights.layers.iter().zip(cache).enumerate() {
-            if cancel() {
-                return Err(Error::Cancelled);
-            }
-            let normalized = math::rms_norm(&hidden, &layer.attention_norm, c.rms_epsilon)?;
-            let (mut q, mut k, v) = layer.qkv.project(c, index, &normalized, adapters)?;
-            let sliding = c
-                .second_generation
-                .as_ref()
-                .filter(|g2| g2.sliding_layers[index]);
-            let rope_base = sliding.map_or(c.rope_base, |g2| g2.sliding_rope_base);
-            math::rope_neox(&mut q, head_dim, position, rope_base);
-            math::rope_neox(&mut k, head_dim, position, rope_base);
-            for x in &mut q {
-                *x *= scale;
-            }
-            kv.keys.extend(k);
-            kv.values.extend(v);
-            let visible_start =
-                sliding.map_or(0, |g2| (position + 1).saturating_sub(g2.sliding_window));
-            let attention = gemma_attention(&q, &kv.keys, &kv.values, c, visible_start)?;
-            let mut projected = adapters.multiply(
-                &format!("blk.{index}.attn_output.weight"),
-                &layer.attention_output,
-                &attention,
-            )?;
-            if let Some(norm) = &layer.attention_post_norm {
-                projected = math::rms_norm(&projected, norm, c.rms_epsilon)?;
-            }
-            math::add(&mut hidden, &projected);
-            let normalized = math::rms_norm(&hidden, &layer.feed_forward_norm, c.rms_epsilon)?;
-            let mut gate = adapters.multiply(
-                &format!("blk.{index}.ffn_gate.weight"),
-                &layer.gate,
-                &normalized,
-            )?;
-            let up = adapters.multiply(
-                &format!("blk.{index}.ffn_up.weight"),
-                &layer.up,
-                &normalized,
-            )?;
-            for x in &mut gate {
-                *x = math::gelu(*x);
-            }
-            for (gate, up) in gate.iter_mut().zip(up) {
-                *gate *= up;
-            }
-            let mut output =
-                adapters.multiply(&format!("blk.{index}.ffn_down.weight"), &layer.down, &gate)?;
-            if let Some(norm) = &layer.feed_forward_post_norm {
-                output = math::rms_norm(&output, norm, c.rms_epsilon)?;
-            }
-            math::add(&mut hidden, &output);
-            adapters.control(index, &mut hidden);
-            math::finite(&hidden, "Gemma layer output")?;
+        for x in &mut q {
+            *x *= scale;
         }
-        let embedding = math::rms_norm(&hidden, &self.weights.output_norm, c.rms_epsilon)?;
+        Ok(LayerProjection {
+            query: q,
+            key: k,
+            value: v,
+        })
+    }
+
+    pub(crate) fn finish_layer(
+        &self,
+        index: usize,
+        mut hidden: Vec<f32>,
+        attention: &[f32],
+        adapters: &AdapterSet,
+    ) -> Result<Vec<f32>> {
+        let c = &self.config;
+        let layer = self.weights.layers.get(index).ok_or_else(|| {
+            Error::InvalidState("Gemma layer output index is outside the model".into())
+        })?;
+        let mut projected = adapters.multiply(
+            &format!("blk.{index}.attn_output.weight"),
+            &layer.attention_output,
+            attention,
+        )?;
+        if let Some(norm) = &layer.attention_post_norm {
+            projected = math::rms_norm(&projected, norm, c.rms_epsilon)?;
+        }
+        math::add(&mut hidden, &projected);
+        let normalized = math::rms_norm(&hidden, &layer.feed_forward_norm, c.rms_epsilon)?;
+        let mut gate = adapters.multiply(
+            &format!("blk.{index}.ffn_gate.weight"),
+            &layer.gate,
+            &normalized,
+        )?;
+        let up = adapters.multiply(
+            &format!("blk.{index}.ffn_up.weight"),
+            &layer.up,
+            &normalized,
+        )?;
+        for x in &mut gate {
+            *x = math::gelu(*x);
+        }
+        for (gate, up) in gate.iter_mut().zip(up) {
+            *gate *= up;
+        }
+        let mut output =
+            adapters.multiply(&format!("blk.{index}.ffn_down.weight"), &layer.down, &gate)?;
+        if let Some(norm) = &layer.feed_forward_post_norm {
+            output = math::rms_norm(&output, norm, c.rms_epsilon)?;
+        }
+        math::add(&mut hidden, &output);
+        adapters.control(index, &mut hidden);
+        math::finite(&hidden, "Gemma layer output")?;
+        Ok(hidden)
+    }
+
+    pub(crate) fn finish_hidden(
+        &self,
+        hidden: &[f32],
+        adapters: &AdapterSet,
+    ) -> Result<(Vec<f32>, Vec<f32>)> {
+        let c = &self.config;
+        let embedding = math::rms_norm(hidden, &self.weights.output_norm, c.rms_epsilon)?;
         let mut logits =
             adapters.multiply("output.weight", &self.weights.token_embedding, &embedding)?;
         if let Some(g2) = &c.second_generation {

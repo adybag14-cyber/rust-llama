@@ -1,0 +1,443 @@
+"""Pack immutable native-stdio evidence; write only the authorized evidence dir."""
+from pathlib import Path
+import csv
+import datetime
+import gzip
+import hashlib
+import io
+import json
+import re
+import subprocess
+import tarfile
+
+ROOT = Path(r"C:\Users\adyba\rust-llama-worktrees\tools-evening-20261114")
+REF = Path(r"C:\Users\adyba\rust-llama-reference\hash-evening-20261114")
+OUT = ROOT / "evidence/2026-11-14/gguf-hash-native-stdio"
+ZIP_SHA = "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122"
+TEST = "crates/cli/tests/gguf_hash_console.rs"
+DOC_SHA = "87f7f9a5d6a9b83b7d517189c85739f9d05584f1d573691a19adf63427df3b90"
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def identity(path):
+    data = path.read_bytes()
+    return {"path": str(path), "bytes": len(data), "sha256": sha(data)}
+
+
+def put(path, data):
+    assert path.is_relative_to(OUT)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        assert path.read_bytes() == data, ("existing evidence changed", path)
+    else:
+        path.write_bytes(data)
+
+
+def put_json(path, value):
+    put(path, (json.dumps(value, indent=2, ensure_ascii=True) + "\n").encode())
+
+
+def read_json(path):
+    return json.loads(path.read_text(encoding="utf8"))
+
+
+variants = ["native-stdio-msvc-v3", "native-stdio-msvc-v5", "native-stdio-msvc-v6", "native-stdio-gnu-v1"]
+inventories = {name: read_json(REF / name / "source-sha256.json") for name in variants}
+final = inventories["native-stdio-msvc-v6"]
+assert len(final) == 505
+assert all(set(value) == set(final) for value in inventories.values())
+transitions = {}
+for name, inventory in inventories.items():
+    changed = [path for path in sorted(final) if inventory[path] != final[path]]
+    assert changed == ([] if name == "native-stdio-msvc-v6" else [TEST]), (name, changed)
+    transitions[name] = {
+        "inventory": identity(REF / name / "source-sha256.json"),
+        "entries": len(inventory),
+        "different_from_final": changed,
+        "console_test_sha256": inventory[TEST],
+    }
+assert inventories["native-stdio-gnu-v1"] == inventories["native-stdio-msvc-v5"]
+
+
+def verify_source():
+    for name, expected in final.items():
+        assert sha((ROOT / name).read_bytes()) == expected, ("source changed", name)
+    assert sha((ROOT / "docs/GGUF_HASH.md").read_bytes()) == DOC_SHA
+
+
+verify_source()
+put(OUT / "source-sha256-v6.json", (REF / "native-stdio-msvc-v6/source-sha256.json").read_bytes())
+put_json(OUT / "source-transitions.json", transitions)
+
+fixture_manifest = ROOT / "fixtures/gguf-hash/fixture-manifest.tsv"
+fixture_checks = []
+with fixture_manifest.open(encoding="utf8", newline="") as stream:
+    for item in csv.DictReader(stream, delimiter="\t"):
+        name = item["path"]
+        assert not Path(name).is_absolute() and ".." not in Path(name).parts
+        path = ROOT / name
+        actual = identity(path)
+        assert actual["bytes"] == int(item["bytes"]) and actual["sha256"] == item["sha256"], name
+        fixture_checks.append({"path": name, "bytes": actual["bytes"], "sha256": actual["sha256"]})
+
+independent = read_json(REF / "console-native-original-only-v3/report.json")
+combined = read_json(REF / "console-native-after-v3/report.json")
+fixture = read_json(ROOT / "fixtures/gguf-hash/windows-console.json")
+assert independent["original_only"] is True and combined["original_only"] is False
+assert independent["source_baseline_zip_sha256"] == combined["source_baseline_zip_sha256"] == ZIP_SHA
+assert independent["ansi_code_page"] == combined["ansi_code_page"] == 1252
+assert independent["manifest_hex"] == combined["manifest_hex"] == fixture["manifest_hex"]
+assert independent["inputs"] == combined["inputs"]
+comparisons = []
+for kind, length in [("cases", 15), ("pipes", 5)]:
+    assert len(independent[kind]) == len(combined[kind]) == len(fixture[kind]) == length
+    for index, (left, right, permanent) in enumerate(zip(independent[kind], combined[kind], fixture[kind])):
+        assert "rust" not in left and left["equal"] is None
+        assert left["original"] == right["original"] == permanent["original"]
+        assert right["original"] == right["rust"] and right["equal"] is True
+        settings = lambda item: {k: v for k, v in item.items() if k not in ("original", "rust", "equal")}
+        assert settings(left) == settings(right) == settings(permanent)
+        comparisons.append({
+            "kind": kind, "index": index, **settings(left),
+            "independent_original_equals_combined_original": True,
+            "permanent_fixture_equals_independent_original": True,
+            "candidate_equals_original": True,
+            "canonical_original_sha256": sha(json.dumps(left["original"], sort_keys=True, separators=(",", ":")).encode()),
+        })
+assert sorted({row["console_output_code_page"] for row in independent["cases"]}) == [437, 1252, 65001]
+for name, expected in independent["inputs"].items():
+    assert sha((REF / "console-native-original-only-v3" / name).read_bytes()) == expected
+    assert sha((REF / "console-native-after-v3" / name).read_bytes()) == expected
+    if name.endswith(".gguf"):
+        assert sha((ROOT / "fixtures/gguf-hash" / name).read_bytes()) == expected
+    else:
+        assert sha(bytes.fromhex(independent["manifest_hex"])) == expected
+
+before = read_json(REF / "console-native-before-v2/report.json")
+capture_changes = []
+for kind in ("cases", "pipes"):
+    for index, (left, right) in enumerate(zip(before[kind], independent[kind])):
+        changed = [key for key in sorted(set(left["original"]) | set(right["original"])) if left["original"].get(key) != right["original"].get(key)]
+        if changed:
+            capture_changes.append({"kind": kind, "index": index, "name": left["name"], "console_output_code_page": left.get("console_output_code_page"), "changed_original_fields": changed})
+assert len(capture_changes) == 1, capture_changes
+assert capture_changes[0]["kind"] == "cases" and capture_changes[0]["index"] == 14
+assert capture_changes[0]["name"] == "unknown-unmappable" and capture_changes[0]["console_output_code_page"] == 65001
+put_json(OUT / "independent-comparison.json", {
+    "original_only_report": identity(REF / "console-native-original-only-v3/report.json"),
+    "combined_report": identity(REF / "console-native-after-v3/report.json"),
+    "permanent_fixture": identity(ROOT / "fixtures/gguf-hash/windows-console.json"),
+    "manifest_sha256": sha(bytes.fromhex(independent["manifest_hex"])),
+    "comparisons": comparisons,
+    "shared_buffer_to_fresh_buffer_original_changes": capture_changes,
+})
+
+accepted = {
+    "native-stdio-msvc-v3": ["platform-units", "debug-hash", "debug-ansi"],
+    "native-stdio-msvc-v5": ["release-hash", "release-ansi"],
+    "native-stdio-msvc-v6": ["debug-console", "release-console", "clippy", "format-check"],
+}
+command_checks = []
+for folder, labels in accepted.items():
+    for label in labels:
+        record = read_json(REF / folder / (label + ".json"))
+        assert record["exit_code"] == 0, (folder, label)
+        stdout = (REF / folder / (label + ".stdout.log")).read_bytes()
+        command_checks.append({
+            "profile": "msvc", "snapshot": folder, "label": label,
+            "record": record, "receipt": identity(REF / folder / (label + ".json")),
+            "stdout": identity(REF / folder / (label + ".stdout.log")),
+            "stderr": identity(REF / folder / (label + ".stderr.log")),
+            "test_summaries": re.findall(r"test result:.*", stdout.decode("utf8", errors="replace")),
+        })
+gnu = read_json(REF / "native-stdio-gnu-v1/report.json")
+assert gnu["status"] == "passed" and gnu["source_files_unchanged"] == 505
+assert gnu["source_manifest_sha256"] == identity(REF / "native-stdio-gnu-v1/source-sha256.json")["sha256"]
+assert [step["name"] for step in gnu["steps"]] == ["platform-units", "debug-hash", "clippy"]
+for step in gnu["steps"]:
+    assert step["exit_code"] == 0
+    label = step["name"]
+    command_checks.append({
+        "profile": "gnu", "snapshot": "native-stdio-gnu-v1", "label": label,
+        "record": step,
+        "stdout": identity(REF / "native-stdio-gnu-v1" / (label + ".stdout.log")),
+        "stderr": identity(REF / "native-stdio-gnu-v1" / (label + ".stderr.log")),
+    })
+put_json(OUT / "accepted-validation.json", {
+    "frozen_source_zip_sha256": ZIP_SHA,
+    "commands": command_checks,
+    "source_transitions_verified": True,
+    "production_and_fixture_inventory_identities_equal": True,
+    "hash_fixture_manifest": identity(fixture_manifest),
+    "verified_hash_fixture_entries": fixture_checks,
+    "windows_original_requests_per_build": 164,
+    "windows_console_cases_per_build": 15,
+    "windows_raw_pipe_cases_per_build": 5,
+    "gnu_original_requests_debug": 157,
+    "gnu_scope": "At v5, identical production/fixtures; v6 changes only a Windows-gated test guard. Final full merged GNU release validation is separate.",
+})
+
+folders = ["native-stdio-msvc-v" + str(index) for index in range(1, 7)] + [
+    "native-stdio-gnu-v1", "console-native-original-only-v3", "console-native-after-v3",
+    "console-path-review-v1", "console-native-before-v2",
+    "console-native-rust-test-before-v1", "console-native-rust-test-before-v2",
+]
+archives = []
+excluded = []
+binary_suffixes = {".exe", ".pdb", ".obj", ".rlib", ".rmeta", ".dll", ".lib", ".so", ".a"}
+for folder in folders:
+    entries = []
+    stream = io.BytesIO()
+    with tarfile.open(fileobj=stream, mode="w", format=tarfile.USTAR_FORMAT) as archive:
+        for path in sorted((REF / folder).rglob("*")):
+            if not path.is_file():
+                continue
+            relative = path.relative_to(REF).as_posix()
+            if path.suffix.lower() in binary_suffixes or path.suffix.lower() == ".gguf" or path.name == "café.txt":
+                excluded.append({**identity(path), "reason": "build artifact retained by identity only" if path.suffix.lower() in binary_suffixes else "duplicate model or manifest input; canonical input identity retained"})
+                continue
+            data = path.read_bytes()
+            item = tarfile.TarInfo(relative)
+            item.size = len(data)
+            item.mode = 0o644
+            item.mtime = 0
+            archive.addfile(item, io.BytesIO(data))
+            entries.append({"path": relative, "bytes": len(data), "sha256": sha(data)})
+    output = OUT / (folder + ".tar.gz")
+    put(output, gzip.compress(stream.getvalue(), mtime=0))
+    with tarfile.open(output, "r:gz") as archive:
+        assert set(archive.getnames()) == {item["path"] for item in entries}
+        for item in entries:
+            data = archive.extractfile(item["path"]).read()
+            assert len(data) == item["bytes"] and sha(data) == item["sha256"]
+    archives.append({"path": output.relative_to(OUT).as_posix(), **{k: v for k, v in identity(output).items() if k != "path"}, "members": entries})
+put_json(OUT / "archive-members.json", {"archives": archives, "excluded_files": excluded})
+
+scripts = [
+    "capture-console-path.py", "capture-console-v2.py", "capture-console-v3.py",
+    "prove-console-regression.py", "prove-console-regression-v2.py",
+    "apply-native-stdio.py", "validate-native-stdio-msvc.py",
+    "validate-native-stdio-msvc-v2.py", "validate-native-stdio-msvc-v3.py",
+    "validate-native-stdio-msvc-v4.py", "validate-native-stdio-msvc-v5.py",
+    "validate-native-stdio-msvc-v6.py", "validate-native-stdio-gnu.py",
+    "finish-native-stdio-guard.py", "build-reference.py",
+    "native_stdio.rs.proposed", "gguf_hash_console.rs.proposed",
+]
+script_identities = []
+for name in scripts:
+    path = REF / name
+    output = OUT / "drivers" / (name + ".txt")
+    put(output, path.read_bytes())
+    script_identities.append({"external": identity(path), "inert_copy": output.relative_to(OUT).as_posix()})
+put_json(OUT / "external-scripts.json", script_identities)
+for name in ["native-stdio-test-lint-transition.json", "native-stdio-test-encoding-repair.json", "build.json", "build.stdout.log", "build.stderr.log"]:
+    put(OUT / name, (REF / name).read_bytes())
+
+binaries = {
+    "original_msvc": identity(REF / "llama-gguf-hash-original.exe"),
+    "candidate_msvc_debug": identity(ROOT / "target/debug/llama-gguf-hash.exe"),
+    "candidate_msvc_release": identity(ROOT / "target/release/llama-gguf-hash.exe"),
+    "candidate_gnu_debug_recorded": gnu["binary"],
+}
+assert binaries["original_msvc"]["sha256"] == independent["binaries"]["original"]["sha256"]
+assert binaries["candidate_msvc_debug"]["sha256"] == independent["binaries"]["rust"]["sha256"] == combined["binaries"]["rust"]["sha256"]
+put_json(OUT / "binary-identities.json", {
+    "binaries": binaries,
+    "notes": [
+        "No executable, PDB, rlib or original implementation is copied into this evidence package.",
+        "MSVC executable hashes were read again during packaging under the v6 source freeze; release hash is an observation at seal, not a retroactive edit of prior receipts.",
+        "GNU executable identity is preserved from its successful v5-source receipt; full merged GNU release validation is separate.",
+        "The original-only capture records the candidate binary digest as metadata but never executes a Rust implementation; all original-only cases contain only original results.",
+    ],
+})
+
+README = """# GGUF hash native standard-stream evidence
+
+This package qualifies the hash tool's Windows MSVC narrow-byte C runtime
+output path and preserves the investigation that led to it. The production
+adapter retains the original console/text-mode behavior for stdout and stderr,
+including raw redirected CRLF bytes. Every normal help, parser-error or hashing
+return explicitly flushes both streams. No production code changes a console
+code page, locale, stream mode, buffering setting or handle.
+
+The maintained implementation is Rust. External Python capture/build/validation
+scripts are preserved as inert `.txt` evidence; no foreign process is a product
+runtime dependency. No executable, PDB, rlib or duplicate GGUF/manifest input is
+included. Their identities remain in reports and `archive-members.json`.
+
+## Accepted commands and source binding
+
+`accepted-validation.json` selects successful commands from the following
+snapshots. A snapshot with an earlier failed command is never described as a
+wholly passing run.
+
+| Snapshot | Accepted commands | Scope |
+|---|---|---|
+| native-stdio-msvc-v3 | platform-units, debug-hash, debug-ansi | Platform unit suite; 164 original Windows requests plus checked Rust error boundaries |
+| native-stdio-msvc-v5 | release-hash, release-ansi | Same 164 requests against the release executable |
+| native-stdio-msvc-v6 | debug-console, release-console, clippy, format-check | Final guarded test: 15 console observations and 5 raw-pipe requests per build; strict platform/CLI Clippy and workspace formatting |
+| native-stdio-gnu-v1 | platform-units, debug-hash, clippy | Platform units, 157 original GNU requests plus bounds checks, strict platform/CLI Clippy at the v5 source inventory |
+
+The ordinary Windows hash invocation reports six passed tests and leaves its
+ANSI and console prerequisites ignored. They are invoked explicitly in the
+accepted ANSI and console stages and pass there; an ignored row is not counted
+as a pass. GNU's Windows console test compiles out. GNU's seven ordinary hash
+tests pass. The commands use Rust 1.99.1, three Cargo build workers and one test
+worker; exact arguments, timing, status and raw streams are retained.
+
+Each v3, v5 and v6 inventory has 505 entries. They differ only at
+`crates/cli/tests/gguf_hash_console.rs`; every production, Cargo and recorded
+fixture identity is identical. GNU's inventory is byte-identical to v5.
+`source-transitions.json` records the actual inventory and test-source hashes.
+The final inventory is also retained unmodified as `source-sha256-v6.json`,
+SHA-256 `d0c0e84e6ee9574feb66811d903f70269921ee1069d988fc5bcd5221b8b66b60`.
+Every entry was checked against the current worktree before and after packing.
+The GGUF hash fixture manifest and every file it names were also verified;
+the new console fixture is bound explicitly by the inventory and comparison.
+
+The v5-to-v6 change is a Windows-only test guard. The test now requires
+`GetConsoleProcessList` to report exactly its own PID before creating the
+code-page restoration guard or changing the code page. An inherited environment
+marker cannot authorize a mutation of another process's console. Each actual
+subprocess uses a fresh, separately owned screen buffer and bounded UTF-16
+readback. No production source changed for this guard.
+
+The full merged Windows/GNU workspace/release matrices are separate evidence.
+This package does not claim that a v5 GNU debug run executed the Windows-only
+v6 test or that it validates later integration edits.
+
+## Independent original observations
+
+The frozen ZIP SHA-256 is
+`2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122`.
+The unmodified original MSVC hash executable has SHA-256
+`145a0a591d3b18b6d2d1953ad8c0f07d65b86a26152ee2b4f6f0bfc2b405539d`.
+Its build command and external build script are retained. The accepted debug
+candidate hash is `abbf442aefe19c4a5f229ce2f7b5aaaab71b7397f2c786a91c3e68e0553999f8`.
+`binary-identities.json` preserves the release and GNU identities too.
+
+`console-native-original-only-v3` executes only the frozen executable.
+`console-native-after-v3` executes both original and Rust, with a new console
+screen buffer for every invocation. Packaging independently compared all
+original dictionaries from both runs and the permanent
+`fixtures/gguf-hash/windows-console.json`; every one agrees exactly. It also
+checked that every combined-run Rust dictionary equals the independent original.
+The original-only report includes the candidate digest as bookkeeping metadata,
+but no Rust result or Rust invocation is used to obtain an expectation.
+
+The measured system ANSI code page is 1252. The 15 console requests are five
+cases at each console output code page 437, 1252 and 65001: ASCII output, an
+accepted `café.txt` manifest, raw tensor-name bytes, an acute-accent unknown
+option, and an unmappable unknown option. Both stdout and stderr are exercised.
+The comparison checks normalized UTF-16 cells, exact cursor coordinates, the
+opposite stream's bytes, console code page and process exit status. Screen
+normalization trims unused trailing spaces per console row. It does not replace
+the checked cursor position. Executable argv[0] alone becomes `<EXE>` in pipe
+output; no newline conversion is applied to these native-stream comparisons.
+
+Five additional requests capture both streams as raw pipes. Their CRLF bytes
+match the original exactly in both final builds. This is separate from the
+historical 164/157-request corpus, whose comparison normalizes the original
+Windows CRT newline conversion.
+
+`independent-comparison.json` gives a row-level equality record and canonical
+original-result digest for all 20 observations. Expected data comes from the
+unmodified original executable, never from Rust self-output.
+
+## Preserved failures and capture corrections
+
+| Retained evidence | Observation and resolution |
+|---|---|
+| console-path-review-v1 | Initial real console reproduction: ACP output that the original accepted could fail through Rust's Unicode console writer. |
+| console-native-before-v2 | Broader pre-adapter reproduction, including raw pipes with LF instead of the original CRLF. This first driver reused a screen buffer. |
+| console-native-rust-test-before-v1 | Standalone test compile selected PATH rustc 1.91.1 against 1.99.1 rlibs and failed before execution. |
+| console-native-rust-test-before-v2 | Pinned 1.99.1 compiler built the test; the old production executable reproduced the console regression. |
+| native-stdio-msvc-v1 | Formatting check differed in the new test; this was a test formatting repair. |
+| native-stdio-msvc-v2 | Production/ANSI checks passed, but the console test met a contaminated original expectation from the reused-buffer capture. |
+| native-stdio-msvc-v3 | Fresh-buffer original capture and console test passed. Strict Clippy then required the test hex decoder's constant-sized array-chunk API. |
+| native-stdio-msvc-v4 | A default-code-page write during that test-only lint edit encoded `é` as byte E9; rustfmt rejected invalid UTF-8. The explicit UTF-8 repair is recorded. |
+| native-stdio-msvc-v5 | Repaired test, release hash/ANSI, console and Clippy/format checks passed. |
+| native-stdio-msvc-v6 | Independent sole-console-client guard added; final debug/release console, Clippy and formatting checks passed. |
+
+The reused buffer retained pending UTF-8 decoder state from a previous
+subprocess. Comparing old and corrected original captures changes only the last
+console request: `unknown-unmappable` at code page 65001. Clearing visible cells
+did not reset that state. Creating a fresh buffer for each invocation fixed the
+oracle, and a separate original-only capture independently verified all corrected
+expectations. This capture defect is not attributed to the production adapter.
+The first compiler mismatch, formatting, lint and test-file encoding repairs
+are likewise kept as workflow/test history rather than production defects.
+
+## Package integrity and replay
+
+There are 13 deterministic lossless run archives. `archive-members.json` records
+every member's byte length and SHA-256, plus excluded build/input identities.
+The packer reopened every archive and verified all members. Original raw stdout
+and stderr, including native CRLF and formatter escape bytes, are unchanged.
+`artifacts.json` inventories the files in this evidence package; only that index
+excludes itself. `source-guard.json` is the final worktree seal.
+
+The external base remains
+`C:\\Users\\adyba\\rust-llama-reference\\hash-evening-20261114`.
+`capture-console-v3.py --output-name <fresh-name> --original-only` captures the
+source alone; omit `--original-only` for the combined driver. These retained
+drivers are tied to the measured host/profile and create their own child console.
+The final permanent tests are the `debug-console` and `release-console` commands
+recorded in the v6 receipts. The inert scripts preserve the exact invocation
+logic; they are not maintenance code or product build dependencies.
+
+## Scope limits
+
+Native CRT output applies only on Windows MSVC. The measured console profile
+is system ACP 1252 with output code pages 437/1252/65001; other system ACPs and
+console hosts are not certified by these observations. Production uses active
+native narrow bytes without changing user console state. Other targets retain
+their existing Rust output path.
+
+Output write/flush errors return 1 as checked behavior beyond the frozen tool's
+ignored printf results. Broken-pipe/full-disk exit-code parity is not claimed.
+This is one qualified command slice, not closure of the complete-port or broader
+CLI release gates.
+"""
+put(OUT / "README.md", README.encode())
+
+verify_source()
+head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, timeout=15, check=True).stdout.strip()
+seal = {
+    "sealed_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    "worktree": str(ROOT), "base_head_at_seal": head,
+    "source_inventory": identity(OUT / "source-sha256-v6.json"),
+    "source_entries_verified_before_and_after": 505,
+    "source_matches_v6": True,
+    "production_and_recorded_fixture_hashes_identical_across_accepted_variants": True,
+    "only_source_transition": TEST,
+    "hash_fixture_entries_verified": len(fixture_checks),
+    "independent_console_cases_verified": 15, "independent_pipe_cases_verified": 5,
+    "documentation": identity(ROOT / "docs/GGUF_HASH.md"),
+    "rust_sources_modified_by_packaging": False,
+    "root_write_scope": ["docs/GGUF_HASH.md", "evidence/2026-11-14/gguf-hash-native-stdio"],
+    "git_mutations_by_packaging": False,
+}
+put_json(OUT / "source-guard.json", seal)
+artifacts = []
+for path in sorted(OUT.rglob("*")):
+    if path.is_file() and path.name != "artifacts.json":
+        data = path.read_bytes()
+        artifacts.append({"path": path.relative_to(OUT).as_posix(), "bytes": len(data), "sha256": sha(data)})
+put_json(OUT / "artifacts.json", {"files": artifacts})
+for entry in artifacts:
+    data = (OUT / entry["path"]).read_bytes()
+    assert len(data) == entry["bytes"] and sha(data) == entry["sha256"]
+verify_source()
+print(json.dumps({
+    "status": "sealed", "source_entries": 505,
+    "archives": len(archives), "archive_members": sum(len(value["members"]) for value in archives),
+    "package_files": len(artifacts) + 1,
+    "package_bytes": sum(path.stat().st_size for path in OUT.rglob("*") if path.is_file()),
+    "source_guard_sha256": identity(OUT / "source-guard.json")["sha256"],
+    "artifact_index_sha256": identity(OUT / "artifacts.json")["sha256"],
+    "changed_original_capture_rows": capture_changes,
+}, indent=2))

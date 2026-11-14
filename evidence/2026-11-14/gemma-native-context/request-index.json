@@ -1,0 +1,1283 @@
+{
+  "schema": 1,
+  "contract": {
+    "schema": 1,
+    "fixed_utc": "2026-11-14T22:35:16.639067+00:00",
+    "source_zip_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+    "expected_source": "Frozen original C API only; no Rust expected-value generation.",
+    "numeric_comparison": "Exact F32 words on native MSVC and GNU, plus unchanged absolute0.0002+relative0.00002 budget; exact state/session bytes and C metadata/results.",
+    "scope": "Gemma1 native dense physical-cache contexts; Gemma2 ISWA remains explicitly unsupported. Checked cancellation/input-error observations retain their original state separately if source and transactional Rust boundary differ.",
+    "models": 18,
+    "cases": 55,
+    "large_pretrained": "separate serialized run with fresh memory headroom"
+  },
+  "source_pool": {
+    "bytes": 37734048,
+    "sha256": "ad4a1d46813d425c8bf6675f155739e9ee1cb7367b75ce8ad9a4b553b2587b40"
+  },
+  "source_model_index": {
+    "bytes": 51306,
+    "sha256": "1c5b5d649056b9b37bcf7238bb03bf30bd648eb9550a199f49a3f80691edec0a"
+  },
+  "models": [
+    {
+      "name": "gemma-f32",
+      "file": "gemma-f32.gguf",
+      "source_fixture": {
+        "name": "gemma-f32",
+        "config": {
+          "name": "gemma-f32",
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-f32.gguf",
+        "bytes": 474560,
+        "sha256": "2d174fd72e91f16da54d398f82cfd5510d0ad68629b3e7887ab036ce814d44fb",
+        "paths": [
+          "gemma-f32.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 474560,
+        "sha256": "2d174fd72e91f16da54d398f82cfd5510d0ad68629b3e7887ab036ce814d44fb"
+      },
+      "width": 64
+    },
+    {
+      "name": "gemma-f16",
+      "file": "gemma-f16.gguf",
+      "source_fixture": {
+        "name": "gemma-f16",
+        "config": {
+          "name": "gemma-f16",
+          "matrix_type": 1,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-f16.gguf",
+        "bytes": 245184,
+        "sha256": "c4bb0cf8a52522bc6c10b2252fd0493345331782b4a8027a8e2dc27de88f4d6e",
+        "paths": [
+          "gemma-f16.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 245184,
+        "sha256": "c4bb0cf8a52522bc6c10b2252fd0493345331782b4a8027a8e2dc27de88f4d6e"
+      },
+      "width": 64
+    },
+    {
+      "name": "gemma-bf16",
+      "file": "gemma-bf16.gguf",
+      "source_fixture": {
+        "name": "gemma-bf16",
+        "config": {
+          "name": "gemma-bf16",
+          "matrix_type": 30,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-bf16.gguf",
+        "bytes": 245184,
+        "sha256": "e8d8ea0ba068dfec8b71a415ebfdcf0aecec1e545ecf99aae36f5952087bac96",
+        "paths": [
+          "gemma-bf16.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 245184,
+        "sha256": "e8d8ea0ba068dfec8b71a415ebfdcf0aecec1e545ecf99aae36f5952087bac96"
+      },
+      "width": 64
+    },
+    {
+      "name": "gemma-q4-0",
+      "file": "gemma-q4-0.gguf",
+      "source_fixture": {
+        "name": "gemma-q4-0",
+        "config": {
+          "name": "gemma-q4-0",
+          "matrix_type": 2,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-q4-0.gguf",
+        "bytes": 80320,
+        "sha256": "ea3485f28a694bfc966ee3226759a987e0e0d74dc010554e3d8db6cb884752e0",
+        "paths": [
+          "gemma-q4-0.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 80320,
+        "sha256": "ea3485f28a694bfc966ee3226759a987e0e0d74dc010554e3d8db6cb884752e0"
+      },
+      "width": 64
+    },
+    {
+      "name": "gemma-q8-0",
+      "file": "gemma-q8-0.gguf",
+      "source_fixture": {
+        "name": "gemma-q8-0",
+        "config": {
+          "name": "gemma-q8-0",
+          "matrix_type": 8,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-q8-0.gguf",
+        "bytes": 137664,
+        "sha256": "0a85512e339d6da00b0cddc9cffd14e76755c8c8b1615ac81d2ea577053e8143",
+        "paths": [
+          "gemma-q8-0.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 137664,
+        "sha256": "0a85512e339d6da00b0cddc9cffd14e76755c8c8b1615ac81d2ea577053e8143"
+      },
+      "width": 64
+    },
+    {
+      "name": "gemma-q4-k",
+      "file": "gemma-q4-k.gguf",
+      "source_fixture": {
+        "name": "gemma-q4-k",
+        "config": {
+          "name": "gemma-q4-k",
+          "matrix_type": 12,
+          "width": 256,
+          "feed_forward": 512,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-q4-k.gguf",
+        "bytes": 835264,
+        "sha256": "48ae5e85c5569b4fcbbe6737a40a3d87c418f0be51baf958027037a9ac6d3ede",
+        "paths": [
+          "gemma-q4-k.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 835264,
+        "sha256": "48ae5e85c5569b4fcbbe6737a40a3d87c418f0be51baf958027037a9ac6d3ede"
+      },
+      "width": 256
+    },
+    {
+      "name": "gemma-grouped-query",
+      "file": "gemma-grouped-query.gguf",
+      "source_fixture": {
+        "name": "gemma-grouped-query",
+        "config": {
+          "name": "gemma-grouped-query",
+          "kv_heads": 2,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-grouped-query.gguf",
+        "bytes": 441280,
+        "sha256": "1fb96e15c75d4c4d315d3e498845080f18b176e04a6672b7e847d7043f7e478d",
+        "paths": [
+          "gemma-grouped-query.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 441280,
+        "sha256": "1fb96e15c75d4c4d315d3e498845080f18b176e04a6672b7e847d7043f7e478d"
+      },
+      "width": 64
+    },
+    {
+      "name": "gemma-multi-query",
+      "file": "gemma-multi-query.gguf",
+      "source_fixture": {
+        "name": "gemma-multi-query",
+        "config": {
+          "name": "gemma-multi-query",
+          "kv_heads": 1,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-multi-query.gguf",
+        "bytes": 424640,
+        "sha256": "b105b4d702e8a384905e85496c6517821a4c51c9cdb036ce5925f9898b1e4fba",
+        "paths": [
+          "gemma-multi-query.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 424640,
+        "sha256": "b105b4d702e8a384905e85496c6517821a4c51c9cdb036ce5925f9898b1e4fba"
+      },
+      "width": 64
+    },
+    {
+      "name": "gemma-head-independent",
+      "file": "gemma-head-independent.gguf",
+      "source_fixture": {
+        "name": "gemma-head-independent",
+        "config": {
+          "name": "gemma-head-independent",
+          "head_dim": 32,
+          "kv_heads": 2,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-head-independent.gguf",
+        "bytes": 540608,
+        "sha256": "77ff89faf10b04fb31932bedbefa0f22a3498c9d648ee9e6cbecbd1efddbd9eb",
+        "paths": [
+          "gemma-head-independent.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 540608,
+        "sha256": "77ff89faf10b04fb31932bedbefa0f22a3498c9d648ee9e6cbecbd1efddbd9eb"
+      },
+      "width": 64
+    },
+    {
+      "name": "gemma-head-small",
+      "file": "gemma-head-small.gguf",
+      "source_fixture": {
+        "name": "gemma-head-small",
+        "config": {
+          "name": "gemma-head-small",
+          "head_dim": 8,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-head-small.gguf",
+        "bytes": 408256,
+        "sha256": "0093b9f56225582d816327931b17ff0bc4d82e7d449119f407e439ab7e5c7bd3",
+        "paths": [
+          "gemma-head-small.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 408256,
+        "sha256": "0093b9f56225582d816327931b17ff0bc4d82e7d449119f407e439ab7e5c7bd3"
+      },
+      "width": 64
+    },
+    {
+      "name": "gemma-width60-heads3",
+      "file": "gemma-width60-heads3.gguf",
+      "source_fixture": {
+        "name": "gemma-width60-heads3",
+        "config": {
+          "name": "gemma-width60-heads3",
+          "width": 60,
+          "heads": 3,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-width60-heads3.gguf",
+        "bytes": 438208,
+        "sha256": "07c6fd5eb86bafa1e2006e21b3329a67ac2c0daa44453258d8f59231a117f31b",
+        "paths": [
+          "gemma-width60-heads3.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 438208,
+        "sha256": "07c6fd5eb86bafa1e2006e21b3329a67ac2c0daa44453258d8f59231a117f31b"
+      },
+      "width": 60
+    },
+    {
+      "name": "gemma-single-head",
+      "file": "gemma-single-head.gguf",
+      "source_fixture": {
+        "name": "gemma-single-head",
+        "config": {
+          "name": "gemma-single-head",
+          "heads": 1,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-single-head.gguf",
+        "bytes": 474560,
+        "sha256": "381e0737700920cb37448bce65cdc77bcb298b8e4433ecda8a8d5522aa37cac0",
+        "paths": [
+          "gemma-single-head.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 474560,
+        "sha256": "381e0737700920cb37448bce65cdc77bcb298b8e4433ecda8a8d5522aa37cac0"
+      },
+      "width": 64
+    },
+    {
+      "name": "gemma-rope-base",
+      "file": "gemma-rope-base.gguf",
+      "source_fixture": {
+        "name": "gemma-rope-base",
+        "config": {
+          "name": "gemma-rope-base",
+          "rope_base": 12345.0,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-rope-base.gguf",
+        "bytes": 474592,
+        "sha256": "4bc37d64342513ab21847207359222be3efa794d6be2c4372a0f757fa7d31e94",
+        "paths": [
+          "gemma-rope-base.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 474592,
+        "sha256": "4bc37d64342513ab21847207359222be3efa794d6be2c4372a0f757fa7d31e94"
+      },
+      "width": 64
+    },
+    {
+      "name": "gemma-fused",
+      "file": "gemma-fused.gguf",
+      "source_fixture": {
+        "name": "gemma-fused",
+        "config": {
+          "name": "gemma-fused",
+          "fused": true,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-fused.gguf",
+        "bytes": 474112,
+        "sha256": "3be2bf181a636fb53f8b450bd60d325c8fdbd289d426b1805fa84ec32d1c8039",
+        "paths": [
+          "gemma-fused.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 474112,
+        "sha256": "3be2bf181a636fb53f8b450bd60d325c8fdbd289d426b1805fa84ec32d1c8039"
+      },
+      "width": 64
+    },
+    {
+      "name": "gemma-fused-separate-bias",
+      "file": "gemma-fused-separate-bias.gguf",
+      "source_fixture": {
+        "name": "gemma-fused-separate-bias",
+        "config": {
+          "name": "gemma-fused-separate-bias",
+          "fused": true,
+          "omit_qkv_bias": true,
+          "separate_biases": true,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-fused-separate-bias.gguf",
+        "bytes": 474336,
+        "sha256": "499f3d9500803f95edc72df67b1a2254722c7da70280370755c4d23b5d8f9ede",
+        "paths": [
+          "gemma-fused-separate-bias.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 474336,
+        "sha256": "499f3d9500803f95edc72df67b1a2254722c7da70280370755c4d23b5d8f9ede"
+      },
+      "width": 64
+    },
+    {
+      "name": "gemma-fused-partial-bias",
+      "file": "gemma-fused-partial-bias.gguf",
+      "source_fixture": {
+        "name": "gemma-fused-partial-bias",
+        "config": {
+          "name": "gemma-fused-partial-bias",
+          "fused": true,
+          "omit_qkv_bias": true,
+          "separate_biases": true,
+          "partial_biases": true,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-fused-partial-bias.gguf",
+        "bytes": 473120,
+        "sha256": "c87e974bb3a6235f9831a4d24ef4ee7de7f9d9b2e4332c5b8150264209194f34",
+        "paths": [
+          "gemma-fused-partial-bias.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 473120,
+        "sha256": "c87e974bb3a6235f9831a4d24ef4ee7de7f9d9b2e4332c5b8150264209194f34"
+      },
+      "width": 64
+    },
+    {
+      "name": "gemma-no-bias",
+      "file": "gemma-no-bias.gguf",
+      "source_fixture": {
+        "name": "gemma-no-bias",
+        "config": {
+          "name": "gemma-no-bias",
+          "omit_qkv_bias": true,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-no-bias.gguf",
+        "bytes": 472736,
+        "sha256": "d89b87fe08b7e7ee99f2f5e7ef1e75ed3541db1cf1cbeed644570d236fc39f80",
+        "paths": [
+          "gemma-no-bias.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 472736,
+        "sha256": "d89b87fe08b7e7ee99f2f5e7ef1e75ed3541db1cf1cbeed644570d236fc39f80"
+      },
+      "width": 64
+    },
+    {
+      "name": "gemma-partial-bias",
+      "file": "gemma-partial-bias.gguf",
+      "source_fixture": {
+        "name": "gemma-partial-bias",
+        "config": {
+          "name": "gemma-partial-bias",
+          "partial_biases": true,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-partial-bias.gguf",
+        "bytes": 473344,
+        "sha256": "5296cc1718ae12f98b1bd28b51e051fdab80431c93e9916ee14c7fb325725327",
+        "paths": [
+          "gemma-partial-bias.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 473344,
+        "sha256": "5296cc1718ae12f98b1bd28b51e051fdab80431c93e9916ee14c7fb325725327"
+      },
+      "width": 64
+    }
+  ],
+  "cases": [
+    {
+      "name": "lifecycle-k0-v0-flash0-unified1",
+      "model": 0,
+      "scope": "unsupported-nonflash-multiple-workers",
+      "request_file": "lifecycle-k0-v0-flash0-unified1.json",
+      "request_identity": {
+        "bytes": 9230,
+        "sha256": "be26750437fe043ca1d17fb9e6ff43b6a5ea74c4d8e7a7be1e34d3fd64fdd9fa"
+      },
+      "original_scope": "supported",
+      "required_error": "nonflash multiple-worker execution is not implemented"
+    },
+    {
+      "name": "lifecycle-k0-v0-flash0-unified0",
+      "model": 0,
+      "scope": "unsupported-nonflash-multiple-workers",
+      "request_file": "lifecycle-k0-v0-flash0-unified0.json",
+      "request_identity": {
+        "bytes": 9231,
+        "sha256": "a89047578f09e2d5eb5f1e6a8f8d09015b592635d70953f7efc607357952e161"
+      },
+      "original_scope": "supported",
+      "required_error": "nonflash multiple-worker execution is not implemented"
+    },
+    {
+      "name": "lifecycle-k0-v0-flash-1-unified1",
+      "model": 0,
+      "scope": "supported",
+      "request_file": "lifecycle-k0-v0-flash-1-unified1.json",
+      "request_identity": {
+        "bytes": 9232,
+        "sha256": "068b01572ed503851303a751f90fbdc30468e141eadb42f08aec6d6d7ac0679e"
+      }
+    },
+    {
+      "name": "lifecycle-k0-v0-flash-1-unified0",
+      "model": 0,
+      "scope": "supported",
+      "request_file": "lifecycle-k0-v0-flash-1-unified0.json",
+      "request_identity": {
+        "bytes": 9233,
+        "sha256": "75f7de5fb10d3bbda54ad5c9754b775fb44d0acb8610728f918247b67d892180"
+      }
+    },
+    {
+      "name": "lifecycle-k0-v0-flash1-unified1",
+      "model": 0,
+      "scope": "supported",
+      "request_file": "lifecycle-k0-v0-flash1-unified1.json",
+      "request_identity": {
+        "bytes": 9230,
+        "sha256": "231fdc286f811c80184d64342aef5be57d163cc72df70dcd60899d97e19b10a9"
+      }
+    },
+    {
+      "name": "lifecycle-k0-v0-flash1-unified0",
+      "model": 0,
+      "scope": "supported",
+      "request_file": "lifecycle-k0-v0-flash1-unified0.json",
+      "request_identity": {
+        "bytes": 9231,
+        "sha256": "96e1eae5f41f9c5b1f6663a380ceb46552029b4194ed263c7a2b601739f7bd4e"
+      }
+    },
+    {
+      "name": "lifecycle-k0-v1-flash0-unified1",
+      "model": 0,
+      "scope": "unsupported-nonflash-multiple-workers",
+      "request_file": "lifecycle-k0-v1-flash0-unified1.json",
+      "request_identity": {
+        "bytes": 9230,
+        "sha256": "1fb053acd5b5759667d26a26ba79612faddd70cc405667600113fe5e0100e66a"
+      },
+      "original_scope": "supported",
+      "required_error": "nonflash multiple-worker execution is not implemented"
+    },
+    {
+      "name": "lifecycle-k0-v1-flash0-unified0",
+      "model": 0,
+      "scope": "unsupported-nonflash-multiple-workers",
+      "request_file": "lifecycle-k0-v1-flash0-unified0.json",
+      "request_identity": {
+        "bytes": 9231,
+        "sha256": "e77480aba3cbef9fcd75b6305b88cea1693ca193bae5da20afa186034068e18b"
+      },
+      "original_scope": "supported",
+      "required_error": "nonflash multiple-worker execution is not implemented"
+    },
+    {
+      "name": "lifecycle-k0-v1-flash-1-unified1",
+      "model": 0,
+      "scope": "supported",
+      "request_file": "lifecycle-k0-v1-flash-1-unified1.json",
+      "request_identity": {
+        "bytes": 9232,
+        "sha256": "f2a616e6e3b7f0628d65a14ae480440b003493da75f450806922e5941ccc87e8"
+      }
+    },
+    {
+      "name": "lifecycle-k0-v1-flash-1-unified0",
+      "model": 0,
+      "scope": "supported",
+      "request_file": "lifecycle-k0-v1-flash-1-unified0.json",
+      "request_identity": {
+        "bytes": 9233,
+        "sha256": "3b9388e7ebde6ac31865cc1cbff7fd85006a524b1f12993d991ab6fdb8f7f1b6"
+      }
+    },
+    {
+      "name": "lifecycle-k0-v1-flash1-unified1",
+      "model": 0,
+      "scope": "supported",
+      "request_file": "lifecycle-k0-v1-flash1-unified1.json",
+      "request_identity": {
+        "bytes": 9230,
+        "sha256": "a221a99482e8022dd7d1accb0dbd97829796b906910cb380f2ae66ee1bd3aacf"
+      }
+    },
+    {
+      "name": "lifecycle-k0-v1-flash1-unified0",
+      "model": 0,
+      "scope": "supported",
+      "request_file": "lifecycle-k0-v1-flash1-unified0.json",
+      "request_identity": {
+        "bytes": 9231,
+        "sha256": "3550e7a26a337581666c5f980af861aa23122d5904b1a52369f6e7e0c6e2150b"
+      }
+    },
+    {
+      "name": "lifecycle-k1-v0-flash0-unified1",
+      "model": 0,
+      "scope": "unsupported-nonflash-multiple-workers",
+      "request_file": "lifecycle-k1-v0-flash0-unified1.json",
+      "request_identity": {
+        "bytes": 9230,
+        "sha256": "8e9b24323938577e285326d795cc68425562336a0d517bb0f9383885a8ade645"
+      },
+      "original_scope": "supported",
+      "required_error": "nonflash multiple-worker execution is not implemented"
+    },
+    {
+      "name": "lifecycle-k1-v0-flash0-unified0",
+      "model": 0,
+      "scope": "unsupported-nonflash-multiple-workers",
+      "request_file": "lifecycle-k1-v0-flash0-unified0.json",
+      "request_identity": {
+        "bytes": 9231,
+        "sha256": "13fb682129cbbc810b346c4cd9e4a5018e33ed53709914d678314f0373dbb42d"
+      },
+      "original_scope": "supported",
+      "required_error": "nonflash multiple-worker execution is not implemented"
+    },
+    {
+      "name": "lifecycle-k1-v0-flash-1-unified1",
+      "model": 0,
+      "scope": "supported",
+      "request_file": "lifecycle-k1-v0-flash-1-unified1.json",
+      "request_identity": {
+        "bytes": 9232,
+        "sha256": "51d3c710d88a9304824cabdd8450b58928bdecae251a94aeb121df56a352246b"
+      }
+    },
+    {
+      "name": "lifecycle-k1-v0-flash-1-unified0",
+      "model": 0,
+      "scope": "supported",
+      "request_file": "lifecycle-k1-v0-flash-1-unified0.json",
+      "request_identity": {
+        "bytes": 9233,
+        "sha256": "4cccba1f3dc9d92af7eca41e87ab9afc4bbe27d490cf5a474bc68cd2afda9c30"
+      }
+    },
+    {
+      "name": "lifecycle-k1-v0-flash1-unified1",
+      "model": 0,
+      "scope": "supported",
+      "request_file": "lifecycle-k1-v0-flash1-unified1.json",
+      "request_identity": {
+        "bytes": 9230,
+        "sha256": "da23076a0a60eea7ec2c5765679d89294b55038b826ad6abcbd84384f1abf5b9"
+      }
+    },
+    {
+      "name": "lifecycle-k1-v0-flash1-unified0",
+      "model": 0,
+      "scope": "supported",
+      "request_file": "lifecycle-k1-v0-flash1-unified0.json",
+      "request_identity": {
+        "bytes": 9231,
+        "sha256": "554692a85505aecb97e74fda6df96b387767c36cdf829432fdeb87fcfed9b57b"
+      }
+    },
+    {
+      "name": "lifecycle-k1-v1-flash0-unified1",
+      "model": 0,
+      "scope": "unsupported-nonflash-multiple-workers",
+      "request_file": "lifecycle-k1-v1-flash0-unified1.json",
+      "request_identity": {
+        "bytes": 9230,
+        "sha256": "aac8f3a7112a47a9ae503b487746f036d3d040e42622475c133f0ce5fde27f11"
+      },
+      "original_scope": "supported",
+      "required_error": "nonflash multiple-worker execution is not implemented"
+    },
+    {
+      "name": "lifecycle-k1-v1-flash0-unified0",
+      "model": 0,
+      "scope": "unsupported-nonflash-multiple-workers",
+      "request_file": "lifecycle-k1-v1-flash0-unified0.json",
+      "request_identity": {
+        "bytes": 9231,
+        "sha256": "012f9e5d565218881231ccd30a4435cfd563b4ce0c3d7bbd0f4e77e1faa31259"
+      },
+      "original_scope": "supported",
+      "required_error": "nonflash multiple-worker execution is not implemented"
+    },
+    {
+      "name": "lifecycle-k1-v1-flash-1-unified1",
+      "model": 0,
+      "scope": "supported",
+      "request_file": "lifecycle-k1-v1-flash-1-unified1.json",
+      "request_identity": {
+        "bytes": 9232,
+        "sha256": "0521c97b1f718f0bda97f3e1a8ecc735bc345dd4e21ef190978c8a0636ab1cfc"
+      }
+    },
+    {
+      "name": "lifecycle-k1-v1-flash-1-unified0",
+      "model": 0,
+      "scope": "supported",
+      "request_file": "lifecycle-k1-v1-flash-1-unified0.json",
+      "request_identity": {
+        "bytes": 9233,
+        "sha256": "8331d63794d14add3d536c6b40b6c2e20269256158fd5c0609449e3b2e01d42a"
+      }
+    },
+    {
+      "name": "lifecycle-k1-v1-flash1-unified1",
+      "model": 0,
+      "scope": "supported",
+      "request_file": "lifecycle-k1-v1-flash1-unified1.json",
+      "request_identity": {
+        "bytes": 9230,
+        "sha256": "2cf061f20e531fb52eff2cf34a218316815e5d4ba7588112356636d842ddeb61"
+      }
+    },
+    {
+      "name": "lifecycle-k1-v1-flash1-unified0",
+      "model": 0,
+      "scope": "supported",
+      "request_file": "lifecycle-k1-v1-flash1-unified0.json",
+      "request_identity": {
+        "bytes": 9231,
+        "sha256": "5128fa118d644f2227f04c272e79188f79cb2a78b98a9d444dac59f3bf9366d3"
+      }
+    },
+    {
+      "name": "geometry-gemma-f16",
+      "model": 1,
+      "scope": "unsupported-nonflash-multiple-workers",
+      "request_file": "geometry-gemma-f16.json",
+      "request_identity": {
+        "bytes": 9217,
+        "sha256": "5351cb048474152868daf58251b22903b9517bb9888a3a2670d9759d7c747441"
+      },
+      "original_scope": "supported",
+      "required_error": "nonflash multiple-worker execution is not implemented"
+    },
+    {
+      "name": "geometry-gemma-bf16",
+      "model": 2,
+      "scope": "supported",
+      "request_file": "geometry-gemma-bf16.json",
+      "request_identity": {
+        "bytes": 9219,
+        "sha256": "275a01d19b144a8a1c5c26f6a9212fac691506b8fb1b5cb97dc533a59319aca2"
+      }
+    },
+    {
+      "name": "geometry-gemma-q4-0",
+      "model": 3,
+      "scope": "supported",
+      "request_file": "geometry-gemma-q4-0.json",
+      "request_identity": {
+        "bytes": 9218,
+        "sha256": "484ac626944d7110f62829f96eb11d1cf4ea78edeb9eb33126af3e96c9a3e89f"
+      }
+    },
+    {
+      "name": "geometry-gemma-q8-0",
+      "model": 4,
+      "scope": "unsupported-nonflash-multiple-workers",
+      "request_file": "geometry-gemma-q8-0.json",
+      "request_identity": {
+        "bytes": 9218,
+        "sha256": "31f68a417e1e7cebc109a6d35024012ef69e9d1fd919a52171cebabba8a6589b"
+      },
+      "original_scope": "supported",
+      "required_error": "nonflash multiple-worker execution is not implemented"
+    },
+    {
+      "name": "geometry-gemma-q4-k",
+      "model": 5,
+      "scope": "supported",
+      "request_file": "geometry-gemma-q4-k.json",
+      "request_identity": {
+        "bytes": 17498,
+        "sha256": "54d569d72c05d011c911b12c6883b78fec71c55bfa42deeb05e21f8acdb09456"
+      }
+    },
+    {
+      "name": "geometry-gemma-grouped-query",
+      "model": 6,
+      "scope": "supported",
+      "request_file": "geometry-gemma-grouped-query.json",
+      "request_identity": {
+        "bytes": 9227,
+        "sha256": "fbbc43c1d1656f7fd22b5d96b46bd26455fd82d0723a4c09ee2a120bbbc8a5e0"
+      }
+    },
+    {
+      "name": "geometry-gemma-multi-query",
+      "model": 7,
+      "scope": "unsupported-nonflash-multiple-workers",
+      "request_file": "geometry-gemma-multi-query.json",
+      "request_identity": {
+        "bytes": 9225,
+        "sha256": "8fbfca3867859ae1e10ecbb8fffb4be991a25d3a071d3a19a40bd3070aae58a9"
+      },
+      "original_scope": "supported",
+      "required_error": "nonflash multiple-worker execution is not implemented"
+    },
+    {
+      "name": "geometry-gemma-head-independent",
+      "model": 8,
+      "scope": "supported",
+      "request_file": "geometry-gemma-head-independent.json",
+      "request_identity": {
+        "bytes": 9231,
+        "sha256": "4f9d2b3f6145462be70ba15070d7fb26dfade8e0d592dee1ee5a0f40b8c9f0a1"
+      }
+    },
+    {
+      "name": "geometry-gemma-head-small",
+      "model": 9,
+      "scope": "supported",
+      "request_file": "geometry-gemma-head-small.json",
+      "request_identity": {
+        "bytes": 9224,
+        "sha256": "db0f7a82745fd527f990cc06b6886928cb9a9d08b1cccd60a50cf76398a9fbba"
+      }
+    },
+    {
+      "name": "geometry-gemma-width60-heads3",
+      "model": 10,
+      "scope": "unsupported-nonflash-multiple-workers",
+      "request_file": "geometry-gemma-width60-heads3.json",
+      "request_identity": {
+        "bytes": 9061,
+        "sha256": "f9680dbb07cab00189b1367358a996f52009f5f429c9b347dab8b31722cb5deb"
+      },
+      "original_scope": "supported",
+      "required_error": "nonflash multiple-worker execution is not implemented"
+    },
+    {
+      "name": "geometry-gemma-single-head",
+      "model": 11,
+      "scope": "supported",
+      "request_file": "geometry-gemma-single-head.json",
+      "request_identity": {
+        "bytes": 9226,
+        "sha256": "9324797b568a70277c050c500a6ed0ba3067154e9473b447adb395bd407e7bbd"
+      }
+    },
+    {
+      "name": "geometry-gemma-rope-base",
+      "model": 12,
+      "scope": "supported",
+      "request_file": "geometry-gemma-rope-base.json",
+      "request_identity": {
+        "bytes": 9223,
+        "sha256": "bed1d1d7f8044ccf033ca28f67befbfec397e0774de01ce65d46dd3dcaf06f52"
+      }
+    },
+    {
+      "name": "geometry-gemma-fused",
+      "model": 13,
+      "scope": "unsupported-nonflash-multiple-workers",
+      "request_file": "geometry-gemma-fused.json",
+      "request_identity": {
+        "bytes": 9219,
+        "sha256": "41a2973330df154b90720a497a4d55a57ada130d5859df6ec21814b4a2384b0a"
+      },
+      "original_scope": "supported",
+      "required_error": "nonflash multiple-worker execution is not implemented"
+    },
+    {
+      "name": "geometry-gemma-fused-separate-bias",
+      "model": 14,
+      "scope": "supported",
+      "request_file": "geometry-gemma-fused-separate-bias.json",
+      "request_identity": {
+        "bytes": 9234,
+        "sha256": "0a580f4c5c09a8778b42b7ad6e970a82d07529aebf15721b31ea7c9983309307"
+      }
+    },
+    {
+      "name": "geometry-gemma-fused-partial-bias",
+      "model": 15,
+      "scope": "supported",
+      "request_file": "geometry-gemma-fused-partial-bias.json",
+      "request_identity": {
+        "bytes": 9232,
+        "sha256": "42e752fe8ad4e27cc8d3ccbd2687af821d554c8bbf9edc523769c7bf7d74e5b4"
+      }
+    },
+    {
+      "name": "geometry-gemma-no-bias",
+      "model": 16,
+      "scope": "unsupported-nonflash-multiple-workers",
+      "request_file": "geometry-gemma-no-bias.json",
+      "request_identity": {
+        "bytes": 9221,
+        "sha256": "a0f604e869b5e29a4eb8c24bbc606e1627003bc15259d1c1f51c37f98ec571aa"
+      },
+      "original_scope": "supported",
+      "required_error": "nonflash multiple-worker execution is not implemented"
+    },
+    {
+      "name": "geometry-gemma-partial-bias",
+      "model": 17,
+      "scope": "supported",
+      "request_file": "geometry-gemma-partial-bias.json",
+      "request_identity": {
+        "bytes": 9227,
+        "sha256": "0aae42f8db3e9f065e9c4aabbbaee034fcdda183ccfe594208bd5a7b8d5a6e5d"
+      }
+    },
+    {
+      "name": "physical-padding-gemma-f32-flash0",
+      "model": 0,
+      "scope": "unsupported-nonflash-multiple-workers",
+      "request_file": "physical-padding-gemma-f32-flash0.json",
+      "request_identity": {
+        "bytes": 71829,
+        "sha256": "ffbea5317cce2c7d364ce34af0fcf11ad66957b8f0a9f33d5c5b1ccee8e0ad0e"
+      },
+      "original_scope": "supported",
+      "required_error": "nonflash multiple-worker execution is not implemented"
+    },
+    {
+      "name": "physical-padding-gemma-f32-flash1",
+      "model": 0,
+      "scope": "supported",
+      "request_file": "physical-padding-gemma-f32-flash1.json",
+      "request_identity": {
+        "bytes": 71829,
+        "sha256": "bc7aa5aca2f867c58474d6db895f728334a97f23d8a5a4dfc02ae8c6ff4d562e"
+      }
+    },
+    {
+      "name": "physical-padding-gemma-head-independent-flash0",
+      "model": 8,
+      "scope": "unsupported-nonflash-multiple-workers",
+      "request_file": "physical-padding-gemma-head-independent-flash0.json",
+      "request_identity": {
+        "bytes": 71842,
+        "sha256": "2ea218dea274adebf45459cf074d01f9c9669a9aba892aa0defbe5c006e8579e"
+      },
+      "original_scope": "supported",
+      "required_error": "nonflash multiple-worker execution is not implemented"
+    },
+    {
+      "name": "physical-padding-gemma-head-independent-flash1",
+      "model": 8,
+      "scope": "supported",
+      "request_file": "physical-padding-gemma-head-independent-flash1.json",
+      "request_identity": {
+        "bytes": 71842,
+        "sha256": "f810ffa6fabe7ed0ddcf30bbf936c9c24b248fe9a252246fa3dc10313ca6df52"
+      }
+    },
+    {
+      "name": "duplicate-positions-u1-flash0",
+      "model": 8,
+      "scope": "unsupported-nonflash-multiple-workers",
+      "request_file": "duplicate-positions-u1-flash0.json",
+      "request_identity": {
+        "bytes": 1087,
+        "sha256": "289cbb3bfea8905c4e382f0a0bf24aa8ad74e77bbc06bf01b420af5ac7bb4a6f"
+      },
+      "original_scope": "supported",
+      "required_error": "nonflash multiple-worker execution is not implemented"
+    },
+    {
+      "name": "duplicate-positions-u1-flash1",
+      "model": 8,
+      "scope": "supported",
+      "request_file": "duplicate-positions-u1-flash1.json",
+      "request_identity": {
+        "bytes": 1087,
+        "sha256": "5ec03d23fbb087a3625bb81e0634001e5128d58d23a659282a56e9ac4a699832"
+      }
+    },
+    {
+      "name": "duplicate-positions-u8-flash0",
+      "model": 8,
+      "scope": "unsupported-nonflash-multiple-workers",
+      "request_file": "duplicate-positions-u8-flash0.json",
+      "request_identity": {
+        "bytes": 1087,
+        "sha256": "bec41e46c293259007aa61c87f847878a5a070139ca126f951aa4a8e86099911"
+      },
+      "original_scope": "supported",
+      "required_error": "nonflash multiple-worker execution is not implemented"
+    },
+    {
+      "name": "duplicate-positions-u8-flash1",
+      "model": 8,
+      "scope": "supported",
+      "request_file": "duplicate-positions-u8-flash1.json",
+      "request_identity": {
+        "bytes": 1087,
+        "sha256": "0dd86e786aed5efdb91e98a51c9ed11630483c647b0069031790d89b0b551cab"
+      }
+    },
+    {
+      "name": "ragged-unified1",
+      "model": 6,
+      "scope": "supported",
+      "request_file": "ragged-unified1.json",
+      "request_identity": {
+        "bytes": 1603,
+        "sha256": "c2eff5433d4a94b033ce2d1678961e823c030a54d58d82150901359d7d847b5a"
+      }
+    },
+    {
+      "name": "ragged-unified0",
+      "model": 6,
+      "scope": "supported",
+      "request_file": "ragged-unified0.json",
+      "request_identity": {
+        "bytes": 1604,
+        "sha256": "9a50b0df0ed6057913efd83e3fd52d68f7cd0b5c2dea151fd80c8c01b5d5085e"
+      }
+    },
+    {
+      "name": "shared-prefix",
+      "model": 7,
+      "scope": "supported",
+      "request_file": "shared-prefix.json",
+      "request_identity": {
+        "bytes": 968,
+        "sha256": "eadb1cc36456393e57fc685c4a74f51ba8e0c0a3854ea142fa1d066fdc4aaffe"
+      }
+    },
+    {
+      "name": "cancel-first-flash0",
+      "model": 0,
+      "scope": "unsupported-nonflash-multiple-workers",
+      "request_file": "cancel-first-flash0.json",
+      "request_identity": {
+        "bytes": 1082,
+        "sha256": "f00ea9d759cf5f6984691e47ae15e04befd6c5c2723f075edbaa37416d2e034b"
+      },
+      "original_scope": "checked-cancellation",
+      "required_error": "nonflash multiple-worker execution is not implemented"
+    },
+    {
+      "name": "cancel-first-flash1",
+      "model": 0,
+      "scope": "checked-cancellation",
+      "request_file": "cancel-first-flash1.json",
+      "request_identity": {
+        "bytes": 1082,
+        "sha256": "7e80b41bcecd427191ecf189e503e43fe4ff55a4bf396ec188ac592315741de0"
+      }
+    },
+    {
+      "name": "invalid-token",
+      "model": 0,
+      "scope": "unsupported-nonflash-multiple-workers",
+      "request_file": "invalid-token.json",
+      "request_identity": {
+        "bytes": 868,
+        "sha256": "1010787945e36a46d764bbc129a117d4ba65915db153a3bc64d44a97e310e880"
+      },
+      "original_scope": "checked-invalid-token",
+      "required_error": "nonflash multiple-worker execution is not implemented"
+    },
+    {
+      "name": "lifecycle-k0-v0-flash0-unified1-single-worker",
+      "model": 0,
+      "scope": "supported",
+      "request_file": "lifecycle-k0-v0-flash0-unified1-single-worker.json",
+      "request_identity": {
+        "bytes": 9244,
+        "sha256": "541e9472866fde295231d4ef93e4ec5193e4042ffb92500d7d88f5e78f1098ef"
+      }
+    },
+    {
+      "name": "lifecycle-k0-v0-flash0-unified0-single-worker",
+      "model": 0,
+      "scope": "supported",
+      "request_file": "lifecycle-k0-v0-flash0-unified0-single-worker.json",
+      "request_identity": {
+        "bytes": 9245,
+        "sha256": "094e76f3fdd47a8d652ff009a16a387e39054ed9382edcfe229084d6a644cd3f"
+      }
+    },
+    {
+      "name": "lifecycle-k0-v1-flash0-unified1-single-worker",
+      "model": 0,
+      "scope": "supported",
+      "request_file": "lifecycle-k0-v1-flash0-unified1-single-worker.json",
+      "request_identity": {
+        "bytes": 9244,
+        "sha256": "3dc244a53ed43fcd76da0d7a43709a7300be5323cce4b5ab63797a6a04a3d72c"
+      }
+    },
+    {
+      "name": "lifecycle-k0-v1-flash0-unified0-single-worker",
+      "model": 0,
+      "scope": "supported",
+      "request_file": "lifecycle-k0-v1-flash0-unified0-single-worker.json",
+      "request_identity": {
+        "bytes": 9245,
+        "sha256": "584e6b1cf0170b3446380557b107e11ee44046bced86c79fc0acb90c814d39c5"
+      }
+    },
+    {
+      "name": "lifecycle-k1-v0-flash0-unified1-single-worker",
+      "model": 0,
+      "scope": "supported",
+      "request_file": "lifecycle-k1-v0-flash0-unified1-single-worker.json",
+      "request_identity": {
+        "bytes": 9244,
+        "sha256": "f85dd88d7c1e7e47a13e88880c0c6a9221ce140e9741fa0303e371d1c9d92a53"
+      }
+    },
+    {
+      "name": "lifecycle-k1-v0-flash0-unified0-single-worker",
+      "model": 0,
+      "scope": "supported",
+      "request_file": "lifecycle-k1-v0-flash0-unified0-single-worker.json",
+      "request_identity": {
+        "bytes": 9245,
+        "sha256": "53df5ec704decb0766a193c8542c3eda0f54c0ebfde42d58ffc497142c68b06e"
+      }
+    },
+    {
+      "name": "lifecycle-k1-v1-flash0-unified1-single-worker",
+      "model": 0,
+      "scope": "supported",
+      "request_file": "lifecycle-k1-v1-flash0-unified1-single-worker.json",
+      "request_identity": {
+        "bytes": 9244,
+        "sha256": "add320cf86375245ac5a16b6f65b54b2e9885b20445f4e5d814b4f32897ef579"
+      }
+    },
+    {
+      "name": "lifecycle-k1-v1-flash0-unified0-single-worker",
+      "model": 0,
+      "scope": "supported",
+      "request_file": "lifecycle-k1-v1-flash0-unified0-single-worker.json",
+      "request_identity": {
+        "bytes": 9245,
+        "sha256": "4995077bb8d323d05ec151df16db71a059aa1a5077ddba879256025b45a860a6"
+      }
+    },
+    {
+      "name": "geometry-gemma-f16-single-worker",
+      "model": 1,
+      "scope": "supported",
+      "request_file": "geometry-gemma-f16-single-worker.json",
+      "request_identity": {
+        "bytes": 9231,
+        "sha256": "cad3de36c378c7c896a49baf32caf33029b4af0b464992f97592100288698002"
+      }
+    },
+    {
+      "name": "geometry-gemma-q8-0-single-worker",
+      "model": 4,
+      "scope": "supported",
+      "request_file": "geometry-gemma-q8-0-single-worker.json",
+      "request_identity": {
+        "bytes": 9232,
+        "sha256": "4934309f5498f2ec6f3ee9ae106832f30683b5c2b755e33ae517eb2be39943d4"
+      }
+    },
+    {
+      "name": "geometry-gemma-multi-query-single-worker",
+      "model": 7,
+      "scope": "supported",
+      "request_file": "geometry-gemma-multi-query-single-worker.json",
+      "request_identity": {
+        "bytes": 9239,
+        "sha256": "efb87542545e3ba9231e18f78b16f2fe867045838908f68f03d34f062b521bb5"
+      }
+    },
+    {
+      "name": "geometry-gemma-width60-heads3-single-worker",
+      "model": 10,
+      "scope": "supported",
+      "request_file": "geometry-gemma-width60-heads3-single-worker.json",
+      "request_identity": {
+        "bytes": 9075,
+        "sha256": "f7aaf9a9bbf8afb8f6cd5136422ea8dfc9a32cfc530e9813d243d0c1561bc40d"
+      }
+    },
+    {
+      "name": "geometry-gemma-fused-single-worker",
+      "model": 13,
+      "scope": "supported",
+      "request_file": "geometry-gemma-fused-single-worker.json",
+      "request_identity": {
+        "bytes": 9233,
+        "sha256": "12c698b7791d0c636aa94d4ee696f43b8a5bd7c566eea61bc598cd3e97d642f7"
+      }
+    },
+    {
+      "name": "geometry-gemma-no-bias-single-worker",
+      "model": 16,
+      "scope": "supported",
+      "request_file": "geometry-gemma-no-bias-single-worker.json",
+      "request_identity": {
+        "bytes": 9235,
+        "sha256": "316ccc1c53fc4fe4e3ed112651c2b528d72942642589649217314fc0b56ad2c2"
+      }
+    },
+    {
+      "name": "physical-padding-gemma-f32-flash0-single-worker",
+      "model": 0,
+      "scope": "supported",
+      "request_file": "physical-padding-gemma-f32-flash0-single-worker.json",
+      "request_identity": {
+        "bytes": 71843,
+        "sha256": "ec4225322cd9cc8e1577a2b06e5937e6a6f3465ae6c3404df73bfab0b746a9d1"
+      }
+    },
+    {
+      "name": "physical-padding-gemma-head-independent-flash0-single-worker",
+      "model": 8,
+      "scope": "supported",
+      "request_file": "physical-padding-gemma-head-independent-flash0-single-worker.json",
+      "request_identity": {
+        "bytes": 71856,
+        "sha256": "fb2318efb406412a3cbfeae110dd9cdfece789b3431b671714d21b50b2a4350f"
+      }
+    },
+    {
+      "name": "duplicate-positions-u1-flash0-single-worker",
+      "model": 8,
+      "scope": "supported",
+      "request_file": "duplicate-positions-u1-flash0-single-worker.json",
+      "request_identity": {
+        "bytes": 1101,
+        "sha256": "ae1f1b68b30d7609e8b6b4b172a3f61010185911fcb1860b42187d18c3746f4e"
+      }
+    },
+    {
+      "name": "duplicate-positions-u8-flash0-single-worker",
+      "model": 8,
+      "scope": "supported",
+      "request_file": "duplicate-positions-u8-flash0-single-worker.json",
+      "request_identity": {
+        "bytes": 1101,
+        "sha256": "d2c198b26322d2ce481543d03b870a848978e0c48a30ebd9a5637cf928e5a6e6"
+      }
+    },
+    {
+      "name": "cancel-first-flash0-single-worker",
+      "model": 0,
+      "scope": "checked-cancellation",
+      "request_file": "cancel-first-flash0-single-worker.json",
+      "request_identity": {
+        "bytes": 1096,
+        "sha256": "e82b76f1d0835e4ddd10d2ea3c6dc86f6ee9eceee53110aae952aa4d4b1baa69"
+      }
+    },
+    {
+      "name": "invalid-token-single-worker",
+      "model": 0,
+      "scope": "checked-invalid-token",
+      "request_file": "invalid-token-single-worker.json",
+      "request_identity": {
+        "bytes": 882,
+        "sha256": "9ff2ae7f54d5a14e5965729ea7d3bdbf9dff8bca93c90ddda91b0e9d773282a2"
+      }
+    }
+  ],
+  "revision": {
+    "utc": "2026-11-14T22:48:19.803859+00:00",
+    "reason": "The unchanged native executor rejects nonflash multiple-worker counts. Preserve all 20 original requests as checked unsupported cases and add single-worker requests before capturing new original expectations. No numerical outputs or tolerances changed.",
+    "previous_index": {
+      "bytes": 31259,
+      "sha256": "e1617f46cd2ffb14cf4daf462e00883bc2f3f46e52d1893f20b56150314b5c83"
+    },
+    "added_requests": 20
+  }
+}

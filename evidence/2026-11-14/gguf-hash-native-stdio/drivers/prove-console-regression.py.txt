@@ -1,0 +1,25 @@
+import pathlib,subprocess,os,json,hashlib,time
+base=pathlib.Path(r'C:\Users\adyba\rust-llama-reference\hash-evening-20261114')
+root=pathlib.Path(r'C:\Users\adyba\rust-llama-worktrees\tools-evening-20261114')
+out=base/'console-native-rust-test-before-v1';out.mkdir(exist_ok=False)
+fixtures=out/'fixtures/gguf-hash';fixtures.mkdir(parents=True);manifest_dir=out/'crates/cli';manifest_dir.mkdir(parents=True)
+reference=json.loads((base/'console-native-before-v2/report.json').read_text())
+definition={key:reference[key] for key in ['ansi_code_page','source_baseline_zip_sha256','inputs','manifest_hex']}
+definition['original_binary']=reference['binaries']['original']
+definition['cases']=[{k:v for k,v in c.items() if k not in ['rust','equal']} for c in reference['cases']]
+definition['pipes']=[{k:v for k,v in c.items() if k not in ['rust','equal']} for c in reference['pipes']]
+(fixtures/'windows-console.json').write_text(json.dumps(definition,indent=2)+'\n',encoding='utf8',newline='\n')
+for name in ['all-types.gguf','raw-names.gguf']:(fixtures/name).write_bytes((root/'fixtures/gguf-hash'/name).read_bytes())
+env=os.environ.copy();env['CARGO_MANIFEST_DIR']=str(manifest_dir);env['CARGO_BIN_EXE_llama-gguf-hash']=str(root/'target/debug/llama-gguf-hash.exe')
+dep=root/'target/debug/deps';exe=out/'console-regression.exe';source=base/'gguf_hash_console.rs.proposed'
+libs={name:max(dep.glob('lib'+name+'-*.rlib'),key=lambda p:p.stat().st_mtime) for name in ['llama_behavior','llama_platform_loader']}
+args=['rustc','--edition=2024','--test','--crate-name','console_regression',str(source),'-L','dependency='+str(dep),'-o',str(exe)]
+for name,path in libs.items():args+=['--extern',name+'='+str(path)]
+start=time.monotonic();p=subprocess.run(args,env=env,capture_output=True,timeout=60)
+(out/'build.stdout.log').write_bytes(p.stdout);(out/'build.stderr.log').write_bytes(p.stderr)
+report={'build':{'argv':args,'exit_code':p.returncode,'seconds':round(time.monotonic()-start,3)},'source_sha256':hashlib.sha256(source.read_bytes()).hexdigest(),'reference_sha256':hashlib.sha256((fixtures/'windows-console.json').read_bytes()).hexdigest(),'libraries':{str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in libs.values()}}
+if p.returncode==0:
+ args=[str(exe),'--exact','frozen_windows_native_console_and_pipe_output','--ignored','--nocapture'];p=subprocess.run(args,env=env,capture_output=True,timeout=60)
+ (out/'test.stdout.log').write_bytes(p.stdout);(out/'test.stderr.log').write_bytes(p.stderr);report['test']={'argv':args,'exit_code':p.returncode}
+(out/'report.json').write_text(json.dumps(report,indent=2)+'\n',newline='\n')
+print(json.dumps(report,indent=2));print(p.stderr.decode(errors='replace')[-4000:]);print(p.stdout.decode(errors='replace')[-3000:])

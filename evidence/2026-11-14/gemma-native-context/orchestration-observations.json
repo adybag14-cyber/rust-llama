@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "pilot_queue": {
+    "job": "job-1794695954678-ba973572-da1",
+    "queue_wait_ms": 65513,
+    "result": "succeeded; a later duplicate capture invocation refused the existing directory"
+  },
+  "release_queue": {
+    "job": "job-1794696037435-485b0879-13d",
+    "result": "never started; queue saturation expired after 300005 ms; bounded foreground build then passed"
+  },
+  "first_focused_build": {
+    "directory": "focused-msvc",
+    "result": "foreground 60-second deadline interrupted compilation; raw precompletion driver report retained; subsequent process inventory found no owned cargo/rustc child; focused-msvc-v2 passed"
+  },
+  "first_native_scope": {
+    "receipt": "compare-msvc-v1.json",
+    "result": "35 admitted flash/AUTO requests exact; 20 existing unsupported nonflash multiworker configurations explicitly rejected. Preserved original requests and added single-worker captures, keeping expected numeric values and tolerance unchanged."
+  },
+  "high_level_scope_assertion": {
+    "receipts": [
+      "gemma-regression-msvc",
+      "gemma-regression-gnu"
+    ],
+    "result": "Six numerical/other tests passed; one test still required both Gemma families to reject NativeContext. Corrected only admission expectation: Gemma1 accepted, Gemma2 ISWA remains unsupported. All seven then pass on both profiles."
+  },
+  "only_code_change_after_optional_pretrained_tests": {
+    "msvc": [
+      "crates/inference/tests/gemma.rs"
+    ],
+    "gnu": [
+      "crates/inference/tests/gemma.rs"
+    ]
+  },
+  "production_changed_after_optional_pretrained_tests": false
+}

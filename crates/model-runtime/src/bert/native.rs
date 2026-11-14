@@ -259,10 +259,11 @@ impl BertModel {
         mut cancel: impl FnMut() -> bool,
     ) -> Result<Output> {
         let sequence_rows = self.native_plan(batch, pooling, options)?;
-        if !options.execution.flash_attention
-            && let Some(pool) = pool
-        {
-            pool.resume();
+        if let Some(pool) = pool {
+            // Paused graph kickoff applies caller scheduling; public resume
+            // deliberately does not. Do this before scalar graph arithmetic.
+            pool.for_each(1, |_| {})
+                .map_err(|e| invalid(&e.to_string()))?;
         }
         let c = &self.config;
         let n = batch.len();

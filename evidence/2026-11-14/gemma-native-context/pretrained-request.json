@@ -1,0 +1,259 @@
+{
+  "name": "pretrained-gemma-2b-c-context",
+  "params": {
+    "n_ctx": 64,
+    "n_batch": 8,
+    "n_ubatch": 4,
+    "n_seq_max": 2,
+    "threads": 1,
+    "threads_batch": 1,
+    "type_k": 0,
+    "type_v": 0,
+    "flash": 0,
+    "unified": true,
+    "embeddings": false
+  },
+  "steps": [
+    {
+      "op": "decode",
+      "tokens": [
+        {
+          "id": 2,
+          "pos": 0,
+          "seq": [
+            0
+          ],
+          "output": true
+        },
+        {
+          "id": 14326,
+          "pos": 1,
+          "seq": [
+            0
+          ],
+          "output": true
+        },
+        {
+          "id": 3054,
+          "pos": 2,
+          "seq": [
+            0
+          ],
+          "output": true
+        },
+        {
+          "id": 476,
+          "pos": 3,
+          "seq": [
+            0
+          ],
+          "output": true
+        },
+        {
+          "id": 1069,
+          "pos": 4,
+          "seq": [
+            0
+          ],
+          "output": true
+        }
+      ]
+    },
+    {
+      "op": "save",
+      "label": "base"
+    },
+    {
+      "op": "save",
+      "label": "base-sequence",
+      "seq": 0
+    },
+    {
+      "op": "copy",
+      "source": 0,
+      "destination": 1
+    },
+    {
+      "op": "decode",
+      "tokens": [
+        {
+          "id": 235269,
+          "pos": 5,
+          "seq": [
+            0
+          ],
+          "output": true
+        },
+        {
+          "id": 1104,
+          "pos": 5,
+          "seq": [
+            1
+          ],
+          "output": true
+        }
+      ]
+    },
+    {
+      "op": "save",
+      "label": "branch",
+      "seq": 1
+    },
+    {
+      "op": "keep",
+      "seq": 1
+    },
+    {
+      "op": "shift",
+      "seq": 1,
+      "begin": 2,
+      "delta": 1
+    },
+    {
+      "op": "decode",
+      "tokens": [
+        {
+          "id": 729,
+          "pos": 7,
+          "seq": [
+            1
+          ],
+          "output": true
+        }
+      ]
+    },
+    {
+      "op": "restore",
+      "label": "base"
+    },
+    {
+      "op": "decode",
+      "tokens": [
+        {
+          "id": 235269,
+          "pos": 5,
+          "seq": [
+            0
+          ],
+          "output": true
+        }
+      ]
+    },
+    {
+      "op": "save_session",
+      "label": "sequence-session",
+      "seq": 0,
+      "tokens": [
+        2,
+        14326,
+        3054,
+        476,
+        1069,
+        235269
+      ]
+    },
+    {
+      "op": "clear",
+      "data": true
+    },
+    {
+      "op": "restore_session",
+      "label": "sequence-session",
+      "seq": 1
+    },
+    {
+      "op": "embeddings",
+      "enabled": true
+    },
+    {
+      "op": "decode",
+      "tokens": [
+        {
+          "id": 1104,
+          "pos": 6,
+          "seq": [
+            1
+          ],
+          "output": true
+        }
+      ]
+    },
+    {
+      "op": "restore",
+      "label": "base-sequence",
+      "seq": 0
+    },
+    {
+      "op": "decode",
+      "tokens": [
+        {
+          "id": 235269,
+          "pos": 5,
+          "seq": [
+            0
+          ],
+          "output": true
+        }
+      ]
+    },
+    {
+      "op": "save",
+      "label": "legacy",
+      "legacy": true
+    },
+    {
+      "op": "clear",
+      "data": false
+    },
+    {
+      "op": "restore",
+      "label": "legacy",
+      "legacy": true
+    },
+    {
+      "op": "decode",
+      "tokens": [
+        {
+          "id": 729,
+          "pos": 7,
+          "seq": [
+            1
+          ],
+          "output": true
+        }
+      ]
+    },
+    {
+      "op": "save_session",
+      "label": "session",
+      "tokens": [
+        2,
+        14326,
+        3054,
+        476,
+        1069
+      ]
+    },
+    {
+      "op": "clear",
+      "data": false
+    },
+    {
+      "op": "restore_session",
+      "label": "session"
+    },
+    {
+      "op": "decode",
+      "tokens": [
+        {
+          "id": 1104,
+          "pos": 6,
+          "seq": [
+            0
+          ],
+          "output": true
+        }
+      ]
+    }
+  ]
+}

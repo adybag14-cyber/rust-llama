@@ -1,0 +1,50 @@
+"""C freopen/buffering/text-mode parity with the frozen native threadpool."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+
+def digest(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+def normalized(data):
+    lines=re.sub(rb'(affinity mask )0x[0-9a-fA-F]+',rb'\1<address>',data).splitlines(keepends=True)
+    assert len(lines)>=2
+    return (lines[0],sorted(lines[1:-1]),lines[-1])
+
+parser=argparse.ArgumentParser()
+parser.add_argument('--oracle',required=True,type=Path)
+parser.add_argument('--output',required=True,type=Path)
+parser.add_argument('--original',nargs=3)
+parser.add_argument('--reference',type=Path)
+parser.add_argument('--library',action='append',default=[])
+args=parser.parse_args()
+assert bool(args.original)!=bool(args.library)
+if args.library:assert args.reference
+args.output.mkdir(parents=True,exist_ok=False)
+report={'oracle':str(args.oracle),'oracle_sha256':digest(args.oracle),'runs':[]}
+for label,libs in ([('original',args.original)] if args.original else [(f'library-{i}',[lib]*3) for i,lib in enumerate(args.library)]):
+    out=args.output/label;out.mkdir()
+    run={'label':label,'libraries':[{'path':lib,'sha256':digest(lib)} for lib in libs],'cases':[]}
+    report['runs'].append(run)
+    for mode in ['w','wb']:
+        for kind in range(3):
+            stem=f'{mode}-{kind}'
+            warning=out/(stem+'.warning')
+            cmd=[str(args.oracle),*libs,str(warning),mode,str(kind),'2']
+            result=subprocess.run(cmd,capture_output=True,timeout=20)
+            (out/(stem+'.stdout')).write_bytes(result.stdout);(out/(stem+'.stderr')).write_bytes(result.stderr)
+            assert result.returncode==0,(cmd,result.returncode,result.stderr)
+            raw=warning.read_bytes()
+            case={'mode':mode,'kind':kind,'command':cmd,'exit':result.returncode,'warning_sha256':digest(warning),'stdout_sha256':digest(out/(stem+'.stdout')),'stderr_sha256':digest(out/(stem+'.stderr'))}
+            run['cases'].append(case)
+            if args.reference:
+                ref=args.reference/'original'
+                assert result.stdout==(ref/(stem+'.stdout')).read_bytes(),stem
+                assert result.stderr==(ref/(stem+'.stderr')).read_bytes(),stem
+                assert normalized(raw)==normalized((ref/(stem+'.warning')).read_bytes()),stem
+                case['matches']=True
+            (args.output/'receipt.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8',newline='\n')
+            print(label,stem,'passed',len(raw),'warning bytes',flush=True)
+report['ok']=True
+(args.output/'receipt.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8',newline='\n')

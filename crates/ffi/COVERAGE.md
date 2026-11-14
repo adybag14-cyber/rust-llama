@@ -102,7 +102,7 @@ exceptions. The optimizer/training runtime remains unexported.
 The native CPU threadpool checkpoint adds real `llama_attach_threadpool` and
 `llama_detach_threadpool` execution, reaching 251 source exports. Seven frozen
 GGML pool parameter/lifecycle helpers are listed separately below. THREADPOOL.md
-records persistent worker ownership, default scheduling admission, exact native
+records persistent worker ownership, native Windows/GNU scheduling, exact native
 MSVC/GNU context replays and the OpenMP source boundary.
 
 ## Implemented frozen exports

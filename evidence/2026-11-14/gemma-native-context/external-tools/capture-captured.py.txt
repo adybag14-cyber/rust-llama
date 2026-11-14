@@ -1,0 +1,39 @@
+from pathlib import Path
+import argparse,datetime,hashlib,json,os,subprocess,time,sys
+BASE=Path(__file__).resolve().parent
+REF=BASE.parent.parent
+WIN=os.name=='nt'; PROFILE='msvc' if WIN else 'gnu'
+a=argparse.ArgumentParser();a.add_argument('kind',choices=['original','rust']);a.add_argument('tag');a.add_argument('names',nargs='*');args=a.parse_args()
+INDEX=json.loads((BASE/'request-index.json').read_text())
+OUT=BASE/args.tag;OUT.mkdir(exist_ok=False)
+EXE=BASE/('build-msvc/Release/gemma-native-oracle.exe' if WIN else 'build-gnu/gemma-native-oracle')
+LIB=REF/('build/bin/Release/llama.dll' if WIN else 'build-ggml-linux-llama/bin/libllama.so') if args.kind=='original' else (Path(r'C:\Users\adyba\rust-llama-worktrees\models-evening-20261114\target\release\llama_ffi.dll') if WIN else Path('/home/tdamre/rust-llama-gemma-evening-target/release/libllama_ffi.so'))
+def ident(p):
+ h=hashlib.sha256()
+ with p.open('rb') as f:
+  for b in iter(lambda:f.read(1048576),b''):h.update(b)
+ return {'bytes':p.stat().st_size,'sha256':h.hexdigest()}
+report={'schema':1,'profile':PROFILE,'kind':args.kind,'status':'running','started_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'driver':ident(Path(__file__)),'oracle':ident(EXE),'library':{'path':str(LIB),**ident(LIB)},'index':ident(BASE/'request-index.json'),'cases':[]}
+def put(): (OUT/'report.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf8',newline='\n')
+env=os.environ.copy();env['PATH']=str(REF/'build/bin/Release')+os.pathsep+env.get('PATH','')
+if not WIN:env['LD_LIBRARY_PATH']=str(REF/'build-ggml-linux-llama/bin')+os.pathsep+env.get('LD_LIBRARY_PATH','')
+put()
+for case in INDEX['cases']:
+ if args.names and case['name'] not in args.names:continue
+ model=INDEX['models'][case['model']]
+ command=[str(EXE),str(LIB),str(BASE/'models'/model['file']),str(BASE/'requests'/case['request_file']),str(OUT/case['name']),'plain']
+ start=time.monotonic()
+ try:
+  p=subprocess.run(command,capture_output=True,env=env,cwd=BASE,timeout=90)
+  code=p.returncode;stdout=p.stdout;stderr=p.stderr
+ except subprocess.TimeoutExpired as e:
+  code='timeout';stdout=e.stdout or b'';stderr=e.stderr or b''
+ (OUT/(case['name']+'.stdout.log')).write_bytes(stdout);(OUT/(case['name']+'.stderr.log')).write_bytes(stderr)
+ entry={'name':case['name'],'scope':case['scope'],'argv':command,'exit_code':code,'seconds':time.monotonic()-start,'stdout':ident(OUT/(case['name']+'.stdout.log')),'stderr':ident(OUT/(case['name']+'.stderr.log'))}
+ captured=OUT/case['name']/'reference.json'
+ if captured.exists():
+  data=json.loads(captured.read_text());entry.update({'created':data['created'],'steps':len(data['steps']),'capture':ident(captured)})
+ report['cases'].append(entry);put()
+ print(json.dumps({'name':case['name'],'exit_code':code,'created':entry.get('created'),'steps':entry.get('steps'),'seconds':entry['seconds'],'stderr_tail':stderr.decode(errors='replace')[-500:]}),flush=True)
+report.update({'status':'succeeded' if all(c['exit_code']==0 for c in report['cases']) else 'failed','finished_utc':datetime.datetime.now(datetime.timezone.utc).isoformat()});put()
+raise SystemExit(0 if report['status']=='succeeded' else 1)

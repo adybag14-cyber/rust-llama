@@ -843,6 +843,9 @@ impl<'a> Plan<'a> {
                     crate::threadpool::Error::InvalidParameters => {
                         Error::Invalid("attached threadpool parameters")
                     }
+                    crate::threadpool::Error::UnsupportedScheduling => {
+                        Error::Invalid("unsupported attached threadpool OS scheduling")
+                    }
                     crate::threadpool::Error::Allocation => Error::Allocation,
                     crate::threadpool::Error::Spawn(error) => Error::ThreadSpawn(error),
                     crate::threadpool::Error::WorkerPanic => Error::WorkerPanic,

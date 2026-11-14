@@ -1,0 +1,23 @@
+from pathlib import Path
+import hashlib,json,sys
+B=Path(__file__).resolve().parent
+profile=sys.argv[1]
+o=B/('pretrained-original-'+profile)/'capture';r=B/(sys.argv[2] if len(sys.argv)>2 else 'pretrained-rust-'+profile)/'capture'
+a=json.loads((o/'reference.json').read_text());d=json.loads((r/'reference.json').read_text())
+out={'schema':1,'profile':profile,'status':'succeeded','report_exact':a==d,'steps':len(a['steps']),'binary_files':0,'binary_bytes':0,'logit_words':0,'embedding_words':0,'state_files':0,'state_bytes':0,'snapshot_files':0,'session_files':0,'mismatches':[]}
+if a!=d:out['mismatches'].append({'report_original':a,'report_rust':d})
+for f in sorted(o.iterdir()):
+ if f.suffix not in ['.bin','.f32le','.f16le']:continue
+ g=r/f.name;x=f.read_bytes();y=g.read_bytes() if g.exists() else b''
+ if x!=y:
+  first=next((i for i,(j,k) in enumerate(zip(x,y)) if j!=k),min(len(x),len(y)))
+  out['mismatches'].append({'file':f.name,'first_byte':first,'original_bytes':len(x),'rust_bytes':len(y),'original_sha256':hashlib.sha256(x).hexdigest(),'rust_sha256':hashlib.sha256(y).hexdigest()})
+ else:
+  out['binary_files']+=1;out['binary_bytes']+=len(x)
+  if f.name.endswith('.logits.f32le'):out['logit_words']+=len(x)//4
+  if f.name.endswith('.embeddings.f32le'):out['embedding_words']+=len(x)//4
+  if f.name.endswith('.state.bin'):out['state_files']+=1;out['state_bytes']+=len(x)
+  if f.name.endswith('.snapshot.bin'):out['snapshot_files']+=1
+  if f.name.endswith('.session.bin'):out['session_files']+=1
+if out['mismatches']:out['status']='failed'
+(B/('compare-'+(sys.argv[2] if len(sys.argv)>2 else 'pretrained-'+profile)+'.json')).write_text(json.dumps(out,indent=2)+'\n',encoding='utf8',newline='\n');print(json.dumps(out,indent=2));raise SystemExit(0 if out['status']=='succeeded' else 1)

@@ -1,0 +1,98 @@
+"""Frozen-header OS scheduling captures/replays; every case is a fresh process."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+
+CASES = [
+    [3, 0, False, False, 0, False, False, True],
+    [3, -1, False, False, 0, False, False, True],
+    [3, 0, False, False, 0, False, True, True],
+    [3, 0, False, False, 1, False, False, True],
+    [1, 0, True, False, 1, False, False, True],
+    [2, 0, True, False, 1, False, False, True],
+    [3, 0, True, False, 1, False, False, True],
+    [4, 0, True, False, 1, False, False, True],
+    [3, -1, True, True, 1, False, False, True],
+    [4, 0, True, True, 1, False, False, True],
+    [3, -1, True, True, 1, True, False, True],
+    [3, 0, True, False, 0, False, False, True],
+    [2, 0, False, False, 2, False, False, True],
+    [2, 0, False, False, 3, False, False, True],
+    [2, 1, False, True, 1, False, False, True],
+    [2, 2, False, True, 1, False, False, True],
+    [2, 3, False, True, 1, False, False, True],
+    [3, -1, True, True, 1, False, False, False],
+    [3, -1, True, True, 1, True, False, False],
+]
+
+def digest(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+def warnings(data):
+    # The source prints its live bool-array address on an affinity failure.
+    # That address and concurrent worker warning order are nondeterministic.
+    data = re.sub(rb'(affinity mask )0x[0-9a-fA-F]+',rb'\1<address>',data)
+    return sorted(data.splitlines())
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--oracle',required=True,type=Path)
+    parser.add_argument('--fixtures',required=True,type=Path)
+    parser.add_argument('--output',required=True,type=Path)
+    parser.add_argument('--original',nargs=3,metavar=('LLAMA','BASE','CPU'))
+    parser.add_argument('--reference',type=Path)
+    parser.add_argument('--library',action='append',type=Path,default=[])
+    parser.add_argument('--revision',default='uncommitted-scheduling')
+    args = parser.parse_args()
+    args.output.mkdir(parents=True,exist_ok=False)
+    if bool(args.original) == bool(args.library):
+        raise RuntimeError('select either original capture or Rust replay')
+    if args.library and not args.reference:
+        raise RuntimeError('replay requires original reference directory')
+    settings_path = args.output/'cases.json'
+    settings_path.write_text(json.dumps(CASES,indent=2)+'\n',encoding='utf-8',newline='\n')
+    report = {'revision':args.revision,'platform':sys.platform,'oracle':str(args.oracle),'oracle_sha256':digest(args.oracle),'cases':len(CASES),'runs':[]}
+    runs = [('original',args.original)] if args.original else [('library-'+str(i),[str(p)]*3) for i,p in enumerate(args.library)]
+    for name,libraries in runs:
+        run = {'name':name,'libraries':[{'path':str(p),'sha256':digest(p)} for p in libraries],'cases':[]}
+        report['runs'].append(run)
+        for mode in (['core','llama'] if args.original else ['llama']):
+            folder=args.output/name/mode;folder.mkdir(parents=True)
+            for index,setting in enumerate(CASES):
+                out=folder/(str(index)+'.json')
+                cmd=[str(args.oracle),*libraries,str(args.fixtures),str(out),mode,json.dumps(setting)]
+                start=time.monotonic()
+                result=subprocess.run(cmd,capture_output=True,timeout=20)
+                out.with_suffix('.stdout').write_bytes(result.stdout)
+                out.with_suffix('.stderr').write_bytes(result.stderr)
+                case={'mode':mode,'index':index,'command':cmd,'exit':result.returncode,'seconds':time.monotonic()-start,
+                      'stdout_sha256':digest(out.with_suffix('.stdout')),'stderr_sha256':digest(out.with_suffix('.stderr'))}
+                run['cases'].append(case)
+                if result.returncode:
+                    report['runs'].append(run);(args.output/'receipt.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8',newline='\n')
+                    raise RuntimeError(f'{name} {mode}/{index} failed: {result.stderr!r}')
+                actual=json.loads(out.read_text(encoding='utf-8'))
+                case['json_sha256']=digest(out)
+                (args.output/'receipt.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8',newline='\n')
+                if args.library:
+                    reference=args.reference/'original'/mode/(str(index)+'.json')
+                    expected=json.loads(reference.read_text(encoding='utf-8'))
+                    if actual != expected:
+                        report['runs'].append(run);(args.output/'receipt.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8',newline='\n')
+                        raise RuntimeError(f'{name} {mode}/{index} differs from original; kept both outputs')
+                    if result.stdout != reference.with_suffix('.stdout').read_bytes() or warnings(result.stderr)!=warnings(reference.with_suffix('.stderr').read_bytes()):
+                        raise RuntimeError(f'{name} {mode}/{index} stream mismatch')
+                    case['reference_sha256']=digest(reference)
+                    case['matches']=True
+                print(name,mode,index,'passed',flush=True)
+    report['ok']=True
+    (args.output/'receipt.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8',newline='\n')
+
+if __name__=='__main__':
+    main()

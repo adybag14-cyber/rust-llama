@@ -50,6 +50,7 @@ impl Plan {
         limits: &Limits,
     ) -> Result<Self> {
         let mut values = contributions(checkpoint, config.family, limits)?;
+        let bert_classification = crate::bert::labels(config, limits)?.is_some();
         let output_type = if options.output_type == OutputType::Auto {
             let mut guessed = OutputType::F16;
             for value in &values {
@@ -129,6 +130,12 @@ impl Plan {
                     .map_err(|_| Error::Limit("tensor name"))?;
                 name.push_str(&value.name);
                 name
+            } else if config.family == Architecture::Bert && bert_classification {
+                match value.name.as_str() {
+                    "classifier.weight" => string("classifier.out_proj.weight")?,
+                    "classifier.bias" => string("classifier.out_proj.bias")?,
+                    _ => string(&value.name)?,
+                }
             } else if config.family == Architecture::Bloom {
                 // BloomModel removes every literal transformer. occurrence
                 // only after the base contribution dictionary is built.
@@ -363,7 +370,27 @@ fn filter_name(raw: &[u8], family: Architecture, max: usize) -> Result<Option<St
     }
     // Only the frozen Llama subclass strips this wrapper, before TextModel's
     // multimodal filter. Qwen, GPT and BLOOM inherit the base name unchanged.
-    let first: Cow<'_, [u8]> = if family == Architecture::Llama {
+    let first: Cow<'_, [u8]> = if family == Architecture::Bert {
+        let mut value = crate::bytes(raw.strip_prefix(b"bert.").unwrap_or(raw))?;
+        if value.ends_with(b".gamma") {
+            value.truncate(value.len() - 6);
+            reserve(&mut value, 7, "BERT tensor suffix")?;
+            value.extend_from_slice(b".weight");
+        } else if value.ends_with(b".beta") {
+            value.truncate(value.len() - 5);
+            reserve(&mut value, 5, "BERT tensor suffix")?;
+            value.extend_from_slice(b".bias");
+        }
+        if matches!(
+            value.as_slice(),
+            b"embeddings.position_ids" | b"pooler.dense.weight" | b"pooler.dense.bias"
+        ) || value.starts_with(b"cls.predictions")
+            || value.starts_with(b"cls.seq_relationship")
+        {
+            return Ok(None);
+        }
+        Cow::Owned(value)
+    } else if family == Architecture::Llama {
         Cow::Owned(replace_bytes(raw, b"text_model.", b"")?)
     } else {
         Cow::Borrowed(raw)
@@ -955,5 +982,31 @@ mod gemma_alias_reference {
             }
         }
         assert_eq!(total, 1_334);
+    }
+}
+
+#[cfg(test)]
+mod bert_alias_reference {
+    use super::map_name;
+    use crate::util::{JsonBudget, object, text};
+    use llama_checkpoint::Value as Json;
+    #[test]
+    fn frozen_bert_alias_lookup() {
+        let root = JsonBudget::new(llama_checkpoint::Limits::default())
+            .parse(include_bytes!(
+                "../tests/fixtures/bert-conversion/aliases.json"
+            ))
+            .unwrap();
+        let cases = root.as_array().unwrap();
+        assert_eq!(cases.len(), 1_572);
+        for case in cases {
+            let row = object(case).unwrap();
+            let name = text(row.get("name").unwrap()).unwrap();
+            let actual = map_name(name, 2, crate::bert_tables::BERT_TENSOR_NAMES).unwrap();
+            match row.get("mapped").unwrap() {
+                Json::Null => assert!(actual.is_none(), "{name}"),
+                value => assert_eq!(actual.unwrap().name, text(value).unwrap(), "{name}"),
+            }
+        }
     }
 }

@@ -63,7 +63,7 @@ impl Conversion {
         let mut source = SourceDirectory::open(input, limits.sidecars.clone())?;
         let mut budget = JsonBudget::new(limits.json.clone());
         let raw = budget.parse(source.read_required("config.json")?)?;
-        let config = Config::new(raw, path_text, &mut budget, &limits)?;
+        let config = Config::new_with_profile(raw, path_text, &mut budget, &limits, profile)?;
         crate::qwen::validate_variant(&mut source, &config, folder, &mut budget, profile)?;
         if !options.vocab_only && source.read_optional("hf_quant_config.json")?.is_some() {
             return Err(Error::Unsupported(
@@ -137,6 +137,7 @@ impl Conversion {
         )?;
         config.metadata(&mut metadata, plan.output_type)?;
         crate::qwen::pooling_metadata(&mut source, &config, &mut budget, &mut metadata)?;
+        crate::bert::classification_metadata(&config, &limits, &mut metadata)?;
         metadata.uint("general.quantization_version", 2)?;
         crate::vocab::write(
             &mut source,

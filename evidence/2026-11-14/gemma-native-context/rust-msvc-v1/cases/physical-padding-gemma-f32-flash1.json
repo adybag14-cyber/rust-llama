@@ -1,0 +1,179 @@
+{
+  "schema": 1,
+  "name": "physical-padding-gemma-f32-flash1",
+  "default_parameters": {
+    "n_ctx": 512,
+    "n_batch": 2048,
+    "n_ubatch": 512,
+    "n_seq_max": 1,
+    "threads": 4,
+    "threads_batch": 4,
+    "type_k": 1,
+    "type_v": 1,
+    "flash": -1,
+    "unified": false,
+    "embeddings": false
+  },
+  "requested_parameters": {
+    "n_ctx": 1024,
+    "n_batch": 512,
+    "n_ubatch": 128,
+    "n_seq_max": 1,
+    "threads": 2,
+    "threads_batch": 4,
+    "type_k": 1,
+    "type_v": 1,
+    "flash": 1,
+    "unified": true,
+    "embeddings": false
+  },
+  "created": true,
+  "steps": [
+    {
+      "op": "decode",
+      "code": 0,
+      "output_indices": [
+        0,
+        31,
+        62,
+        93,
+        124,
+        155,
+        186,
+        217,
+        248,
+        259
+      ],
+      "logits_file": "step-0.logits.f32le",
+      "logit_words": 5120,
+      "positions": [
+        [
+          0,
+          259
+        ]
+      ],
+      "state_file": "step-0.state.bin",
+      "state_bytes": 136321
+    },
+    {
+      "op": "remove",
+      "result": true,
+      "positions": [
+        [
+          256,
+          259
+        ]
+      ],
+      "state_file": "step-1.state.bin",
+      "state_bytes": 2177
+    },
+    {
+      "op": "decode",
+      "code": 0,
+      "output_indices": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "logits_file": "step-2.logits.f32le",
+      "logit_words": 2048,
+      "positions": [
+        [
+          256,
+          263
+        ]
+      ],
+      "state_file": "step-2.state.bin",
+      "state_bytes": 4273
+    },
+    {
+      "op": "save",
+      "snapshot_file": "step-3.snapshot.bin",
+      "written": 4273,
+      "positions": [
+        [
+          256,
+          263
+        ]
+      ],
+      "state_file": "step-3.state.bin",
+      "state_bytes": 4273
+    },
+    {
+      "op": "decode",
+      "code": 0,
+      "output_indices": [
+        0,
+        61,
+        122,
+        183,
+        244,
+        259
+      ],
+      "logits_file": "step-4.logits.f32le",
+      "logit_words": 3072,
+      "positions": [
+        [
+          256,
+          523
+        ]
+      ],
+      "state_file": "step-4.state.bin",
+      "state_bytes": 140513
+    },
+    {
+      "op": "restore",
+      "consumed": 4273,
+      "positions": [
+        [
+          256,
+          263
+        ]
+      ],
+      "state_file": "step-5.state.bin",
+      "state_bytes": 4273
+    },
+    {
+      "op": "decode",
+      "code": 0,
+      "output_indices": [
+        0
+      ],
+      "logits_file": "step-6.logits.f32le",
+      "logit_words": 512,
+      "positions": [
+        [
+          256,
+          264
+        ]
+      ],
+      "state_file": "step-6.state.bin",
+      "state_bytes": 4797
+    }
+  ],
+  "vocabulary": 512,
+  "embedding": 64,
+  "model": {
+    "rope_type": 2,
+    "n_swa": 0,
+    "layers": 2,
+    "heads": 4,
+    "kv_heads": 4,
+    "size": 461568,
+    "parameters": 115392,
+    "description": "gemma ?B all F32"
+  },
+  "actual": {
+    "n_ctx": 1024,
+    "n_ctx_seq": 1024,
+    "n_batch": 512,
+    "n_ubatch": 128,
+    "threads": 2,
+    "threads_batch": 4
+  },
+  "trace_enabled": false,
+  "trace_failed": false,
+  "trace_error": "",
+  "nodes": []
+}

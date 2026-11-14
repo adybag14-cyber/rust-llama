@@ -1,0 +1,1635 @@
+
+running 52 tests
+test authorship::tests::original_authorship_precedence_and_raw_ordered_headers ... ok
+test dense_reference::native_dense_llama_converter_full_bytes ... ignored, requires frozen original corpus in LLAMA_TEST_HF_CORPUS and a fresh output directory
+test dense_reference::pretrained_smollm2_complete_conversions ... ignored, requires pinned SmolLM2 HF weights in LLAMA_TEST_HF_MODEL and a fresh output directory
+test gemma::tests::portable_norm_rejects_nan_before_mutation ... ok
+test hf_bert_reference::bert_wordpiece_limits_fail_before_unbounded_work ... ok
+test hf_bert_reference::native_bert_fast_class ... ok
+test hf_bert_reference::native_bert_unicode_scalars_and_contexts ... ok
+test hf_bert_reference::native_wordpiece_backend ... ok
+test hf_bloom_reference::native_bloom_fast_class_semantics ... ok
+test hf_bloom_reference::native_bloom_metadata_wire_contract ... ok
+test hf_bloom_reference::native_bloom_regex_scalar_and_pipeline_contract ... ok
+test hf_falcon_reference::native_falcon_punctuation_scalars_and_tokenizer_pipeline ... ok
+test hf_gpt_reference::native_gptneox_fast_class_semantics ... ok
+test hf_reference::exhaustive_hf_unicode_and_added_boundaries ... ok
+test hf_reference::native_bytelevel_digits_bpe_and_decoder ... ok
+test hf_reference::native_hf_ingestion_and_saved_token_flags ... ok
+test hf_reference::pretrained_smollm2_hf_vocabulary_and_probe ... ignored, requires the pinned HF SmolLM2 input directory in LLAMA_TEST_HF_MODEL
+test hf_reference::qwen::native_auto_tokenizer_class_resolution ... ok
+test hf_reference::qwen::native_fast_prefix_resolution ... ok
+test hf_reference::qwen::native_missing_sidecar_and_sequence_prefixes ... ok
+test hf_reference::qwen::native_nfc_added_token_flags_and_collisions ... ok
+test hf_reference::qwen::native_nfc_every_scalar_and_sequences ... ok
+test hf_reference::qwen::native_nfc_unicode9_conformance ... ok
+test hf_reference::qwen::native_qwen_fast_generic_flags ... ok
+test hf_reference::qwen::native_qwen_split_nfc_and_bpe ... ok
+test hf_reference::qwen::pretrained_qwen_tokenizer_reference ... ignored, requires unchanged official Qwen tokenizer sidecars via LLAMA_TEST_QWEN_TOKENIZER_ROOT
+test hf_reference::qwen::qwen_split_scope_and_normalization_budgets ... ok
+test hf_schema_reference::original_hf_schema_and_postprocessor_contracts ... ok
+test hf_schema_reference::original_transformers_class_postprocessors ... ok
+test model_card::tests::bounded_aliases_merges_depth_and_scalar_inputs ... ok
+test model_card::tests::frozen_model_card_frontmatter_graphs ... ok
+test model_card::tests::ignored_cycles_remain_graph_edges ... ok
+test phi::tests::generated_phi_factors_obey_combined_allocation_and_output_budgets ... ok
+test python_unicode::tests::exhaustive_original_unicode_flags_and_decimal_values ... ok
+test python_unicode::tests::original_full_case_expansions_for_metadata_domain ... ok
+test rope::tests::dimension_and_length_arithmetic_is_checked_without_allocation ... ok
+test rope::tests::native::original_large_index_arange_and_power_windows_are_exact ... 852 original operator windows; 72270 exact stage words; 42 direct-cast counterexamples
+ok
+test rope::tests::native::original_random_extreme_and_nan_generator_stages_are_exact ... 1336 original cases; 28 original errors; 446584 exact output bytes; 679181 exact diagnostic stage words
+ok
+test rope::tests::native::original_structured_torch_generator_and_all_seven_stages_are_exact ... 579 original cases; 3 original errors; 90880 exact output bytes; 137896 exact diagnostic stage words
+ok
+test rope::tests::native::short_long_and_partial_component_outputs_are_atomic_errors ... ok
+test rope::tests::parameter_errors_are_transactional ... ok
+test rope::tests::unavailable_profile_is_an_explicit_atomic_error ... ok
+test sentencepiece::tests::original_sentencepiece_model_acceptance_and_pieces ... ok
+test sentencepiece::tests::wire_resource_limits_reject_before_growth ... ok
+test special::tests::original_special_vocab_ordered_header_bytes ... ok
+test tensors::bert_alias_reference::frozen_bert_alias_lookup ... ok
+test tensors::bloom_alias_reference::frozen_bloom_alias_lookup ... ok
+test tensors::falcon_alias_reference::frozen_falcon_alias_lookup ... ok
+test tensors::family_filter_reference::native_bloom_related_family_filters ... ok
+test tensors::gemma_alias_reference::frozen_gemma_alias_lookup ... ok
+test tensors::phi2_alias_reference::frozen_phi2_alias_lookup ... ok
+test tensors::starcoder_alias_reference::frozen_starcoder_alias_lookup ... ok
+
+test result: ok. 48 passed; 0 failed; 4 ignored; 0 measured; 0 filtered out; finished in 4.19s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 2 tests
+test frozen_bert_complete_files ... windows bert-base-f32: original result reproduced
+windows bert-base-f16: original result reproduced
+windows bert-base-bf16: original result reproduced
+windows bert-base-q8_0: original result reproduced
+windows bert-base-tq1_0: original result reproduced
+windows bert-base-tq2_0: original result reproduced
+windows bert-base-auto: original result reproduced
+windows bert-input-f16: original result reproduced
+windows bert-input-bf16: original result reproduced
+windows bert-input-f64: original result reproduced
+windows bert-input-i8: original result reproduced
+windows bert-input-u8: original result reproduced
+windows bert-input-i16: original result reproduced
+windows bert-input-i32: original result reproduced
+windows bert-input-i64: original result reproduced
+windows bert-input-bool: original result reproduced
+windows bert-tail-q8_0: original result reproduced
+windows bert-tail-tq1_0: original result reproduced
+windows bert-tail-tq2_0: original result reproduced
+windows bert-full-block-tq1_0: original result reproduced
+windows bert-full-block-tq2_0: original result reproduced
+windows bert-dispatch-BertModel: original result reproduced
+windows bert-dispatch-BertForMaskedLM: original result reproduced
+windows bert-dispatch-BertForSequenceClassification: original result reproduced
+windows bert-vocab-only: original result reproduced
+windows bert-fuse-qkv: original result reproduced
+windows bert-raw-config: original result reproduced
+windows bert-null-model-type: original result reproduced
+windows bert-missing-model-type: original result reproduced
+windows bert-nested-raw: original result reproduced
+windows bert-nested-normalized: original result reproduced
+windows bert-source-filtered-heads: original result reproduced
+windows bert-wrapper-bert: original result reproduced
+windows bert-wrapper-language_model: original result reproduced
+windows bert-wrapper-language_model.bert: original result reproduced
+windows bert-wrapper-text_model: original result reproduced
+windows bert-wrapper-model: original result reproduced
+windows bert-gamma-beta: original result reproduced
+windows bert-unknown-tensor: original result reproduced
+windows bert-canonical-names: original result reproduced
+windows bert-indexed-shards: original result reproduced
+windows bert-missing-hidden_size: original result reproduced
+windows bert-field-hidden_size-0: original result reproduced
+windows bert-field-hidden_size-1: original result reproduced
+windows bert-field-hidden_size-2: original result reproduced
+windows bert-field-hidden_size-3: original result reproduced
+windows bert-field-hidden_size-4: original result reproduced
+windows bert-field-hidden_size-5: original result reproduced
+windows bert-field-hidden_size-6: original result reproduced
+windows bert-field-hidden_size-7: original result reproduced
+windows bert-field-hidden_size-8: original result reproduced
+windows bert-missing-max_position_embeddings: original result reproduced
+windows bert-field-max_position_embeddings-0: original result reproduced
+windows bert-field-max_position_embeddings-1: original result reproduced
+windows bert-field-max_position_embeddings-2: original result reproduced
+windows bert-field-max_position_embeddings-3: original result reproduced
+windows bert-field-max_position_embeddings-4: original result reproduced
+windows bert-field-max_position_embeddings-5: original result reproduced
+windows bert-field-max_position_embeddings-6: original result reproduced
+windows bert-field-max_position_embeddings-7: original result reproduced
+windows bert-field-max_position_embeddings-8: original result reproduced
+windows bert-missing-intermediate_size: original result reproduced
+windows bert-field-intermediate_size-0: original result reproduced
+windows bert-field-intermediate_size-1: original result reproduced
+windows bert-field-intermediate_size-2: original result reproduced
+windows bert-field-intermediate_size-3: original result reproduced
+windows bert-field-intermediate_size-4: original result reproduced
+windows bert-field-intermediate_size-5: original result reproduced
+windows bert-field-intermediate_size-6: original result reproduced
+windows bert-field-intermediate_size-7: original result reproduced
+windows bert-field-intermediate_size-8: original result reproduced
+windows bert-missing-num_attention_heads: original result reproduced
+windows bert-field-num_attention_heads-0: original result reproduced
+windows bert-field-num_attention_heads-1: original result reproduced
+windows bert-field-num_attention_heads-2: original result reproduced
+windows bert-field-num_attention_heads-3: original result reproduced
+windows bert-field-num_attention_heads-4: original result reproduced
+windows bert-field-num_attention_heads-5: original result reproduced
+windows bert-field-num_attention_heads-6: original result reproduced
+windows bert-field-num_attention_heads-7: original result reproduced
+windows bert-field-num_attention_heads-8: original result reproduced
+windows bert-missing-num_hidden_layers: original result reproduced
+windows bert-field-num_hidden_layers-0: original result reproduced
+windows bert-field-num_hidden_layers-1: original result reproduced
+windows bert-field-num_hidden_layers-2: original result reproduced
+windows bert-field-num_hidden_layers-3: original result reproduced
+windows bert-field-num_hidden_layers-4: original result reproduced
+windows bert-field-num_hidden_layers-5: original result reproduced
+windows bert-field-num_hidden_layers-6: original result reproduced
+windows bert-field-num_hidden_layers-7: original result reproduced
+windows bert-field-num_hidden_layers-8: original result reproduced
+windows bert-missing-type_vocab_size: original result reproduced
+windows bert-field-type_vocab_size-0: original result reproduced
+windows bert-field-type_vocab_size-1: original result reproduced
+windows bert-field-type_vocab_size-2: original result reproduced
+windows bert-field-type_vocab_size-3: original result reproduced
+windows bert-field-type_vocab_size-4: original result reproduced
+windows bert-field-type_vocab_size-5: original result reproduced
+windows bert-field-type_vocab_size-6: original result reproduced
+windows bert-field-type_vocab_size-7: original result reproduced
+windows bert-field-type_vocab_size-8: original result reproduced
+windows bert-missing-layer_norm_eps: original result reproduced
+windows bert-field-layer_norm_eps-0: original result reproduced
+windows bert-field-layer_norm_eps-1: original result reproduced
+windows bert-field-layer_norm_eps-2: original result reproduced
+windows bert-field-layer_norm_eps-3: original result reproduced
+windows bert-field-layer_norm_eps-4: original result reproduced
+windows bert-field-layer_norm_eps-5: original result reproduced
+windows bert-field-layer_norm_eps-6: original result reproduced
+windows bert-field-layer_norm_eps-7: original result reproduced
+windows bert-field-layer_norm_eps-8: original result reproduced
+windows bert-vocabulary-0: original result reproduced
+windows bert-vocabulary-30521: original result reproduced
+windows bert-vocabulary-30523: original result reproduced
+windows bert-vocabulary-None: original result reproduced
+windows bert-vocabulary--1: original result reproduced
+windows bert-vocabulary-2.5: original result reproduced
+windows bert-vocabulary-True: original result reproduced
+windows bert-vocabulary-missing: original result reproduced
+windows bert-labels-0: original result reproduced
+windows bert-labels-1: original result reproduced
+windows bert-labels-2: original result reproduced
+windows bert-labels-3: original result reproduced
+windows bert-labels-4: original result reproduced
+windows bert-labels-5: original result reproduced
+windows bert-labels-6: original result reproduced
+windows bert-labels-7: original result reproduced
+windows bert-labels-8: original result reproduced
+windows bert-labels-9: original result reproduced
+windows bert-labels-10: original result reproduced
+windows bert-labels-11: original result reproduced
+windows bert-labels-12: original result reproduced
+windows bert-raw-labels-0: original result reproduced
+windows bert-raw-labels-1: original result reproduced
+windows bert-raw-labels-2: original result reproduced
+windows bert-raw-labels-3: original result reproduced
+windows bert-num-labels-0: original result reproduced
+windows bert-num-labels-1: original result reproduced
+windows bert-num-labels-2: original result reproduced
+windows bert-num-labels-3: original result reproduced
+windows bert-num-labels--1: original result reproduced
+windows bert-num-labels-None: original result reproduced
+windows bert-num-labels-bad: original result reproduced
+windows bert-num-labels-2.5: original result reproduced
+windows bert-classifier-head-0: original result reproduced
+windows bert-classifier-head-1: original result reproduced
+windows bert-classifier-head-2: original result reproduced
+windows bert-classifier-head-3: original result reproduced
+windows bert-nested-labels-0: original result reproduced
+windows bert-nested-labels-1: original result reproduced
+windows bert-pooling-0: original result reproduced
+windows bert-pooling-1: original result reproduced
+windows bert-pooling-2: original result reproduced
+windows bert-pooling-3: original result reproduced
+windows bert-pooling-4: original result reproduced
+windows bert-pooling-5: original result reproduced
+windows bert-pooling-6: original result reproduced
+windows bert-pooling-7: original result reproduced
+windows bert-pooling-8: original result reproduced
+windows bert-pooling-9: original result reproduced
+windows bert-pooling-10: original result reproduced
+windows bert-pooling-11: original result reproduced
+windows bert-modules-0: original result reproduced
+windows bert-modules-1: original result reproduced
+windows bert-modules-2: original result reproduced
+windows bert-modules-3: original result reproduced
+windows bert-modules-4: original result reproduced
+windows bert-modules-5: original result reproduced
+windows bert-modules-6: original result reproduced
+windows bert-modules-7: original result reproduced
+windows bert-modules-8: original result reproduced
+windows bert-embedding-pool-171: original result reproduced
+windows bert-embedding-pool-172: original result reproduced
+windows bert-embedding-pool-173: original result reproduced
+windows bert-embedding-pool-174: original result reproduced
+windows bert-embedding-pool-175: original result reproduced
+windows bert-embedding-pool-176: original result reproduced
+windows bert-classifier_pooling-0: original result reproduced
+windows bert-classifier_pooling-1: original result reproduced
+windows bert-classifier_pooling-2: original result reproduced
+windows bert-classifier_pooling-3: original result reproduced
+windows bert-classifier_pooling-4: original result reproduced
+windows bert-classifier_pooling-5: original result reproduced
+windows bert-classifier_activation-0: original result reproduced
+windows bert-classifier_activation-1: original result reproduced
+windows bert-classifier_activation-2: original result reproduced
+windows bert-classifier_activation-3: original result reproduced
+windows bert-classifier_activation-4: original result reproduced
+windows bert-classifier_activation-5: original result reproduced
+windows bert-classifier_activation-6: original result reproduced
+windows bert-missing-tokenizer_config-json: original result reproduced
+windows bert-missing-special_tokens_map-json: original result reproduced
+windows bert-missing-tokenizer-json: original result reproduced
+windows bert-missing-vocab-txt: original result reproduced
+windows bert-tokenizer-class-0: original result reproduced
+windows bert-tokenizer-class-1: original result reproduced
+windows bert-tokenizer-class-2: original result reproduced
+windows bert-tokenizer-class-3: original result reproduced
+windows bert-tokenizer-class-4: original result reproduced
+windows bert-tokenizer-class-5: original result reproduced
+windows bert-tokenizer-class-6: original result reproduced
+windows bert-tokenizer-class-7: original result reproduced
+windows bert-tokenizer-class-8: original result reproduced
+windows bert-tokenizer-class-9: original result reproduced
+windows bert-tokenizer-class-10: original result reproduced
+windows bert-tokenizer-class-11: original result reproduced
+windows bert-tokenizer-class-12: original result reproduced
+windows bert-tokenizer-pipeline-0: original result reproduced
+windows bert-tokenizer-pipeline-1: original result reproduced
+windows bert-tokenizer-pipeline-2: original result reproduced
+windows bert-tokenizer-pipeline-3: original result reproduced
+windows bert-tokenizer-pipeline-4: original result reproduced
+windows bert-tokenizer-pipeline-5: original result reproduced
+windows bert-added-decoder-0: original result reproduced
+windows bert-added-decoder-1: original result reproduced
+windows bert-added-decoder-2: original result reproduced
+windows bert-added-decoder-3: original result reproduced
+windows bert-added-decoder-4: original result reproduced
+windows bert-added-decoder-5: original result reproduced
+windows bert-added-decoder-6: original result reproduced
+windows bert-legacy-added: original result reproduced
+windows bert-noncanonical-shape: original result reproduced
+windows bert-rank3: original result reproduced
+windows bert-rank1: original result reproduced
+windows bert-rank4: original result reproduced
+windows bert-empty: original result reproduced
+windows bert: 148 complete files, 78 errors, 97201473 bytes
+ok
+test frozen_bert_vocab_text_fallback ... windows bert-slow-ordinary: original result reproduced
+windows bert-slow-missing-tokenizer_config-json: original result reproduced
+windows bert-slow-missing-special_tokens_map-json: original result reproduced
+windows bert-slow-config-0: original result reproduced
+windows bert-slow-config-1: original result reproduced
+windows bert-slow-config-2: original result reproduced
+windows bert-slow-config-3: original result reproduced
+windows bert-slow-config-4: original result reproduced
+windows bert-slow-config-5: original result reproduced
+windows bert-slow-config-6: original result reproduced
+windows bert-slow-config-7: original result reproduced
+windows bert-slow-config-8: original result reproduced
+windows bert-slow-config-9: original result reproduced
+windows bert-slow-config-10: original result reproduced
+windows bert-slow-config-11: original result reproduced
+windows bert-slow-config-12: original result reproduced
+windows bert-slow-map-unk_token-16: original result reproduced
+windows bert-slow-map-unk_token-17: original result reproduced
+windows bert-slow-map-unk_token-18: original result reproduced
+windows bert-slow-map-cls_token-19: original result reproduced
+windows bert-slow-map-cls_token-20: original result reproduced
+windows bert-slow-map-cls_token-21: original result reproduced
+windows bert-slow-map-sep_token-22: original result reproduced
+windows bert-slow-map-sep_token-23: original result reproduced
+windows bert-slow-map-sep_token-24: original result reproduced
+windows bert-slow-map-pad_token-25: original result reproduced
+windows bert-slow-map-pad_token-26: original result reproduced
+windows bert-slow-map-pad_token-27: original result reproduced
+windows bert-slow-map-mask_token-28: original result reproduced
+windows bert-slow-map-mask_token-29: original result reproduced
+windows bert-slow-map-mask_token-30: original result reproduced
+windows bert-slow-map-over-config-unk_token: original result reproduced
+windows bert-slow-map-over-config-cls_token: original result reproduced
+windows bert-slow-map-over-config-sep_token: original result reproduced
+windows bert-slow-crlf: original result reproduced
+windows bert-slow-cr: original result reproduced
+windows bert-slow-no-final-newline: original result reproduced
+windows bert-slow-duplicate-unused: original result reproduced
+windows bert-slow-bom: original result reproduced
+windows bert-slow-legacy-added-0: original result reproduced
+windows bert-slow-legacy-added-1: original result reproduced
+windows bert: 25 complete files, 16 errors, 15762583 bytes
+ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.24s
+
+
+running 2 tests
+test frozen_bert_pretrained_complete_conversions ... ignored, requires pinned BGE HF files in LLAMA_TEST_BERT_HF and a fresh LLAMA_TEST_BERT_HF_OUTPUT directory
+test frozen_converted_bert_exact_embeddings ... ignored, requires Rust-converted pinned F16 BGE in LLAMA_TEST_CONVERTED_BERT; run in release
+
+test result: ok. 0 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 1 test
+test frozen_bloom_complete_files ... windows bloom-alias-heads: original result reproduced
+windows bloom-alias-heads-overrides: original result reproduced
+windows bloom-alias-hidden: original result reproduced
+windows bloom-alias-hidden-overrides: original result reproduced
+windows bloom-alias-layers: original result reproduced
+windows bloom-alias-layers-overrides: original result reproduced
+windows bloom-architecture-bloom-model: original result reproduced
+windows bloom-base-auto: original result reproduced
+windows bloom-base-bf16: original result reproduced
+windows bloom-base-f16: original result reproduced
+windows bloom-base-f32: original result reproduced
+windows bloom-base-q8_0: original result reproduced
+windows bloom-base-tq1_0: original result reproduced
+windows bloom-base-tq2_0: original result reproduced
+windows bloom-bool-sequence-length: original result reproduced
+windows bloom-canonical-names: original result reproduced
+windows bloom-canonical-output: original result reproduced
+windows bloom-common-filtering: original result reproduced
+windows bloom-default-epsilon: original result reproduced
+windows bloom-default-heads: original result reproduced
+windows bloom-default-hidden: original result reproduced
+windows bloom-default-layer-count: original result reproduced
+windows bloom-double-prefix: original result reproduced
+windows bloom-duplicate-after-normalization: original result reproduced
+windows bloom-empty-bias: original result reproduced
+windows bloom-empty-weight: original result reproduced
+windows bloom-explicit-output: original result reproduced
+windows bloom-float-heads-vocab: original result reproduced
+windows bloom-float-sequence-length: original result reproduced
+windows bloom-full-block-tq1_0: original result reproduced
+windows bloom-full-block-tq2_0: original result reproduced
+windows bloom-fuse-request: original result reproduced
+windows bloom-half-special-qkv: original result reproduced
+windows bloom-head-geometry--1: original result reproduced
+windows bloom-head-geometry-0: original result reproduced
+windows bloom-head-geometry-3: original result reproduced
+windows bloom-head-geometry-64: original result reproduced
+windows bloom-ignore-sentencepiece-sidecar: original result reproduced
+windows bloom-ignored-common-metadata: original result reproduced
+windows bloom-ignored-inner: original result reproduced
+windows bloom-ignored-runtime-flags: original result reproduced
+windows bloom-indexed-shards: original result reproduced
+windows bloom-inferred-tokenizer: original result reproduced
+windows bloom-input-bf16: original result reproduced
+windows bloom-input-bool: original result reproduced
+windows bloom-input-f16: original result reproduced
+windows bloom-input-f64: original result reproduced
+windows bloom-input-i16: original result reproduced
+windows bloom-input-i32: original result reproduced
+windows bloom-input-i64: original result reproduced
+windows bloom-input-i8: original result reproduced
+windows bloom-input-u8: original result reproduced
+windows bloom-layer-count-priority: original result reproduced
+windows bloom-legacy-untagged-bpe: original result reproduced
+windows bloom-middle-prefix: original result reproduced
+windows bloom-missing-model-type: original result reproduced
+windows bloom-model-card: original result reproduced
+windows bloom-negative-heads-vocab: original result reproduced
+windows bloom-nested-bloom: original result reproduced
+windows bloom-nested-unknown: original result reproduced
+windows bloom-nested-wrapper-rewrite: original result reproduced
+windows bloom-nondivisible-weight-only: original result reproduced
+windows bloom-nonqkv-head-'not-a-number': original result reproduced
+windows bloom-nonqkv-head-0: original result reproduced
+windows bloom-nonqkv-head-None: original result reproduced
+windows bloom-null-epsilon: original result reproduced
+windows bloom-null-head-alias: original result reproduced
+windows bloom-null-heads: original result reproduced
+windows bloom-null-hidden: original result reproduced
+windows bloom-null-model-type: original result reproduced
+windows bloom-null-nembed-preserves-hidden: original result reproduced
+windows bloom-null-sequence-length: original result reproduced
+windows bloom-prefix-'yes': original result reproduced
+windows bloom-prefix-1: original result reproduced
+windows bloom-prefix-False: original result reproduced
+windows bloom-prefix-None: original result reproduced
+windows bloom-prefix-True: original result reproduced
+windows bloom-rank1-weight: original result reproduced
+windows bloom-rank2-bias: original result reproduced
+windows bloom-rank3-weight: original result reproduced
+windows bloom-raw-alias-heads: original result reproduced
+windows bloom-raw-alias-heads-primary: original result reproduced
+windows bloom-raw-alias-hidden: original result reproduced
+windows bloom-raw-alias-hidden-primary: original result reproduced
+windows bloom-raw-config: original result reproduced
+windows bloom-raw-missing-epsilon: original result reproduced
+windows bloom-sequence-length: original result reproduced
+windows bloom-short-names: original result reproduced
+windows bloom-singleton-bias: original result reproduced
+windows bloom-singleton-weight: original result reproduced
+windows bloom-string-epsilon: original result reproduced
+windows bloom-tail-q8_0: original result reproduced
+windows bloom-tail-tq1_0: original result reproduced
+windows bloom-tail-tq2_0: original result reproduced
+windows bloom-text-wrapper: original result reproduced
+windows bloom-tokenizer-class-BloomTokenizer: original result reproduced
+windows bloom-tokenizer-class-GPT2TokenizerFast: original result reproduced
+windows bloom-tokenizer-class-None: original result reproduced
+windows bloom-tokenizer-class-PreTrainedTokenizerFast: original result reproduced
+windows bloom-unknown-qkv-name: original result reproduced
+windows bloom-unknown-tensor: original result reproduced
+windows bloom-vocab-0: original result reproduced
+windows bloom-vocab-250000: original result reproduced
+windows bloom-vocab-250680: original result reproduced
+windows bloom-vocab-250884: original result reproduced
+windows bloom-vocab-only: original result reproduced
+windows bloom-wrong-bias-elements: original result reproduced
+windows bloom-wrong-elements: original result reproduced
+windows bloom-zero-heads-vocab: original result reproduced
+windows bloom-zero-hidden-bias-only: original result reproduced
+windows bloom-zero-hidden-vocab: original result reproduced
+windows bloom-zero-layers: original result reproduced
+windows bloom-zero-width-weight-only: original result reproduced
+windows bloom: 84 complete files, 29 errors, 1066141612 bytes
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 72.40s
+
+
+running 1 test
+test pretrained_bloom_native_files ... ignored, requires unchanged pinned official BLOOM checkpoint and a fresh output root; run in release mode
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 8 tests
+test actual_mixed_qkv_concatenation_and_post_permutation_tails ... WindowsTorch211Numpy246: 158 actual mixed QKV cats, 2427672 exact output bytes
+LinuxTorch211Numpy226: 158 actual mixed QKV cats, 2427672 exact output bytes
+ok
+test checked_errors_leave_output_unchanged ... ok
+test every_half_pattern_through_one_element_source_promotion ... ok
+test original_nan_reductions_and_special_cast_tails ... WindowsTorch211Numpy246: 1206 cases, 1206 successes/0 source errors, 94720 checked output bytes
+LinuxTorch211Numpy226: 1206 cases, 1206 successes/0 source errors, 94720 checked output bytes
+ok
+test original_torch_numpy_linux_bytes ... LinuxTorch211Numpy226: 1510 cases, 1376 successes/134 source errors, 4372488 checked output bytes
+ok
+test original_torch_numpy_windows_bytes ... WindowsTorch211Numpy246: 1510 cases, 1376 successes/134 source errors, 4372488 checked output bytes
+ok
+test promotion_and_numpy_cast_are_distinct_and_noop_bits_are_preserved ... ok
+test unmeasured_nonfinite_profile_rejects_entire_input_transactionally ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+
+running 1 test
+test frozen_falcon_complete_files ... windows falcon-base-f32: original result reproduced
+windows falcon-base-f16: original result reproduced
+windows falcon-base-bf16: original result reproduced
+windows falcon-base-q8_0: original result reproduced
+windows falcon-base-tq1_0: original result reproduced
+windows falcon-base-tq2_0: original result reproduced
+windows falcon-base-auto: original result reproduced
+windows falcon-kv-1: original result reproduced
+windows falcon-kv-4: original result reproduced
+windows falcon-input-f16: original result reproduced
+windows falcon-input-bf16: original result reproduced
+windows falcon-input-f64: original result reproduced
+windows falcon-input-i8: original result reproduced
+windows falcon-input-u8: original result reproduced
+windows falcon-input-i16: original result reproduced
+windows falcon-input-i32: original result reproduced
+windows falcon-input-i64: original result reproduced
+windows falcon-input-bool: original result reproduced
+windows falcon-tail-q8_0: original result reproduced
+windows falcon-tail-tq1_0: original result reproduced
+windows falcon-tail-tq2_0: original result reproduced
+windows falcon-full-block-tq1_0: original result reproduced
+windows falcon-full-block-tq2_0: original result reproduced
+windows falcon-fuse-request: original result reproduced
+windows falcon-vocab-only: original result reproduced
+windows falcon-architecture-rw: original result reproduced
+windows falcon-raw-config: original result reproduced
+windows falcon-null-model-type: original result reproduced
+windows falcon-missing-model-type: original result reproduced
+windows falcon-default-epsilon: original result reproduced
+windows falcon-default-heads: original result reproduced
+windows falcon-default-hidden: original result reproduced
+windows falcon-default-layers: original result reproduced
+windows falcon-default-kv: original result reproduced
+windows falcon-null-kv: original result reproduced
+windows falcon-alias-hidden: original result reproduced
+windows falcon-alias-hidden-overrides: original result reproduced
+windows falcon-null-nembed-preserves-hidden: original result reproduced
+windows falcon-nhead-does-not-override: original result reproduced
+windows falcon-nheadkv-does-not-override: original result reproduced
+windows falcon-nlayer-priority: original result reproduced
+windows falcon-ignored-runtime-flags: original result reproduced
+windows falcon-ignored-common-metadata: original result reproduced
+windows falcon-ignored-rope-scaling: original result reproduced
+windows falcon-invalid-rope-still-normalizes: original result reproduced
+windows falcon-raw-old-heads: original result reproduced
+windows falcon-raw-null-head-primary: original result reproduced
+windows falcon-raw-null-kv-primary: original result reproduced
+windows falcon-raw-missing-epsilon: original result reproduced
+windows falcon-null-epsilon: original result reproduced
+windows falcon-string-epsilon: original result reproduced
+windows falcon-null-hidden: original result reproduced
+windows falcon-null-heads: original result reproduced
+windows falcon-numkv-bool: original result reproduced
+windows falcon-numkv-zero: original result reproduced
+windows falcon-numkv-negative: original result reproduced
+windows falcon-invalid-config-id-map: original result reproduced
+windows falcon-nested-unknown: original result reproduced
+windows falcon-nested-falcon: original result reproduced
+windows falcon-nested-alias-consumption: original result reproduced
+windows falcon-nested-wrapper-rewrite: original result reproduced
+windows falcon-zero-layers: original result reproduced
+windows falcon-zero-heads-vocab: original result reproduced
+windows falcon-zero-hidden-vocab: original result reproduced
+windows falcon-float-heads-vocab: original result reproduced
+windows falcon-array-heads-vocab: original result reproduced
+windows falcon-empty-heads-vocab: original result reproduced
+windows falcon-string-heads-vocab: original result reproduced
+windows falcon-empty-kv-vocab: original result reproduced
+windows falcon-array-kv-vocab: original result reproduced
+windows falcon-negative-heads-vocab: original result reproduced
+windows falcon-wrong-elements: original result reproduced
+windows falcon-rank3-weight: original result reproduced
+windows falcon-rank1-weight: original result reproduced
+windows falcon-singleton-weight: original result reproduced
+windows falcon-empty-weight: original result reproduced
+windows falcon-normal-qkv-bias: original result reproduced
+windows falcon-weight-shaped-bias: original result reproduced
+windows falcon-rank4-qkv-bias: original result reproduced
+windows falcon-empty-bias: original result reproduced
+windows falcon-head-geometry-0-2: original result reproduced
+windows falcon-head-geometry-3-1: original result reproduced
+windows falcon-head-geometry-6-4: original result reproduced
+windows falcon-head-geometry-2-4: original result reproduced
+windows falcon-head-geometry-64-1: original result reproduced
+windows falcon-head-geometry--1-1: original result reproduced
+windows falcon-head-geometry-4--1: original result reproduced
+windows falcon-floor-geometry-35-4: original result reproduced
+windows falcon-floor-geometry-32-6: original result reproduced
+windows falcon-floor-geometry-0-4: original result reproduced
+windows falcon-floor-geometry-32-64: original result reproduced
+windows falcon-zero-kv-falls-back-for-transform: original result reproduced
+windows falcon-false-kv-falls-back-for-transform: original result reproduced
+windows falcon-raw-missing-kv: original result reproduced
+windows falcon-short-names: original result reproduced
+windows falcon-double-prefix: original result reproduced
+windows falcon-text-wrapper: original result reproduced
+windows falcon-unknown-tensor: original result reproduced
+windows falcon-explicit-output: original result reproduced
+windows falcon-canonical-names: original result reproduced
+windows falcon-canonical-qkv-bias: original result reproduced
+windows falcon-half-special-qkv: original result reproduced
+windows falcon-indexed-shards: original result reproduced
+windows falcon-common-filtering: original result reproduced
+windows falcon-tokenizer-class-None: original result reproduced
+windows falcon-tokenizer-class-PreTrainedTokenizerFast: original result reproduced
+windows falcon-tokenizer-class-GPT2TokenizerFast: original result reproduced
+windows falcon-inferred-tokenizer: original result reproduced
+windows falcon-ignore-sentencepiece-sidecar: original result reproduced
+windows falcon-legacy-untagged-bpe: original result reproduced
+windows falcon-prefix-False: original result reproduced
+windows falcon-prefix-True: original result reproduced
+windows falcon-prefix-None: original result reproduced
+windows falcon-prefix-1: original result reproduced
+windows falcon-prefix-'yes': original result reproduced
+windows falcon-model-card: original result reproduced
+windows falcon-official-sidecars-vocab: original result reproduced
+windows falcon: 86 complete files, 31 errors, 202713961 bytes
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.04s
+
+
+running 1 test
+test frozen_gemma_complete_files ... windows gemma-base-f32: original result reproduced
+windows gemma-base-f16: original result reproduced
+windows gemma-base-bf16: original result reproduced
+windows gemma-base-q8_0: original result reproduced
+windows gemma-base-tq1_0: original result reproduced
+windows gemma-base-tq2_0: original result reproduced
+windows gemma-base-auto: original result reproduced
+windows gemma-input-f16: original result reproduced
+windows gemma-input-bf16: original result reproduced
+windows gemma-input-f64: original result reproduced
+windows gemma-input-i8: original result reproduced
+windows gemma-input-u8: original result reproduced
+windows gemma-input-i16: original result reproduced
+windows gemma-input-i32: original result reproduced
+windows gemma-input-i64: original result reproduced
+windows gemma-input-bool: original result reproduced
+windows gemma-tail-q8_0: original result reproduced
+windows gemma-tail-tq1_0: original result reproduced
+windows gemma-tail-tq2_0: original result reproduced
+windows gemma-full-block-tq1_0: original result reproduced
+windows gemma-full-block-tq2_0: original result reproduced
+windows gemma-fuse-request: original result reproduced
+windows gemma-vocab-only: original result reproduced
+windows gemma-raw-config: original result reproduced
+windows gemma-null-model-type: original result reproduced
+windows gemma-missing-model-type: original result reproduced
+windows gemma-nested-raw: original result reproduced
+windows gemma-nested-normalized: original result reproduced
+windows gemma-unknown-tensor: original result reproduced
+windows gemma-canonical-names: original result reproduced
+windows gemma-wrapper-text_model: original result reproduced
+windows gemma-wrapper-language_model: original result reproduced
+windows gemma-wrapper-model: original result reproduced
+windows gemma-head-filter-lm_head-weight: original result reproduced
+windows gemma-head-filter-language_model-lm_head-weight: original result reproduced
+windows gemma-head-filter-model-lm_head-weight: original result reproduced
+windows gemma-head-filter-lm_head-bias: original result reproduced
+windows gemma-indexed-shards: original result reproduced
+windows gemma-common-filtering: original result reproduced
+windows gemma-noncanonical-shape: original result reproduced
+windows gemma-rank3: original result reproduced
+windows gemma-rank1: original result reproduced
+windows gemma-rank4: original result reproduced
+windows gemma-empty: original result reproduced
+windows gemma-default-max_position_embeddings: original result reproduced
+windows gemma-null-max_position_embeddings: original result reproduced
+windows gemma-default-hidden_size: original result reproduced
+windows gemma-null-hidden_size: original result reproduced
+windows gemma-default-num_attention_heads: original result reproduced
+windows gemma-null-num_attention_heads: original result reproduced
+windows gemma-default-num_hidden_layers: original result reproduced
+windows gemma-null-num_hidden_layers: original result reproduced
+windows gemma-default-intermediate_size: original result reproduced
+windows gemma-null-intermediate_size: original result reproduced
+windows gemma-default-num_key_value_heads: original result reproduced
+windows gemma-null-num_key_value_heads: original result reproduced
+windows gemma-default-head_dim: original result reproduced
+windows gemma-null-head_dim: original result reproduced
+windows gemma-default-rms_norm_eps: original result reproduced
+windows gemma-null-rms_norm_eps: original result reproduced
+windows gemma-invalid-id-map: original result reproduced
+windows gemma-alternate-layers: original result reproduced
+windows gemma-zero-heads: original result reproduced
+windows gemma-float-heads: original result reproduced
+windows gemma-raw-missing-kv: original result reproduced
+windows gemma-custom-query-scale: original result reproduced
+windows gemma-zero-norm: original result reproduced
+windows gemma-ignored-rope: original result reproduced
+windows gemma-vocab-0: original result reproduced
+windows gemma-vocab-280: original result reproduced
+windows gemma-vocab-324: original result reproduced
+windows gemma-vocab-None: original result reproduced
+windows gemma-vocab--1: original result reproduced
+windows gemma-missing-tokenizer-model: original result reproduced
+windows gemma-missing-tokenizer_config-json: original result reproduced
+windows gemma-tokenizer-75: original result reproduced
+windows gemma-tokenizer-76: original result reproduced
+windows gemma-tokenizer-77: original result reproduced
+windows gemma-tokenizer-78: original result reproduced
+windows gemma-tokenizer-79: original result reproduced
+windows gemma-overlay-order: original result reproduced
+windows gemma-special-81: original result reproduced
+windows gemma-special-82: original result reproduced
+windows gemma-special-83: original result reproduced
+windows gemma-special-84: original result reproduced
+windows gemma-norm-half-exhaustive: original result reproduced
+windows gemma-norm-float-bits-1: original result reproduced
+windows gemma-norm-float-bits-7: original result reproduced
+windows gemma-norm-float-bits-8: original result reproduced
+windows gemma-norm-float-bits-9: original result reproduced
+windows gemma-norm-float-bits-15: original result reproduced
+windows gemma-norm-float-bits-16: original result reproduced
+windows gemma-norm-float-bits-17: original result reproduced
+windows gemma-norm-float-bits-31: original result reproduced
+windows gemma-norm-float-bits-32: original result reproduced
+windows gemma-norm-float-bits-33: original result reproduced
+windows gemma-norm-float-bits-65: original result reproduced
+windows gemma2-base-f32: original result reproduced
+windows gemma2-base-f16: original result reproduced
+windows gemma2-base-bf16: original result reproduced
+windows gemma2-base-q8_0: original result reproduced
+windows gemma2-base-tq1_0: original result reproduced
+windows gemma2-base-tq2_0: original result reproduced
+windows gemma2-base-auto: original result reproduced
+windows gemma2-input-f16: original result reproduced
+windows gemma2-input-bf16: original result reproduced
+windows gemma2-input-f64: original result reproduced
+windows gemma2-input-i8: original result reproduced
+windows gemma2-input-u8: original result reproduced
+windows gemma2-input-i16: original result reproduced
+windows gemma2-input-i32: original result reproduced
+windows gemma2-input-i64: original result reproduced
+windows gemma2-input-bool: original result reproduced
+windows gemma2-tail-q8_0: original result reproduced
+windows gemma2-tail-tq1_0: original result reproduced
+windows gemma2-tail-tq2_0: original result reproduced
+windows gemma2-full-block-tq1_0: original result reproduced
+windows gemma2-full-block-tq2_0: original result reproduced
+windows gemma2-fuse-request: original result reproduced
+windows gemma2-vocab-only: original result reproduced
+windows gemma2-raw-config: original result reproduced
+windows gemma2-null-model-type: original result reproduced
+windows gemma2-missing-model-type: original result reproduced
+windows gemma2-nested-raw: original result reproduced
+windows gemma2-nested-normalized: original result reproduced
+windows gemma2-unknown-tensor: original result reproduced
+windows gemma2-canonical-names: original result reproduced
+windows gemma2-wrapper-text_model: original result reproduced
+windows gemma2-wrapper-language_model: original result reproduced
+windows gemma2-wrapper-model: original result reproduced
+windows gemma2-head-filter-lm_head-weight: original result reproduced
+windows gemma2-head-filter-language_model-lm_head-weight: original result reproduced
+windows gemma2-head-filter-model-lm_head-weight: original result reproduced
+windows gemma2-head-filter-lm_head-bias: original result reproduced
+windows gemma2-indexed-shards: original result reproduced
+windows gemma2-common-filtering: original result reproduced
+windows gemma2-noncanonical-shape: original result reproduced
+windows gemma2-rank3: original result reproduced
+windows gemma2-rank1: original result reproduced
+windows gemma2-rank4: original result reproduced
+windows gemma2-empty: original result reproduced
+windows gemma2-default-max_position_embeddings: original result reproduced
+windows gemma2-null-max_position_embeddings: original result reproduced
+windows gemma2-default-hidden_size: original result reproduced
+windows gemma2-null-hidden_size: original result reproduced
+windows gemma2-default-num_attention_heads: original result reproduced
+windows gemma2-null-num_attention_heads: original result reproduced
+windows gemma2-default-num_hidden_layers: original result reproduced
+windows gemma2-null-num_hidden_layers: original result reproduced
+windows gemma2-default-intermediate_size: original result reproduced
+windows gemma2-null-intermediate_size: original result reproduced
+windows gemma2-default-num_key_value_heads: original result reproduced
+windows gemma2-null-num_key_value_heads: original result reproduced
+windows gemma2-default-head_dim: original result reproduced
+windows gemma2-null-head_dim: original result reproduced
+windows gemma2-default-rms_norm_eps: original result reproduced
+windows gemma2-null-rms_norm_eps: original result reproduced
+windows gemma2-default-sliding_window: original result reproduced
+windows gemma2-null-sliding_window: original result reproduced
+windows gemma2-default-attn_logit_softcapping: original result reproduced
+windows gemma2-null-attn_logit_softcapping: original result reproduced
+windows gemma2-default-final_logit_softcapping: original result reproduced
+windows gemma2-null-final_logit_softcapping: original result reproduced
+windows gemma2-invalid-id-map: original result reproduced
+windows gemma2-alternate-layers: original result reproduced
+windows gemma2-zero-heads: original result reproduced
+windows gemma2-float-heads: original result reproduced
+windows gemma2-raw-missing-kv: original result reproduced
+windows gemma2-custom-query-scale: original result reproduced
+windows gemma2-zero-norm: original result reproduced
+windows gemma2-ignored-rope: original result reproduced
+windows gemma2-vocab-0: original result reproduced
+windows gemma2-vocab-280: original result reproduced
+windows gemma2-vocab-324: original result reproduced
+windows gemma2-vocab-None: original result reproduced
+windows gemma2-vocab--1: original result reproduced
+windows gemma2-missing-tokenizer-model: original result reproduced
+windows gemma2-missing-tokenizer_config-json: original result reproduced
+windows gemma2-tokenizer-178: original result reproduced
+windows gemma2-tokenizer-179: original result reproduced
+windows gemma2-tokenizer-180: original result reproduced
+windows gemma2-tokenizer-181: original result reproduced
+windows gemma2-tokenizer-182: original result reproduced
+windows gemma2-overlay-order: original result reproduced
+windows gemma2-special-184: original result reproduced
+windows gemma2-special-185: original result reproduced
+windows gemma2-special-186: original result reproduced
+windows gemma2-special-187: original result reproduced
+windows gemma2-norm-half-exhaustive: original result reproduced
+windows gemma2-norm-float-bits-1: original result reproduced
+windows gemma2-norm-float-bits-7: original result reproduced
+windows gemma2-norm-float-bits-8: original result reproduced
+windows gemma2-norm-float-bits-9: original result reproduced
+windows gemma2-norm-float-bits-15: original result reproduced
+windows gemma2-norm-float-bits-16: original result reproduced
+windows gemma2-norm-float-bits-17: original result reproduced
+windows gemma2-norm-float-bits-31: original result reproduced
+windows gemma2-norm-float-bits-32: original result reproduced
+windows gemma2-norm-float-bits-33: original result reproduced
+windows gemma2-norm-float-bits-65: original result reproduced
+windows gemma2-layer-types-200: original result reproduced
+windows gemma2-layer-types-201: original result reproduced
+windows gemma2-layer-types-202: original result reproduced
+windows gemma2-layer-types-203: original result reproduced
+windows gemma2-layer-types-204: original result reproduced
+windows gemma2-layer-types-205: original result reproduced
+windows gemma2-layer-types-206: original result reproduced
+windows gemma2-layer-types-207: original result reproduced
+windows gemma-array-num_attention_heads-0: original result reproduced
+windows gemma-array-num_attention_heads-1: original result reproduced
+windows gemma-array-num_attention_heads-2: original result reproduced
+windows gemma-array-num_attention_heads-3: original result reproduced
+windows gemma-array-num_attention_heads-4: original result reproduced
+windows gemma-array-num_attention_heads-5: original result reproduced
+windows gemma-array-num_attention_heads-6: original result reproduced
+windows gemma-array-num_key_value_heads-0: original result reproduced
+windows gemma-array-num_key_value_heads-1: original result reproduced
+windows gemma-array-num_key_value_heads-2: original result reproduced
+windows gemma-array-num_key_value_heads-3: original result reproduced
+windows gemma-array-num_key_value_heads-4: original result reproduced
+windows gemma-array-num_key_value_heads-5: original result reproduced
+windows gemma-array-num_key_value_heads-6: original result reproduced
+windows gemma-array-intermediate_size-0: original result reproduced
+windows gemma-array-intermediate_size-1: original result reproduced
+windows gemma-array-intermediate_size-2: original result reproduced
+windows gemma-array-intermediate_size-3: original result reproduced
+windows gemma-array-intermediate_size-4: original result reproduced
+windows gemma-array-intermediate_size-5: original result reproduced
+windows gemma-array-intermediate_size-6: original result reproduced
+windows gemma-negative-vocab--1-added--1001: original result reproduced
+windows gemma-negative-vocab--1-added--3: original result reproduced
+windows gemma-negative-vocab--1-added--2: original result reproduced
+windows gemma-negative-vocab--1-added--1: original result reproduced
+windows gemma-negative-vocab--1-added-0: original result reproduced
+windows gemma-negative-vocab--1-added-1: original result reproduced
+windows gemma-negative-vocab--1-added-1000: original result reproduced
+windows gemma-negative-vocab--1-key-28: original result reproduced
+windows gemma-negative-vocab--1-key-29: original result reproduced
+windows gemma-negative-vocab--1-key-30: original result reproduced
+windows gemma-negative-vocab--1-key-31: original result reproduced
+windows gemma-negative-vocab--1-key-32: original result reproduced
+windows gemma-negative-vocab--1-key-33: original result reproduced
+windows gemma-negative-vocab--1-key-34: original result reproduced
+windows gemma-negative-vocab--1-key-35: original result reproduced
+windows gemma-negative-vocab--2-added--1001: original result reproduced
+windows gemma-negative-vocab--2-added--3: original result reproduced
+windows gemma-negative-vocab--2-added--2: original result reproduced
+windows gemma-negative-vocab--2-added--1: original result reproduced
+windows gemma-negative-vocab--2-added-0: original result reproduced
+windows gemma-negative-vocab--2-added-1: original result reproduced
+windows gemma-negative-vocab--2-added-1000: original result reproduced
+windows gemma-negative-vocab--2-key-43: original result reproduced
+windows gemma-negative-vocab--2-key-44: original result reproduced
+windows gemma-negative-vocab--2-key-45: original result reproduced
+windows gemma-negative-vocab--2-key-46: original result reproduced
+windows gemma-negative-vocab--2-key-47: original result reproduced
+windows gemma-negative-vocab--2-key-48: original result reproduced
+windows gemma-negative-vocab--2-key-49: original result reproduced
+windows gemma-negative-vocab--2-key-50: original result reproduced
+windows gemma-negative-vocab--3-added--1001: original result reproduced
+windows gemma-negative-vocab--3-added--3: original result reproduced
+windows gemma-negative-vocab--3-added--2: original result reproduced
+windows gemma-negative-vocab--3-added--1: original result reproduced
+windows gemma-negative-vocab--3-added-0: original result reproduced
+windows gemma-negative-vocab--3-added-1: original result reproduced
+windows gemma-negative-vocab--3-added-1000: original result reproduced
+windows gemma-negative-vocab--3-key-58: original result reproduced
+windows gemma-negative-vocab--3-key-59: original result reproduced
+windows gemma-negative-vocab--3-key-60: original result reproduced
+windows gemma-negative-vocab--3-key-61: original result reproduced
+windows gemma-negative-vocab--3-key-62: original result reproduced
+windows gemma-negative-vocab--3-key-63: original result reproduced
+windows gemma-negative-vocab--3-key-64: original result reproduced
+windows gemma-negative-vocab--3-key-65: original result reproduced
+windows gemma-negative-vocab--1000-added--1001: original result reproduced
+windows gemma-negative-vocab--1000-added--3: original result reproduced
+windows gemma-negative-vocab--1000-added--2: original result reproduced
+windows gemma-negative-vocab--1000-added--1: original result reproduced
+windows gemma-negative-vocab--1000-added-0: original result reproduced
+windows gemma-negative-vocab--1000-added-1: original result reproduced
+windows gemma-negative-vocab--1000-added-1000: original result reproduced
+windows gemma-negative-vocab--1000-key-73: original result reproduced
+windows gemma-negative-vocab--1000-key-74: original result reproduced
+windows gemma-negative-vocab--1000-key-75: original result reproduced
+windows gemma-negative-vocab--1000-key-76: original result reproduced
+windows gemma-negative-vocab--1000-key-77: original result reproduced
+windows gemma-negative-vocab--1000-key-78: original result reproduced
+windows gemma-negative-vocab--1000-key-79: original result reproduced
+windows gemma-negative-vocab--1000-key-80: original result reproduced
+windows gemma-norm-half-tail-1: original result reproduced
+windows gemma-norm-half-tail-7: original result reproduced
+windows gemma-norm-half-tail-8: original result reproduced
+windows gemma-norm-half-tail-9: original result reproduced
+windows gemma-norm-half-tail-15: original result reproduced
+windows gemma-norm-half-tail-16: original result reproduced
+windows gemma-norm-half-tail-17: original result reproduced
+windows gemma-norm-half-tail-31: original result reproduced
+windows gemma-norm-half-tail-32: original result reproduced
+windows gemma-norm-half-tail-33: original result reproduced
+windows gemma-norm-half-tail-65: original result reproduced
+windows gemma2-array-num_attention_heads-0: original result reproduced
+windows gemma2-array-num_attention_heads-1: original result reproduced
+windows gemma2-array-num_attention_heads-2: original result reproduced
+windows gemma2-array-num_attention_heads-3: original result reproduced
+windows gemma2-array-num_attention_heads-4: original result reproduced
+windows gemma2-array-num_attention_heads-5: original result reproduced
+windows gemma2-array-num_attention_heads-6: original result reproduced
+windows gemma2-array-num_key_value_heads-0: original result reproduced
+windows gemma2-array-num_key_value_heads-1: original result reproduced
+windows gemma2-array-num_key_value_heads-2: original result reproduced
+windows gemma2-array-num_key_value_heads-3: original result reproduced
+windows gemma2-array-num_key_value_heads-4: original result reproduced
+windows gemma2-array-num_key_value_heads-5: original result reproduced
+windows gemma2-array-num_key_value_heads-6: original result reproduced
+windows gemma2-array-intermediate_size-0: original result reproduced
+windows gemma2-array-intermediate_size-1: original result reproduced
+windows gemma2-array-intermediate_size-2: original result reproduced
+windows gemma2-array-intermediate_size-3: original result reproduced
+windows gemma2-array-intermediate_size-4: original result reproduced
+windows gemma2-array-intermediate_size-5: original result reproduced
+windows gemma2-array-intermediate_size-6: original result reproduced
+windows gemma2-negative-vocab--1-added--1001: original result reproduced
+windows gemma2-negative-vocab--1-added--3: original result reproduced
+windows gemma2-negative-vocab--1-added--2: original result reproduced
+windows gemma2-negative-vocab--1-added--1: original result reproduced
+windows gemma2-negative-vocab--1-added-0: original result reproduced
+windows gemma2-negative-vocab--1-added-1: original result reproduced
+windows gemma2-negative-vocab--1-added-1000: original result reproduced
+windows gemma2-negative-vocab--1-key-120: original result reproduced
+windows gemma2-negative-vocab--1-key-121: original result reproduced
+windows gemma2-negative-vocab--1-key-122: original result reproduced
+windows gemma2-negative-vocab--1-key-123: original result reproduced
+windows gemma2-negative-vocab--1-key-124: original result reproduced
+windows gemma2-negative-vocab--1-key-125: original result reproduced
+windows gemma2-negative-vocab--1-key-126: original result reproduced
+windows gemma2-negative-vocab--1-key-127: original result reproduced
+windows gemma2-negative-vocab--2-added--1001: original result reproduced
+windows gemma2-negative-vocab--2-added--3: original result reproduced
+windows gemma2-negative-vocab--2-added--2: original result reproduced
+windows gemma2-negative-vocab--2-added--1: original result reproduced
+windows gemma2-negative-vocab--2-added-0: original result reproduced
+windows gemma2-negative-vocab--2-added-1: original result reproduced
+windows gemma2-negative-vocab--2-added-1000: original result reproduced
+windows gemma2-negative-vocab--2-key-135: original result reproduced
+windows gemma2-negative-vocab--2-key-136: original result reproduced
+windows gemma2-negative-vocab--2-key-137: original result reproduced
+windows gemma2-negative-vocab--2-key-138: original result reproduced
+windows gemma2-negative-vocab--2-key-139: original result reproduced
+windows gemma2-negative-vocab--2-key-140: original result reproduced
+windows gemma2-negative-vocab--2-key-141: original result reproduced
+windows gemma2-negative-vocab--2-key-142: original result reproduced
+windows gemma2-negative-vocab--3-added--1001: original result reproduced
+windows gemma2-negative-vocab--3-added--3: original result reproduced
+windows gemma2-negative-vocab--3-added--2: original result reproduced
+windows gemma2-negative-vocab--3-added--1: original result reproduced
+windows gemma2-negative-vocab--3-added-0: original result reproduced
+windows gemma2-negative-vocab--3-added-1: original result reproduced
+windows gemma2-negative-vocab--3-added-1000: original result reproduced
+windows gemma2-negative-vocab--3-key-150: original result reproduced
+windows gemma2-negative-vocab--3-key-151: original result reproduced
+windows gemma2-negative-vocab--3-key-152: original result reproduced
+windows gemma2-negative-vocab--3-key-153: original result reproduced
+windows gemma2-negative-vocab--3-key-154: original result reproduced
+windows gemma2-negative-vocab--3-key-155: original result reproduced
+windows gemma2-negative-vocab--3-key-156: original result reproduced
+windows gemma2-negative-vocab--3-key-157: original result reproduced
+windows gemma2-negative-vocab--1000-added--1001: original result reproduced
+windows gemma2-negative-vocab--1000-added--3: original result reproduced
+windows gemma2-negative-vocab--1000-added--2: original result reproduced
+windows gemma2-negative-vocab--1000-added--1: original result reproduced
+windows gemma2-negative-vocab--1000-added-0: original result reproduced
+windows gemma2-negative-vocab--1000-added-1: original result reproduced
+windows gemma2-negative-vocab--1000-added-1000: original result reproduced
+windows gemma2-negative-vocab--1000-key-165: original result reproduced
+windows gemma2-negative-vocab--1000-key-166: original result reproduced
+windows gemma2-negative-vocab--1000-key-167: original result reproduced
+windows gemma2-negative-vocab--1000-key-168: original result reproduced
+windows gemma2-negative-vocab--1000-key-169: original result reproduced
+windows gemma2-negative-vocab--1000-key-170: original result reproduced
+windows gemma2-negative-vocab--1000-key-171: original result reproduced
+windows gemma2-negative-vocab--1000-key-172: original result reproduced
+windows gemma2-norm-half-tail-1: original result reproduced
+windows gemma2-norm-half-tail-7: original result reproduced
+windows gemma2-norm-half-tail-8: original result reproduced
+windows gemma2-norm-half-tail-9: original result reproduced
+windows gemma2-norm-half-tail-15: original result reproduced
+windows gemma2-norm-half-tail-16: original result reproduced
+windows gemma2-norm-half-tail-17: original result reproduced
+windows gemma2-norm-half-tail-31: original result reproduced
+windows gemma2-norm-half-tail-32: original result reproduced
+windows gemma2-norm-half-tail-33: original result reproduced
+windows gemma2-norm-half-tail-65: original result reproduced
+windows gemma-structured-heads-0: original result reproduced
+windows gemma-structured-heads-1: original result reproduced
+windows gemma-structured-heads-2: original result reproduced
+windows gemma-structured-heads-3: original result reproduced
+windows gemma-structured-heads-4: original result reproduced
+windows gemma-structured-heads-5: original result reproduced
+windows gemma-structured-heads-6: original result reproduced
+windows gemma-structured-heads-7: original result reproduced
+windows gemma-structured-heads-8: original result reproduced
+windows gemma-structured-heads-9: original result reproduced
+windows gemma-structured-heads-10: original result reproduced
+windows gemma-structured-heads-11: original result reproduced
+windows gemma2-structured-heads-0: original result reproduced
+windows gemma2-structured-heads-1: original result reproduced
+windows gemma2-structured-heads-2: original result reproduced
+windows gemma2-structured-heads-3: original result reproduced
+windows gemma2-structured-heads-4: original result reproduced
+windows gemma2-structured-heads-5: original result reproduced
+windows gemma2-structured-heads-6: original result reproduced
+windows gemma2-structured-heads-7: original result reproduced
+windows gemma2-structured-heads-8: original result reproduced
+windows gemma2-structured-heads-9: original result reproduced
+windows gemma2-structured-heads-10: original result reproduced
+windows gemma2-structured-heads-11: original result reproduced
+windows gemma-public-spm-vocab: original result reproduced
+windows gemma-public-spm-f16: original result reproduced
+windows gemma2-public-spm-vocab: original result reproduced
+windows gemma2-public-spm-f16: original result reproduced
+windows gemma2-public-sidecars-vocab: original result reproduced
+windows gemma: 339 complete files, 82 errors, 45474704 bytes
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.83s
+
+
+running 2 tests
+test frozen_gpt2_complete_files ... windows gpt2-base-f32: original result reproduced
+windows gpt2-base-f16: original result reproduced
+windows gpt2-base-bf16: original result reproduced
+windows gpt2-base-q8_0: original result reproduced
+windows gpt2-base-tq1_0: original result reproduced
+windows gpt2-base-tq2_0: original result reproduced
+windows gpt2-base-auto: original result reproduced
+windows gpt2-input-f16: original result reproduced
+windows gpt2-input-bf16: original result reproduced
+windows gpt2-input-f64: original result reproduced
+windows gpt2-input-i8: original result reproduced
+windows gpt2-input-u8: original result reproduced
+windows gpt2-input-i16: original result reproduced
+windows gpt2-input-i32: original result reproduced
+windows gpt2-input-i64: original result reproduced
+windows gpt2-input-bool: original result reproduced
+windows gpt2-tail-q8_0: original result reproduced
+windows gpt2-tail-tq1_0: original result reproduced
+windows gpt2-tail-tq2_0: original result reproduced
+windows gpt2-full-block-tq1_0: original result reproduced
+windows gpt2-full-block-tq2_0: original result reproduced
+windows gpt2-fuse-request: original result reproduced
+windows gpt2-vocab-only: original result reproduced
+windows gpt2-raw-config: original result reproduced
+windows gpt2-explicit-null-model-type: original result reproduced
+windows gpt2-missing-model-type: original result reproduced
+windows gpt2-nested-config: original result reproduced
+windows gpt2-class-inference: original result reproduced
+windows gpt2-generic-tokenizer: original result reproduced
+windows gpt2-ignore-sentencepiece-sidecar: original result reproduced
+windows gpt2-vocab-0: original result reproduced
+windows gpt2-vocab-50000: original result reproduced
+windows gpt2-vocab-50308: original result reproduced
+windows gpt2-unknown-tensor: original result reproduced
+windows gpt2-indexed-shards: original result reproduced
+windows gpt2-output-alias: original result reproduced
+windows gpt2-short-names: original result reproduced
+windows gpt2-missing-nctx: original result reproduced
+windows gpt2-custom-inner: original result reproduced
+windows gpt2-null-epsilon: original result reproduced
+windows gpt2-alias-embedding: original result reproduced
+windows gpt2-bad-transpose-rank: original result reproduced
+windows gpt2-rank3-transpose: original result reproduced
+windows gpt2-empty-transpose: original result reproduced
+windows gpt2-buffer-transformer-h-0-attn-bias: original result reproduced
+windows gpt2-buffer-h-0-attn-masked_bias: original result reproduced
+windows gpt2: 34 complete files, 12 errors, 63715842 bytes
+ok
+test frozen_gptneox_complete_files ... windows gptneox-base-f32: original result reproduced
+windows gptneox-base-f16: original result reproduced
+windows gptneox-base-bf16: original result reproduced
+windows gptneox-base-q8_0: original result reproduced
+windows gptneox-base-tq1_0: original result reproduced
+windows gptneox-base-tq2_0: original result reproduced
+windows gptneox-base-auto: original result reproduced
+windows gptneox-input-f16: original result reproduced
+windows gptneox-input-bf16: original result reproduced
+windows gptneox-input-f64: original result reproduced
+windows gptneox-input-i8: original result reproduced
+windows gptneox-input-u8: original result reproduced
+windows gptneox-input-i16: original result reproduced
+windows gptneox-input-i32: original result reproduced
+windows gptneox-input-i64: original result reproduced
+windows gptneox-input-bool: original result reproduced
+windows gptneox-tail-q8_0: original result reproduced
+windows gptneox-tail-tq1_0: original result reproduced
+windows gptneox-tail-tq2_0: original result reproduced
+windows gptneox-full-block-tq1_0: original result reproduced
+windows gptneox-full-block-tq2_0: original result reproduced
+windows gptneox-fuse-request: original result reproduced
+windows gptneox-vocab-only: original result reproduced
+windows gptneox-raw-config: original result reproduced
+windows gptneox-explicit-null-model-type: original result reproduced
+windows gptneox-missing-model-type: original result reproduced
+windows gptneox-nested-config: original result reproduced
+windows gptneox-class-inference: original result reproduced
+windows gptneox-generic-tokenizer: original result reproduced
+windows gptneox-ignore-sentencepiece-sidecar: original result reproduced
+windows gptneox-vocab-0: original result reproduced
+windows gptneox-vocab-50000: original result reproduced
+windows gptneox-vocab-50308: original result reproduced
+windows gptneox-unknown-tensor: original result reproduced
+windows gptneox-indexed-shards: original result reproduced
+windows gptneox-output-alias: original result reproduced
+windows gptneox-short-names: original result reproduced
+windows gptneox-sequential-residual: original result reproduced
+windows gptneox-integer-residual: original result reproduced
+windows gptneox-partial-rope: original result reproduced
+windows gptneox-missing-rotary: original result reproduced
+windows gptneox-missing-maxpos: original result reproduced
+windows gptneox-raw-missing-rotary: original result reproduced
+windows gptneox-nhead-precedence: original result reproduced
+windows gptneox-bad-qkv-elements: original result reproduced
+windows gptneox-rank3-qkv: original result reproduced
+windows gptneox-empty-qkv: original result reproduced
+windows gptneox-nhead-null-with-qkv: original result reproduced
+windows gptneox-nhead-zero-with-qkv: original result reproduced
+windows gptneox-nhead-negative-with-qkv: original result reproduced
+windows gptneox-nhead-string-with-qkv: original result reproduced
+windows gptneox-nhead-null-no-qkv: original result reproduced
+windows gptneox-nhead-zero-no-qkv: original result reproduced
+windows gptneox-nhead-negative-no-qkv: original result reproduced
+windows gptneox-nhead-string-no-qkv: original result reproduced
+windows gptneox: 43 complete files, 12 errors, 80094888 bytes
+ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.49s
+
+
+running 2 tests
+test pretrained_gpt2_native_files_and_original_rejection ... ignored, requires pinned official GPT-2 input and fresh output root; prepares exact filtered fixture in Rust
+test pretrained_gptneox_native_files ... ignored, requires pinned external Pythia checkpoint and fresh output root; run in release mode
+
+test result: ok. 0 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 1 test
+test frozen_phi_complete_files ... windows phi2-base-f32: original result reproduced
+windows phi2-base-f16: original result reproduced
+windows phi2-base-bf16: original result reproduced
+windows phi2-base-q8_0: original result reproduced
+windows phi2-base-tq1_0: original result reproduced
+windows phi2-base-tq2_0: original result reproduced
+windows phi2-base-auto: original result reproduced
+windows phi2-input-f16: original result reproduced
+windows phi2-input-bf16: original result reproduced
+windows phi2-input-f64: original result reproduced
+windows phi2-input-i8: original result reproduced
+windows phi2-input-u8: original result reproduced
+windows phi2-input-i16: original result reproduced
+windows phi2-input-i32: original result reproduced
+windows phi2-input-i64: original result reproduced
+windows phi2-input-bool: original result reproduced
+windows phi2-tail-q8_0: original result reproduced
+windows phi2-tail-tq1_0: original result reproduced
+windows phi2-tail-tq2_0: original result reproduced
+windows phi2-full-block-tq1_0: original result reproduced
+windows phi2-full-block-tq2_0: original result reproduced
+windows phi2-fuse-request: original result reproduced
+windows phi2-vocab-only: original result reproduced
+windows phi2-raw-config: original result reproduced
+windows phi2-null-model-type: original result reproduced
+windows phi2-missing-model-type: original result reproduced
+windows phi2-nested-raw: original result reproduced
+windows phi2-nested-normalized: original result reproduced
+windows phi2-unknown-tensor: original result reproduced
+windows phi2-canonical-names: original result reproduced
+windows phi2-text-wrapper: original result reproduced
+windows phi2-indexed-shards: original result reproduced
+windows phi2-common-filtering: original result reproduced
+windows phi2-noncanonical-shape: original result reproduced
+windows phi2-rank3: original result reproduced
+windows phi2-rank1: original result reproduced
+windows phi2-rank4: original result reproduced
+windows phi2-empty: original result reproduced
+windows phi2-default-max_position_embeddings: original result reproduced
+windows phi2-null-max_position_embeddings: original result reproduced
+windows phi2-default-hidden_size: original result reproduced
+windows phi2-null-hidden_size: original result reproduced
+windows phi2-default-num_attention_heads: original result reproduced
+windows phi2-null-num_attention_heads: original result reproduced
+windows phi2-default-num_hidden_layers: original result reproduced
+windows phi2-null-num_hidden_layers: original result reproduced
+windows phi2-default-intermediate_size: original result reproduced
+windows phi2-null-intermediate_size: original result reproduced
+windows phi2-default-partial_rotary_factor: original result reproduced
+windows phi2-null-partial_rotary_factor: original result reproduced
+windows phi2-default-rope_theta: original result reproduced
+windows phi2-null-rope_theta: original result reproduced
+windows phi2-default-layer_norm_eps: original result reproduced
+windows phi2-null-layer_norm_eps: original result reproduced
+windows phi2-invalid-id-map: original result reproduced
+windows phi2-alternate-layers: original result reproduced
+windows phi2-readonly-attention: original result reproduced
+windows phi2-sliding: original result reproduced
+windows phi2-custom-head-dim: original result reproduced
+windows phi2-zero-heads: original result reproduced
+windows phi2-float-heads: original result reproduced
+windows phi2-rotary-rounding: original result reproduced
+windows phi2-rotary-zero: original result reproduced
+windows phi2-rotary-negative: original result reproduced
+windows phi2-rotary-string: original result reproduced
+windows phi2-tokenizer-class-None: original result reproduced
+windows phi2-tokenizer-class-PreTrainedTokenizerFast: original result reproduced
+windows phi2-tokenizer-class-GPT2TokenizerFast: original result reproduced
+windows phi2-tokenizer-class-CodeGenTokenizer: original result reproduced
+windows phi2-tokenizer-class-CodeGenTokenizerFast: original result reproduced
+windows phi2-inferred-tokenizer: original result reproduced
+windows phi2-ignore-sentencepiece: original result reproduced
+windows phi2-codegen-bos-True: original result reproduced
+windows phi2-codegen-bos-False: original result reproduced
+windows phi2-codegen-bos-None: original result reproduced
+windows phi2-codegen-bos-1: original result reproduced
+windows phi2-ignored-kv-count: original result reproduced
+windows phi2-epsilon-precedence: original result reproduced
+windows phi2-ignored-rope-linear: original result reproduced
+windows phi2-ignored-rope-yarn: original result reproduced
+windows phi2-ignored-rope-longrope: original result reproduced
+windows phi2-ignored-rope-mystery: original result reproduced
+windows phi3-base-f32: original result reproduced
+windows phi3-base-f16: original result reproduced
+windows phi3-base-bf16: original result reproduced
+windows phi3-base-q8_0: original result reproduced
+windows phi3-base-tq1_0: original result reproduced
+windows phi3-base-tq2_0: original result reproduced
+windows phi3-base-auto: original result reproduced
+windows phi3-input-f16: original result reproduced
+windows phi3-input-bf16: original result reproduced
+windows phi3-input-f64: original result reproduced
+windows phi3-input-i8: original result reproduced
+windows phi3-input-u8: original result reproduced
+windows phi3-input-i16: original result reproduced
+windows phi3-input-i32: original result reproduced
+windows phi3-input-i64: original result reproduced
+windows phi3-input-bool: original result reproduced
+windows phi3-tail-q8_0: original result reproduced
+windows phi3-tail-tq1_0: original result reproduced
+windows phi3-tail-tq2_0: original result reproduced
+windows phi3-full-block-tq1_0: original result reproduced
+windows phi3-full-block-tq2_0: original result reproduced
+windows phi3-fuse-request: original result reproduced
+windows phi3-vocab-only: original result reproduced
+windows phi3-raw-config: original result reproduced
+windows phi3-null-model-type: original result reproduced
+windows phi3-missing-model-type: original result reproduced
+windows phi3-nested-raw: original result reproduced
+windows phi3-nested-normalized: original result reproduced
+windows phi3-unknown-tensor: original result reproduced
+windows phi3-canonical-names: original result reproduced
+windows phi3-text-wrapper: original result reproduced
+windows phi3-indexed-shards: original result reproduced
+windows phi3-common-filtering: original result reproduced
+windows phi3-noncanonical-shape: original result reproduced
+windows phi3-rank3: original result reproduced
+windows phi3-rank1: original result reproduced
+windows phi3-rank4: original result reproduced
+windows phi3-empty: original result reproduced
+windows phi3-default-max_position_embeddings: original result reproduced
+windows phi3-null-max_position_embeddings: original result reproduced
+windows phi3-default-hidden_size: original result reproduced
+windows phi3-null-hidden_size: original result reproduced
+windows phi3-default-num_attention_heads: original result reproduced
+windows phi3-null-num_attention_heads: original result reproduced
+windows phi3-default-num_hidden_layers: original result reproduced
+windows phi3-null-num_hidden_layers: original result reproduced
+windows phi3-default-intermediate_size: original result reproduced
+windows phi3-null-intermediate_size: original result reproduced
+windows phi3-default-partial_rotary_factor: original result reproduced
+windows phi3-null-partial_rotary_factor: original result reproduced
+windows phi3-default-rope_theta: original result reproduced
+windows phi3-null-rope_theta: original result reproduced
+windows phi3-default-rms_norm_eps: original result reproduced
+windows phi3-null-rms_norm_eps: original result reproduced
+windows phi3-default-original_max_position_embeddings: original result reproduced
+windows phi3-null-original_max_position_embeddings: original result reproduced
+windows phi3-default-num_key_value_heads: original result reproduced
+windows phi3-null-num_key_value_heads: original result reproduced
+windows phi3-invalid-id-map: original result reproduced
+windows phi3-alternate-layers: original result reproduced
+windows phi3-readonly-attention: original result reproduced
+windows phi3-sliding: original result reproduced
+windows phi3-custom-head-dim: original result reproduced
+windows phi3-zero-heads: original result reproduced
+windows phi3-float-heads: original result reproduced
+windows phi3-rotary-rounding: original result reproduced
+windows phi3-rotary-zero: original result reproduced
+windows phi3-rotary-negative: original result reproduced
+windows phi3-rotary-string: original result reproduced
+windows phi3-null-sliding: original result reproduced
+windows phi3-original-shorter: original result reproduced
+windows phi3-raw-missing-original: original result reproduced
+windows phi3-tokenizer-class-None: original result reproduced
+windows phi3-tokenizer-class-LlamaTokenizer: original result reproduced
+windows phi3-tokenizer-class-LlamaTokenizerFast: original result reproduced
+windows phi3-tokenizer-class-GPT2TokenizerFast: original result reproduced
+windows phi3-no-tokenizer-config: original result reproduced
+windows phi3-missing-tokenizer-class: original result reproduced
+windows phi3-missing-spm: original result reproduced
+windows phi3-vocab-0: original result reproduced
+windows phi3-vocab-280: original result reproduced
+windows phi3-vocab-324: original result reproduced
+windows phi3-vocab-None: original result reproduced
+windows phi3-vocab--1: original result reproduced
+windows phi3-overlay-order: original result reproduced
+windows phi3-json-index-out-high: original result reproduced
+windows phi3-json-index-out-negative: original result reproduced
+windows phi3-json-index-float: original result reproduced
+windows phi3-json-index-string: original result reproduced
+windows phi3-json-index-unicode-string: original result reproduced
+windows phi3-json-index-bool: original result reproduced
+windows phi3-decoder-index-out-high: original result reproduced
+windows phi3-decoder-index-out-negative: original result reproduced
+windows phi3-decoder-index-negative: original result reproduced
+windows phi3-decoder-index-unicode: original result reproduced
+windows phi3-factors-normalized-longrope: original result reproduced
+windows phi3-factors-raw-longrope: original result reproduced
+windows phi3-factors-vocab-longrope: original result reproduced
+windows phi3-factors-normalized-su: original result reproduced
+windows phi3-factors-raw-su: original result reproduced
+windows phi3-factors-vocab-su: original result reproduced
+windows phi3-factors-normalized-yarn: original result reproduced
+windows phi3-factors-raw-yarn: original result reproduced
+windows phi3-factors-vocab-yarn: original result reproduced
+windows phi3-factors-normalized-mystery: original result reproduced
+windows phi3-factors-raw-mystery: original result reproduced
+windows phi3-factors-vocab-mystery: original result reproduced
+windows phi3-factors-missing-short: original result reproduced
+windows phi3-factors-empty-long: original result reproduced
+windows phi3-factors-wrong-count: original result reproduced
+windows phi3-factors-null-long: original result reproduced
+windows phi3-factors-missing-type: original result reproduced
+windows phi3-factors-new-type-key: original result reproduced
+windows phi3-factors-negative-factor: original result reproduced
+windows phi3-scale-64: original result reproduced
+windows phi3-scale-128: original result reproduced
+windows phi3-scale-4096: original result reproduced
+windows phi3-phi4-gpt2-branch: original result reproduced
+windows phi3-gpt2-vocabulary: original result reproduced
+windows phi2-official-f16: original result reproduced
+windows phi2-official-q8_0: original result reproduced
+windows phi2-official-auto: original result reproduced
+windows phi2-official-vocab: original result reproduced
+windows phi2-official-inferred-class: original result reproduced
+windows phi3-official-f16: original result reproduced
+windows phi3-official-q8_0: original result reproduced
+windows phi3-official-auto: original result reproduced
+windows phi3-official-vocab: original result reproduced
+windows phi3-official-absent-tokenizer-config: original result reproduced
+windows phi3-official-non-gpt2-class: original result reproduced
+windows phi3-official-absent-tokenizer-json: original result reproduced
+windows phi3-official-missing-spm: original result reproduced
+windows phi2-arithmetic-large-product: original result reproduced
+windows phi2-arithmetic-negative-truncates-to-zero: original result reproduced
+windows phi3-arithmetic-large-product: original result reproduced
+windows phi3-arithmetic-uint32-overflow: original result reproduced
+windows phi3-arithmetic-negative-truncates-to-zero: original result reproduced
+windows phi3-arithmetic-negative-dimension: original result reproduced
+windows phi: 168 complete files, 52 errors, 143520895 bytes
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.96s
+
+
+running 1 test
+test pretrained_phi2_native_files ... ignored, requires unchanged pinned phi-2 checkpoint and a fresh output root; run in release mode
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 3 tests
+test atomic_publication_preserves_destination_and_source_on_failure ... ok
+test command_line_converts_exact_bytes_and_dry_run_does_not_publish ... ok
+test complete_files_match_original_converter_for_native_source_profile ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.67s
+
+
+running 5 tests
+test qwen2_and_qwen3_complete_native_files ... Qwen complete converter: 104 accepted, 8 rejected, 25723552 exact bytes
+ok
+test qwen_autoconfig_fallbacks_match_original_files ... Qwen complete converter: 32 accepted, 0 rejected, 5318912 exact bytes
+ok
+test qwen_model_type_presence_matches_original_files ... Qwen complete converter: 8 accepted, 0 rejected, 1329824 exact bytes
+ok
+test qwen_publication_limits_and_sidecar_paths ... ok
+test specialized_qwen_variants_do_not_silently_become_dense_models ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.69s
+
+
+running 2 tests
+test pretrained_qwen2_native_files ... ignored, requires pinned external Qwen checkpoint and fresh output root; run in release mode
+test pretrained_qwen3_native_files ... ignored, requires pinned external Qwen checkpoint and fresh output root; run in release mode
+
+test result: ok. 0 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 1 test
+test frozen_starcoder_complete_files ... windows starcoder-base-f32: original result reproduced
+windows starcoder-base-f16: original result reproduced
+windows starcoder-base-bf16: original result reproduced
+windows starcoder-base-q8_0: original result reproduced
+windows starcoder-base-tq1_0: original result reproduced
+windows starcoder-base-tq2_0: original result reproduced
+windows starcoder-base-auto: original result reproduced
+windows starcoder-input-f16: original result reproduced
+windows starcoder-input-bf16: original result reproduced
+windows starcoder-input-f64: original result reproduced
+windows starcoder-input-i8: original result reproduced
+windows starcoder-input-u8: original result reproduced
+windows starcoder-input-i16: original result reproduced
+windows starcoder-input-i32: original result reproduced
+windows starcoder-input-i64: original result reproduced
+windows starcoder-input-bool: original result reproduced
+windows starcoder-tail-q8_0: original result reproduced
+windows starcoder-tail-tq1_0: original result reproduced
+windows starcoder-tail-tq2_0: original result reproduced
+windows starcoder-full-block-tq1_0: original result reproduced
+windows starcoder-full-block-tq2_0: original result reproduced
+windows starcoder-fuse-request: original result reproduced
+windows starcoder-vocab-only: original result reproduced
+windows starcoder-raw-config: original result reproduced
+windows starcoder-null-model-type: original result reproduced
+windows starcoder-missing-model-type: original result reproduced
+windows starcoder-nested-raw: original result reproduced
+windows starcoder-nested-normalized: original result reproduced
+windows starcoder-tokenizer-class-None: original result reproduced
+windows starcoder-tokenizer-class-PreTrainedTokenizerFast: original result reproduced
+windows starcoder-tokenizer-class-GPT2TokenizerFast: original result reproduced
+windows starcoder-inferred-tokenizer: original result reproduced
+windows starcoder-ignore-sentencepiece-sidecar: original result reproduced
+windows starcoder-legacy-untagged-bpe: original result reproduced
+windows starcoder-prefix-False: original result reproduced
+windows starcoder-prefix-True: original result reproduced
+windows starcoder-prefix-None: original result reproduced
+windows starcoder-prefix-1: original result reproduced
+windows starcoder-prefix-'yes': original result reproduced
+windows starcoder-vocab-0: original result reproduced
+windows starcoder-vocab-50000: original result reproduced
+windows starcoder-vocab-50308: original result reproduced
+windows starcoder-unknown-tensor: original result reproduced
+windows starcoder-canonical-names: original result reproduced
+windows starcoder-explicit-output: original result reproduced
+windows starcoder-text-wrapper: original result reproduced
+windows starcoder-short-names: original result reproduced
+windows starcoder-indexed-shards: original result reproduced
+windows starcoder-common-filtering: original result reproduced
+windows starcoder-noncanonical-shape: original result reproduced
+windows starcoder-rank3: original result reproduced
+windows starcoder-rank1: original result reproduced
+windows starcoder-rank4: original result reproduced
+windows starcoder-empty: original result reproduced
+windows starcoder-half-special: original result reproduced
+windows starcoder-default-n_positions: original result reproduced
+windows starcoder-null-n_positions: original result reproduced
+windows starcoder-default-n_embd: original result reproduced
+windows starcoder-null-n_embd: original result reproduced
+windows starcoder-default-n_head: original result reproduced
+windows starcoder-null-n_head: original result reproduced
+windows starcoder-default-n_layer: original result reproduced
+windows starcoder-null-n_layer: original result reproduced
+windows starcoder-default-layer_norm_epsilon: original result reproduced
+windows starcoder-null-layer_norm_epsilon: original result reproduced
+windows starcoder-unknown-activation: original result reproduced
+windows starcoder-invalid-id-map: original result reproduced
+windows starcoder-alternate-layers: original result reproduced
+windows starcoder-readonly-attention: original result reproduced
+windows starcoder-ignored-sliding: original result reproduced
+windows starcoder-custom-head-dim: original result reproduced
+windows starcoder-multi-query-false: original result reproduced
+windows starcoder-custom-inner: original result reproduced
+windows starcoder-alias-embedding: original result reproduced
+windows starcoder-alias-heads: original result reproduced
+windows starcoder-alias-context: original result reproduced
+windows starcoder-alias-layers: original result reproduced
+windows starcoder-zero-heads: original result reproduced
+windows starcoder-array-heads: original result reproduced
+windows starcoder-negative-heads: original result reproduced
+windows starcoder-float-embedding: original result reproduced
+windows starcoder-raw-missing-epsilon: original result reproduced
+windows starcoder2-base-f32: original result reproduced
+windows starcoder2-base-f16: original result reproduced
+windows starcoder2-base-bf16: original result reproduced
+windows starcoder2-base-q8_0: original result reproduced
+windows starcoder2-base-tq1_0: original result reproduced
+windows starcoder2-base-tq2_0: original result reproduced
+windows starcoder2-base-auto: original result reproduced
+windows starcoder2-input-f16: original result reproduced
+windows starcoder2-input-bf16: original result reproduced
+windows starcoder2-input-f64: original result reproduced
+windows starcoder2-input-i8: original result reproduced
+windows starcoder2-input-u8: original result reproduced
+windows starcoder2-input-i16: original result reproduced
+windows starcoder2-input-i32: original result reproduced
+windows starcoder2-input-i64: original result reproduced
+windows starcoder2-input-bool: original result reproduced
+windows starcoder2-tail-q8_0: original result reproduced
+windows starcoder2-tail-tq1_0: original result reproduced
+windows starcoder2-tail-tq2_0: original result reproduced
+windows starcoder2-full-block-tq1_0: original result reproduced
+windows starcoder2-full-block-tq2_0: original result reproduced
+windows starcoder2-fuse-request: original result reproduced
+windows starcoder2-vocab-only: original result reproduced
+windows starcoder2-raw-config: original result reproduced
+windows starcoder2-null-model-type: original result reproduced
+windows starcoder2-missing-model-type: original result reproduced
+windows starcoder2-nested-raw: original result reproduced
+windows starcoder2-nested-normalized: original result reproduced
+windows starcoder2-tokenizer-class-None: original result reproduced
+windows starcoder2-tokenizer-class-PreTrainedTokenizerFast: original result reproduced
+windows starcoder2-tokenizer-class-GPT2TokenizerFast: original result reproduced
+windows starcoder2-inferred-tokenizer: original result reproduced
+windows starcoder2-ignore-sentencepiece-sidecar: original result reproduced
+windows starcoder2-legacy-untagged-bpe: original result reproduced
+windows starcoder2-prefix-False: original result reproduced
+windows starcoder2-prefix-True: original result reproduced
+windows starcoder2-prefix-None: original result reproduced
+windows starcoder2-prefix-1: original result reproduced
+windows starcoder2-prefix-'yes': original result reproduced
+windows starcoder2-vocab-0: original result reproduced
+windows starcoder2-vocab-50000: original result reproduced
+windows starcoder2-vocab-50308: original result reproduced
+windows starcoder2-unknown-tensor: original result reproduced
+windows starcoder2-canonical-names: original result reproduced
+windows starcoder2-explicit-output: original result reproduced
+windows starcoder2-text-wrapper: original result reproduced
+windows starcoder2-indexed-shards: original result reproduced
+windows starcoder2-common-filtering: original result reproduced
+windows starcoder2-noncanonical-shape: original result reproduced
+windows starcoder2-rank3: original result reproduced
+windows starcoder2-rank1: original result reproduced
+windows starcoder2-rank4: original result reproduced
+windows starcoder2-empty: original result reproduced
+windows starcoder2-half-special: original result reproduced
+windows starcoder2-default-max_position_embeddings: original result reproduced
+windows starcoder2-null-max_position_embeddings: original result reproduced
+windows starcoder2-default-hidden_size: original result reproduced
+windows starcoder2-null-hidden_size: original result reproduced
+windows starcoder2-default-num_attention_heads: original result reproduced
+windows starcoder2-null-num_attention_heads: original result reproduced
+windows starcoder2-default-num_hidden_layers: original result reproduced
+windows starcoder2-null-num_hidden_layers: original result reproduced
+windows starcoder2-default-intermediate_size: original result reproduced
+windows starcoder2-null-intermediate_size: original result reproduced
+windows starcoder2-default-num_key_value_heads: original result reproduced
+windows starcoder2-null-num_key_value_heads: original result reproduced
+windows starcoder2-default-norm_epsilon: original result reproduced
+windows starcoder2-null-norm_epsilon: original result reproduced
+windows starcoder2-default-rope_theta: original result reproduced
+windows starcoder2-null-rope_theta: original result reproduced
+windows starcoder2-unknown-activation: original result reproduced
+windows starcoder2-invalid-id-map: original result reproduced
+windows starcoder2-alternate-layers: original result reproduced
+windows starcoder2-readonly-attention: original result reproduced
+windows starcoder2-ignored-sliding: original result reproduced
+windows starcoder2-custom-head-dim: original result reproduced
+windows starcoder2-kv-1: original result reproduced
+windows starcoder2-kv-4: original result reproduced
+windows starcoder2-no-bias-fusion: original result reproduced
+windows starcoder2-rope-linear: original result reproduced
+windows starcoder2-rope-yarn: original result reproduced
+windows starcoder2-rope-dynamic: original result reproduced
+windows starcoder2-rope-unknown: original result reproduced
+windows starcoder2-rope-invalid: original result reproduced
+windows starcoder2-rope-empty: original result reproduced
+windows starcoder2-rope-null: original result reproduced
+windows starcoder2-null-kv-preserved: original result reproduced
+windows starcoder2-zero-heads: original result reproduced
+windows starcoder2-float-heads: original result reproduced
+windows starcoder2-array-heads: original result reproduced
+windows starcoder2-empty-kv: original result reproduced
+windows starcoder2-array-ff: original result reproduced
+windows starcoder2-key-length: original result reproduced
+windows starcoder2-zero-layers: original result reproduced
+windows starcoder2-layer-epsilon-precedence: original result reproduced
+windows starcoder2-full-attention-rope: original result reproduced
+windows starcoder-official-tokenizer-f32: original result reproduced
+windows starcoder-official-tokenizer-f16: original result reproduced
+windows starcoder-official-tokenizer-q8_0: original result reproduced
+windows starcoder-official-tokenizer-auto: original result reproduced
+windows starcoder-official-tokenizer-fuse: original result reproduced
+windows starcoder-official-tokenizer-vocab: original result reproduced
+windows starcoder-official-config-vocab: original result reproduced
+windows starcoder-official-tokenizer-inferred: original result reproduced
+windows starcoder2-official-tokenizer-f32: original result reproduced
+windows starcoder2-official-tokenizer-f16: original result reproduced
+windows starcoder2-official-tokenizer-q8_0: original result reproduced
+windows starcoder2-official-tokenizer-auto: original result reproduced
+windows starcoder2-official-tokenizer-fuse: original result reproduced
+windows starcoder2-official-tokenizer-vocab: original result reproduced
+windows starcoder2-official-config-vocab: original result reproduced
+windows starcoder2-official-tokenizer-inferred: original result reproduced
+windows starcoder: 163 complete files, 31 errors, 357723535 bytes
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 18.77s
+
+
+running 1 test
+test pretrained_starcoder_native_files ... ignored, requires unchanged pinned tiny_starcoder_py checkpoint and a fresh output root; run in release mode
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

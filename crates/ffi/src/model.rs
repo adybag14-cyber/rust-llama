@@ -309,6 +309,7 @@ unsafe fn load_set(
     if ![
         "llama",
         "bert",
+        "gemma",
         "gpt2",
         "gptneox",
         "mpt",
@@ -328,9 +329,9 @@ unsafe fn load_set(
             "unsupported C ABI model architecture: {architecture}"
         ));
     }
-    if !vocab_only && !["llama", "bert"].contains(&architecture) {
+    if !vocab_only && !["llama", "bert", "gemma"].contains(&architecture) {
         return Err(
-            "this C ABI currently executes Llama and BERT; this architecture supports vocabulary-only loading"
+            "this C ABI currently executes Llama, BERT and Gemma1; this architecture supports vocabulary-only loading"
                 .into(),
         );
     }
@@ -396,7 +397,11 @@ unsafe fn load_set(
         integer(m, &format!("{architecture}.attention.head_count_kv"), heads)?
     };
     let rope_base = m
-        .get("llama.rope.freq_base")
+        .get(if architecture == "gemma" {
+            "gemma.rope.freq_base"
+        } else {
+            "llama.rope.freq_base"
+        })
         .and_then(Value::as_f64)
         .unwrap_or(10000.0) as f32;
     if [train_context, width, layers, heads, kv_heads]
@@ -470,6 +475,12 @@ unsafe fn load_set(
             (24, _) => "335M",
             _ => "?B",
         }
+    } else if architecture == "gemma" {
+        match layers {
+            18 => "2B",
+            28 => "7B",
+            _ => "?B",
+        }
     } else {
         match layers {
             16 | 22 => "1B",
@@ -506,17 +517,28 @@ unsafe fn load_set(
         if train_context <= 0 {
             return Err("missing positive training context".into());
         }
-        Some(
-            // Consume the same validated handles used for the getters above.
-            Model::load_from_gguf(
+        // Consume the same validated handles used for the getters above.
+        let options = LoadOptions {
+            context_length: train_context as usize,
+            ..LoadOptions::default()
+        };
+        let loaded = if architecture == "gemma" {
+            // This newly admitted C family retains packed weights. Both the
+            // 2 GiB initial tensor payload and 16 GiB logical F32 cap are checked
+            // before loading; other C-family budgets retain their old defaults.
+            Model::load_compact_gemma_from_gguf(
                 files,
                 &LoadOptions {
-                    context_length: train_context as usize,
-                    ..LoadOptions::default()
+                    max_decoded_weight_bytes: usize::try_from(16u64 * 1024 * 1024 * 1024)
+                        .unwrap_or(usize::MAX),
+                    ..options
                 },
+                2 * 1024 * 1024 * 1024,
             )
-            .map_err(|e| e.to_string())?,
-        )
+        } else {
+            Model::load_from_gguf(files, &options)
+        };
+        Some(loaded.map_err(|e| e.to_string())?)
     };
     unsafe {
         progress(&p, 1.0)?;
@@ -666,7 +688,7 @@ ffi!(
             match unsafe { reference(model)? }.data.architecture.as_str() {
                 "gpt2" | "mpt" | "refact" => -1,
                 "llama" | "command-r" | "baichuan" => 0,
-                "bert" | "gptneox" | "falcon" | "starcoder2" | "qwen2" | "gemma4"
+                "bert" | "gptneox" | "falcon" | "starcoder2" | "qwen2" | "gemma" | "gemma4"
                 | "nomic-bert-moe" | "phi3" => 2,
                 _ => return Err("unsupported model RoPE classification".into()),
             },

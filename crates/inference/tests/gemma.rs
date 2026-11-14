@@ -504,19 +504,24 @@ fn gemma_context_checkpoint_cancellation_and_embedding_input() {
             .load(corpus.case(&format!("{architecture}-grouped-query")))
             .unwrap();
         let runtime = model.runtime_model().unwrap();
-        assert!(matches!(
-            llama_model_runtime::NativeContext::new(
-                runtime.clone(),
-                llama_model_runtime::NativeContextOptions {
-                    context_tokens: 64,
-                    maximum_sequences: 1,
-                    microbatch_tokens: 1,
-                    maximum_batch_tokens: 64,
-                    unified: true
-                }
-            ),
-            Err(llama_model_runtime::Error::Unsupported(_))
-        ));
+        let native = llama_model_runtime::NativeContext::new(
+            runtime.clone(),
+            llama_model_runtime::NativeContextOptions {
+                context_tokens: 64,
+                maximum_sequences: 1,
+                microbatch_tokens: 1,
+                maximum_batch_tokens: 64,
+                unified: true,
+            },
+        );
+        if architecture == "gemma" {
+            drop(native.expect("Gemma1 now supports the native physical cache"));
+        } else {
+            assert!(matches!(
+                native,
+                Err(llama_model_runtime::Error::Unsupported(message)) if message.contains("ISWA")
+            ));
+        }
         let mut context = Context::new(
             runtime.clone(),
             ContextOptions {

@@ -1,0 +1,32 @@
+from pathlib import Path
+import datetime,hashlib,json,os,subprocess,time,sys
+BASE=Path(__file__).resolve().parent
+WIN=os.name=='nt';PROFILE='msvc' if WIN else 'gnu'
+W=Path(r'C:\Users\adyba\rust-llama-worktrees\models-evening-20261114') if WIN else Path('/mnt/c/Users/adyba/rust-llama-worktrees/models-evening-20261114')
+OUT=BASE/sys.argv[1];OUT.mkdir(exist_ok=False)
+env=os.environ.copy()
+if WIN:cargo=[r'C:\Users\adyba\.cargo\bin\cargo.exe','+1.99.1']
+else:
+ tool='/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin'
+ env.update({'CARGO_HOME':'/home/tdamre/rust-llama-hf-converter-cargo-home','CARGO_TARGET_DIR':'/home/tdamre/rust-llama-gemma-evening-target','RUSTC':tool+'/rustc','PATH':tool+':'+env.get('PATH','')});cargo=[tool+'/cargo']
+command=cargo+sys.argv[2:]
+def ident(p):
+ h=hashlib.sha256()
+ with p.open('rb') as f:
+  for b in iter(lambda:f.read(1048576),b''):h.update(b)
+ return {'bytes':p.stat().st_size,'sha256':h.hexdigest()}
+def sources():
+ d={p.relative_to(W).as_posix():ident(p) for p in (W/'crates').rglob('*.rs')}
+ for n in ['Cargo.toml','Cargo.lock','rust-toolchain.toml']:d[n]=ident(W/n)
+ return d
+report={'schema':1,'profile':PROFILE,'started_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'argv':command,'status':'running','source_identity':sources(),'driver':ident(Path(__file__))}
+def put(): (OUT/'report.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf8',newline='\n')
+put();start=time.monotonic()
+with (OUT/'stdout.log').open('wb') as so,(OUT/'stderr.log').open('wb') as se:
+ p=subprocess.run(command,cwd=W,env=env,stdout=so,stderr=se,timeout=1800)
+report.update({'exit_code':p.returncode,'seconds':time.monotonic()-start,'stdout':ident(OUT/'stdout.log'),'stderr':ident(OUT/'stderr.log'),'status':'succeeded' if p.returncode==0 else 'failed','finished_utc':datetime.datetime.now(datetime.timezone.utc).isoformat()})
+if sys.argv[2]!='fmt':assert report['source_identity']==sources(),'Source changed during validation'
+else:report['source_after']=sources()
+put();print(json.dumps({k:v for k,v in report.items() if k not in ['source_identity','source_after']}))
+print((OUT/'stdout.log').read_text(errors='replace')[-5000:]);print((OUT/'stderr.log').read_text(errors='replace')[-5000:])
+raise SystemExit(p.returncode)
