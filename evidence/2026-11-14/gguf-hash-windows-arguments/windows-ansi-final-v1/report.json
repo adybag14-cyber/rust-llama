@@ -1,0 +1,80 @@
+{
+  "status": "passed",
+  "source_sha256": {
+    "crates/platform-loader/src/lib.rs": "82ae8a14cb20287c41056a46c297594c7284f1fd4a3220f32668eee8eb0ac585",
+    "crates/platform-loader/src/native_args.rs": "713e972a1e84b01184face6e16bcb6566aba9b3fd3bddf59a1d2abc2e62b7ad1",
+    "crates/cli/src/gguf_hash.rs": "29bb434128648528cc6e0459c0183b9df82eb2f617a8874c073f9dead2c8327d",
+    "crates/cli/tests/gguf_hash_native.rs": "a31cdd8b95b011211c83f8bbc11b78d0fd5016b8d03837eb344b57963abf957b",
+    "crates/cli/Cargo.toml": "4d8d9dc2e0d18d602342ff0a80eca108f706f8478ba5a2791cf78594e2d51f2a",
+    "Cargo.lock": "1fec04a2ff89cf19ce0db13d3a47f2666403d83217bc908c7105c7d38ebda829"
+  },
+  "cases": 163,
+  "windows_ansi_cases": 13,
+  "steps": [
+    {
+      "name": "format",
+      "args": [
+        "rustfmt",
+        "--edition",
+        "2024",
+        "crates/platform-loader/src/native_args.rs",
+        "crates/cli/src/gguf_hash.rs",
+        "crates/cli/tests/gguf_hash_native.rs"
+      ],
+      "exit": 0,
+      "seconds": 0.399
+    },
+    {
+      "name": "all-hash-cases",
+      "args": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "rust-llama-cli",
+        "--test",
+        "gguf_hash_native",
+        "--",
+        "--include-ignored",
+        "--nocapture"
+      ],
+      "exit": 0,
+      "seconds": 6.744
+    },
+    {
+      "name": "platform-units",
+      "args": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-platform-loader",
+        "--lib"
+      ],
+      "exit": 0,
+      "seconds": 0.641
+    },
+    {
+      "name": "strict-clippy",
+      "args": [
+        "cargo",
+        "clippy",
+        "--offline",
+        "--locked",
+        "-p",
+        "rust-llama-cli",
+        "-p",
+        "llama-platform-loader",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit": 0,
+      "seconds": 1.957
+    }
+  ],
+  "binary_sha256": "67f635ee64b6c4802cf5eadc253fb40632aaceb23fd50c303b9f769de2573651"
+}

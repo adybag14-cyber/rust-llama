@@ -4,6 +4,7 @@
 
 use llama_digest::{Sha1, Sha256, Xxh64, hex};
 use llama_gguf::{Endian, Limits, RawGguf};
+use llama_platform_loader::native_args::label_bytes;
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
@@ -61,7 +62,7 @@ enum Action {
 
 fn usage(out: &mut impl Write, executable: &OsStr) -> io::Result<()> {
     out.write_all(b"\nusage: ")?;
-    out.write_all(executable.as_encoded_bytes())?;
+    out.write_all(&label_bytes(executable)?)?;
     writeln!(out, " [options] GGUF_IN\n\nHash a GGUF file\noptions:")?;
     for line in [
         "  -h, --help              show this help message and exit",
@@ -83,12 +84,12 @@ fn parse(args: &[OsString]) -> Result<Action, Vec<u8>> {
     let mut index = 0;
     // Preserve the source parser's long-option-only loop and ignored trailing
     // arguments. Its advertised -h/-c forms are actually interpreted as paths.
-    while let Some(raw) = args
-        .get(index)
-        .map(|s| s.as_encoded_bytes())
-        .filter(|s| s.starts_with(b"--"))
-    {
-        let arg: Vec<u8> = raw
+    while let Some(raw) = args.get(index) {
+        let native = label_bytes(raw).map_err(|error| format!("error: {error}").into_bytes())?;
+        if !native.starts_with(b"--") {
+            break;
+        }
+        let arg: Vec<u8> = native
             .iter()
             .map(|&byte| if byte == b'_' { b'-' } else { byte })
             .collect();
@@ -293,12 +294,41 @@ fn print_hash(
     writeln!(out)
 }
 
+// The frozen model opener interprets narrow argv bytes as UTF-8 on Windows;
+// its manifest ifstream instead uses the Windows ANSI code page. Preserve
+// successful source lookups, including best-fit argument mappings. A fallback
+// to the supplied native path is a safe extension only after that lookup fails.
+fn open_model(path: &Path) -> io::Result<File> {
+    #[cfg(windows)]
+    {
+        let label = label_bytes(path.as_os_str())?;
+        if let Ok(source_path) = std::str::from_utf8(&label)
+            && let Ok(file) = File::open(source_path)
+        {
+            return Ok(file);
+        }
+    }
+    File::open(path)
+}
+
+fn open_manifest(path: &Path) -> io::Result<File> {
+    #[cfg(windows)]
+    {
+        let source_path =
+            llama_platform_loader::native_args::windows_narrow_path(path.as_os_str())?;
+        if let Ok(file) = File::open(source_path) {
+            return Ok(file);
+        }
+    }
+    File::open(path)
+}
+
 fn hash_model(
     options: &Options,
     manifest: Option<&Manifest>,
     out: &mut impl Write,
 ) -> Result<u8, Box<dyn std::error::Error>> {
-    let mut file = File::open(&options.input)?;
+    let mut file = open_model(&options.input)?;
     let descriptors = {
         let gguf = RawGguf::read(&mut file, Limits::default())?;
         let native = if cfg!(target_endian = "little") {
@@ -365,7 +395,7 @@ fn hash_model(
     let mut layer_verified = Verified::default();
     let mut model_verified = Verified::default();
     let mut buffer = [0u8; 65536];
-    let filename = options.input.as_os_str().as_encoded_bytes();
+    let filename = label_bytes(options.input.as_os_str())?;
     for (name, offset, byte_len) in descriptors {
         let mut layer_enabled = options.enabled;
         layer_enabled[3] = false;
@@ -392,7 +422,7 @@ fn hash_model(
             processed += count as u64;
         }
         let mut label = Vec::with_capacity(filename.len() + 1 + name.len());
-        label.extend_from_slice(filename);
+        label.extend_from_slice(&filename);
         label.push(b':');
         label.extend_from_slice(&name);
         for (algorithm, digest) in layer.finish() {
@@ -411,7 +441,7 @@ fn hash_model(
             out,
             algorithm,
             &digest,
-            filename,
+            &filename,
             manifest,
             &mut model_verified,
         )?;
@@ -427,11 +457,11 @@ fn hash_model(
 }
 
 fn print_path(out: &mut impl Write, path: &Path) -> io::Result<()> {
-    out.write_all(path.as_os_str().as_encoded_bytes())
+    out.write_all(&label_bytes(path.as_os_str())?)
 }
 fn execute(mut options: Options, out: &mut impl Write) -> Result<u8, Box<dyn std::error::Error>> {
     let manifest = if let Some(path) = &options.manifest {
-        let file = match File::open(path) {
+        let file = match open_manifest(path) {
             Ok(file) => file,
             Err(_) => {
                 write!(out, "ERROR cannot open manifest ")?;

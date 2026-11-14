@@ -357,3 +357,93 @@ fn manifest_c_whitespace_and_native_text_mode_match_original() {
         );
     }
 }
+
+#[cfg(windows)]
+#[test]
+#[ignore = "requires the independently captured Windows ACP-1252 profile"]
+fn frozen_windows_ansi_arguments_and_labels() {
+    use llama_platform_loader::native_args::{active_windows_code_page, label_bytes};
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let document =
+        json::parse(&fs::read_to_string(fixtures().join("windows-ansi-arguments.json")).unwrap())
+            .unwrap();
+    assert_eq!(
+        u64::from(active_windows_code_page()),
+        document.get("code_page").and_then(Value::as_u64).unwrap()
+    );
+    struct Directory(PathBuf);
+    impl Drop for Directory {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    let folder = Directory(std::env::temp_dir().join(format!(
+        "rust-llama-hash-ansi-{}-{}",
+        std::process::id(),
+        SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+    )));
+    fs::create_dir(&folder.0).unwrap();
+    fs::copy(
+        fixtures().join("all-types.gguf"),
+        folder.0.join("all-types.gguf"),
+    )
+    .unwrap();
+    for input in document.get("inputs").and_then(Value::as_array).unwrap() {
+        let name = input.get("name").and_then(Value::as_str).unwrap();
+        assert!(!name.contains(['/', '\\']));
+        let bytes = if let Some(source) = input.get("source").and_then(Value::as_str) {
+            assert_eq!(source, "all-types.gguf");
+            fs::read(fixtures().join(source)).unwrap()
+        } else {
+            unhex(input.get("bytes_hex").and_then(Value::as_str).unwrap())
+        };
+        fs::write(folder.0.join(name), bytes).unwrap();
+    }
+    let original = PathBuf::from(env!("CARGO_BIN_EXE_llama-gguf-hash"));
+    let alias_name = document.get("alias").and_then(Value::as_str).unwrap();
+    assert!(!alias_name.contains(['/', '\\']));
+    let alias = folder.0.join(alias_name);
+    fs::copy(&original, &alias).unwrap();
+    let cases = document.get("cases").and_then(Value::as_array).unwrap();
+    assert_eq!(cases.len(), 14);
+    for case in cases {
+        let name = case.get("name").and_then(Value::as_str).unwrap();
+        let aliased = case.get("alias").and_then(Value::as_bool).unwrap();
+        let exe = if aliased { &alias } else { &original };
+        let arguments: Vec<_> = case
+            .get("args")
+            .and_then(Value::as_array)
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+        let output = Command::new(exe)
+            .args(arguments)
+            .current_dir(&folder.0)
+            .output()
+            .unwrap();
+        assert_eq!(
+            output.status.code().map(i64::from),
+            case.get("exit").and_then(Value::as_i64),
+            "{name}"
+        );
+        for (actual, field) in [
+            (&output.stdout, "stdout_hex"),
+            (&output.stderr, "stderr_hex"),
+        ] {
+            let (prefix, replacement) = if aliased {
+                (
+                    label_bytes(folder.0.as_os_str()).unwrap(),
+                    b"<DIR>".as_slice(),
+                )
+            } else {
+                (label_bytes(exe.as_os_str()).unwrap(), b"<EXE>".as_slice())
+            };
+            assert_eq!(
+                replace(actual, &prefix, replacement),
+                unhex(case.get(field).and_then(Value::as_str).unwrap()),
+                "{name}/{field}"
+            );
+        }
+    }
+}

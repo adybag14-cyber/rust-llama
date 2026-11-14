@@ -1,0 +1,62 @@
+{
+  "status": "passed",
+  "source_sha256": {
+    "crates/platform-loader/src/lib.rs": "82ae8a14cb20287c41056a46c297594c7284f1fd4a3220f32668eee8eb0ac585",
+    "crates/platform-loader/src/native_args.rs": "713e972a1e84b01184face6e16bcb6566aba9b3fd3bddf59a1d2abc2e62b7ad1",
+    "crates/cli/src/gguf_hash.rs": "29bb434128648528cc6e0459c0183b9df82eb2f617a8874c073f9dead2c8327d",
+    "crates/cli/tests/gguf_hash_native.rs": "a31cdd8b95b011211c83f8bbc11b78d0fd5016b8d03837eb344b57963abf957b",
+    "crates/cli/Cargo.toml": "4d8d9dc2e0d18d602342ff0a80eca108f706f8478ba5a2791cf78594e2d51f2a",
+    "Cargo.lock": "1fec04a2ff89cf19ce0db13d3a47f2666403d83217bc908c7105c7d38ebda829"
+  },
+  "cases": 157,
+  "steps": [
+    {
+      "name": "native-hash",
+      "args": [
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "rust-llama-cli",
+        "--test",
+        "gguf_hash_native",
+        "--",
+        "--nocapture"
+      ],
+      "exit": 0,
+      "seconds": 5.352
+    },
+    {
+      "name": "platform",
+      "args": [
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-platform-loader",
+        "--lib"
+      ],
+      "exit": 0,
+      "seconds": 0.751
+    },
+    {
+      "name": "clippy",
+      "args": [
+        "clippy",
+        "--offline",
+        "--locked",
+        "-p",
+        "rust-llama-cli",
+        "-p",
+        "llama-platform-loader",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit": 0,
+      "seconds": 2.814
+    }
+  ],
+  "binary_sha256": "e33dbf33788b470ef84b3e91204bbceea07adb806bc95ceb7c571b55483d1580"
+}

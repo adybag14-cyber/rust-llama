@@ -1,0 +1,41 @@
+import ctypes,pathlib,subprocess,os,json,hashlib,shutil,datetime
+root=pathlib.Path(r'C:\Users\adyba\rust-llama-worktrees\tools-evening-20261114')
+base=pathlib.Path(r'C:\Users\adyba\rust-llama-reference\hash-evening-20261114')
+out=base/'windows-ansi-arguments-v1';out.mkdir(exist_ok=False)
+original=base/'llama-gguf-hash-original.exe'
+page=ctypes.windll.kernel32.GetACP()
+assert page==1252,page
+env=os.environ.copy();env['PATH']=r'C:\Users\adyba\rust-llama-reference\build\bin\Release'+os.pathsep+env['PATH']
+shutil.copyfile(root/'fixtures/gguf-hash/all-types.gguf',out/'all-types.gguf')
+p=subprocess.run([str(original),'--sha256','--no-layer','all-types.gguf'],cwd=out,env=env,capture_output=True,timeout=10)
+assert p.returncode==0,p.stderr
+digest=p.stdout.split()[1].decode();assert len(digest)==64
+inputs=[{'name':'caf\u00e9.txt','bytes_hex':('sha256 '+digest+' all-types.gguf\n').encode().hex()},
+        {'name':'\u20acuro.txt','bytes_hex':('sha256 '+digest+' all-types.gguf\n').encode().hex()},
+        {'name':'caf\u00e9-empty.txt','bytes_hex':b'unrecognized\n'.hex()}]
+for item in inputs:(out/item['name']).write_bytes(bytes.fromhex(item['bytes_hex']))
+alias=out/'h\u00e0sh.exe';shutil.copyfile(original,alias)
+requests=[
+ ('manifest-acute',['--check','caf\u00e9.txt','all-types.gguf'],False),
+ ('manifest-euro',['--check','\u20acuro.txt','all-types.gguf'],False),
+ ('unknown-option-acute',['--caf\u00e9'],False),
+ ('unknown-option-underscore',['--caf\u00e9_option'],False),
+ ('unknown-option-diaeresis',['--na\u00efve'],False),
+ ('help-unicode-executable',['--help'],True),
+ ('missing-unicode-manifest',['--check','caf\u00e9-missing.txt','all-types.gguf'],False),
+ ('unknown-unicode-manifest',['--check','caf\u00e9-empty.txt','all-types.gguf'],False),
+]
+cases=[]
+for name,args,aliased in requests:
+ exe=alias if aliased else original
+ p=subprocess.run([str(exe),*args],cwd=out,env=env,capture_output=True,timeout=10)
+ for suffix,data in [('stdout.bin',p.stdout),('stderr.bin',p.stderr)]: (out/(name+'.'+suffix)).write_bytes(data)
+ assert p.returncode in [0,1,4,5],(name,p.returncode)
+ def normal(data):
+  data=data.replace(b'\r\n',b'\n')
+  return data.replace(str(out).encode('mbcs'),b'<DIR>') if aliased else data.replace(str(exe).encode('mbcs'),b'<EXE>')
+ cases.append({'name':name,'args':args,'alias':aliased,'exit':p.returncode,'stdout_hex':normal(p.stdout).hex(),'stderr_hex':normal(p.stderr).hex()})
+record={'source':'unchanged frozen examples/gguf-hash/gguf-hash.cpp','captured_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'code_page':page,'original_sha256':hashlib.sha256(original.read_bytes()).hexdigest(),'input_model_sha256':hashlib.sha256((out/'all-types.gguf').read_bytes()).hexdigest(),'original_model_sha256':digest,'alias':'h\u00e0sh.exe','inputs':inputs,'cases':cases,'normalization':'Windows CRT CRLF to LF; ordinary argv[0] becomes <EXE>; only alias parent directory becomes <DIR>, preserving its non-ASCII basename bytes.'}
+(out/'original.json').write_text(json.dumps(record,indent=2)+'\n',encoding='utf8',newline='\n')
+shutil.copyfile(out/'original.json',root/'fixtures/gguf-hash/windows-ansi-arguments.json')
+print(json.dumps({'cases':len(cases),'code_page':page,'exits':[(x['name'],x['exit']) for x in cases],'original_sha256':record['original_sha256']}))

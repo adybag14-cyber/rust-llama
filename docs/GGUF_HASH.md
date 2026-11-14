@@ -75,19 +75,24 @@ Source quirks are preserved rather than silently changing established IDs:
 | 5 | Manifest cannot be opened |
 
 Missing or malformed models return a diagnostic and code 1 instead of
-reproducing the original unchecked null-context abort. Native OS paths are
-retained. On the measured Windows ACP-1252 profile, the original crashes when
-opening an existing non-ASCII filename such as `café.gguf`. Rust opens that
-path and emits its UTF-8 label. Accepted non-ASCII manifest paths also emit
-UTF-8 labels, whereas the original emits active-code-page bytes (measured as
-ACP-1252 for `café.txt`). These native-path and output-encoding extensions
-are explicit differences; exact Windows byte parity is limited to ASCII path
-labels. No parity is claimed for the aborted original model invocation. Unix path and argument
-bytes, including unknown long options, are preserved without lossy text
-conversion. A directory manifest reports an open failure on Windows (5) and unknown
-format after a successful open on Linux (4). Manifest input is
-bounded to 32 MiB and one million lines. Overflowing aggregate SHA bit counts
-are rejected before streaming. These are explicit safety boundaries.
+reproducing the original unchecked null-context abort. Unix path and argument
+bytes, including unknown long options, are preserved without lossy conversion.
+
+On Windows, argument labels and option recognition use the active ANSI code
+page, including its best-fit mappings. Successful model lookup follows the
+source's UTF-8 interpretation of those narrow bytes; manifest lookup follows
+the source's ANSI interpretation. This distinction matters for non-ASCII
+filenames and even fullwidth option prefixes. A native OS path fallback is
+attempted only after the source lookup fails. It safely opens some Unicode
+paths for which the original aborts or reports an open error; this is an
+explicit extension, not an original-success parity claim. The independent
+non-ASCII corpus is tied to the measured ACP-1252 profile. The production
+conversion uses the active system code page rather than a hard-coded table.
+
+A directory manifest reports an open failure on Windows (5) and unknown
+format after a successful open on Linux (4). Manifest input is bounded to
+32 MiB and one million lines. Overflowing aggregate SHA bit counts are
+rejected before streaming. These are explicit safety boundaries.
 
 ## Independent verification
 
@@ -97,7 +102,11 @@ Both original captures agree for the original 144 shared requests. Six
 additional cases per host cover manifest directories, C whitespace and native
 text-mode EOF; platform-specific outputs are retained. Seven additional
 GNU-only cases exercise raw non-UTF-8 arguments, model/manifest paths and
-executable names. The complete corpora contain 150 Windows and 157 GNU cases. The Rust executable
+executable names. Fourteen Windows ACP-1252 cases independently cover
+accepted non-ASCII manifest names, unknown option bytes, Unicode executable
+labels, best-fit options/filenames and the distinct UTF-8 model-path lookup.
+The complete corpora contain 164 Windows and 157 GNU requests. The ACP-specific
+test is an explicit ignored prerequisite outside that measured profile. The Rust executable
 replays their complete stdout, stderr and exit codes. Only the original
 Windows CRT newline conversion and executable argv[0] are normalized.
 

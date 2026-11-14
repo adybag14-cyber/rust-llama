@@ -5,6 +5,7 @@
 //! the library that owns them.
 pub mod file_identity;
 pub mod math;
+pub mod native_args;
 
 use std::ffi::{CStr, CString, c_void};
 use std::fmt;
