@@ -10,19 +10,21 @@ The product's maintained implementation is Rust. Frozen C/C++ reference builds, 
 
 The merged workspace has local path dependencies plus five exactly reviewed Rust registry packages for converter YAML parsing. Locked dependency acquisition precedes offline gates; the audit verifies the actual archives, extracted source, versions, features and licenses. Optional OS/driver/vendor interfaces remain named external boundaries. They do not import the original llama.cpp implementation. See `release/dependency-inventory.tsv`.
 
-## Current continuation - MPT, NUMA, GGUF buffers, Qwen saving and tokenization
+## Current continuation - MPT, GGUF I/O, Qwen saving, Mamba conversion and GNU math
 
 The integration preserves the completed newer Devbox work through abf824e4,
 the standalone tokenizer, the native NUMA delta, the later GGUF metadata
 commit 56eaf888, Qwen native-context commit 2a66c2fb, the GGUF buffer component
-b37abfae and Qwen saver component cf973cb3. The current executable inventory
-includes sixteen high-level CPU model families and 252 of 255 frozen llama
-exports. Four diagnostic extensions, nine GGML CPU helpers and 53 GGUF helpers
-are counted separately, giving 318 names in the combined export inventory.
-The remaining frozen llama exports are `llama_model_init_from_user`,
-`llama_opt_init` and `llama_opt_epoch`. Eight additional GGUF file/callback,
-tensor-mutation and file-writer functions are absent; broader GGML/backend
-and semantic scope remains.
+b37abfae and Qwen saver component cf973cb3. It now also includes the GGUF I/O
+component ed0ccb46, bounded Mamba conversion component 8a01aa24 and GNU math
+component 247c7f86. The current executable inventory includes sixteen
+high-level CPU model families and 252 of 255 frozen llama exports. Four
+diagnostic extensions, nine GGML CPU helpers and 58 GGUF helpers are counted
+separately, giving 323 names in the combined export inventory. The remaining
+frozen llama exports are `llama_model_init_from_user`, `llama_opt_init` and
+`llama_opt_epoch`. The remaining GGUF functions are `gguf_add_tensor`,
+`gguf_set_tensor_type` and `gguf_set_tensor_data`; broader GGML/backend and
+semantic scope remains.
 All twenty mandatory full-port gates remain open.
 
 * **Qwen native C contexts:** dense Qwen2 and Qwen3 now share their exact
@@ -71,6 +73,16 @@ All twenty mandatory full-port gates remain open.
   handling is merged additively with BERT's profile-aware label and
   WordPiece behavior. See docs/MPT_HF_CONVERSION.md and
   docs/mpt-conversion-validation.json.
+* **Mamba conversion:** the bounded Mamba-1 HF subset matches 120 accepted
+  original requests and 64 original rejections per host. Seven weight
+  conversions and 113 vocabulary-only outputs total 39,134,791 exact bytes.
+  Twelve separate recovery cases include 11 accepted outputs totaling
+  802,304 bytes and one rejection. Prepared F32 `A_log` transformations remain
+  unimplemented, accounting for 67 further source-accepted cases; Rust rejects
+  those requests before publication. The F16 transformation has independent
+  operator captures, including every F16 encoding. No pretrained HF conversion
+  is claimed. Mamba-2 and FalconMamba remain unsupported. See
+  docs/MAMBA_HF_CONVERSION.md and docs/mamba-conversion-validation.json.
 * **Standalone tokenization:** native local-input llama-tokenize preserves
   original token IDs, pieces, counts, control flags, Windows narrow prompt
   arguments and native stream behavior. Each host checks 130 original
@@ -107,8 +119,30 @@ All twenty mandatory full-port gates remain open.
   libraries reproduce the 384-request buffer corpus and the historical
   110-request metadata corpus; the focused component runs include 104 unit
   test invocations. `params.ctx` must be null, including with `no_alloc`;
-  GGML allocation, tensor payload ownership and file/callback I/O remain open.
-  See crates/ffi/GGUF_BUFFER.md and evidence/2026-11-15/c-gguf-buffer.
+  GGML allocation and tensor payload ownership remain open. File/callback I/O
+  is covered by the later component below. See crates/ffi/GGUF_BUFFER.md and
+  evidence/2026-11-15/c-gguf-buffer.
+* **GGUF C file/callback I/O:** five added exports bring the GGUF inventory to
+  58 helpers. Four native libraries pass 120 focused test invocations and
+  6,008 native requests: 5,992 main requests, eight invalid-callback cases and
+  eight checked storage boundaries. The two original profiles each record
+  1,498 main requests and 52,300 callback calls, including their observed
+  platform-specific pipe behavior. Readers retain caller ownership and
+  callback read granularity. Writers support metadata or complete tensorless
+  output; caller-backed tensor payload storage remains unsupported, and
+  `params.ctx` must be null. The original controllers' failed status is
+  preserved: their separately attempted absent-storage writes were undefined,
+  while a derived audit binds the completed main captures. See
+  crates/ffi/GGUF_IO.md and evidence/2026-11-15/c-gguf-io.
+* **GNU scalar arithmetic:** the safe Rust compatibility profile preserves
+  recorded original arithmetic under nearest-even rounding and gradual
+  underflow. It passes 574 selected executions: 190 on MSVC and 384 across
+  native GNU and private glibc 2.43 profiles. Independent primitive, tensor
+  and Gemma comparisons retain their exact reference values; observed release
+  BERT differences are zero without changing its declared tolerance. The
+  component retains permissive Sun and Arm provenance. This is bounded
+  arithmetic qualification, not an exhaustive libm or floating-point-domain
+  claim. See docs/GNU_MATH_PROFILE.md.
 * **Integration integrity:** reviewed legacy compressed and raw evidence is
   admitted only at exact paths with hard-coded complete-byte hashes.
   The earlier 25 archives and 823 regular members are independently checked,
@@ -116,7 +150,9 @@ All twenty mandatory full-port gates remain open.
   24,382 regular data/log members totaling 131,506,180 decoded bytes. Those
   39 archive paths have exact complete-byte pins. Six merged acceptance
   archives and two GGUF buffer archives add eight independently reviewed pins,
-  for 47 total. The added GGUF evidence contributes
+  for the historical total of 47. Two later GGUF I/O archives add 381
+  independently reviewed regular members, bringing the exact archive
+  inventory to 49 pins. The earlier GGUF evidence contributes
   94 independently reviewed exact raw streams totaling 57,027 bytes; all
   198 raw captures have exact package-audit pins. The central fixture parser
   accepts Gemma's exact
@@ -139,12 +175,16 @@ large generated models remain external. See
 
 Hosted GNU CI on Ubuntu 26.04 at `74cc3335` subsequently failed three exact-bit
 Gemma tests that passed on the measured Ubuntu 22.04 GNU profile. All ten
-separate conversion/inference jobs passed in each run. Math-provider diagnosis
-is in progress; fixture expectations and numerical budgets are unchanged.
+separate conversion/inference jobs passed in each run. Controlled original
+captures identified provider-dependent arithmetic; the integrated GNU math
+component now passes its 574-execution qualification with unchanged fixture
+expectations and numerical budgets. Fresh merged-source and hosted CI
+acceptance for the combined changes remains pending.
 
 Component proofs above bind their own source and binary identities. They do
 not transfer earlier acceptance to later changed code. The newly merged GGUF
-buffer and Qwen saver components still require combined-source qualification.
+buffer/I/O, Qwen saver, Mamba conversion and GNU math components still require
+combined-source qualification.
 Final integration validation binds the actual inputs and executed artifacts.
 
 ## 14 November evening continuation - Gemma, BERT, native scheduling and hashing
@@ -843,16 +883,16 @@ See [extended attention](../crates/tensor/ATTENTION_EXT.md), [optimizers](../cra
 
 | Track | Current implementation and evidence | Requirements still open |
 | --- | --- | --- |
-| T01: ABI/platform/integration | Shared workspace/loader contracts, real system symbol loading and 251/255 frozen C exports with independent header, ownership, raw-tokenizer and real-context sampler checks. | The remaining four exports, full semantics of every implemented export, all platform contracts and cross-platform ABI execution. |
+| T01: ABI/platform/integration | Shared workspace/loader contracts, real system symbol loading and 252/255 frozen llama C exports with independent header, ownership, raw-tokenizer and real-context sampler checks, plus four diagnostics, nine GGML CPU helpers and 58 GGUF helpers for 323 total exports. | The remaining three llama exports and three GGUF tensor mutation functions, full semantics of every implemented export, all platform contracts and cross-platform ABI execution. |
 | T02: tensor engine | Four-dimensional GGML layouts and strides, block-aware views, immutable storage lifetime, scalar DAG execution, cancellation, 100 executable operation IDs plus NONE leaves, including the checked shared CPU FLASH_ATTN_EXT adapter, extended forward/backward RoPE, masked/sink/ALiBi softmax, owned optimizer state and custom callbacks, Lightning Indexer, gated delta/hyper-connections and vision/loss kernels; earlier corpora remain preserved. | Complete dtype/shape/parameter and numerical domains; writable/imported/device buffers; scheduler, allocation planning/reuse, events; autodiff and complete optimizer/training integration. |
 | T03: CPU/quantization | All 36 active dtype decoders; all 29 source model quantizers with required/optional weights; 32 non-integer codec formats including activation/F64 helpers; three checked integer setters; all 29 scalar CPU weight-dot types; bounded file quantization across 35 modes and eight admitted metadata families. | General CPU operators and all ISA implementations; dispatch, numerical and performance parity across ISAs. Source-undefined codec paths have documented safe behavior. |
-| T04: formats/conversion/tokenizers | Bounded shared raw/text GGUF v2/v3 reader, native byte/NUL alias and nonzero-boolean semantics, owned automatic/explicit shard sets, cumulative parser limits, tensor validation, byte-preserving ordered streaming little-endian writer, bounded split/merge executable, scalar endian conversion, raw/indexed Safetensors reading with retained capabilities, native dense Llama/Qwen2/Qwen3/GPT2/GPTNeoX/BLOOM/Falcon/StarCoder/StarCoder2/Phi2/Phi3/Gemma/Gemma2/BERT HF conversion with checked publication, raw primary model metadata and native scalar C ordering, SPM, WordPiece, BPE with all 64 metadata-selected profiles / 99 aliases, Unigram, RWKV, PLaMo2/PLaMo3, explicit no-vocabulary mode, native raw-byte behavior and exhaustive Unicode checks. | Other architecture checkpoint converters; remaining arbitrary-byte metadata semantics across model/vocabulary consumers; remaining metadata tools, file interfaces and quantization application semantics. Big-endian packed arithmetic and remaining platform-specific behavior. |
-| T05: models/runtime | Typed Llama/Qwen2/Qwen3/GPT2/GPTNeoX/BLOOM/Falcon/StarCoder/StarCoder2/Phi2/Phi3/Gemma/Gemma2/Mamba/BERT graphs, state/cache transactions, sequence isolation, adapters and independent small graph checks. Dense Llama GGUF executes pretrained F32/Q4_0/BPE-Q4_K_M models; Qwen2 GGUF executes pretrained Q4_K_M generation; Qwen3 GGUF executes pretrained Q8_0 generation with independent head width and per-head Q/K normalization; GPT-2 and GPT-NeoX execute pretrained F16 generation with exact native-profile logits; BLOOM executes pretrained F16/Q8_0 generation with ALiBi; Falcon CPU execution has independent fused-QKV/NeoX-RoPE/parallel-GELU synthetic corpora; StarCoder F16/Q8_0 and StarCoder2 Q4_K_M have exact pretrained CPU replays; Phi-2 and Phi-3 add their independently captured CPU graphs, rotary-scaling and strict Context contracts; dense Llama/Qwen2/Qwen3 CUDA executes complete F32/F16/Q4_0/Q8_0 model graphs; Mamba-1 GGUF executes pretrained F16 recurrence; dense BERT GGUF executes pretrained F16 embeddings and native C pooled/classifier execution. | Remaining named architectures among the baseline's 172 entries; full metadata/graph variants and scaled RoPE; memory/cache modes, speculation, batching, remaining placement modes, GPU architectures/formats and complete scheduler/backend integration. |
+| T04: formats/conversion/tokenizers | Bounded shared raw/text GGUF v2/v3 reader, native byte/NUL alias and nonzero-boolean semantics, owned automatic/explicit shard sets, cumulative parser limits, tensor validation, byte-preserving ordered streaming little-endian writer, bounded split/merge executable, scalar endian conversion, raw/indexed Safetensors reading with retained capabilities, native dense Llama/Qwen2/Qwen3/GPT2/GPTNeoX/BLOOM/MPT/Falcon/StarCoder/StarCoder2/Phi2/Phi3/Gemma/Gemma2/BERT HF conversion and the bounded Mamba-1 subset with checked publication, raw primary model metadata and native scalar C ordering, SPM, WordPiece, BPE with all 64 metadata-selected profiles / 99 aliases, Unigram, RWKV, PLaMo2/PLaMo3, explicit no-vocabulary mode, native raw-byte behavior and exhaustive Unicode checks. | Prepared F32 Mamba `A_log` transformation and other architecture checkpoint converters; remaining arbitrary-byte metadata semantics across model/vocabulary consumers; remaining metadata tools, file interfaces and quantization application semantics. Big-endian packed arithmetic and remaining platform-specific behavior. |
+| T05: models/runtime | Typed Llama/Qwen2/Qwen3/GPT2/GPTNeoX/BLOOM/MPT/Falcon/StarCoder/StarCoder2/Phi2/Phi3/Gemma/Gemma2/Mamba/BERT graphs, state/cache transactions, sequence isolation, adapters and independent small graph checks. Dense Llama GGUF executes pretrained F32/Q4_0/BPE-Q4_K_M models; Qwen2 GGUF executes pretrained Q4_K_M generation; Qwen3 GGUF executes pretrained Q8_0 generation with independent head width and per-head Q/K normalization; GPT-2 and GPT-NeoX execute pretrained F16 generation with exact native-profile logits; BLOOM executes pretrained F16/Q8_0 generation with ALiBi; Falcon CPU execution has independent fused-QKV/NeoX-RoPE/parallel-GELU synthetic corpora; StarCoder F16/Q8_0 and StarCoder2 Q4_K_M have exact pretrained CPU replays; Phi-2 and Phi-3 add their independently captured CPU graphs, rotary-scaling and strict Context contracts; dense Llama/Qwen2/Qwen3 CUDA executes complete F32/F16/Q4_0/Q8_0 model graphs; Mamba-1 GGUF executes pretrained F16 recurrence; dense BERT GGUF executes pretrained F16 embeddings and native C pooled/classifier execution. | Remaining named architectures among the baseline's 172 entries; full metadata/graph variants and scaled RoPE; memory/cache modes, speculation, batching, remaining placement modes, GPU architectures/formats and complete scheduler/backend integration. |
 | T06: CUDA/HIP/MUSA | Rust driver interfaces and typed PTX generation; resident dense Llama/Qwen2/Qwen3 CUDA weights/KV/scratch, complete single-sequence graph execution, shared generation, explicit buffer budgets and transactional token commits; independent F32/F16/Q4_0 pretrained comparisons plus 162 live kernel cases and numerical-failure recovery. Prior 138-dispatch kernel receipts remain historical. | Full tensor/backend scheduler integration, upstream operation and dtype coverage, memory/collective modes, optimized kernels; HIP and MUSA hardware execution/parity. |
 | T07: portable GPU | Typed kernel IR; generated OpenCL kernels executed on NVIDIA and AMD; Vulkan/other host foundations. | Complete Metal, Vulkan, OpenCL and WebGPU implementation; full compiler/device/OS matrix, scheduler integration and numerical/performance parity. |
 | T08: specialty/remote | Checked RPC 8.0.1 subset with transactional scalar graph execution; CBLAS interfaces, DSP ELF/SWIV and virtual-device utilities with explicit capability handling. | Complete BLAS, CANN, ET, SYCL, zDNN, Hexagon, ZenDNN, OpenVINO, RPC and VirtGPU backend semantics and actual required device/vendor testing. |
 | T09: multimodal/media | Selected Rust image/audio decode, preprocessing and resampling; independent media fixtures. | All 58 multimodal graph builders; model projections, audio/video model execution and speech generation; full codec/container/device capability coverage. |
-| T10: behavior/tools | Safe scalar sampler APIs and a separate native C sampler path; DRY, adaptive-p, infill and lazy/raw-byte GBNF with independent DLL masks/state/context generation; 54 native chat formatters and two byte-oriented C chat exports; inference, bounded model-file quantization with legacy/GGUF importance ingestion, and dense Llama/Qwen2/Qwen3/GPT2/GPTNeoX/BLOOM/Falcon/StarCoder/StarCoder2/Phi2/Phi3 conversion CLIs, and explicit CUDA generation/logits. | Complete PEG/Jinja/custom-regex and remaining sampler semantics, complete common options, all tools/examples, converter/updater/unified-app functionality. |
+| T10: behavior/tools | Safe scalar sampler APIs and a separate native C sampler path; DRY, adaptive-p, infill and lazy/raw-byte GBNF with independent DLL masks/state/context generation; 54 native chat formatters and two byte-oriented C chat exports; inference, standalone tokenization, GGUF payload hashing, bounded model-file quantization with legacy/GGUF importance ingestion, dense Llama/Qwen2/Qwen3/GPT2/GPTNeoX/BLOOM/MPT/Falcon/StarCoder/StarCoder2/Phi2/Phi3/Gemma/Gemma2/BERT conversion CLIs and the bounded Mamba-1 conversion subset, and explicit CUDA generation/logits. | Complete PEG/Jinja/custom-regex and remaining sampler semantics, complete common options, all tools/examples, converter/updater/unified-app functionality. |
 | T11: server/UI/clients | Real-model CPU and admitted Llama/Qwen2/Qwen3 CUDA native/OpenAI completions and SSE, with thread-owned resident device resources and reservation before response headers; BERT embedding endpoints with all pooling modes, normalization, base64, typed/batched input and usage; bounded HTTP, auth/CORS, replay, cancellation and deadline checks. | Full routing/scheduling/protocols, multimodal and decoder embeddings, reranking, tools/MCP, TLS, browser features/storage migrations/WASM, native clients and connect integration. |
 | T12: validation/release | Original ownership/registry ledger, source/fixture audits, independent fixtures, offline Rust tasks and deterministic source packaging; Windows/Linux CI configuration. | Full capability-linked file disposition review; all model/platform/device suites; clean distribution verification, memory/quality/performance budgets and complete release closure. |
 

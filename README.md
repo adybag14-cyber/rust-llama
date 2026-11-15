@@ -135,7 +135,7 @@ limits.
 
 ## Convert a Hugging Face checkpoint
 
-The native Rust converter accepts local dense Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, MPT, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Gemma, Gemma2 and BERT Safetensors checkpoints. Falcon includes the frozen RW class alias; [its conversion contract](docs/FALCON_HF_CONVERSION.md) preserves the measured source configuration and QKV quirks:
+The native Rust converter accepts local dense Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, MPT, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Gemma, Gemma2 and BERT Safetensors checkpoints, plus the documented Mamba-1 subset. Falcon includes the frozen RW class alias; [its conversion contract](docs/FALCON_HF_CONVERSION.md) preserves the measured source configuration and QKV quirks:
 
 ~~~sh
 cargo run --release --offline --locked -p llama-convert --bin convert-hf-to-gguf -- \
@@ -172,6 +172,15 @@ The unchanged BGE-small checkpoint has exact F16/Q8_0/auto complete-file
 comparisons on both native hosts; its converted F16 output also reproduces
 13,056 independent embedding words exactly. RoBERTa, CamemBERT and pickle
 checkpoint loading remain unsupported.
+
+The [Mamba conversion contract](docs/MAMBA_HF_CONVERSION.md) covers a bounded
+Mamba-1 subset: 120 accepted source requests and 64 original rejections per
+host, plus 12 separate recovery cases. The accepted subset includes seven
+weight conversions and 113 vocabulary-only outputs. The prepared F32
+`A_log` transformation remains unimplemented, accounting for 67 additional
+source-accepted cases. These requests fail before publishing output. No
+pretrained HF Mamba conversion is claimed; the existing pretrained GGUF
+runtime evidence is separate.
 
 ## Quantize a GGUF model
 
@@ -252,12 +261,12 @@ See the [server behavior and supported options](crates/llama-server/README.md). 
 | Formats and vocabulary | Bounded shared raw/text GGUF v2/v3 reader and owned shard sets, byte-preserving ordered little-endian streaming writer, bounded split/merge executable, raw/indexed Safetensors reading with retained file capabilities, scalar endian conversion, Llama SPM, BERT WordPiece, BPE with all 64 reachable metadata-selected profiles / 99 aliases, Unigram, RWKV, PLaMo2/PLaMo3, explicit no-vocabulary mode, and exhaustive frozen Unicode/UTF-8 behavior. |
 | Model runtime | Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, MPT, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Gemma, Gemma2, Mamba and BERT Rust model graphs from typed weights; contexts, KV/recurrent state, transactions, adapters and state serialization. The GGUF facade loads dense Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, MPT, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Gemma, Gemma2, Mamba-1 and dense BERT. The distinct dense Llama/Gemma-1/Qwen2/Qwen3 NativeContext supports independent F32/F16 K/V, source CPU flash/AUTO resolution, actual configured workers and unified row maps within its documented model and cache limits. Explicit nonflash execution remains single-worker. Strict contexts account for owned state and retained checkpoints before mutation. |
 | Inference and applications | Pretrained GGUF generation and BERT embeddings, CLI, real-model HTTP/SSE and embedding endpoints, and 252 implemented frozen C API exports, including native NUMA initialization, persistent CPU threadpool attachment/detachment, canonical model saving and the all-parameter optimizer filter, context-attached sampler chains and sampled-output accessors, LoRA adapters, control vectors, native BERT encoding, model-file quantization, context performance/warmup/system information, and caller-owned FILE model/LoRA loading within documented cursor and ownership boundaries. |
-| Checkpoint conversion | Native dense Llama/Qwen2/Qwen3/GPT2/GPTNeoX/BLOOM/MPT/Falcon/StarCoder/StarCoder2/Phi2/Phi3/Gemma/Gemma2/BERT HF Safetensors to GGUF conversion, bounded sidecars and tensor working sets, source tokenizer/metadata behavior including the Qwen Split expression, Falcon punctuation and digit-triple stages, pinned NFC and class resolution, seven output type selections and complete-file publication. |
+| Checkpoint conversion | Native dense Llama/Qwen2/Qwen3/GPT2/GPTNeoX/BLOOM/MPT/Falcon/StarCoder/StarCoder2/Phi2/Phi3/Gemma/Gemma2/BERT HF Safetensors to GGUF conversion and the documented Mamba-1 subset, bounded sidecars and tensor working sets, source tokenizer/metadata behavior including the Qwen Split expression, Falcon punctuation and digit-triple stages, pinned NFC and class resolution, seven output type selections and complete-file publication. |
 | Devices | Persistent native Rust dense Llama/Qwen2/Qwen3 CUDA model execution, retained weights/KV/scratch and typed PTX kernels; generated OpenCL kernel execution and other backend foundations. Full architecture, format, scheduler, hardware and performance coverage remains open. |
 | Other imported functionality | Selected native media processing, samplers, chat formatters, separate raw-byte native GBNF and safe character grammar APIs, RPC/CBLAS/DSP utilities and Rust audit/packaging tools. |
 
 The [native saver contract](crates/ffi/MODEL_SAVE.md) covers the C API's admitted
-Llama and BERT owners, atomic publication and source quirks. In particular,
+Llama, Qwen2, Qwen3 and BERT owners, atomic publication and source quirks. In particular,
 the frozen BERT saver omits token embeddings and produces an unloadable file;
 Rust preserves those original bytes. Saving does not extend model admission.
 
@@ -267,11 +276,12 @@ Detailed support boundaries are in the crate READMEs and [PORT_STATUS.md](docs/P
 
 The 15 November continuation adds native MPT conversion and strict CPU
 generation, standalone `llama-tokenize`, native NUMA initialization,
-Qwen2/Qwen3 native C contexts and canonical model saving, plus 53 GGUF
-metadata and buffer-reader functions. The current inventory is **sixteen admitted
+Qwen2/Qwen3 native C contexts and canonical model saving, bounded Mamba-1 HF
+conversion, stable GNU scalar arithmetic, and 58 GGUF metadata, buffer and
+file/callback functions. The current inventory is **sixteen admitted
 CPU model families** and **252 of 255 frozen llama exports**, plus four diagnostic
-extensions, nine GGML CPU helpers and 53 GGUF helpers, for **318 exports** in
-the combined inventory. Three llama functions, eight additional GGUF
+extensions, nine GGML CPU helpers and 58 GGUF helpers, for **323 exports** in
+the combined inventory. Three llama functions, three GGUF tensor mutation
 functions and the broader interface semantics remain open. All twenty broad
 full-port gates remain open; the [current status](docs/PORT_STATUS.md) records
 the remaining scope.
@@ -305,16 +315,32 @@ The [Qwen saver evidence](evidence/2026-11-15/qwen-model-save/README.md) adds
 272 actual C cases across four Rust builds and 196,880,128 exact saved bytes.
 The [GGUF buffer contract](crates/ffi/GGUF_BUFFER.md) adds bounded buffer parsing
 and seven tensor descriptor queries, with 384 original requests per library.
-It does not yet allocate caller-visible GGML tensors or supply file/callback I/O.
+That component does not allocate caller-visible GGML tensors. The later
+[GGUF I/O contract](crates/ffi/GGUF_IO.md) adds five file/callback reader and
+writer exports. Its four native libraries pass 120 focused test invocations
+and 6,008 native requests, including 5,992 original main requests, eight
+invalid-callback cases and eight checked storage boundaries. Caller-visible
+GGML allocation and caller-backed tensor storage remain unsupported.
+
+The integration audit now admits 49 exact archive pins. The two GGUF I/O
+archives add 381 independently reviewed members to the historical inventory.
+These archive checks establish byte integrity and classification; executable
+component receipts retain their own source and artifact bindings.
 
 The [merged native acceptance](evidence/2026-11-15/merged-native-acceptance/README.md)
 binds the earlier `74cc3335` checkpoint to complete native debug/release matrices,
 actual C callers and MPT/BERT/Qwen pretrained comparisons. Those receipts precede
-the later GGUF buffer and Qwen saver commits, whose component proofs retain their
-own identities. The original [continuation integration evidence](evidence/2026-11-15/continuation-integration/README.md)
+the later GGUF buffer/I/O, Qwen saver, Mamba conversion and GNU math commits,
+whose component proofs retain their own identities. The original
+[continuation integration evidence](evidence/2026-11-15/continuation-integration/README.md)
 remains preserved. Hosted GNU CI at `74cc3335` exposed three exact-bit Gemma
-failures on Ubuntu 26.04; controlled math-provider diagnosis is in progress,
-and its original expectations remain unchanged.
+failures on Ubuntu 26.04. Controlled original-provider captures identified
+the arithmetic drift; the [GNU math component](docs/GNU_MATH_PROFILE.md)
+now passes 574 selected executions across MSVC and native/private GNU
+runtime profiles with unchanged reference values and numerical budgets.
+It preserves the recorded nearest-even, gradual-underflow arithmetic.
+A fresh merged-source run and hosted CI for the combined changes remain
+pending; component qualification does not replace either gate.
 
 The 14 November evening checkpoint preserves the newer Devbox commit 5c40584 and adds
 Gemma/Gemma2 graphs, compact application storage, their native HF converters,
