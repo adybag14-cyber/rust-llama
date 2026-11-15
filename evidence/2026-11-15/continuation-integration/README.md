@@ -42,3 +42,20 @@ All three attempts, their actual logs, input manifests and external drivers
 are retained. Python files have an inert .txt suffix and are provenance only;
 they are neither maintained product implementation nor runtime dependencies.
 No full-port or complete release gate is closed by these checks.
+
+## Additive MPT integration review
+
+The qualified MPT runtime commit 2ffde69ea5633423f7698a033eb72d2706275ce8
+is integrated as 4e794e8b29471d4e039a6e048433721d6806cf18. Its shared
+model/context/loader changes are additive; the newer Gemma native contexts
+and NUMA graph scopes remain intact.
+
+The qualified converter commit eb1cd8aff3b3628ef2350ab9608c8215ef50a38f
+was merged with the newer BERT converter in a separate worktree, producing
+9d1ca755d2ecde7bc24a5398442445e2d53f5ec4. The reviewed shared diff and
+32 static preservation checks are retained in mpt-merged-shared.diff.txt
+and mpt-merge-review.json; mpt-merge-commit.json binds the resulting commit.
+All twenty new MPT files retain their qualified bytes. BERT's profile-aware
+label normalization, classifier tensor rewrites, WordPiece provenance and
+pipeline behavior are preserved. These static checks are separate from the
+combined workspace and pretrained conversion-to-runtime acceptance.

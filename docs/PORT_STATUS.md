@@ -1,6 +1,6 @@
 # Current port status
 
-Updated 14 November 2026. The user objective remains a complete native Rust port of the frozen ZIP. **The full port is not complete.** This document records actual executable scope and the work still required. No overall completion percentage is assigned.
+Updated 15 November 2026. The user objective remains a complete native Rust port of the frozen ZIP. **The full port is not complete.** This document records actual executable scope and the work still required. No overall completion percentage is assigned.
 
 ## Source and product boundary
 
@@ -10,12 +10,80 @@ The product's maintained implementation is Rust. Frozen C/C++ reference builds, 
 
 The merged workspace has local path dependencies plus five exactly reviewed Rust registry packages for converter YAML parsing. Locked dependency acquisition precedes offline gates; the audit verifies the actual archives, extracted source, versions, features and licenses. Optional OS/driver/vendor interfaces remain named external boundaries. They do not import the original llama.cpp implementation. See `release/dependency-inventory.tsv`.
 
-## Current evening continuation - Gemma, BERT, native scheduling and hashing
+## Current continuation - MPT, NUMA and standalone tokenization
+
+The integration preserves the completed newer Devbox work through abf824e4,
+the standalone tokenizer and the native NUMA delta. The current executable
+inventory includes sixteen high-level CPU model families and 252 of 255
+frozen llama exports. Four diagnostic extensions and nine GGML CPU helpers
+are counted separately. The remaining frozen exports are
+`llama_model_init_from_user`, `llama_opt_init` and `llama_opt_epoch`.
+All twenty mandatory full-port gates remain open.
+
+* **MPT runtime:** native causal strict CPU execution supports fused QKV,
+  optional learned positions, ALiBi including non-power-of-two heads, QKV
+  clamp, Q/K affine normalization, optional biases, grouped KV, activation
+  scales and tied/separate output. Owned contexts preserve checkpoints,
+  fork/truncate, transactional cancellation and resource budgets. Each
+  debug/release native profile compares 48 executable synthetic variants,
+  915,148 exact F32 values and 573 greedy IDs; 15 additional cases exercise
+  malformed or unsupported admission. The pinned unchanged
+  hishab/titulm-mpt-1b-v1.0 F16 and Q8_0 models each compare 60 rows,
+  1,849,152 exact F32 values and 12 greedy IDs on MSVC and GNU. The original
+  Q8_0 continuations differ across hosts; Rust matches the corresponding
+  independently captured profile. MPT native C paged contexts, flash,
+  noncausal graphs and GPU execution remain unsupported. See
+  docs/mpt-inference-port.md and evidence/2026-11-14/mpt-inference.
+* **MPT conversion:** the frozen configuration/default/alias behavior,
+  nested and raw fallback paths, tensor mapping and GPT2-to-SentencePiece
+  vocabulary fallback are implemented in Rust. Each native host reproduces
+  183 independent outcomes: 126 exact complete files totaling 143,549,601
+  bytes and 57 source rejections, plus 630 alias queries. Three complete
+  F16/Q8_0/auto pretrained outputs total 6,697,121,952 exact bytes per host;
+  all checkpoint inputs are verified before and after. New MPT metadata
+  handling is merged additively with BERT's profile-aware label and
+  WordPiece behavior. See docs/MPT_HF_CONVERSION.md and
+  docs/mpt-conversion-validation.json.
+* **Standalone tokenization:** native local-input llama-tokenize preserves
+  original token IDs, pieces, counts, control flags, Windows narrow prompt
+  arguments and native stream behavior. Each host checks 130 original
+  outcomes in debug and release: 118 successes and 12 expected errors.
+  Windows includes six explicit ACP-1252 cases and 36 separate isolated
+  console observations with exact UTF-16 units, cursor and code-page state.
+  Input size is bounded and model loading is vocabulary-only. This does
+  not claim the complete shared CLI/downloader option surface. See
+  docs/TOKENIZE_CLI.md and evidence/2026-11-14/tokenize-cli.
+* **NUMA:** llama_numa_init and the separate ggml_numa_init/ggml_is_numa
+  helpers preserve native strategy initialization and affinity behavior.
+  Graph scopes coordinate with persistent worker scheduling, paused-pool
+  kickoff and nested calls. Both compiler profiles pass debug/release
+  units, strict Clippy and 200 total C cases across their four libraries.
+  GNU worker/caller affinity is exercised on the actual permitted CPUs
+  with a clearly simulated two-node topology; both physical hosts expose
+  one NUMA node. Physical multi-node performance and mapped-file placement
+  remain open. Windows retains the frozen no-op behavior. See
+  crates/ffi/NUMA.md and evidence/2026-11-14/numa.
+* **Integration integrity:** reviewed legacy compressed and raw evidence is
+  admitted only at exact paths with hard-coded complete-byte hashes.
+  All 25 archives and 823 regular members are independently checked, as
+  are 104 raw captures. The central fixture parser accepts Gemma's exact
+  three-column integrity-only schema without inventing provenance.
+  The focused successful run verifies 1,359 fixture files, 1,374
+  declarations and 42 manifests, with both preceding failed attempts
+  retained. These counts precede the newly merged MPT fixtures; final
+  merged workspace and native receipts have their own input bindings in
+  evidence/2026-11-15/continuation-integration.
+
+Component proofs above bind their own source and binary identities. They do
+not transfer earlier acceptance to later changed code. Final integration
+validation binds the actual combined inputs and executed artifacts.
+
+## 14 November evening continuation - Gemma, BERT, native scheduling and hashing
 
 This integration preserves the newer Devbox continuation commit
 5c40584a7d29243fc252e659879b29e536f67005 as an ancestor. Earlier raw evidence
-and source bindings remain unchanged. Fifteen high-level CPU families and
-251 frozen llama exports are implemented within their documented slices;
+and source bindings remain unchanged. At that checkpoint, fifteen high-level
+CPU families and 251 frozen llama exports had documented executable slices;
 all twenty mandatory full-port gates remain open.
 
 * **Gemma/Gemma2 runtime:** independent native synthetic graphs cover their

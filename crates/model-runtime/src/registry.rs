@@ -17,6 +17,7 @@ pub enum ExecutionSlice {
     BloomDenseF32,
     FalconDenseF32,
     GptNeoXDenseF32,
+    MptDenseF32,
     LlamaDenseF32,
     Mamba1F32,
     BertDenseF32,
@@ -119,7 +120,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "mpt",
         source_factory: Some("llama_model_mpt"),
         source_files: &["src/models/mpt.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::MptDenseF32),
     },
     Architecture {
         id: 11,

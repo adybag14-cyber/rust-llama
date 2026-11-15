@@ -12,6 +12,7 @@ This crate connects checked GGUF loading, native tokenizers and the Rust model r
 | `gpt2` | Native GGUF tokenizer metadata | Dense learned-position generation, biased affine LayerNorm and source GELU blocks; see [GPT-2](../../docs/GPT2_IMPLEMENTATION.md). |
 | `gptneox` | Native GGUF tokenizer metadata | Dense partial-NeoX-RoPE generation with the original parallel or sequential residual order; see [GPT-NeoX](../../docs/GPTNEOX_IMPLEMENTATION.md). |
 | `bloom` | Native BPE | Dense fused-QKV generation with affine input/final LayerNorm and ALiBi attention; see [BLOOM](../../docs/bloom-inference.md). |
+| `mpt` | Native GGUF tokenizer metadata | Dense strict causal generation with optional learned positions, ALiBi, fused QKV clamp, Q/K affine normalization, optional biases and grouped KV; F32 state. See [MPT](../../docs/mpt-inference-port.md). |
 | `falcon` | Native GGUF tokenizer metadata | Dense generation, shared/separate affine attention/FFN norms, fused QKV, full-head NeoX RoPE without scaling, parallel GELU FFN, tied/untied output and F32 KV state. |
 | `starcoder` | Native GGUF tokenizer metadata | Dense learned-position generation with fused biased QKV, affine LayerNorm, sequential biased GELU and tied/untied output. |
 | `starcoder2` | Native GGUF tokenizer metadata | Dense full-head NeoX RoPE generation with separate/fused QKV, source bias precedence, affine LayerNorm and sequential biased GELU. |

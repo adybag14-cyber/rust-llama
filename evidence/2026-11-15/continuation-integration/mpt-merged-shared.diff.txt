@@ -1,0 +1,395 @@
+diff --git a/.gitattributes b/.gitattributes
+index b5b8c9e0..2c519b1e 100644
+--- a/.gitattributes
++++ b/.gitattributes
+@@ -8,3 +8,4 @@ crates/model-quant/tests/fixtures/inputs/*.gguf binary
+ crates/model-quant/tests/fixtures/cli/files.bin binary
+ crates/convert/tests/fixtures/starcoder-conversion/pipeline.bin binary
+ crates/convert/tests/fixtures/phi-conversion/pipeline.bin binary
++crates/convert/tests/fixtures/mpt-conversion/pipeline.bin binary
+diff --git a/crates/convert/README.md b/crates/convert/README.md
+index 9d689e89..24eafbae 100644
+--- a/crates/convert/README.md
++++ b/crates/convert/README.md
+@@ -1,6 +1,6 @@
+ # Native dense HF to GGUF conversion
+ 
+-`llama-convert` converts local Hugging Face dense Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Gemma, Gemma2 and BERT Safetensors checkpoints into the frozen converter's GGUF bytes. The library owns and bounds its inputs, plans the output before publication, and streams one output tensor at a time. The `convert-hf-to-gguf` binary exposes this implemented path.
++`llama-convert` converts local Hugging Face dense Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Gemma, Gemma2, BERT and MPT Safetensors checkpoints into the frozen converter's GGUF bytes. The library owns and bounds its inputs, plans the output before publication, and streams one output tensor at a time. The `convert-hf-to-gguf` binary exposes this implemented path.
+ 
+ The authority is the user-provided llama.cpp archive with SHA-256
+ `2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122`.
+@@ -31,7 +31,7 @@ convert-hf-to-gguf /path/to/model --outtype f16 --dry-run
+ 
+ | Area | Implemented behavior |
+ | --- | --- |
+-| Architecture | `LlamaForCausalLM`, `LLaMAForCausalLM`, `LlamaModel`, `Qwen2ForCausalLM`, `Qwen2Model`, `Qwen3ForCausalLM`, `Qwen3Model`, `GPT2LMHeadModel`, `GPTNeoXForCausalLM`, `BloomForCausalLM`, `BloomModel`, `FalconForCausalLM` and `RWForCausalLM`; `GPTBigCodeForCausalLM` and `Starcoder2ForCausalLM`; `PhiForCausalLM`, `Phi3ForCausalLM` and the `Phi4ForCausalLMV` text path; `GemmaForCausalLM` and `Gemma2ForCausalLM`; `BertModel`, `BertForMaskedLM` and `BertForSequenceClassification`; dense text checkpoints |
++| Architecture | `LlamaForCausalLM`, `LLaMAForCausalLM`, `LlamaModel`, `Qwen2ForCausalLM`, `Qwen2Model`, `Qwen3ForCausalLM`, `Qwen3Model`, `GPT2LMHeadModel`, `GPTNeoXForCausalLM`, `BloomForCausalLM`, `BloomModel`, `FalconForCausalLM` and `RWForCausalLM`; `GPTBigCodeForCausalLM` and `Starcoder2ForCausalLM`; `PhiForCausalLM`, `Phi3ForCausalLM` and the `Phi4ForCausalLMV` text path; `GemmaForCausalLM`, `Gemma2ForCausalLM` and `MPTForCausalLM`; `BertModel`, `BertForMaskedLM` and `BertForSequenceClassification`; dense text checkpoints |
+ | Inputs | Local Safetensors files and indexed shards selected by the frozen prefix/index/global-name rules, with retained file owners and bounded JSON parsing |
+ | Output | Little-endian GGUF; `auto`, F32, F16, BF16, Q8_0, TQ1_0 and TQ2_0; source shape-dependent F16 fallback |
+ | Tensor mapping | Frozen architecture-specific aliases, filtering and insertion order; Llama Q/K row permutation, Qwen unpermuted rows, Qwen3 Q/K norm tensors, GPT-2 Conv1D transposes, NeoX/BLOOM fused-QKV reordering, grouped Falcon QKV reordering, BLOOM name normalization, Gemma/Gemma2 norm offsets, BERT head/alias filtering, and compatible QKV fusion including biases |
+@@ -51,7 +51,7 @@ A non-null sidecar tokenizer class takes precedence. An absent/null class uses t
+ 
+ ## Deliberate boundaries
+ 
+-These are fourteen dense architecture conversion paths in the larger port. Other architecture families, mixture-of-experts conversion, multimodal projectors, adapters, PyTorch pickle input, remote model acquisition, source prequantization layouts, big-endian output, output sharding, executable remote tokenizer code, and general upstream CLI option compatibility remain outside this crate's admitted path. The converter rejects these when selected; completion of this crate does not close the project's full conversion or release gates.
++These dense architecture conversion paths are part of the larger port. Other architecture families, mixture-of-experts conversion, multimodal projectors, adapters, PyTorch pickle input, remote model acquisition, source prequantization layouts, big-endian output, output sharding, executable remote tokenizer code, and general upstream CLI option compatibility remain outside this crate's admitted path. The converter rejects these when selected; completion of this crate does not close the project's full conversion or release gates.
+ 
+ Qwen HybridDNA tokenizers, InternS1 specialized vocabulary, reranker head extraction, the `linear.weight` embedding projection rewrite, Qwen mixture-of-experts and recurrent/Next/MTP variants remain outside the admitted dense path. Nested wrapper architectures retain their origin when checking these boundaries; a Qwen3 text config does not silently erase a reranker or InternS1 origin. Supported sentence-transformer sidecars select mean, CLS or last-token pooling with the frozen precedence. Conversion support for this metadata does not establish an embedding or reranking inference implementation.
+ 
+@@ -75,6 +75,8 @@ Gemma and Gemma2 preserve their separate metadata overrides, retained-half norm
+ 
+ BERT preserves noncausal metadata, token types, absolute positions, source classifier-label rules, head filtering and sentence-transformer pooling metadata. Its bounded WordPiece path reproduces native normalization, pretokenization, greedy segmentation, added tokens and decoding, including ordinary local `vocab.txt` construction. The complete-file corpus and unchanged BGE checkpoint conversion plus exact embedding acceptance are in [BERT_HF_CONVERSION.md](../../docs/BERT_HF_CONVERSION.md). Other BERT subclasses remain outside this admitted path.
+ 
++MPT preserves its fixed metadata override, original fused-QKV orientation, normalized versus raw attention settings, and GPT2-to-SentencePiece vocabulary fallback. The fallback forces the source special-token IDs and cannot bypass resource limits. Its complete original corpus, unchanged pretrained checkpoint and source activation-scale rejection are documented in [MPT_HF_CONVERSION.md](../../docs/MPT_HF_CONVERSION.md).
++
+ ## Source-build profiles
+ 
+ The output profile records the frozen dependency behavior; it does not inspect installed Python packages.
+@@ -105,7 +107,7 @@ Defaults are explicit and configurable through `Limits`:
+ | Parsed protobuf fields | 4,000,000 |
+ | Tokenizer work operations | 64,000,000 |
+ | Transformer layers | 512 |
+-| Nested BLOOM/Falcon/StarCoder/Gemma/BERT dimension-metadata arrays | 64 levels (fixed ingestion bound) |
++| Nested BLOOM/Falcon/StarCoder/Gemma/BERT/MPT dimension-metadata arrays | 64 levels (fixed ingestion bound) |
+ 
+ Checkpoint headers, cumulative JSON nodes/text, path work, YAML events/depth/aliases, and GGUF metadata have additional independently configured limits. Size arithmetic is checked and heap reservation is fallible. Input tensors, prepared components, permutations and joined QKV buffers are charged before allocation. The working budget is conservative and cumulative for one output tensor; freeing an intermediate buffer does not refund its charge. It is not a process RSS, allocator, OS cache, wall-clock or total-file-system budget.
+ 
+@@ -143,6 +145,7 @@ Ordinary `cargo test -p llama-convert --offline --locked` exercises the bundled
+ | Complete GPT-2/GPT-NeoX converter | 101 cases per native host: 77 accepted files totaling 143,810,730 exact bytes and 24 source rejections |
+ | Complete BERT converter | 267 cases per native host: 173 accepted files totaling 112,964,056 exact bytes, 94 source rejections and 1,572 tensor-map queries; saved JSON and ordinary `vocab.txt` construction |
+ | BERT WordPiece primitives / class | Every 1,112,064 Unicode scalar in five normalization modes, 9,840 contextual normalization requests, 61 backend configurations and 83 HF class configurations; 6,764 successful encoding requests plus independent decoding cases |
++| Complete MPT converter | 183 cases per native host: 126 accepted complete files totaling 143,549,601 exact bytes, 57 source rejections and 630 tensor-map queries; synthetic weights with GPT-2 BPE or synthetic SentencePiece data |
+ | Complete Gemma/Gemma2 converter | 421 cases per native host: 339 accepted complete files totaling 45,474,704 exact bytes, 82 source rejections and 1,334 tensor-map queries; synthetic weights plus unchanged public Gemma tokenizer data |
+ | Complete Phi-2/Phi-3 converter | 220 cases per native host: 168 accepted files totaling 143,520,895 exact bytes, 52 source rejections and 1,332 tensor-map queries; synthetic weights and official sidecars |
+ | Complete StarCoder/StarCoder2 converter | 194 cases per native host: 163 accepted files totaling 357,723,535 exact bytes, 31 original rejections and 1,248 tensor-map lookups; synthetic weights and official sidecars |
+@@ -181,8 +184,10 @@ The separate Phi ignored test uses the unchanged official microsoft/phi-2 checkp
+ 
+ The separate BERT ignored tests use unchanged official `BAAI/bge-small-en-v1.5` at revision `5c38ec7c405ec4b44b94cc5a9bb96e735b38267a`. The source input directory must be named `public-bge-checkpoint`, because the original derives its generated model name from the basename. Set `LLAMA_TEST_BERT_HF` to that input and `LLAMA_TEST_BERT_HF_OUTPUT` to a fresh output directory. The conversion test checks all pinned files and three complete F16/Q8_0/auto outputs totaling 171,854,080 bytes. Set `LLAMA_TEST_CONVERTED_BERT` to the resulting F16 file for the exact embedding test: 13,056 F32 values, 25 token vectors and nine pooled vectors against the independent native runtime. Run the two `bert_pretrained` ignored tests individually, conversion first; [BERT_HF_CONVERSION.md](../../docs/BERT_HF_CONVERSION.md) gives the commands. The `llama-inference` edge is a workspace dev dependency used only by that acceptance test.
+ 
++The separate MPT ignored test uses the unchanged hishab/titulm-mpt-1b-v1.0 checkpoint at revision f12166bd26a3097ef84c606b2e79827674d53869. Set LLAMA_TEST_MPT_HF to its pinned checkpoint directory and LLAMA_TEST_MPT_OUTPUT_ROOT to a fresh output root. The mpt_pretrained test verifies all seven input hashes before and after conversion and three complete F16/Q8_0/auto files, totaling 6,697,121,952 bytes per native profile. The model card declares Apache-2.0; no repository Python code is downloaded or executed.
++
+ Numerical checks compare exact bytes and F32 words, including signs and payloads of NaNs where the captured profile defines them. No approximate self-generated expected outputs replace the original references.
+ 
+ ## Attribution
+ 
+-Retain [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [METADATA_NOTICES.md](METADATA_NOTICES.md) [ROPE_NOTICES.md](ROPE_NOTICES.md) [BLOOM_NOTICES.md](BLOOM_NOTICES.md) [FALCON_NOTICES.md](FALCON_NOTICES.md) [STARCODER_NOTICES.md](STARCODER_NOTICES.md) [PHI_NOTICES.md](PHI_NOTICES.md) [GEMMA_NOTICES.md](GEMMA_NOTICES.md) and [BERT_NOTICES.md](BERT_NOTICES.md). The reviewed YAML dependency cohort, archive/source hashes, resolved features and complete license texts live under `docs/dependencies` and `release/reviewed-dependencies.json`. The dependency audit rejects unreviewed identities, source replacement, feature drift, source-cache changes, native links and build scripts.
++Retain [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [METADATA_NOTICES.md](METADATA_NOTICES.md) [ROPE_NOTICES.md](ROPE_NOTICES.md) [BLOOM_NOTICES.md](BLOOM_NOTICES.md) [FALCON_NOTICES.md](FALCON_NOTICES.md) [STARCODER_NOTICES.md](STARCODER_NOTICES.md) [PHI_NOTICES.md](PHI_NOTICES.md) [GEMMA_NOTICES.md](GEMMA_NOTICES.md) [BERT_NOTICES.md](BERT_NOTICES.md) and [MPT_NOTICES.md](MPT_NOTICES.md). The reviewed YAML dependency cohort, archive/source hashes, resolved features and complete license texts live under `docs/dependencies` and `release/reviewed-dependencies.json`. The dependency audit rejects unreviewed identities, source replacement, feature drift, source-cache changes, native links and build scripts.
+diff --git a/crates/convert/src/bin/convert-hf-to-gguf.rs b/crates/convert/src/bin/convert-hf-to-gguf.rs
+index 9a71f0a5..64cc8591 100644
+--- a/crates/convert/src/bin/convert-hf-to-gguf.rs
++++ b/crates/convert/src/bin/convert-hf-to-gguf.rs
+@@ -3,7 +3,7 @@ use std::ffi::OsString;
+ use std::path::PathBuf;
+ 
+ const HELP: &str =
+-    "Convert a supported dense Hugging Face Llama, Qwen, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Gemma, Gemma2 or BERT Safetensors directory to GGUF.
++    "Convert a supported dense Hugging Face Llama, Qwen, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Gemma, Gemma2, BERT or MPT Safetensors directory to GGUF.
+ 
+ Usage: convert-hf-to-gguf [OPTIONS] MODEL_DIRECTORY
+ 
+@@ -23,7 +23,7 @@ Options:
+ 
+ The admitted architectures are LlamaForCausalLM, LLaMAForCausalLM, LlamaModel,
+ Qwen2ForCausalLM, Qwen2Model, Qwen3ForCausalLM, Qwen3Model, GPT2LMHeadModel
+-GPTNeoXForCausalLM, BloomForCausalLM, BloomModel, FalconForCausalLM, RWForCausalLM,\nGPTBigCodeForCausalLM, Starcoder2ForCausalLM, PhiForCausalLM, Phi3ForCausalLM\nthe Phi4ForCausalLMV text path, GemmaForCausalLM, Gemma2ForCausalLM,\nBertModel, BertForMaskedLM and BertForSequenceClassification.
++GPTNeoXForCausalLM, BloomForCausalLM, BloomModel, FalconForCausalLM, RWForCausalLM,\nGPTBigCodeForCausalLM, Starcoder2ForCausalLM, PhiForCausalLM, Phi3ForCausalLM\nthe Phi4ForCausalLMV text path, GemmaForCausalLM, Gemma2ForCausalLM,\nBertModel, BertForMaskedLM, BertForSequenceClassification and MPTForCausalLM.
+ See crates/convert/README.md for tokenizer, dtype and conversion boundaries.
+ Other upstream converters and options remain explicit unsupported work.
+ ";
+diff --git a/crates/convert/src/config.rs b/crates/convert/src/config.rs
+index f3534f80..909cd925 100644
+--- a/crates/convert/src/config.rs
++++ b/crates/convert/src/config.rs
+@@ -24,6 +24,7 @@ pub(crate) enum Architecture {
+     Gemma,
+     Gemma2,
+     Bert,
++    Mpt,
+ }
+ impl Architecture {
+     pub fn name(self) -> &'static str {
+@@ -42,6 +43,7 @@ impl Architecture {
+             Self::Gemma => "gemma",
+             Self::Gemma2 => "gemma2",
+             Self::Bert => "bert",
++            Self::Mpt => "mpt",
+         }
+     }
+     pub fn tensor_names(self) -> &'static [crate::frozen::TensorName] {
+@@ -60,6 +62,7 @@ impl Architecture {
+             Self::Gemma => crate::gemma_tables::GEMMA_TENSOR_NAMES,
+             Self::Gemma2 => crate::gemma_tables::GEMMA2_TENSOR_NAMES,
+             Self::Bert => crate::bert_tables::BERT_TENSOR_NAMES,
++            Self::Mpt => crate::mpt_tables::MPT_TENSOR_NAMES,
+         }
+     }
+ }
+@@ -126,6 +129,7 @@ impl Config {
+                     | "gemma"
+                     | "gemma2"
+                     | "bert"
++                    | "mpt"
+             ) && AUTO_CONFIG_PATTERNS.contains(&name)
+         }) {
+             return Err(Error::Unsupported(
+@@ -149,6 +153,7 @@ impl Config {
+                     | "gemma"
+                     | "gemma2"
+                     | "bert"
++                    | "mpt"
+             )
+         );
+         let mut head = None;
+@@ -194,6 +199,7 @@ impl Config {
+                         Some("gemma") => crate::gemma_tables::GEMMA_DEFAULTS,
+                         Some("gemma2") => crate::gemma_tables::GEMMA2_DEFAULTS,
+                         Some("bert") => crate::bert_tables::BERT_DEFAULTS,
++                        Some("mpt") => crate::mpt_tables::MPT_DEFAULTS,
+                         _ => LLAMA_DEFAULTS,
+                     }
+                     .as_bytes(),
+@@ -258,6 +264,7 @@ impl Config {
+             "GemmaForCausalLM" => Architecture::Gemma,
+             "Gemma2ForCausalLM" => Architecture::Gemma2,
+             "BertModel" | "BertForMaskedLM" | "BertForSequenceClassification" => Architecture::Bert,
++            "MPTForCausalLM" => Architecture::Mpt,
+             "PhiForCausalLM" => Architecture::Phi2,
+             "Phi3ForCausalLM" | "Phi4ForCausalLMV" => Architecture::Phi3,
+             _ => {
+@@ -318,7 +325,7 @@ impl Config {
+             Some("gemma" | "gemma2") => Ok("GemmaTokenizerFast"),
+             Some("bert") => Ok("BertTokenizerFast"),
+             Some("gpt2" | "gpt_bigcode" | "starcoder2") => Ok("GPT2TokenizerFast"),
+-            Some("gpt_neox") => Ok("GPTNeoXTokenizerFast"),
++            Some("gpt_neox" | "mpt") => Ok("GPTNeoXTokenizerFast"),
+             Some("bloom") => Ok("BloomTokenizerFast"),
+             Some("falcon") => Ok("PreTrainedTokenizerFast"),
+             _ => Err(Error::Unsupported("AutoTokenizer root configuration class")),
+@@ -333,6 +340,18 @@ impl Config {
+             .as_str()
+     }
+     fn root_value(&self, key: &str) -> Option<&Json> {
++        if self.root_value_model_type() == Some("mpt") {
++            let alias = match key {
++                "d_model" => Some("hidden_size"),
++                "n_heads" => Some("num_attention_heads"),
++                "n_layers" => Some("num_hidden_layers"),
++                "hidden_size" | "num_attention_heads" | "num_hidden_layers" => return None,
++                _ => None,
++            };
++            if let Some(value) = alias.and_then(|name| self.root().get(name)) {
++                return Some(value);
++            }
++        }
+         if self.root_value_model_type() == Some("falcon") {
+             // FalconConfig consumes n_embed but retains the legacy head/layer
+             // keys as independent attributes. None KV heads resolve to the
+@@ -443,6 +462,20 @@ impl Config {
+             .and_then(|o| o.get(key))
+             .or_else(|| self.root_value(key)))
+     }
++    pub fn mpt_attention(&self, key: &str) -> Result<Option<&Json>> {
++        if let Some(value) = self.nested()?.and_then(|nested| nested.get("attn_config")) {
++            return crate::mpt::attention(Some(value), None, key);
++        }
++        let defaults = if self.root_value_model_type() == Some("mpt") {
++            self.defaults
++                .as_ref()
++                .and_then(Json::as_object)
++                .and_then(|v| v.get("attn_config"))
++        } else {
++            None
++        };
++        crate::mpt::attention(self.root().get("attn_config"), defaults, key)
++    }
+     pub fn find(&self, names: &[&str]) -> Result<Option<&Json>> {
+         for name in names {
+             if let Some(value) = self.get(name)? {
+@@ -500,6 +533,9 @@ impl Config {
+         })
+     }
+     pub fn metadata(&self, out: &mut Metadata, output: OutputType) -> Result<()> {
++        if self.family == Architecture::Mpt {
++            return crate::mpt::metadata(self, out);
++        }
+         if matches!(self.family, Architecture::Gemma | Architecture::Gemma2) {
+             return crate::gemma::metadata(self, out, output);
+         }
+@@ -790,6 +826,9 @@ fn auto_config_valid(
+     {
+         return false;
+     }
++    if selected == Some("mpt") {
++        return crate::mpt::valid_auto_config(root);
++    }
+     if matches!(selected, Some("gemma" | "gemma2")) {
+         return crate::gemma::valid_auto_config(root, selected == Some("gemma2"));
+     }
+diff --git a/crates/convert/src/hf_bpe.rs b/crates/convert/src/hf_bpe.rs
+index 75482cff..453a8fff 100644
+--- a/crates/convert/src/hf_bpe.rs
++++ b/crates/convert/src/hf_bpe.rs
+@@ -492,6 +492,7 @@ pub(crate) fn write(
+             | crate::config::Architecture::Phi2
+             | crate::config::Architecture::Phi3
+             | crate::config::Architecture::Bert
++            | crate::config::Architecture::Mpt
+     );
+     // These source subclasses directly use the GPT2 vocabulary routine,
+     // whose native Tokenizers deserializer admits legacy untagged BPE.
+diff --git a/crates/convert/src/lib.rs b/crates/convert/src/lib.rs
+index 32739031..915a3d9f 100644
+--- a/crates/convert/src/lib.rs
++++ b/crates/convert/src/lib.rs
+@@ -1,4 +1,4 @@
+-//! Bounded native conversion of dense Hugging Face Llama, Qwen, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Gemma and Gemma2 checkpoints.
++//! Bounded native conversion of dense Hugging Face Llama, Qwen, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Gemma, Gemma2, BERT and MPT checkpoints.
+ //! The frozen Python converter remains an external comparison oracle only.
+ #![deny(unsafe_code)]
+ 
+@@ -25,6 +25,8 @@ mod hf_unicode;
+ mod hf_wordpiece;
+ mod hf_wordpiece_data;
+ mod model_card;
++mod mpt;
++mod mpt_tables;
+ mod names;
+ mod phi;
+ mod phi_tables;
+diff --git a/crates/convert/src/tensors.rs b/crates/convert/src/tensors.rs
+index 4a0b8c4f..88c5f1fa 100644
+--- a/crates/convert/src/tensors.rs
++++ b/crates/convert/src/tensors.rs
+@@ -1010,3 +1010,36 @@ mod bert_alias_reference {
+         }
+     }
+ }
++
++#[cfg(test)]
++mod mpt_alias_reference {
++    use super::map_name;
++    use crate::util::{JsonBudget, integer, object, text};
++    use llama_checkpoint::Value as Json;
++
++    #[test]
++    fn frozen_mpt_alias_lookup() {
++        let root = JsonBudget::new(llama_checkpoint::Limits::default())
++            .parse(include_bytes!(
++                "../tests/fixtures/mpt-conversion/aliases.json"
++            ))
++            .unwrap();
++        let root = object(&root).unwrap();
++        let families = root.get("families").unwrap().as_array().unwrap();
++        assert_eq!(families.len(), 1);
++        let family = object(&families[0]).unwrap();
++        assert_eq!(text(family.get("architecture").unwrap()).unwrap(), "mpt");
++        let layers = integer(family.get("layers").unwrap()).unwrap() as usize;
++        let cases = family.get("cases").unwrap().as_array().unwrap();
++        for case in cases {
++            let row = object(case).unwrap();
++            let name = text(row.get("name").unwrap()).unwrap();
++            let actual = map_name(name, layers, crate::mpt_tables::MPT_TENSOR_NAMES).unwrap();
++            match row.get("result").unwrap() {
++                Json::Null => assert!(actual.is_none(), "{name}"),
++                expected => assert_eq!(actual.unwrap().name, text(expected).unwrap(), "{name}"),
++            }
++        }
++        assert_eq!(cases.len(), 630);
++    }
++}
+diff --git a/crates/convert/src/vocab.rs b/crates/convert/src/vocab.rs
+index ddf23823..487131a6 100644
+--- a/crates/convert/src/vocab.rs
++++ b/crates/convert/src/vocab.rs
+@@ -145,7 +145,10 @@ fn sentencepiece_vocab(
+     let _source_special_getters = parsed.special_ids;
+     let phi3 = config.family == Architecture::Phi3;
+     let configured_size = config.find(&["vocab_size_per_layer_input", "vocab_size"])?;
+-    let negative_size = if matches!(config.family, Architecture::Gemma | Architecture::Gemma2) {
++    let negative_size = if matches!(
++        config.family,
++        Architecture::Gemma | Architecture::Gemma2 | Architecture::Mpt
++    ) {
+         configured_size
+             .filter(|v| truth(v))
+             .map(integer)
+@@ -382,6 +385,9 @@ pub(crate) fn write(
+     profile: SourceProfile,
+ ) -> Result<()> {
+     let mut files = Files::load(source, budget)?;
++    if config.family == Architecture::Mpt {
++        return write_mpt(&files, source, config, budget, out, limits, profile);
++    }
+     let serialized_tokenizer = files.tokenizer.is_some();
+     crate::bert::fill_tokenizer(source, &mut files, config, budget, limits)?;
+     if files.tokenizer.is_none() && source.read_optional("tekken.json")?.is_some() {
+@@ -522,3 +528,68 @@ pub(crate) fn write(
+     }
+     Ok(())
+ }
++
++// MPT tries the entire GPT2 vocabulary routine, including special-token
++// metadata, before falling back to SEA-LION's SentencePiece configuration.
++// Preserve fields already emitted by an unsuccessful first attempt.
++fn write_mpt(
++    files: &Files,
++    source: &mut SourceDirectory,
++    config: &Config,
++    budget: &mut JsonBudget,
++    out: &mut Metadata,
++    limits: &Limits,
++    profile: SourceProfile,
++) -> Result<()> {
++    let gpt2 = crate::hf_bpe::write(files, source, config, budget, out, limits, profile).and_then(
++        |(bound, load_merges)| {
++            special::write(
++                source,
++                config.root(),
++                files.tokenizer.as_ref(),
++                files.config.as_ref(),
++                budget,
++                out,
++                special::SpecialOptions {
++                    bound,
++                    load_merges,
++                    types: special::DEFAULT_TYPES,
++                    defaults: &[],
++                    profile,
++                },
++            )
++        },
++    );
++    match gpt2 {
++        Ok(()) => return Ok(()),
++        // A fallback must not bypass a declared resource budget.
++        Err(error @ (Error::Limit(_) | Error::Checkpoint(llama_checkpoint::Error::Limit(_)))) => {
++            return Err(error);
++        }
++        Err(_) => {}
++    }
++    let raw = source
++        .read_optional("tokenizer.model")?
++        .ok_or(Error::Invalid("MPT fallback tokenizer.model is absent"))?;
++    let size = sentencepiece_vocab(raw, files, config, out, limits, profile)?;
++    special::write(
++        source,
++        config.root(),
++        files.tokenizer.as_ref(),
++        files.config.as_ref(),
++        budget,
++        out,
++        special::SpecialOptions {
++            bound: Some(size),
++            load_merges: false,
++            types: special::DEFAULT_TYPES,
++            defaults: &[],
++            profile,
++        },
++    )?;
++    out.boolean("tokenizer.ggml.add_bos_token", false)?;
++    out.uint("tokenizer.ggml.padding_token_id", 3)?;
++    out.uint("tokenizer.ggml.eos_token_id", 1)?;
++    out.uint("tokenizer.ggml.unknown_token_id", 0)?;
++    Ok(())
++}
