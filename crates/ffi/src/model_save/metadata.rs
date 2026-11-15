@@ -1,5 +1,5 @@
 //! Canonical saver setters, translated from frozen src/llama-model-saver.cpp.
-//! Defaults come from llama-hparams.h and the base + Llama/BERT hparam loaders.
+//! Defaults come from llama-hparams.h and the base + architecture hparam loaders.
 //! Unrecognized input metadata is intentionally not copied into the saved model.
 use crate::Result;
 use llama_gguf::{GgufSet, RawValue as V};
@@ -119,7 +119,7 @@ pub(super) fn build(files: &GgufSet, tokenizer: &Tokenizer, arch: &str) -> Resul
         .unwrap_or(b"linear")
         .to_vec();
     if !matches!(scaling_type.as_slice(), b"none" | b"linear") {
-        return Err("model saver only has resolved dense Llama/BERT RoPE hparams".into());
+        return Err("model saver only has resolved none/linear RoPE hparams".into());
     }
     let factor = if get("rope.scaling.factor").is_some() {
         f("rope.scaling.factor", 0.0)?
@@ -247,7 +247,7 @@ pub(super) fn build(files: &GgufSet, tokenizer: &Tokenizer, arch: &str) -> Resul
         );
         add(
             "attention.layer_norm_rms_epsilon",
-            V::F32(if arch == "llama" {
+            V::F32(if matches!(arch, "llama" | "qwen2" | "qwen3") {
                 f("attention.layer_norm_rms_epsilon", 0.0)?
             } else {
                 0.0

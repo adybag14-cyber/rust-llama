@@ -1,8 +1,8 @@
 # Native model saving and the all-parameter filter
 
 The library exports the frozen signatures of `llama_model_save_to_file` and
-`llama_opt_param_filter_all`. The saver supports fully loaded dense Llama and
-BERT models already admitted by the C API. Its implementation is native Rust:
+`llama_opt_param_filter_all`. The saver supports fully loaded dense Llama, BERT, Qwen2 and Qwen3
+models already admitted by the C API. Its implementation is native Rust:
 the loaded model owns the export metadata and tensor encodings, and the saver
 streams those weights into a canonical GGUF file.
 
@@ -16,7 +16,8 @@ abort in the original; Rust reports a checked error without changing the destina
 
 The reference is the frozen `src/llama-model-saver.cpp`, with defaults resolved
 from `llama-hparams.h`, `llama-model.cpp`, `llama-model-loader.cpp`,
-`models/llama.cpp`, `models/bert.cpp` and `llama-vocab.cpp`. Its source archive
+`models/llama.cpp`, `models/bert.cpp`, `models/qwen2.cpp`, `models/qwen3.cpp`
+and `llama-vocab.cpp`. Its source archive
 SHA-256 is `2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122`.
 
 The saver reconstructs ordered, typed metadata from resolved hyperparameters and
@@ -35,7 +36,12 @@ with output norm followed by the shared token embedding. Optional loaded biases
 and the single shared `rope_freqs.weight` tensor retain the source positions.
 BERT writes its loaded type/position embeddings, embedding normalization,
 classifier and layer tensors, with the source token-embedding omission above.
-Trailing unit dimensions use GGML's canonical rank.
+Qwen2 and Qwen3 retain the same tied-output distinction. Their layer tensors
+follow the frozen struct order: attention norm, Qwen3 query/key norms, separate
+query/key/value projections, attention output projection, fused QKV projection,
+optional attention biases, then feed-forward norm and gate/down/up projections.
+A Qwen2 output bias follows its output projection. Trailing unit dimensions use
+GGML's canonical rank.
 
 F32 matrices and vectors serialize their exact owned floating-point bits. Packed
 F16, BF16 and admitted quantized matrices serialize their owned encoded bytes.
@@ -79,8 +85,8 @@ Saving does not expand model-loading admission. In particular:
 - Active per-tensor backend precision policies are rejected: the scalar model
   does not own the original backend's pointer-ordered precision map. Inactive
   or unmatched policy entries do not create exported tensor extras.
-- Only resolved none/linear RoPE metadata for admitted dense Llama/BERT models
-  is covered. Other architectures, training state, external foreign GGUF C
+- Only resolved none/linear RoPE metadata for admitted dense Llama, BERT,
+  Qwen2 and Qwen3 models is covered. Other architectures, training state, external foreign GGUF C
   objects and unowned backend tensor storage are outside this saver.
 
 ## Independent evidence and regression checks
@@ -149,6 +155,78 @@ The final external receipts are `validation-final/report.json`,
 `e5fc40a4a987670efef25f47895fd4d8230073ae1e8e4d383ebb97e1bef96d54`.
 The fixture integrity manifest covers all 45 added fixture files and their
 1,512,105 bytes without changing original captures or line endings.
+
+## Qwen canonical saving on 2026-11-15
+
+The additional corpus at `fixtures/ffi/qwen-model-save/reference.json` contains
+all 64 admitted unique models from the independent Qwen native C corpus and
+four pooling-default controls. It covers tied and untied outputs, separate and
+fused QKV, every partial bias combination, fused biases, Qwen2 output bias,
+independent Qwen3 head widths, F16/BF16 and packed quantized matrices, inactive
+low-precision partial biases, split files and nondefault RoPE base.
+
+The frozen enum loader resolves an omitted pooling key to UNSPECIFIED. Its
+saver emits that value as UINT32_MAX, so the Qwen causal loaders accept this
+sentinel in addition to absent and explicit UINT32 zero. The four added original
+controls exercise explicit zero and UINT32_MAX for each architecture. Incorrect
+GGUF types and actual nonzero pooling modes remain rejected. This narrow
+admission change allows the source's own canonical outputs to reload.
+
+The original MSVC and GNU libraries each saved, reloaded and saved all 68 models.
+Their complete first and second files match across platforms: 24,610,016 bytes
+for each save pass per platform. The first and second expectations remain
+separate. `expected.bin` deduplicates identical complete files by checked bytes;
+`control-inputs.bin` stores the four derived inputs. Existing independently
+hashed Qwen input slices are reused. The fixture integrity manifest is
+`docs/qwen-model-save-fixture-manifest.tsv`.
+
+The source archive and all 4,082 source files in each reference tree were checked
+before and after capture. The mirror also contains ten pre-existing Python
+bytecode cache files; their exact paths, sizes and hashes are separately pinned.
+The C caller does not import or execute those cache files. The original-v1
+preflight failure remains preserved; original-v2 is the accepted capture.
+
+The external workspace is
+`C:/Users/adyba/rust-llama-reference/qwen-save-20261115`.
+`qwen-save-reference-v2.py` SHA-256
+`308e63e81669efde7fe4fd851089f975e1aa8e3e7871080067b6b832c3d4d8bc`
+uses the unchanged qualified C caller. The accepted capture report is
+`original-v2/report.json`, SHA-256
+`a117088f9b2ac08e91627a35799ec31bea71adc45bc2fb4fc377d04ce19b7e4d`.
+The external validation driver runs the Rust debug and release libraries on
+both hosts against these existing bytes, without recapturing expectations.
+
+Rust qualification passed on Windows MSVC and Linux GNU, with debug and release
+builds on each host. Formatting and Clippy with warnings denied passed on both
+hosts. The measured ordinary test and native replay counts are:
+
+| Host | Build | FFI tests passed | Qwen inference tests passed | Native save/reload cases |
+| --- | --- | ---: | ---: | ---: |
+| MSVC | debug | 104 | 8 | 68 |
+| MSVC | release | 104 | 8 | 68 |
+| GNU | debug | 102 | 8 | 68 |
+| GNU | release | 102 | 8 | 68 |
+
+Each run retained two ignored FFI tests and one ignored inference test. The four
+native libraries completed 272 first saves, 272 reloads and 272 second saves,
+matching every original file byte: 196,880,128 compared saved bytes. Rust tests
+also passed source removal, closed FILE streams, removed explicit shards,
+same-path and hard-link replacement, unchanged live/reloaded logit bits, typed
+pooling rejection and destination failure cleanup.
+
+The accepted external qualifier is `validation-v1/report.json`. Committed
+receipts at `evidence/2026-11-15/qwen-model-save` include the original failed
+preflight, accepted original captures, complete native replay reports and raw
+test logs. Its `manifest.json` (SHA-256
+`35a82e30bf5f411c2ac22bd3f4b2082f6604a2be98cdc2eda40dfa5b0eee245e`)
+binds 1,319 copied data members, all four actual library identities and the
+qualified source/driver manifest. The reviewed packager rechecked all input,
+output, helper and library identities before publishing the completed evidence.
+
+These fixtures are small structural models; they do not qualify larger
+pretrained Qwen checkpoints through the C API. The existing 2 GiB decoded C
+weight limit and 32 MiB retained-vector limit remain unchanged. This extension
+adds no native exports.
 
 ## `llama_opt_param_filter_all`
 

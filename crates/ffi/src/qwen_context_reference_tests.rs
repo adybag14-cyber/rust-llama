@@ -267,7 +267,7 @@ fn original_qwen2_active_vector_storage_and_inactive_fused_biases() {
 }
 
 #[test]
-fn qwen_native_c_preserves_unsupported_workers_parameters_and_model_save() {
+fn qwen_native_c_preserves_unsupported_workers_and_parameters() {
     let corpus = Corpus::new();
     let cases = array(field(&corpus.document, "cases"));
     let expected = array(field(field(&corpus.document, "profiles"), PROFILE));
@@ -328,19 +328,6 @@ fn qwen_native_c_preserves_unsupported_workers_parameters_and_model_save() {
             assert!(context.is_null(), "{architecture}: {setting}");
             assert!(!error().is_empty(), "{architecture}: {setting}");
         }
-        let destination = corpus
-            .directory
-            .0
-            .join(format!("unsupported-save-{architecture}.gguf"));
-        let name = cpath(&destination);
-        clean();
-        unsafe { crate::model_save::llama_model_save_to_file(model.0, name.as_ptr()) };
-        assert!(
-            error().contains("model saver currently supports"),
-            "{}",
-            error()
-        );
-        assert!(!destination.exists());
         clean();
     }
 }

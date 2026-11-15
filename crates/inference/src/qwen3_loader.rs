@@ -121,7 +121,10 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
     }
     require_causal(metadata, "qwen3", true)?;
     require_unscaled_rope(metadata, "qwen3")?;
-    if uint(metadata, "qwen3.pooling_type", Some(0))? != 0 {
+    // The canonical source saver serializes absent pooling as UNSPECIFIED.
+    // This sentinel selects the same causal LM path as explicit NONE.
+    let pooling = uint(metadata, "qwen3.pooling_type", Some(0))?;
+    if pooling != 0 && pooling != u32::MAX as usize {
         return Err(unsupported("Qwen3 pooled embedding or reranker execution"));
     }
     for tensor in g.tensors() {

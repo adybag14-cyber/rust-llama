@@ -99,7 +99,11 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
             return Err(unsupported(format!("nonzero {key}")));
         }
     }
-    if uint(metadata, "qwen2.pooling_type", Some(0))? != 0 {
+    // Frozen enum loading resolves absent pooling to UNSPECIFIED. Its saver
+    // writes that sentinel as UINT32_MAX; both sentinel and NONE select the
+    // existing causal LM path, while actual pooling modes remain unsupported.
+    let pooling = uint(metadata, "qwen2.pooling_type", Some(0))?;
+    if pooling != 0 && pooling != u32::MAX as usize {
         return Err(unsupported("Qwen2 pooled embedding or reranker execution"));
     }
     require_causal(metadata, "qwen2", true)?;

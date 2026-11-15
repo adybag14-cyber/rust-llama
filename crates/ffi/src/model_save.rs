@@ -6,7 +6,9 @@
 //! Saving never reopens the input model, including models loaded from FILE/splits.
 use crate::{ModelHandle, Result, ffi, model::ModelData};
 use llama_gguf::{GgufSet, Limits, RawTensorDescriptor, TensorInfo, write_tool_header};
-use llama_model_runtime::{BertModel, LlamaModel, Matrix};
+use llama_model_runtime::{
+    BertModel, LlamaModel, Matrix, Qwen2Model, Qwen2Qkv, Qwen3Model, Qwen3Qkv,
+};
 use llama_quant::DType;
 use std::{
     collections::BTreeMap,
@@ -41,8 +43,11 @@ impl SaveState {
                     .into(),
             );
         }
-        if !matches!(arch, "llama" | "bert") {
-            return Err("model saver currently supports loaded dense Llama and BERT models".into());
+        if !matches!(arch, "llama" | "bert" | "qwen2" | "qwen3") {
+            return Err(
+                "model saver currently supports loaded dense Llama, BERT, Qwen2 and Qwen3 models"
+                    .into(),
+            );
         }
         let metadata = metadata::build(files, tokenizer, arch)?;
         let descriptors: Vec<_> = files
@@ -132,6 +137,20 @@ impl SaveState {
         } else if model.architecture == "bert" {
             let owner = runtime.bert_model().map_err(|e| e.to_string())?;
             tensors.bert(&owner);
+            self.publish(path, &tensors.values)
+        } else if model.architecture == "qwen2" {
+            let owner = runtime.runtime_model().map_err(|e| e.to_string())?;
+            let llama_model_runtime::Model::Qwen2(model) = owner.as_ref() else {
+                return Err("model saver architecture/runtime mismatch".into());
+            };
+            tensors.qwen2(model);
+            self.publish(path, &tensors.values)
+        } else if model.architecture == "qwen3" {
+            let owner = runtime.runtime_model().map_err(|e| e.to_string())?;
+            let llama_model_runtime::Model::Qwen3(model) = owner.as_ref() else {
+                return Err("model saver architecture/runtime mismatch".into());
+            };
+            tensors.qwen3(model);
             self.publish(path, &tensors.values)
         } else {
             Err("unsupported model saver architecture".into())
@@ -299,6 +318,117 @@ impl<'a> Tensors<'a> {
                     payload: Payload::Bytes(&extra.bytes),
                 });
             }
+        }
+    }
+    fn qwen2(&mut self, model: &'a Qwen2Model) {
+        let w = model.weights();
+        if w.output.is_some() {
+            self.matrix("token_embd.weight", &w.token_embedding);
+        }
+        self.vector("output_norm.weight", &w.output_norm);
+        if let Some(output) = &w.output {
+            self.matrix("output.weight", output);
+        } else {
+            self.matrix("token_embd.weight", &w.token_embedding);
+        }
+        self.bias("output.bias", &w.output_bias);
+        for (i, layer) in w.layers.iter().enumerate() {
+            let key = |suffix: &str| format!("blk.{i}.{suffix}");
+            self.vector(&key("attn_norm.weight"), &layer.attention_norm);
+            match &layer.qkv {
+                Qwen2Qkv::Separate {
+                    query,
+                    key: k,
+                    value,
+                    query_bias,
+                    key_bias,
+                    value_bias,
+                } => {
+                    self.matrix(&key("attn_q.weight"), query);
+                    self.matrix(&key("attn_k.weight"), k);
+                    self.matrix(&key("attn_v.weight"), value);
+                    self.matrix(&key("attn_output.weight"), &layer.attention_output);
+                    self.bias(&key("attn_q.bias"), query_bias);
+                    self.bias(&key("attn_k.bias"), key_bias);
+                    self.bias(&key("attn_v.bias"), value_bias);
+                }
+                Qwen2Qkv::Fused {
+                    projection,
+                    bias,
+                    query_bias,
+                    key_bias,
+                    value_bias,
+                } => {
+                    // Frozen llama_layer places wo before wqkv, even though
+                    // the Qwen loader creates the fused projection first.
+                    self.matrix(&key("attn_output.weight"), &layer.attention_output);
+                    self.matrix(&key("attn_qkv.weight"), projection);
+                    self.bias(&key("attn_q.bias"), query_bias);
+                    self.bias(&key("attn_k.bias"), key_bias);
+                    self.bias(&key("attn_v.bias"), value_bias);
+                    self.bias(&key("attn_qkv.bias"), bias);
+                }
+            }
+            self.vector(&key("ffn_norm.weight"), &layer.feed_forward_norm);
+            self.matrix(&key("ffn_gate.weight"), &layer.gate);
+            self.matrix(&key("ffn_down.weight"), &layer.down);
+            self.matrix(&key("ffn_up.weight"), &layer.up);
+        }
+    }
+    fn qwen3(&mut self, model: &'a Qwen3Model) {
+        let w = model.weights();
+        if w.output.is_some() {
+            self.matrix("token_embd.weight", &w.token_embedding);
+        }
+        self.vector("output_norm.weight", &w.output_norm);
+        if let Some(output) = &w.output {
+            self.matrix("output.weight", output);
+        } else {
+            self.matrix("token_embd.weight", &w.token_embedding);
+        }
+        for (i, layer) in w.layers.iter().enumerate() {
+            let key = |suffix: &str| format!("blk.{i}.{suffix}");
+            self.vector(&key("attn_norm.weight"), &layer.attention_norm);
+            // The physical struct orders learned Q/K norms before attention
+            // projections; their widths are independent of embedding width.
+            self.vector(&key("attn_q_norm.weight"), &layer.query_norm);
+            self.vector(&key("attn_k_norm.weight"), &layer.key_norm);
+            match &layer.qkv {
+                Qwen3Qkv::Separate {
+                    query,
+                    key: k,
+                    value,
+                    query_bias,
+                    key_bias,
+                    value_bias,
+                } => {
+                    self.matrix(&key("attn_q.weight"), query);
+                    self.matrix(&key("attn_k.weight"), k);
+                    self.matrix(&key("attn_v.weight"), value);
+                    self.matrix(&key("attn_output.weight"), &layer.attention_output);
+                    self.bias(&key("attn_q.bias"), query_bias);
+                    self.bias(&key("attn_k.bias"), key_bias);
+                    self.bias(&key("attn_v.bias"), value_bias);
+                }
+                Qwen3Qkv::Fused {
+                    projection,
+                    bias,
+                    query_bias,
+                    key_bias,
+                    value_bias,
+                } => {
+                    self.matrix(&key("attn_output.weight"), &layer.attention_output);
+                    self.matrix(&key("attn_qkv.weight"), projection);
+                    self.bias(&key("attn_q.bias"), query_bias);
+                    self.bias(&key("attn_k.bias"), key_bias);
+                    self.bias(&key("attn_v.bias"), value_bias);
+                    self.bias(&key("attn_qkv.bias"), bias);
+                }
+            }
+            self.vector(&key("ffn_norm.weight"), &layer.feed_forward_norm);
+            self.matrix(&key("ffn_gate.weight"), &layer.gate);
+            self.matrix(&key("ffn_down.weight"), &layer.down);
+            self.matrix(&key("ffn_up.weight"), &layer.up);
         }
     }
     fn bert(&mut self, model: &'a BertModel) {
