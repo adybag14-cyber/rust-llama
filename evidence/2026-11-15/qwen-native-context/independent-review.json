@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "reviewer": "/root/abi_training",
+  "review": "Read-only stage extraction and native dispatch review; no concrete arithmetic or dispatch defect found.",
+  "source_base": "6d198c4a3b59ef657a8497db40ee5387b7b2bfdb",
+  "reported_source_hashes": {
+    "crates/model-runtime/src/context/native_model.rs": "feae3f69a15f4ebe89d8b6aec1646eb4c4dbcee504f596c60660309ebe66a8ca",
+    "crates/model-runtime/src/qwen2.rs": "b393f457ed2fe6df2819ade6c710b84c8bd0009ab4347b7af30f1d1fe1044219",
+    "crates/model-runtime/src/context/native_decode.rs": "794208b2f6c8b0537ba5c6a794094ea9b3346d9c9fda6f60377d73e394f850ab"
+  },
+  "findings": [
+    "Original RMS, QKV/bias, Qwen3 per-head Q/K RMS, NeoX, cache append, attention, residual/FFN/control and final norm/output order preserved.",
+    "Qwen3 query width is heads*head_dim, distinct from hidden and KV widths; existing native Q/attention rows and flash strides use query width.",
+    "Qwen2/Qwen3 retain post-dot1/sqrt(head_dim); Gemma alone prescales inputs/Q and passes attention_scale1.",
+    "Shared shifts choose half-head NeoX pairs with admitted full-head/unscaled Qwen head_dim and base.",
+    "Sequential fingerprints, cache/state identity and cancellation boundaries unchanged."
+  ],
+  "qualification": "Read-only review only; no edits/builds. Native conformance must be demonstrated separately."
+}

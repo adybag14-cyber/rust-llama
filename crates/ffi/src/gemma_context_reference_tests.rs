@@ -1009,3 +1009,41 @@ fn pretrained_gemma_2b_native_c_state_and_batch_replay() {
         "gemma-c-pretrained-match: profile={PROFILE} {counts:?}; exact F32 words and complete native bytes"
     );
 }
+
+/// Reuse the unchanged frozen-header state/session checker for dense families.
+/// Each caller supplies independently captured bytes and a verified input path.
+pub(super) fn replay_dense_reference(
+    path: &Path,
+    case: &Value,
+    expected: &Value,
+    data: &[u8],
+) -> BTreeMap<&'static str, usize> {
+    let model = ModelOwner::load(path);
+    let mut counts = Counts::default();
+    replay(&model, case, expected, &mut counts, data);
+    BTreeMap::from([
+        ("cases", counts.cases),
+        ("decode_steps", counts.decode_steps),
+        ("logit_words", counts.logit_words),
+        ("embedding_words", counts.embedding_words),
+        ("binary_files", counts.binary_files),
+        ("binary_bytes", counts.binary_bytes),
+        ("state_bytes", counts.state_bytes),
+        ("state_files", counts.state_files),
+        ("snapshot_files", counts.snapshot_files),
+        ("session_files", counts.session_files),
+    ])
+}
+
+pub(super) fn reject_dense_reference(path: &Path, case: &Value, expected: &Value) {
+    let report = field(expected, "report");
+    assert!(flag(report, "created"), "original accepts the wider domain");
+    let model = ModelOwner::load(path);
+    let params = parameters(field(case, "request"), report);
+    clean();
+    let context = unsafe { llama_init_from_model(model.0, params) };
+    assert!(context.is_null());
+    let message = unsafe { CStr::from_ptr(llama_rust_last_error()) }.to_string_lossy();
+    assert!(message.contains(text(case, "required_error")), "{message}");
+    clean();
+}

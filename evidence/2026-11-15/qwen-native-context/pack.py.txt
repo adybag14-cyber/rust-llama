@@ -1,0 +1,103 @@
+"""Pack only previously captured original output and independently generated input."""
+from pathlib import Path
+import datetime,hashlib,json
+BASE=Path(__file__).resolve().parent
+ROOT=Path(r"C:\Users\adyba\rust-llama-worktrees\qwen-native-20261114")
+OUT=BASE/"packed";OUT.mkdir(exist_ok=False)
+def ident(p):
+ h=hashlib.sha256()
+ with p.open("rb") as f:
+  for b in iter(lambda:f.read(1048576),b""):h.update(b)
+ return {"bytes":p.stat().st_size,"sha256":h.hexdigest()}
+def put(p,x):p.write_text(json.dumps(x,indent=2)+"\n",encoding="utf8",newline="\n")
+class Pool:
+ def __init__(self):self.data=bytearray();self.entries={}
+ def add(self,raw):
+  key=hashlib.sha256(raw).hexdigest()
+  if key in self.entries:
+   offset,length=self.entries[key];assert self.data[offset:offset+length]==raw
+  else:
+   offset=len(self.data);length=len(raw);self.data.extend(raw);self.entries[key]=(offset,length)
+  return {"offset":offset,"bytes":length,"sha256":key}
+inputs=Pool();outputs=Pool()
+document={"schema":1,"scope":"Dense causal Qwen2/Qwen3 native C contexts, fixed independent original MSVC/GNU outputs","contracts":{},"models":[],"cases":[],"profiles":{},"counts":{},"source_pools":{},"limitations":["nonflash multiple workers","active non-F32 norm/bias storage","scaled/custom RoPE","MoE and sliding caches","pooled/reranker models","model save","unchanged pretrained C acceptance is not established by this tiny corpus"]}
+raw_cases=[]
+for corpus,inputroot in [("ordinary",BASE),("vectors",BASE/"vectors")]:
+ index=json.loads((inputroot/"request-index.json").read_text())
+ document["contracts"][corpus]=index["contract"]
+ model_offset=len(document["models"])
+ for model in index["models"]:
+  files=[]
+  for item in model["files"]:
+   if corpus=="vectors":
+    path=inputroot/item["file"]
+    assert ident(path)==item["identity"]
+    source={"kind":"pool","path":"fixtures/ffi/qwen-context/inputs.bin",**inputs.add(path.read_bytes())}
+   elif "source_path" in item:
+    path=ROOT/item["source_path"]
+    assert ident(path)==item["identity"]
+    source={"kind":"file","path":item["source_path"],**item["identity"]}
+   else:
+    path=ROOT/item["source_pool"];piece=item["slice"]
+    with path.open("rb") as f:f.seek(piece["offset"]);raw=f.read(piece["bytes"])
+    assert len(raw)==piece["bytes"] and hashlib.sha256(raw).hexdigest()==piece["sha256"]
+    source={"kind":"pool","path":item["source_pool"],**{k:piece[k] for k in ["offset","bytes","sha256"]}}
+    if item["source_pool"] not in document["source_pools"]:document["source_pools"][item["source_pool"]]=ident(path)
+   files.append({"file":item["file"],"source":source,"identity":item["identity"]})
+  document["models"].append({"name":model["name"],"architecture":model["architecture"],"file":model["file"],"files":files,"width":model["width"],"vocabulary":model["vocabulary"],"source_input":model})
+ for case in index["cases"]:
+  request=(inputroot/("requests" if corpus=="ordinary" else "")/case["request_file"])
+  assert ident(request)==case["request_identity"]
+  document["cases"].append({**case,"model":model_offset+case["model"],"corpus":corpus,"request":json.loads(request.read_text())})
+  raw_cases.append((corpus,case))
+def empty_counts():
+ return {k:0 for k in ["cases","decode_steps","logit_words","embedding_words","state_files","state_bytes","binary_files","binary_bytes","snapshot_files","session_files"]}
+for profile in ["msvc","gnu"]:
+ captures=[];groups={}
+ reports={}
+ for corpus in ["ordinary","vectors"]:
+  tag=("original-" if corpus=="ordinary" else "vectors-original-")+profile
+  report=json.loads((BASE/tag/"report.json").read_text())
+  assert report["status"]=="succeeded"
+  reports[corpus]=(tag,{c["name"]:c for c in report["cases"]},ident(BASE/tag/"report.json"))
+ for number,(corpus,case) in enumerate(raw_cases):
+  tag,report,_=reports[corpus];entry=report[case["name"]]
+  assert entry["accepted_outcome"]
+  path=BASE/tag/case["name"]
+  for relative,expected in entry["artifacts"].items():assert ident(path/relative)==expected
+  if case["scope"]=="unsupported-active-vector-storage":
+   assert entry["observed_source_abort"] and not (path/"reference.json").exists()
+   captures.append({"case":number,"source_process":{"exit_code":entry["exit_code"],"stdout":entry["stdout"],"stderr":entry["stderr"]},"files":[]})
+   continue
+  native=json.loads((path/"reference.json").read_text());assert native["created"]
+  group=case["architecture"]+"/"+case["scope"]+"/"+corpus
+  counts=groups.setdefault(group,empty_counts());files=[]
+  for f in sorted(path.iterdir()):
+   if f.suffix in [".bin",".f32le",".f16le"]:
+    item={"name":f.name,**outputs.add(f.read_bytes())};files.append(item)
+    counts["binary_files"]+=1;counts["binary_bytes"]+=item["bytes"]
+    counts["snapshot_files"]+=f.name.endswith(".snapshot.bin");counts["session_files"]+=f.name.endswith(".session.bin")
+  captures.append({"case":number,"report":native,"files":files,"source_report":ident(path/"reference.json")})
+  counts["cases"]+=1
+  for step in native["steps"]:
+   counts["decode_steps"]+=step["op"]=="decode";counts["logit_words"]+=step.get("logit_words",0);counts["embedding_words"]+=step.get("embedding_words",0);counts["state_files"]+=1;counts["state_bytes"]+=step["state_bytes"]
+ document["profiles"][profile]=captures;document["counts"][profile]=groups
+ document.setdefault("captures",{})[profile]={corpus:reports[corpus][2] for corpus in reports}
+# Existing independent Qwen3 unsupported/malformed geometry fixtures also bind
+# C loader rejection tests. They carry their previous source classification.
+tiny=ROOT/"fixtures/inference/qwen3/tiny-models.json"
+q3=json.loads(tiny.read_text());lookup={x["path"]:x for x in q3["files"]}
+negative=[]
+for case in q3["cases"]:
+ if case["rust_scope"] not in ["unsupported","invalid"]:continue
+ files=[]
+ for path in case["paths"]:
+  item=lookup[path]
+  files.append({"file":path,"source":{"kind":"pool","path":"fixtures/inference/qwen3/tiny-inputs.bin",**{k:item[k] for k in ["offset","bytes","sha256"]}}})
+ negative.append({"name":case["name"],"scope":case["rust_scope"],"files":files,"file":case["paths"][0],"source_case":case})
+document["qwen3_negative_models"]={"source_index":ident(tiny),"models":negative}
+(OUT/"data.bin").write_bytes(outputs.data);(OUT/"inputs.bin").write_bytes(inputs.data)
+document["data"]=ident(OUT/"data.bin");document["vector_inputs"]=ident(OUT/"inputs.bin")
+put(OUT/"reference.json",document)
+manifest={"schema":1,"created_utc":datetime.datetime.now(datetime.timezone.utc).isoformat(),"driver":ident(Path(__file__)),"models":len(document["models"]),"cases":len(document["cases"]),"source_captures":document["captures"],"source_indices":{c:ident((BASE if c=="ordinary" else BASE/"vectors")/"request-index.json") for c in ["ordinary","vectors"]},"output":{p.name:ident(p) for p in sorted(OUT.iterdir())},"unique_output_payloads":len(outputs.entries),"unique_vector_inputs":len(inputs.entries),"counts":document["counts"]}
+put(BASE/"packing-report.json",manifest);print(json.dumps(manifest,indent=2))

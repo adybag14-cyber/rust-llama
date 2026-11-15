@@ -1,6 +1,6 @@
 //! Dense Qwen2 graph translated from the frozen src/models/qwen2.cpp.
 //! This executable uses full-head NeoX RoPE and the source scalar CPU equations.
-use crate::llama::KvLayer;
+use crate::llama::{KvLayer, LayerProjection};
 use crate::{AdapterSet, Error, Fingerprint, Matrix, Result, check_epsilon, check_positive, math};
 
 #[derive(Debug, Clone)]
@@ -341,47 +341,99 @@ impl Qwen2Model {
         let c = &self.config;
         let head_dim = c.head_dim()?;
         let scale = (head_dim as f32).sqrt().recip();
-        for (index, (layer, kv)) in self.weights.layers.iter().zip(cache).enumerate() {
+        for (index, kv) in cache.iter_mut().enumerate().take(self.layer_count()) {
             if cancel() {
                 return Err(Error::Cancelled);
             }
-            let normalized = math::rms_norm(&hidden, &layer.attention_norm, c.rms_epsilon)?;
-            let (mut q, mut k, v) = layer.qkv.project(c, index, &normalized, adapters)?;
-            math::rope_neox(&mut q, head_dim, position, c.rope_base);
-            math::rope_neox(&mut k, head_dim, position, c.rope_base);
-            kv.keys.extend(k);
-            kv.values.extend(v);
+            let projected = self.project_layer(index, &hidden, position, adapters)?;
+            kv.keys.extend(projected.key);
+            kv.values.extend(projected.value);
             let attention = math::attention(
-                &q, &kv.keys, &kv.values, c.heads, c.kv_heads, head_dim, scale,
+                &projected.query,
+                &kv.keys,
+                &kv.values,
+                c.heads,
+                c.kv_heads,
+                head_dim,
+                scale,
             )?;
-            let projected = adapters.multiply(
-                &format!("blk.{index}.attn_output.weight"),
-                &layer.attention_output,
-                &attention,
-            )?;
-            math::add(&mut hidden, &projected);
-            let normalized = math::rms_norm(&hidden, &layer.feed_forward_norm, c.rms_epsilon)?;
-            let mut gate = adapters.multiply(
-                &format!("blk.{index}.ffn_gate.weight"),
-                &layer.gate,
-                &normalized,
-            )?;
-            let up = adapters.multiply(
-                &format!("blk.{index}.ffn_up.weight"),
-                &layer.up,
-                &normalized,
-            )?;
-            math::native_rows::silu_f32_in_place(&mut gate);
-            for (gate, up) in gate.iter_mut().zip(up) {
-                *gate *= up;
-            }
-            let output =
-                adapters.multiply(&format!("blk.{index}.ffn_down.weight"), &layer.down, &gate)?;
-            math::add(&mut hidden, &output);
-            adapters.control(index, &mut hidden);
-            math::finite(&hidden, "Qwen2 layer output")?;
+            hidden = self.finish_layer(index, hidden, &attention, adapters)?;
         }
-        let embedding = math::rms_norm(&hidden, &self.weights.output_norm, c.rms_epsilon)?;
+        self.finish_hidden(&hidden, adapters)
+    }
+
+    // The sequential and physical-cache executors share these exact graph
+    // stages. Only cache layout, batching and the attention kernel differ.
+    pub(crate) fn project_layer(
+        &self,
+        index: usize,
+        hidden: &[f32],
+        position: usize,
+        adapters: &AdapterSet,
+    ) -> Result<LayerProjection> {
+        let c = &self.config;
+        let layer = self.weights.layers.get(index).ok_or_else(|| {
+            Error::InvalidState("Qwen2 layer projection index is outside the model".into())
+        })?;
+        let head_dim = c.head_dim()?;
+        let normalized = math::rms_norm(hidden, &layer.attention_norm, c.rms_epsilon)?;
+        let (mut q, mut k, v) = layer.qkv.project(c, index, &normalized, adapters)?;
+        math::rope_neox(&mut q, head_dim, position, c.rope_base);
+        math::rope_neox(&mut k, head_dim, position, c.rope_base);
+        Ok(LayerProjection {
+            query: q,
+            key: k,
+            value: v,
+        })
+    }
+
+    pub(crate) fn finish_layer(
+        &self,
+        index: usize,
+        mut hidden: Vec<f32>,
+        attention: &[f32],
+        adapters: &AdapterSet,
+    ) -> Result<Vec<f32>> {
+        let c = &self.config;
+        let layer = self.weights.layers.get(index).ok_or_else(|| {
+            Error::InvalidState("Qwen2 layer finish index is outside the model".into())
+        })?;
+        let projected = adapters.multiply(
+            &format!("blk.{index}.attn_output.weight"),
+            &layer.attention_output,
+            attention,
+        )?;
+        math::add(&mut hidden, &projected);
+        let normalized = math::rms_norm(&hidden, &layer.feed_forward_norm, c.rms_epsilon)?;
+        let mut gate = adapters.multiply(
+            &format!("blk.{index}.ffn_gate.weight"),
+            &layer.gate,
+            &normalized,
+        )?;
+        let up = adapters.multiply(
+            &format!("blk.{index}.ffn_up.weight"),
+            &layer.up,
+            &normalized,
+        )?;
+        math::native_rows::silu_f32_in_place(&mut gate);
+        for (gate, up) in gate.iter_mut().zip(up) {
+            *gate *= up;
+        }
+        let output =
+            adapters.multiply(&format!("blk.{index}.ffn_down.weight"), &layer.down, &gate)?;
+        math::add(&mut hidden, &output);
+        adapters.control(index, &mut hidden);
+        math::finite(&hidden, "Qwen2 layer output")?;
+        Ok(hidden)
+    }
+
+    pub(crate) fn finish_hidden(
+        &self,
+        hidden: &[f32],
+        adapters: &AdapterSet,
+    ) -> Result<(Vec<f32>, Vec<f32>)> {
+        let c = &self.config;
+        let embedding = math::rms_norm(hidden, &self.weights.output_norm, c.rms_epsilon)?;
         let output = self
             .weights
             .output

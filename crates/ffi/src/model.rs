@@ -318,6 +318,7 @@ unsafe fn load_set(
         "refact",
         "starcoder2",
         "qwen2",
+        "qwen3",
         "gemma4",
         "nomic-bert-moe",
         "baichuan",
@@ -329,9 +330,9 @@ unsafe fn load_set(
             "unsupported C ABI model architecture: {architecture}"
         ));
     }
-    if !vocab_only && !["llama", "bert", "gemma"].contains(&architecture) {
+    if !vocab_only && !["llama", "bert", "gemma", "qwen2", "qwen3"].contains(&architecture) {
         return Err(
-            "this C ABI currently executes Llama, BERT and Gemma1; this architecture supports vocabulary-only loading"
+            "this C ABI currently executes Llama, BERT, Gemma1, Qwen2 and Qwen3; this architecture supports vocabulary-only loading"
                 .into(),
         );
     }
@@ -397,10 +398,11 @@ unsafe fn load_set(
         integer(m, &format!("{architecture}.attention.head_count_kv"), heads)?
     };
     let rope_base = m
-        .get(if architecture == "gemma" {
-            "gemma.rope.freq_base"
-        } else {
-            "llama.rope.freq_base"
+        .get(match architecture {
+            "gemma" => "gemma.rope.freq_base",
+            "qwen2" => "qwen2.rope.freq_base",
+            "qwen3" => "qwen3.rope.freq_base",
+            _ => "llama.rope.freq_base",
         })
         .and_then(Value::as_f64)
         .unwrap_or(10000.0) as f32;
@@ -479,6 +481,30 @@ unsafe fn load_set(
         match layers {
             18 => "2B",
             28 => "7B",
+            _ => "?B",
+        }
+    } else if architecture == "qwen2" {
+        match (layers, width, heads) {
+            (24, 1024, _) => "0.5B",
+            (24, _, _) => "1B",
+            (28, 1536, _) => "1.5B",
+            (28 | 32, _, _) => "7B",
+            (36, _, _) => "3B",
+            (40, _, 20) => "4B",
+            (40, _, _) => "13B",
+            (48, _, _) => "14B",
+            (64, _, _) => "32B",
+            (80, _, _) => "70B",
+            _ => "?B",
+        }
+    } else if architecture == "qwen3" {
+        match (layers, width) {
+            (28, 1024) => "0.6B",
+            (28, _) => "1.7B",
+            (36, 2560) => "4B",
+            (36, _) => "8B",
+            (40, _) => "14B",
+            (64, _) => "32B",
             _ => "?B",
         }
     } else {
@@ -688,8 +714,8 @@ ffi!(
             match unsafe { reference(model)? }.data.architecture.as_str() {
                 "gpt2" | "mpt" | "refact" => -1,
                 "llama" | "command-r" | "baichuan" => 0,
-                "bert" | "gptneox" | "falcon" | "starcoder2" | "qwen2" | "gemma" | "gemma4"
-                | "nomic-bert-moe" | "phi3" => 2,
+                "bert" | "gptneox" | "falcon" | "starcoder2" | "qwen2" | "qwen3" | "gemma"
+                | "gemma4" | "nomic-bert-moe" | "phi3" => 2,
                 _ => return Err("unsupported model RoPE classification".into()),
             },
         )

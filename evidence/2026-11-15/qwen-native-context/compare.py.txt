@@ -1,0 +1,63 @@
+"""Exact ordinary C comparison against the fixed original Qwen captures."""
+from pathlib import Path
+import argparse,hashlib,json,math,struct
+BASE=Path(__file__).resolve().parent
+a=argparse.ArgumentParser();a.add_argument("profile",choices=["msvc","gnu"]);a.add_argument("tag")
+a.add_argument("--corpus",choices=["ordinary","vectors"],default="ordinary");args=a.parse_args()
+INPUT=BASE if args.corpus=="ordinary" else BASE/"vectors"
+index=json.loads((INPUT/"request-index.json").read_text())
+original_tag=("original-" if args.corpus=="ordinary" else "vectors-original-")+args.profile
+native=json.loads((BASE/original_tag/"report.json").read_text())
+candidate=json.loads((BASE/args.tag/"report.json").read_text())
+assert native["status"]=="succeeded" and candidate["status"]=="succeeded"
+assert native["index"]==candidate["index"] and native["profile"]==candidate["profile"]==args.profile
+def ident(p):
+ data=p.read_bytes();return {"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()}
+native_cases={c["name"]:c for c in native["cases"]};candidate_cases={c["name"]:c for c in candidate["cases"]}
+out={"schema":1,"profile":args.profile,"tag":args.tag,"corpus":args.corpus,"source_capture":ident(BASE/original_tag/"report.json"),"candidate_capture":ident(BASE/args.tag/"report.json"),"cases":0,"exact_cases":0,"unsupported_cases":0,"binary_files":0,"binary_bytes":0,"logit_words":0,"embedding_words":0,"mismatches":[]}
+for case in index["cases"]:
+ n=native_cases[case["name"]];c=candidate_cases[case["name"]]
+ o=BASE/original_tag/case["name"];r=BASE/args.tag/case["name"]
+ for folder,entry in [(o,n),(r,c)]:
+  for relative,expected in entry["artifacts"].items():assert ident(folder/relative)==expected
+ out["cases"]+=1;issues=[]
+ if case["scope"]=="unsupported-active-vector-storage":
+  if not n["observed_source_abort"] or c["exit_code"]!=1:issues.append({"field":"active vector process boundary","original":n["exit_code"],"rust":c["exit_code"]})
+  if not issues:out["unsupported_cases"]+=1
+ else:
+  original=json.loads((o/"reference.json").read_text());actual=json.loads((r/"reference.json").read_text())
+  if case["scope"]=="unsupported-nonflash-multiple-workers":
+   if actual["created"] or case["required_error"] not in actual.get("checked_error",""):issues.append({"field":"checked_error","actual":actual})
+   if original["created"]!=True:issues.append({"field":"original domain","actual":original["created"]})
+   if not issues:out["unsupported_cases"]+=1
+  else:
+   if original!=actual:
+    for key in original.keys()|actual.keys():
+     if original.get(key)!=actual.get(key):
+      if key=="steps":issues.append({"field":key,"original_count":len(original[key]),"rust_count":len(actual.get(key,[])),"differences":[{"step":i,"original":x,"rust":y} for i,(x,y) in enumerate(zip(original[key],actual.get(key,[]))) if x!=y][:3]})
+      else:issues.append({"field":key,"original":original.get(key),"rust":actual.get(key)})
+   expected_files={f.name for f in o.iterdir() if f.suffix in [".bin",".f32le",".f16le"]}
+   actual_files={f.name for f in r.iterdir() if f.suffix in [".bin",".f32le",".f16le"]}
+   if expected_files!=actual_files:issues.append({"field":"binary file set","missing":sorted(expected_files-actual_files),"extra":sorted(actual_files-expected_files)})
+   for name in sorted(expected_files&actual_files):
+    x=(o/name).read_bytes();y=(r/name).read_bytes()
+    if x!=y:
+     first=next((i for i,(j,k) in enumerate(zip(x,y)) if j!=k),min(len(x),len(y)))
+     issue={"file":name,"first_byte":first,"original_size":len(x),"rust_size":len(y),"original_word":x[first//4*4:first//4*4+4].hex(),"rust_word":y[first//4*4:first//4*4+4].hex()}
+     if name.endswith(".f32le") and len(x)==len(y):
+      xx=struct.unpack("<"+"f"*(len(x)//4),x);yy=struct.unpack("<"+"f"*(len(y)//4),y)
+      tolerance=json.loads((BASE/"contract.json").read_text())["comparison"][case["architecture"]]
+      issue["unequal_words"]=sum(a!=b for a,b in zip(xx,yy))
+      issue["max_absolute"]=max((abs(a-b) for a,b in zip(xx,yy)),default=0)
+      issue["outside_fixed_tolerance"]=sum(not math.isfinite(b) or abs(a-b)>tolerance["absolute"]+tolerance["relative"]*abs(a) for a,b in zip(xx,yy))
+     issues.append(issue)
+    else:
+     out["binary_files"]+=1;out["binary_bytes"]+=len(x)
+     if name.endswith(".logits.f32le"):out["logit_words"]+=len(x)//4
+     if name.endswith(".embeddings.f32le"):out["embedding_words"]+=len(x)//4
+   if not issues:out["exact_cases"]+=1
+ if issues:out["mismatches"].append({"name":case["name"],"scope":case["scope"],"issues":issues})
+out["status"]="succeeded" if not out["mismatches"] else "failed"
+(BASE/("compare-"+args.tag+".json")).write_text(json.dumps(out,indent=2)+"\n",encoding="utf8",newline="\n")
+brief=dict(out);brief["mismatches"]=[{"name":x["name"],"scope":x["scope"],"issues_count":len(x["issues"]),"issues":x["issues"][:3]} for x in out["mismatches"][:8]]
+print(json.dumps(brief,indent=2));raise SystemExit(0 if out["status"]=="succeeded" else 1)

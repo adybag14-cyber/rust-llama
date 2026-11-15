@@ -131,8 +131,8 @@ unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut 
     })
     .min(n_batch);
     // Frozen ordinary CPU support accepts FLASH_ATTN_EXT and assigns the probe
-    // to the same CPU as the model layer. Within this admitted Llama/F32-or-F16
-    // domain AUTO therefore resolves to enabled; other architectures/devices
+    // to the same CPU as the model layer. Within the admitted dense decoder
+    // F32/F16 domain AUTO therefore resolves to enabled; other architectures/devices
     // remain outside this constructor's compatibility scope.
     let (runtime, n_ctx, n_ctx_seq) = if is_encoder {
         let model = loaded.bert_model().map_err(|e| e.to_string())?;
@@ -415,8 +415,8 @@ ffi!(
         let enabled = boolean(enabled)?;
         let context = unsafe { reference_mut(context)? };
         context.warmup = enabled;
-        // The source flag changes expert selection only in MoE graphs. Both native
-        // architectures admitted here are dense; their computation remains the same.
+        // The source flag changes expert selection only in MoE graphs. The native
+        // model families admitted here are dense; their computation remains the same.
         crate::logging::emit(
             1,
             if enabled {

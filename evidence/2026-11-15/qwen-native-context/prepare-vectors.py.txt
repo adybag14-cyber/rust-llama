@@ -1,0 +1,78 @@
+"""Generate Qwen2 vector-storage probes using the frozen original GGUF writer."""
+from pathlib import Path
+import copy,datetime,hashlib,json,shutil,sys
+BASE=Path(__file__).resolve().parent
+REF=BASE.parent.parent
+SOURCE=REF/"llama.cpp-master"
+sys.path.insert(0,str(SOURCE/"gguf-py"))
+import numpy as np
+from gguf import GGUFReader,GGUFWriter,GGMLQuantizationType
+from gguf.quants import quantize
+OUT=BASE/"vectors"
+OUT.mkdir(exist_ok=False)
+def ident(p):
+ h=hashlib.sha256()
+ with p.open("rb") as f:
+  for b in iter(lambda:f.read(1048576),b""):h.update(b)
+ return {"bytes":p.stat().st_size,"sha256":h.hexdigest()}
+def put(p,x):p.write_text(json.dumps(x,indent=2)+"\n",encoding="utf8",newline="\n")
+specs=[
+ ("f32-control","separate",None,0,"supported"),
+ ("attention-norm-f16","separate","attn_norm.weight",1,"unsupported-active-vector-storage"),
+ ("ffn-norm-bf16","separate","ffn_norm.weight",30,"unsupported-active-vector-storage"),
+ ("output-norm-f16","separate","output_norm.weight",1,"unsupported-active-vector-storage"),
+ ("q-bias-f16","separate","attn_q.bias",1,"unsupported-active-vector-storage"),
+ ("k-bias-bf16","separate","attn_k.bias",30,"unsupported-active-vector-storage"),
+ ("v-bias-f16","separate","attn_v.bias",1,"unsupported-active-vector-storage"),
+ ("fused-own-bias-bf16","fused-bias","attn_qkv.bias",30,"unsupported-active-vector-storage"),
+ ("fused-all-active-q-bias-f16","fused-separate-bias","attn_q.bias",1,"unsupported-active-vector-storage"),
+ ("output-bias-f16","output-bias","output.bias",1,"unsupported-active-vector-storage"),
+ ("output-bias-q4-0","output-bias","output.bias",2,"unsupported-active-vector-storage"),
+ ("fused-inactive-q-bias-f16","fused-partial-q","attn_q.bias",1,"supported"),
+ ("fused-inactive-k-bias-bf16","fused-partial-k","attn_k.bias",30,"supported"),
+ ("fused-inactive-v-bias-f16","fused-partial-v","attn_v.bias",1,"supported"),
+]
+index=json.loads((BASE/"request-index.json").read_text())
+models=[];cases=[]
+for name,source_name,suffix,dtype,scope in specs:
+ source=BASE/"models/qwen2"/("tiny-qwen2-"+source_name+".gguf")
+ expected=next(x for x in index["models"] if x["name"]=="qwen2-"+source_name)
+ assert ident(source)==expected["identity"]
+ dest=OUT/(name+".gguf")
+ changes=[]
+ if suffix is None:shutil.copy2(source,dest)
+ else:
+  reader=GGUFReader(source)
+  writer=GGUFWriter(dest,"qwen2")
+  for field in reader.fields.values():
+   if field.name.startswith("GGUF."):continue
+   writer.add_key_value(field.name,field.contents(),field.types[0],field.types[-1] if len(field.types)>1 else None)
+  for tensor in reader.tensors:
+   data=tensor.data.copy();kind=tensor.tensor_type
+   if tensor.name==suffix or tensor.name.endswith("."+suffix):
+    assert kind==GGMLQuantizationType.F32
+    kind=GGMLQuantizationType(dtype)
+    data=quantize(data,kind)
+    changes.append({"tensor":tensor.name,"shape":[int(x) for x in tensor.shape],"original_type":int(tensor.tensor_type),"target_type":dtype})
+   writer.add_tensor(tensor.name,data,raw_dtype=kind)
+  assert changes,(name,suffix)
+  writer.write_header_to_file();writer.write_kv_data_to_file();writer.write_tensors_to_file();writer.close()
+  actual=GGUFReader(dest)
+  assert {x.name:x.contents() for x in reader.fields.values() if not x.name.startswith("GGUF.")}=={x.name:x.contents() for x in actual.fields.values() if not x.name.startswith("GGUF.")}
+  assert len(reader.tensors)==len(actual.tensors)
+  for original,after in zip(reader.tensors,actual.tensors):
+   assert original.name==after.name
+   assert np.array_equal(original.shape,after.shape)
+   if original.name not in {x["tensor"] for x in changes}:
+    assert original.tensor_type==after.tensor_type and original.data.tobytes()==after.data.tobytes()
+ if scope=="supported":
+  template=json.loads((BASE/"requests"/"geometry-qwen2-fused-no-bias.json").read_text())
+ else:
+  template={"schema":1,"params":{"n_ctx":512,"n_batch":64,"n_ubatch":8,"n_seq_max":4,"threads":1,"threads_batch":1,"type_k":0,"type_v":0,"flash":0,"unified":True,"embeddings":False},"steps":[{"op":"decode","tokens":[{"id":3,"pos":0,"seq":[0],"output":True},{"id":5,"pos":1,"seq":[0],"output":True}]}]}
+ template["name"]="qwen2-vectors-"+name
+ request=OUT/(name+".json");put(request,template)
+ models.append({"name":name,"architecture":"qwen2","file":dest.name,"files":[{"file":dest.name,"identity":ident(dest)}],"identity":ident(dest),"source":expected,"mutations":changes,"width":expected["width"],"vocabulary":expected["vocabulary"]})
+ cases.append({"name":template["name"],"model":len(models)-1,"architecture":"qwen2","scope":scope,"request_file":request.name,"request_identity":ident(request),"required_error":"Qwen2 active norm/bias tensor" if scope!="supported" else None})
+contract={"schema":1,"fixed_utc":datetime.datetime.now(datetime.timezone.utc).isoformat(),"source_zip_sha256":index["contract"]["source_zip_sha256"],"base_commit":index["contract"]["base_commit"],"expected_source":"Original CPU C API; frozen original Python GGUF writer/quantization generates inputs only; no Rust outputs.","vector_storage_source":"Active F32 activation as binary src0, norm/bias as src1; characterize original process result before enforcing Rust rejection.","generator":ident(Path(__file__)),"dependencies":{str(p.relative_to(SOURCE)):ident(p) for p in [SOURCE/"gguf-py/gguf/gguf_reader.py",SOURCE/"gguf-py/gguf/gguf_writer.py",SOURCE/"gguf-py/gguf/quants.py",SOURCE/"ggml/src/ggml-cpu/binary-ops.cpp"]},"numpy":np.__version__,"python":sys.version,"expected_cases":len(cases)}
+put(OUT/"request-index.json",{"schema":1,"contract":contract,"models":models,"cases":cases})
+print(json.dumps({"cases":len(cases),"index":ident(OUT/"request-index.json"),"active_probes":sum(x["scope"]!="supported" for x in cases),"supported_controls":sum(x["scope"]=="supported" for x in cases)},indent=2))

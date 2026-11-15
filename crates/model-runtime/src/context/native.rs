@@ -214,7 +214,7 @@ struct Stream {
     head: usize,
 }
 
-/// CPU implementation of the frozen Llama/Gemma1 F32/F16 memory contract.
+/// CPU implementation of the frozen dense Llama/Gemma1/Qwen2/Qwen3 F32/F16 memory contract.
 ///
 /// The strict Context type remains the safe sequential API. This compatibility
 /// executor owns physical cells, can retain holes and duplicate positions after

@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "kind": "read-only external Qwen replay driver review",
+  "reviewer": "abi_training",
+  "initial_driver": {
+    "bytes": 13151,
+    "sha256": "7a6b016c367d5c8eafc530d572a3a0aa821326b587caeb2e12c268bc42550d43"
+  },
+  "findings": [
+    "No concrete dispatch/staging/comparison defect in pinned 122-case/76-model corpus, bounded hashed input/output slices, original report/raw tensor/state comparison, immutable merged tree and DLL/SO checks, fresh output and build-free path.",
+    "External caller/source and final driver identities were not enforced unchanged through the full replay."
+  ],
+  "resolution": "Added caller/source initial map and identical final recheck plus final driver equality before success and in finally.",
+  "final_driver": {
+    "bytes": 13788,
+    "sha256": "c22c4eba5610d05cb30c5cc5946182d43b27aed5df4a9e1d0ed80917d32749c5"
+  },
+  "peer_acknowledgement": "That closes the concrete provenance gap.",
+  "execution": "No replay launch performed by reviewer; local AST parsing of updated driver passed."
+}

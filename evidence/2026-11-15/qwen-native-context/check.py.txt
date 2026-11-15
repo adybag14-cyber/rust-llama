@@ -1,0 +1,56 @@
+"""Source-bound focused Qwen validation; one compiler job, one test thread."""
+from pathlib import Path
+import ctypes,datetime,hashlib,json,os,signal,subprocess,sys,time
+BASE=Path(__file__).resolve().parent
+WIN=os.name=="nt";PROFILE="msvc" if WIN else "gnu"
+ROOT=Path(r"C:\Users\adyba\rust-llama-worktrees\qwen-native-20261114") if WIN else Path("/mnt/c/Users/adyba/rust-llama-worktrees/qwen-native-20261114")
+OUT=BASE/sys.argv[1];OUT.mkdir(exist_ok=False)
+env=os.environ.copy();env["CARGO_BUILD_JOBS"]="1";env["RUST_TEST_THREADS"]="1"
+if WIN:
+ cargo=[r"C:\Users\adyba\.cargo\bin\cargo.exe","+1.99.1"]
+ env["CARGO_TARGET_DIR"]=str(ROOT/"target")
+ class Memory(ctypes.Structure):
+  _fields_=[("length",ctypes.c_ulong),("load",ctypes.c_ulong),("total_physical",ctypes.c_ulonglong),("available_physical",ctypes.c_ulonglong),("total_commit",ctypes.c_ulonglong),("available_commit",ctypes.c_ulonglong),("total_virtual",ctypes.c_ulonglong),("available_virtual",ctypes.c_ulonglong),("extended",ctypes.c_ulonglong)]
+ memory=Memory();memory.length=ctypes.sizeof(memory);assert ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(memory))
+ guard={key:getattr(memory,key) for key in ["total_physical","available_physical","total_commit","available_commit"]}
+ guard["accepted"]=memory.available_physical>=4*1024**3 and memory.available_commit>=4*1024**3
+else:
+ tool="/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin"
+ env.update({"CARGO_HOME":"/home/tdamre/rust-llama-hf-converter-cargo-home","CARGO_TARGET_DIR":"/home/tdamre/rust-llama-qwen-native-target","RUSTC":tool+"/rustc","PATH":tool+":"+env.get("PATH","")})
+ cargo=[tool+"/cargo"]
+ mem={line.split(":")[0]:int(line.split()[1])*1024 for line in Path("/proc/meminfo").read_text().splitlines() if ":" in line and len(line.split())>=2}
+ guard={"available_physical":mem["MemAvailable"],"total_physical":mem["MemTotal"],"accepted":mem["MemAvailable"]>=4*1024**3}
+guard["captured_utc"]=datetime.datetime.now(datetime.timezone.utc).isoformat()
+command=cargo+sys.argv[2:]
+def ident(p):
+ h=hashlib.sha256()
+ with p.open("rb") as f:
+  for b in iter(lambda:f.read(1048576),b""):h.update(b)
+ return {"bytes":p.stat().st_size,"sha256":h.hexdigest()}
+def sources():
+ files=[p for p in (ROOT/"crates").rglob("*") if p.is_file() and p.suffix in [".rs",".toml"]]
+ files += [ROOT/n for n in ["Cargo.toml","Cargo.lock","rust-toolchain.toml"]]
+ return {p.relative_to(ROOT).as_posix():ident(p) for p in sorted(files)}
+report={"schema":1,"profile":PROFILE,"started_utc":datetime.datetime.now(datetime.timezone.utc).isoformat(),"argv":command,"status":"running","source_identity":sources(),"driver":ident(Path(__file__)),"guard":guard,"environment_overrides":{k:env[k] for k in ["CARGO_BUILD_JOBS","RUST_TEST_THREADS","CARGO_TARGET_DIR"]}}
+def put():(OUT/"report.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf8",newline="\n")
+put()
+if not guard["accepted"]:
+ report.update(status="blocked-headroom",finished_utc=datetime.datetime.now(datetime.timezone.utc).isoformat());put();print(json.dumps(guard));raise SystemExit(75)
+start=time.monotonic()
+with (OUT/"stdout.log").open("wb") as so,(OUT/"stderr.log").open("wb") as se:
+ p=subprocess.Popen(command,cwd=ROOT,env=env,stdout=so,stderr=se,**({"creationflags":subprocess.CREATE_NEW_PROCESS_GROUP} if WIN else {"start_new_session":True}))
+ report["child_pid"]=p.pid;put()
+ try:code=p.wait(timeout=1800)
+ except subprocess.TimeoutExpired:
+  if WIN:subprocess.run(["taskkill.exe","/PID",str(p.pid),"/T","/F"],stdout=se,stderr=se,timeout=30)
+  else:os.killpg(p.pid,signal.SIGKILL)
+  p.wait(timeout=30);code="timeout"
+after=sources();same=report["source_identity"]==after
+report.update({"exit_code":code,"seconds":time.monotonic()-start,"stdout":ident(OUT/"stdout.log"),"stderr":ident(OUT/"stderr.log"),"source_unchanged":same,"finished_utc":datetime.datetime.now(datetime.timezone.utc).isoformat()})
+if sys.argv[2]=="fmt":report["source_after"]=after
+report["status"]="succeeded" if code==0 and (same or sys.argv[2]=="fmt") else "failed"
+library=Path(env["CARGO_TARGET_DIR"])/("release" if "--release" in command else "debug")/("llama_ffi.dll" if WIN else "libllama_ffi.so")
+if library.exists():report["library"]={"path":str(library),**ident(library)}
+put();print(json.dumps({k:v for k,v in report.items() if k not in ["source_identity","source_after"]}))
+print((OUT/"stdout.log").read_text(errors="replace")[-6000:]);print((OUT/"stderr.log").read_text(errors="replace")[-6000:])
+raise SystemExit(0 if report["status"]=="succeeded" else 1)

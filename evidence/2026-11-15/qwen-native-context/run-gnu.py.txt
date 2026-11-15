@@ -1,0 +1,49 @@
+"""Bounded Windows launcher for existing non-root GNU Qwen validation.
+The WSL bridge remains owned by this heavy lease. Guest check.py owns its Cargo
+process group and 1800-second timeout; outer timeout is an additional bound.
+"""
+from pathlib import Path
+import ctypes,datetime,hashlib,json,subprocess,sys,time
+BASE=Path(__file__).resolve().parent
+OUT=BASE/sys.argv[1];OUT.mkdir(exist_ok=False)
+guest_base="/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/qwen-native"
+guest_root="/mnt/c/Users/adyba/rust-llama-worktrees/qwen-native-20261114"
+script=sys.argv[2]
+if script not in ["check.py","capture-v2.py","compare-v2.py","gnu-capture-validation.py"]:
+ raise ValueError("unrecognized Qwen validation script")
+def identity(path):
+ data=Path(path).read_bytes();return {"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()}
+def utc():return datetime.datetime.now(datetime.timezone.utc).isoformat()
+class Memory(ctypes.Structure):
+ _fields_=[("length",ctypes.c_ulong),("load",ctypes.c_ulong),("total_physical",ctypes.c_ulonglong),("available_physical",ctypes.c_ulonglong),("total_commit",ctypes.c_ulonglong),("available_commit",ctypes.c_ulonglong),("total_virtual",ctypes.c_ulonglong),("available_virtual",ctypes.c_ulonglong),("extended",ctypes.c_ulonglong)]
+memory=Memory();memory.length=ctypes.sizeof(memory)
+if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(memory)):raise OSError("GlobalMemoryStatusEx")
+guard={key:getattr(memory,key) for key in ["total_physical","available_physical","total_commit","available_commit"]}
+guard.update(accepted=memory.available_physical>=4*1024**3 and memory.available_commit>=4*1024**3,captured_utc=utc())
+code="import os,runpy,sys; assert os.geteuid()!=0, 'GNU checks require the existing non-root user'; sys.argv=sys.argv[1:]; runpy.run_path(sys.argv[0],run_name='__main__')"
+argv=["wsl.exe","--distribution","Ubuntu","--cd",guest_root,"--exec",
+ "/usr/bin/timeout","--signal=TERM","--kill-after=15s","2400s",
+ "/usr/bin/env","-i","HOME=/home/tdamre","USER=tdamre","LOGNAME=tdamre",
+ "PATH=/usr/local/bin:/usr/bin:/bin","LANG=C.UTF-8","LC_ALL=C.UTF-8",
+ "/usr/bin/python3","-c",code,guest_base+"/"+script,*sys.argv[3:]]
+report={"schema":1,"status":"running","started_utc":utc(),"argv":argv,"driver":identity(__file__),"guest_driver":identity(BASE/script),"guard":guard}
+def put():(OUT/"receipt.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf8",newline="\n")
+put()
+if not guard["accepted"]:
+ report.update(status="blocked-headroom",finished_utc=utc());put();raise SystemExit(75)
+start=time.monotonic();result=None
+with (OUT/"stdout.log").open("wb") as so,(OUT/"stderr.log").open("wb") as se:
+ try:
+  result=subprocess.run(argv,stdout=so,stderr=se,timeout=2450)
+  report.update(status="succeeded" if result.returncode==0 else "failed",exit_code=result.returncode)
+ except subprocess.TimeoutExpired:
+  report.update(status="host-timeout",guest_termination_not_assumed=True)
+ finally:
+  report.update(seconds=time.monotonic()-start,finished_utc=utc(),stdout=identity(OUT/"stdout.log"),stderr=identity(OUT/"stderr.log"),final_driver=identity(__file__),final_guest_driver=identity(BASE/script))
+  if report["driver"]!=report["final_driver"] or report["guest_driver"]!=report["final_guest_driver"]:
+   report.update(status="failed",error="validation driver changed")
+  put()
+print(json.dumps(report),flush=True)
+print((OUT/"stdout.log").read_text(errors="replace")[-6000:],flush=True)
+print((OUT/"stderr.log").read_text(errors="replace")[-4000:],flush=True)
+raise SystemExit(0 if report["status"]=="succeeded" else 1)

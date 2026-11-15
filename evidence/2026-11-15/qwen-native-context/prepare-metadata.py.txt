@@ -1,0 +1,45 @@
+"""Fixed extra metadata controls, generated only by the frozen GGUF writer."""
+from pathlib import Path
+import datetime,hashlib,json,sys
+BASE=Path(__file__).resolve().parent
+REF=BASE.parent.parent
+SOURCE=REF/"llama.cpp-master"
+sys.path.insert(0,str(SOURCE/"gguf-py"))
+from gguf import GGUFReader,GGUFWriter,GGUFValueType
+OUT=BASE/"metadata";OUT.mkdir(exist_ok=False)
+def ident(p):
+ data=p.read_bytes();return {"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()}
+def put(p,x):p.write_text(json.dumps(x,indent=2)+"\n",encoding="utf8",newline="\n")
+ordinary=json.loads((BASE/"request-index.json").read_text());models=[];cases=[]
+specs=[
+ ("qwen2-pooling-mean","qwen2-separate","qwen2.pooling_type",1,GGUFValueType.UINT32,"unsupported-pooling-metadata"),
+ ("qwen2-pooling-last","qwen2-separate","qwen2.pooling_type",3,GGUFValueType.UINT32,"unsupported-pooling-metadata"),
+ ("qwen2-rope-base","qwen2-separate","qwen2.rope.freq_base",500000.0,GGUFValueType.FLOAT32,"supported"),
+ ("qwen3-rope-base","qwen3-separate-bias-0","qwen3.rope.freq_base",1000000.0,GGUFValueType.FLOAT32,"supported"),
+]
+for name,source_name,key,value,kind,scope in specs:
+ original=next(x for x in ordinary["models"] if x["name"]==source_name)
+ source=BASE/"models"/original["file"];assert ident(source)==original["identity"]
+ reader=GGUFReader(source);old=reader.fields[key].contents() if key in reader.fields else None
+ if old==value:value=32768.0;assert kind==GGUFValueType.FLOAT32
+ dest=OUT/(name+".gguf");writer=GGUFWriter(dest,original["architecture"])
+ for field in reader.fields.values():
+  if field.name.startswith("GGUF."):continue
+  writer.add_key_value(field.name,field.contents(),field.types[0],field.types[-1] if len(field.types)>1 else None)
+ writer.add_key_value(key,value,kind)
+ for tensor in reader.tensors:writer.add_tensor(tensor.name,tensor.data.copy(),raw_dtype=tensor.tensor_type)
+ writer.write_header_to_file();writer.write_kv_data_to_file();writer.write_tensors_to_file();writer.close()
+ after=GGUFReader(dest);assert after.fields[key].contents()==value
+ for a,b in zip(reader.tensors,after.tensors):
+  assert a.name==b.name and a.tensor_type==b.tensor_type and a.data.tobytes()==b.data.tobytes()
+ if scope=="supported":
+  request=json.loads((BASE/"requests"/("geometry-"+source_name+".json")).read_text())
+ else:
+  request={"schema":1,"params":{"n_ctx":512,"n_batch":64,"n_ubatch":8,"n_seq_max":4,"threads":1,"threads_batch":1,"type_k":0,"type_v":0,"flash":0,"unified":True,"embeddings":False},"steps":[{"op":"decode","tokens":[{"id":3,"pos":0,"seq":[0],"output":True},{"id":5,"pos":1,"seq":[0],"output":True}]}]}
+ request["name"]=name;request_path=OUT/(name+".json");put(request_path,request)
+ models.append({"name":name,"architecture":original["architecture"],"file":dest.name,"files":[{"file":dest.name,"identity":ident(dest)}],"identity":ident(dest),"source":original,"metadata_change":{"key":key,"previous":old,"value":value,"type":int(kind)},"width":original["width"],"vocabulary":original["vocabulary"]})
+ case={"name":name,"model":len(models)-1,"architecture":original["architecture"],"scope":scope,"request_file":request_path.name,"request_identity":ident(request_path)}
+ if scope!="supported":case["required_error"]="Qwen2 pooled embedding or reranker execution"
+ cases.append(case)
+put(OUT/"request-index.json",{"schema":1,"contract":{"schema":1,"fixed_utc":datetime.datetime.now(datetime.timezone.utc).isoformat(),"source_zip_sha256":ordinary["contract"]["source_zip_sha256"],"base_commit":ordinary["contract"]["base_commit"],"scope":"Original nondefault family RoPE bases and Qwen2 model pooling metadata, fixed before changing the pooling admission guard.","generator":ident(Path(__file__)),"expected_source":"Frozen original CPU C API only; original GGUF writer changes metadata while tensor bytes remain exact.","source_files":{str(p.relative_to(SOURCE)):ident(p) for p in [SOURCE/"src/llama-model.cpp",SOURCE/"gguf-py/gguf/gguf_writer.py"]}},"models":models,"cases":cases})
+print(json.dumps({"index":ident(OUT/"request-index.json"),"cases":len(cases),"changes":[x["metadata_change"] for x in models]},indent=2))

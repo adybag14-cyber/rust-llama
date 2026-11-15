@@ -8,6 +8,46 @@ use llama_model_runtime::{Qwen2Config, Qwen2Layer, Qwen2Model, Qwen2Qkv, Qwen2We
 use llama_tokenizer::Tokenizer;
 use std::{collections::BTreeSet, path::Path, sync::Arc};
 
+// Frozen GGML binary operations keep the F32 activation as src0. Their CPU
+// mixed-type branches cannot consume a low-precision active norm/bias as src1.
+// Validate these descriptors before decoding any weights. Partial fused bias
+// groups are deliberately ignored by the original graph, so their stored types
+// remain admissible and are decoded only for checked model ownership/identity.
+fn require_f32_if_present(g: &GgufSet, name: &str) -> Result<()> {
+    if let Some(tensor) = g.tensor(name)
+        && tensor.dtype.id() != 0
+    {
+        return Err(unsupported(format!(
+            "Qwen2 active norm/bias tensor {name} requires F32 storage"
+        )));
+    }
+    Ok(())
+}
+
+fn validate_active_vector_storage(g: &GgufSet, layers: usize) -> Result<()> {
+    require_f32_if_present(g, "output_norm.weight")?;
+    require_f32_if_present(g, "output.bias")?;
+    for index in 0..layers {
+        let key = |name: &str| format!("blk.{index}.{name}");
+        for name in ["attn_norm.weight", "ffn_norm.weight"] {
+            require_f32_if_present(g, &key(name))?;
+        }
+        let biases = [key("attn_q.bias"), key("attn_k.bias"), key("attn_v.bias")];
+        if g.tensor(&key("attn_qkv.weight")).is_none() {
+            for name in &biases {
+                require_f32_if_present(g, name)?;
+            }
+        } else if g.tensor(&key("attn_qkv.bias")).is_some() {
+            require_f32_if_present(g, &key("attn_qkv.bias"))?;
+        } else if biases.iter().all(|name| g.tensor(name).is_some()) {
+            for name in &biases {
+                require_f32_if_present(g, name)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result<Model> {
     let metadata = g.metadata();
     match metadata.get("general.type") {
@@ -59,8 +99,12 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
             return Err(unsupported(format!("nonzero {key}")));
         }
     }
+    if uint(metadata, "qwen2.pooling_type", Some(0))? != 0 {
+        return Err(unsupported("Qwen2 pooled embedding or reranker execution"));
+    }
     require_causal(metadata, "qwen2", true)?;
     require_unscaled_rope(metadata, "qwen2")?;
+    validate_active_vector_storage(&g, layers)?;
     let (id, template, decoded_weight_bytes) = details(&g, path, options)?;
     let mut used = BTreeSet::new();
     let token_embedding = matrix(

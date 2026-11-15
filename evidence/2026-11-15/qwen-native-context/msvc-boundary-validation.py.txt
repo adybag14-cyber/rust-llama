@@ -1,0 +1,25 @@
+"""Finish the two small MSVC Qwen C boundary corpora on one fixed library."""
+from pathlib import Path
+import datetime,hashlib,json,subprocess,sys,time
+BASE=Path(__file__).resolve().parent
+OUT=BASE/"msvc-boundary-validation-v1";OUT.mkdir(exist_ok=False)
+LIB=Path(r"C:\Users\adyba\rust-llama-worktrees\qwen-native-20261114\target\release\llama_ffi.dll")
+def ident(p):
+ raw=p.read_bytes();return {"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}
+report={"schema":1,"started_utc":datetime.datetime.now(datetime.timezone.utc).isoformat(),"driver":ident(Path(__file__)),"library":ident(LIB),"status":"running","commands":[]}
+assert report["library"]["sha256"]=="96b2f9fac65e7e0f2d30a46a40db474296cb4b0bfedeb30b4802823963db968d"
+def put():(OUT/"report.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf8",newline="\n")
+put()
+commands=[]
+for corpus in ["vectors","metadata"]:
+ tag=corpus+"-rust-msvc-release-v1"
+ commands.append([sys.executable,str(BASE/"capture-v2.py"),"rust",tag,"--library",str(LIB),"--corpus",corpus])
+ commands.append([sys.executable,str(BASE/"compare-v2.py"),"msvc",tag,"--corpus",corpus])
+for index,argv in enumerate(commands):
+ start=time.monotonic();p=subprocess.run(argv,cwd=BASE,capture_output=True,timeout=180)
+ stdout=OUT/(str(index)+".stdout.log");stderr=OUT/(str(index)+".stderr.log");stdout.write_bytes(p.stdout);stderr.write_bytes(p.stderr)
+ report["commands"].append({"argv":argv,"exit_code":p.returncode,"seconds":time.monotonic()-start,"stdout":ident(stdout),"stderr":ident(stderr)});put()
+ print(p.stdout.decode(errors="replace")[-5000:]);print(p.stderr.decode(errors="replace")[-2000:],file=sys.stderr)
+ if p.returncode:report["status"]="failed";put();raise SystemExit(p.returncode)
+report["final_library"]=ident(LIB);assert report["final_library"]==report["library"]
+report.update(status="succeeded",finished_utc=datetime.datetime.now(datetime.timezone.utc).isoformat());put();print(json.dumps(report,indent=2))
