@@ -2,7 +2,7 @@
 
 A native Rust implementation of the functionality in the supplied `llama.cpp-master.zip`.
 
-**This is an active, incomplete port.** The repository builds and runs real pretrained Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, StarCoder, StarCoder2, Phi-2, Phi-3 and Mamba-1 generation plus BERT embedding models on its Rust CPU runtime, including packed Q4 inference. Falcon CPU execution has independent synthetic-model coverage; pretrained Falcon acceptance remains open. The CLI and HTTP server also execute complete dense Llama, Qwen2 and Qwen3 F32/F16/Q4_0/Q8_0 graphs on CUDA. The full frozen-source contract still includes all model architectures, tensor operations, backends, converters, multimodal models, tools, browser features and native clients. Those requirements remain tracked; this checkpoint is not a complete replacement for llama.cpp.
+**This is an active, incomplete port.** The repository builds and runs real pretrained Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, StarCoder, StarCoder2, Phi-2, Phi-3, Gemma, Gemma2 and Mamba-1 generation plus BERT embedding models on its Rust CPU runtime, including packed Q4 inference. Falcon CPU execution has independent synthetic-model coverage; pretrained Falcon acceptance remains open. The CLI and HTTP server also execute complete dense Llama, Qwen2 and Qwen3 F32/F16/Q4_0/Q8_0 graphs on CUDA. The full frozen-source contract still includes all model architectures, tensor operations, backends, converters, multimodal models, tools, browser features and native clients. Those requirements remain tracked; this checkpoint is not a complete replacement for llama.cpp.
 
 The authoritative source input is the 41,458,461-byte ZIP with SHA-256:
 
@@ -39,7 +39,7 @@ On PowerShell, put the command on one line. Generated text is written to stdout;
 
 The high-level generation loader supports dense `llama` models with native SPM or BPE tokenization, full adjacent-pair RoPE without scaling, and F32 KV storage. Dense `qwen2` models add half-pair NeoX RoPE, separate or fused Q/K/V projections, source bias handling, and tied or separate output weights. Dense `qwen3` adds independent attention head width and learned per-head Q/K RMS normalization before full-head NeoX RoPE. Dense `gpt2` adds learned position embeddings and biased affine-LayerNorm blocks; dense `gptneox` adds partial NeoX RoPE and the original parallel or sequential residual order. See the [GPT-2](docs/GPT2_IMPLEMENTATION.md) and [GPT-NeoX](docs/GPTNEOX_IMPLEMENTATION.md) contracts for supported variants. Dense `bloom` models use fused QKV, affine input/final LayerNorm and ALiBi attention without RoPE; [the BLOOM contract](docs/bloom-inference.md) records supported head and output variants. Dense `falcon` models add fused QKV, full-head NeoX RoPE, optional second affine normalization and parallel GELU feed-forward execution; [the Falcon contract](docs/falcon-inference.md) records its exact graph and fixture boundaries. It also loads Mamba-1 GGUF models with causal convolution, selective recurrent state, optional dt/B/C RMS normalization and tied or separate output weights. Matrix arithmetic implements all 29 weight types in the frozen scalar CPU dot contract, including the K, IQ, ternary and FP4 formats; the [quantization documentation](crates/quant/README.md) lists the precise formats. Unsupported architecture features return an error. A decoder or kernel alone does not establish all-model quality or performance parity.
 
-The runtime retains decoded F32 weights for row access and original packed bytes for native quantized matrix arithmetic. F16 matrix multiplication now reuses that existing exact decoded cache while preserving the frozen scalar F32-product/F64-accumulation order; the optimization adds no retained weight allocation and does not alter other dtype dispatch. The default decoded-weight budget is 2 GiB; packed storage and runtime/cache allocations are additional. The default context bound is 1,024 tokens and is capped to the model's training limit. Both applications accept the first file of a supported GGUF shard set and automatically discover its declared siblings. The Rust API also accepts explicit ordered paths with cumulative parser limits. Both applications accept `--ctx-size` and `--max-weight-mib`; the pinned Qwen2.5-0.5B Q4_K_M and Qwen3-0.6B Q8_0 corpora use `--max-weight-mib 3072` because their decoded F32 row caches exceed 2 GiB. The official BLOOM-560M F16 and Q8_0 replays use `--max-weight-mib 4096`. These are explicit allocation bounds, not total process memory limits. CPU is the default backend. The CLI's `generate` and `logits` commands can select `--backend cuda` for single-sequence dense Llama, Qwen2 or Qwen3 with F32, F16, Q4_0 or Q8_0 matrices and F32 KV storage. `--device` selects the CUDA ordinal, and `--max-gpu-mib` bounds requested CUDA buffer lengths. Host decoded and packed weights remain retained; driver/context overhead is additional. [The CUDA contract](docs/CUDA_RUNTIME.md) records execution, state, resource and comparison boundaries. Other model, format and backend configurations retain explicit unsupported errors.
+The default runtime retains decoded F32 weights for row access and original packed bytes for native quantized matrix arithmetic. F16 matrix multiplication now reuses that existing exact decoded cache while preserving the frozen scalar F32-product/F64-accumulation order; the optimization adds no retained weight allocation and does not alter other dtype dispatch. The default decoded-weight budget is 2 GiB; packed storage and runtime/cache allocations are additional. The default context bound is 1,024 tokens and is capped to the model's training limit. Both applications accept the first file of a supported GGUF shard set and automatically discover its declared siblings. The Rust API also accepts explicit ordered paths with cumulative parser limits. Both applications accept `--ctx-size` and `--max-weight-mib`; the pinned Qwen2.5-0.5B Q4_K_M and Qwen3-0.6B Q8_0 corpora use `--max-weight-mib 3072` because their decoded F32 row caches exceed 2 GiB. The official BLOOM-560M F16 and Q8_0 replays use `--max-weight-mib 4096`. These are explicit allocation bounds, not total process memory limits. CPU is the default backend. The CLI's `generate` and `logits` commands can select `--backend cuda` for single-sequence dense Llama, Qwen2 or Qwen3 with F32, F16, Q4_0 or Q8_0 matrices and F32 KV storage. `--device` selects the CUDA ordinal, and `--max-gpu-mib` bounds requested CUDA buffer lengths. Host decoded and packed weights remain retained; driver/context overhead is additional. [The CUDA contract](docs/CUDA_RUNTIME.md) records execution, state, resource and comparison boundaries. Other model, format and backend configurations retain explicit unsupported errors.
 
 Dense `starcoder` models add learned position embeddings, fused QKV and
 sequential affine-LayerNorm/GELU blocks. Dense `starcoder2` models use full-head
@@ -58,6 +58,21 @@ sliding-window mask. See [the Phi runtime contract](docs/phi-inference.md).
 The pinned Phi-2 F16/Q8_0 and Phi-3 mini Q4_K_M tests use
 `--max-weight-mib 16384`; packed weights and other process allocations are
 additional.
+
+Dense Gemma and Gemma2 models add scaled token embeddings, independent
+attention-head width, NeoX RoPE and their source-specific normalization and
+attention rules. Gemma2 includes alternating sliding-window masks and softcaps.
+Both pinned 2B Q4_K_M models pass complete pretrained CPU comparisons on Windows
+and Linux. The opt-in --compact-weights path retains packed matrices without
+a complete decoded row cache. --max-weight-mib still bounds logical F32 size;
+--max-initial-weight-mib separately bounds initial retained tensor payload.
+See [the Gemma contract](docs/gemma-inference.md) and
+[compact CLI/server usage](docs/COMPACT_WEIGHTS.md). These budgets exclude
+tokenizer/state/temporary allocations and are not process-memory limits.
+Gemma-1 also executes through the [native C context](docs/gemma-native-context.md),
+including physical KV maps, native state/session bytes and compact weights with
+a 2 GiB initial retained / 16 GiB logical-F32 limit. Gemma2 ISWA, Gemma model
+saving, nonflash multiworker execution and Gemma CUDA remain unsupported.
 
 Other CLI commands expose validated GGUF metadata, tokenization, detokenization and per-token logits:
 
@@ -86,16 +101,32 @@ covers non-UTF-8/NUL wire strings, native alias semantics and boolean normalizat
 model loading now retains raw primary metadata and its native C-prefix projection,
 with checked boundaries for consumed settings and tensor names.
 
+## Hash GGUF tensor payloads
+
+The native llama-gguf-hash tool implements ordered XXH64, SHA-1, SHA-256
+and the source's namespace-based UUIDv5 identifiers. It verifies source
+manifests, preserves byte-oriented tensor names and streams weight data through
+a bounded buffer. These are tensor-payload identities, not whole-file hashes.
+
+~~~sh
+cargo run --release --offline --locked -p rust-llama-cli --bin llama-gguf-hash -- --all model.gguf
+cargo run --release --offline --locked -p rust-llama-cli --bin llama-gguf-hash -- --check hashes.txt model.gguf
+~~~
+
+[The hash contract](docs/GGUF_HASH.md) records manifest quirks, native Windows
+argument/file lookup behavior, raw Unix paths and explicit resource limits.
+The independent native corpora contain 164 Windows and 157 GNU requests.
+
 ## Convert a Hugging Face checkpoint
 
-The native Rust converter accepts local dense Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Phi-2 and Phi-3 Safetensors checkpoints. Falcon includes the frozen RW class alias; [its conversion contract](docs/FALCON_HF_CONVERSION.md) preserves the measured source configuration and QKV quirks:
+The native Rust converter accepts local dense Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Gemma, Gemma2 and BERT Safetensors checkpoints. Falcon includes the frozen RW class alias; [its conversion contract](docs/FALCON_HF_CONVERSION.md) preserves the measured source configuration and QKV quirks:
 
 ~~~sh
 cargo run --release --offline --locked -p llama-convert --bin convert-hf-to-gguf -- \
   /path/to/checkpoint --outfile /path/to/model-f16.gguf --outtype f16
 ~~~
 
-It supports SentencePiece and the documented Hugging Face BPE paths, indexed
+It supports SentencePiece, native BERT WordPiece and the documented Hugging Face BPE paths, indexed
 shards, model-card metadata, optional QKV fusion, vocabulary-only output, and
 auto/F32/F16/BF16/Q8_0/TQ1_0/TQ2_0 output. A completed temporary output is synced
 before replacing the destination. `--dry-run` reports the validated plan without
@@ -117,6 +148,14 @@ CodeGen tokenization, Phi-3 SentencePiece overlays and generated long/short
 rotary factors. The independent official Phi-2 F16/Q8_0/auto outputs are
 complete-file comparisons. Phi-3 HF acceptance uses synthetic weights and
 unchanged official sidecars; its pretrained GGUF runtime test is separate.
+
+The [BERT conversion contract](docs/BERT_HF_CONVERSION.md) covers the three
+admitted BertModel/BertForMaskedLM/BertForSequenceClassification aliases,
+native WordPiece normalization, pooling sidecars and classifier tensors.
+The unchanged BGE-small checkpoint has exact F16/Q8_0/auto complete-file
+comparisons on both native hosts; its converted F16 output also reproduces
+13,056 independent embedding words exactly. RoBERTa, CamemBERT and pickle
+checkpoint loading remain unsupported.
 
 ## Quantize a GGUF model
 
@@ -195,9 +234,9 @@ See the [server behavior and supported options](crates/llama-server/README.md). 
 | Model-file quantization | Native bounded streaming conversion with 35 source file modes across eight admitted metadata families, a standalone quantize CLI, legacy/GGUF importance ingestion, mixed precision, ordered overrides, pruning, copy/requantization, split preservation and frozen C entrypoints. See [the complete contract](crates/model-quant/README.md). |
 | Tensors | Checked four-dimensional layouts, immutable shared views, a CPU DAG evaluator, 100 executable operation IDs plus NONE input leaves, scalar unary/GLU formulas for supported typed families, convolution/pooling/resize, recurrent and gated-delta operators, hyper-connections, Lightning Indexer, extended forward/backward RoPE, masked/sink/ALiBi softmax, owned SGD/AdamW state, threaded custom callbacks, vision/loss kernels, and a checked FLASH_ATTN_EXT adapter over the shared native CPU flash kernel. |
 | Formats and vocabulary | Bounded shared raw/text GGUF v2/v3 reader and owned shard sets, byte-preserving ordered little-endian streaming writer, bounded split/merge executable, raw/indexed Safetensors reading with retained file capabilities, scalar endian conversion, Llama SPM, BERT WordPiece, BPE with all 64 reachable metadata-selected profiles / 99 aliases, Unigram, RWKV, PLaMo2/PLaMo3, explicit no-vocabulary mode, and exhaustive frozen Unicode/UTF-8 behavior. |
-| Model runtime | Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Mamba and BERT Rust model graphs from typed weights; contexts, KV/recurrent state, transactions, adapters and state serialization. The GGUF facade loads dense Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Mamba-1 and dense BERT. The distinct Llama NativeContext supports independent F32/F16 K/V, source CPU flash/AUTO resolution, actual configured workers and unified row maps for admitted dense-Llama configurations. Explicit nonflash execution remains single-worker. Strict contexts account for owned state and retained checkpoints before mutation. |
-| Inference and applications | Pretrained GGUF generation and BERT embeddings, CLI, real-model HTTP/SSE and embedding endpoints, and 249 implemented frozen C API exports, including canonical model saving and the all-parameter optimizer filter, context-attached sampler chains and sampled-output accessors, LoRA adapters, control vectors, native BERT encoding, model-file quantization, context performance/warmup/system information, and caller-owned FILE model/LoRA loading within documented cursor and ownership boundaries. |
-| Checkpoint conversion | Native dense Llama/Qwen2/Qwen3/GPT2/GPTNeoX/BLOOM/Falcon/StarCoder/StarCoder2/Phi2/Phi3 HF Safetensors to GGUF conversion, bounded sidecars and tensor working sets, source tokenizer/metadata behavior including the Qwen Split expression, Falcon punctuation and digit-triple stages, pinned NFC and class resolution, seven output type selections and complete-file publication. |
+| Model runtime | Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Gemma, Gemma2, Mamba and BERT Rust model graphs from typed weights; contexts, KV/recurrent state, transactions, adapters and state serialization. The GGUF facade loads dense Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Gemma, Gemma2, Mamba-1 and dense BERT. The distinct Llama/Gemma-1 NativeContext supports independent F32/F16 K/V, source CPU flash/AUTO resolution, actual configured workers and unified row maps for admitted dense-Llama configurations. Explicit nonflash execution remains single-worker. Strict contexts account for owned state and retained checkpoints before mutation. |
+| Inference and applications | Pretrained GGUF generation and BERT embeddings, CLI, real-model HTTP/SSE and embedding endpoints, and 251 implemented frozen C API exports, including persistent CPU threadpool attachment/detachment, canonical model saving and the all-parameter optimizer filter, context-attached sampler chains and sampled-output accessors, LoRA adapters, control vectors, native BERT encoding, model-file quantization, context performance/warmup/system information, and caller-owned FILE model/LoRA loading within documented cursor and ownership boundaries. |
+| Checkpoint conversion | Native dense Llama/Qwen2/Qwen3/GPT2/GPTNeoX/BLOOM/Falcon/StarCoder/StarCoder2/Phi2/Phi3/Gemma/Gemma2/BERT HF Safetensors to GGUF conversion, bounded sidecars and tensor working sets, source tokenizer/metadata behavior including the Qwen Split expression, Falcon punctuation and digit-triple stages, pinned NFC and class resolution, seven output type selections and complete-file publication. |
 | Devices | Persistent native Rust dense Llama/Qwen2/Qwen3 CUDA model execution, retained weights/KV/scratch and typed PTX kernels; generated OpenCL kernel execution and other backend foundations. Full architecture, format, scheduler, hardware and performance coverage remains open. |
 | Other imported functionality | Selected native media processing, samplers, chat formatters, separate raw-byte native GBNF and safe character grammar APIs, RPC/CBLAS/DSP utilities and Rust audit/packaging tools. |
 
@@ -210,17 +249,46 @@ Detailed support boundaries are in the crate READMEs and [PORT_STATUS.md](docs/P
 
 ## Independent comparisons
 
-The current continuation adds Phi-2/Phi-3 CPU graphs and checkpoint conversion,
+The evening continuation preserves the newer Devbox commit 5c40584 and adds
+Gemma/Gemma2 graphs, compact application storage, their native HF converters,
+persistent CPU threadpools and the native GGUF hash tool. Fifteen model
+families have admitted high-level CPU execution slices. Per host, the two
+pretrained Gemma models compare 72 rows, 10,817,280 bit-identical F32 values and
+18 exact generated IDs; measured compact Rust peak RSS is 1.726–1.812 GB.
+The converter compares 421 source requests per host: 339 complete accepted
+files (45,474,704 bytes) and 82 matching rejections, with 1,334 tensor aliases.
+
+Actual compact CLI/server debug applications compare 8,192 prompt floats and
+pass 20 HTTP checks per host across four F16/Q4_K fixtures. Native threadpool
+C callers compare 25 cases, 125 stages and 73,744 raw F32 words on all four
+component libraries; persistent kernel graphs compare 92 cases and 163,044
+words per profile. Those libraries expose 251 frozen llama functions, four
+diagnostic extensions and seven GGML pool helpers. Source, binary and original
+oracle identities are retained in the [current status](docs/PORT_STATUS.md)
+and component evidence. These measurements do not close the twenty broad
+full-port release gates.
+
+BERT conversion adds 267 independent requests per host: 173 exact accepted
+files (112,964,056 bytes), 94 rejections and 1,572 aliases. The unchanged BGE
+checkpoint produces 171,854,080 exact F16/Q8_0/auto bytes. Gemma-1 native C
+execution compares 462,336 logit words, 14,060 embedding words and 21,903,595
+state/capture bytes per host; the real 2B model adds 3,328,000 exact logits
+and 8,192 embeddings. Native scheduling adds 19 C cases and 48,640 exact
+words per library, plus six native C stream cases. Windows hashing also
+matches 15 isolated console observations and five exact raw-pipe requests.
+These bounded component results retain their own source and binary identities.
+
+The preceding continuation added Phi-2/Phi-3 CPU graphs and checkpoint conversion,
 CUDA-backed HTTP/SSE generation, canonical C model saving, and an exact F16
-weight-dot cache optimization. Thirteen model families have admitted execution
-slices. Phi structural acceptance compares 1,695,472 bit-identical F32 values
+weight-dot cache optimization. That checkpoint admitted thirteen execution
+families. Phi structural acceptance compares 1,695,472 bit-identical F32 values
 and 882 exact greedy IDs per host. The three unchanged pretrained Phi models
 compare 2,995,392 values/35 IDs on MSVC and 3,027,456 values/36 IDs on GNU;
 the original hosts have a recorded EOS difference. Official Phi-2 complete
 F16/Q8_0/auto conversions are exact; Phi-3 HF conversion retains synthetic-weight
 and official-sidecar coverage. See [the current evidence index](evidence/2026-11-14/continued-port/README.md).
 
-The merged runs pass **801 Windows MSVC / 805 Linux GNU ordinary tests per
+That earlier merged checkpoint passed **801 Windows MSVC / 805 Linux GNU ordinary tests per
 debug/release profile**, with zero failures, 56 explicit ignored prerequisites
 and 153 result suites. Separate runs execute 19 pretrained inference/server
 tests, one native BERT test and three CUDA HTTP tests per host, plus the named
