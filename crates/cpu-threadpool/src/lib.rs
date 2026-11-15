@@ -6,6 +6,7 @@
 //! scheduling preserves the frozen CPU mask, priority and resume timing.
 #![deny(unsafe_op_in_unsafe_fn)]
 
+pub mod numa;
 mod scheduling;
 use scheduling::WorkerSchedule;
 pub use scheduling::{Priority, Scheduling};
@@ -221,18 +222,21 @@ impl ThreadPool {
             }
         }
         let job = make_job(&function, threads);
-        {
+        let caller_scheduled = {
             let mut state = lock(&self.shared.state);
             state.pending = threads - 1;
             state.panicked = false;
             state.job = Some(job);
-            if self.shared.paused.load(Ordering::Acquire) {
+            let caller_scheduled = self.shared.paused.load(Ordering::Acquire);
+            if caller_scheduled {
                 self.caller_schedule.apply();
             }
             self.shared.paused.store(false, Ordering::Release);
             self.shared.generation.store(generation, Ordering::Release);
             self.shared.wake.notify_all();
-        }
+            caller_scheduled
+        };
+        let _numa = numa::GraphScope::after_caller_scheduling(caller_scheduled);
         let main_failed = run(job, 0);
         let mut state = lock(&self.shared.state);
         while state.pending != 0 {
@@ -287,6 +291,10 @@ impl ThreadPool {
 }
 
 fn run(job: Job, index: usize) -> bool {
+    // The submitting thread is already pinned by its GraphScope.
+    if index != 0 {
+        numa::bind_current_worker(index);
+    }
     let _active = Active::enter();
     contain_panic(|| {
         // SAFETY: workers invoke only the currently published job; the submitter

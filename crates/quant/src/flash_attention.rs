@@ -801,6 +801,7 @@ impl<'a> Plan<'a> {
             });
         }
         self.validate_rows()?;
+        let _numa = crate::threadpool::numa::GraphScope::enter();
         let mut output = zeros::<f32>(requirements.output_bytes / 4)?;
         let mut prepared = reserved(self.params.workers)?;
         for worker in 0..self.params.workers {
@@ -870,6 +871,7 @@ impl<'a> Plan<'a> {
                     let spawn = thread::Builder::new()
                         .stack_size(WORKER_STACK_BYTES)
                         .spawn_scoped(scope, move || {
+                            crate::threadpool::numa::bind_current_worker(buffers.worker);
                             assert_ne!(
                                 faults.panic_at,
                                 Some(buffers.worker),

@@ -1,0 +1,1322 @@
+diff --git a/crates/cpu-threadpool/src/lib.rs b/crates/cpu-threadpool/src/lib.rs
+index e6be0f68..3f2467da 100644
+--- a/crates/cpu-threadpool/src/lib.rs
++++ b/crates/cpu-threadpool/src/lib.rs
+@@ -6,6 +6,7 @@
+ //! scheduling preserves the frozen CPU mask, priority and resume timing.
+ #![deny(unsafe_op_in_unsafe_fn)]
+ 
++pub mod numa;
+ mod scheduling;
+ use scheduling::WorkerSchedule;
+ pub use scheduling::{Priority, Scheduling};
+@@ -221,18 +222,21 @@ impl ThreadPool {
+             }
+         }
+         let job = make_job(&function, threads);
+-        {
++        let caller_scheduled = {
+             let mut state = lock(&self.shared.state);
+             state.pending = threads - 1;
+             state.panicked = false;
+             state.job = Some(job);
+-            if self.shared.paused.load(Ordering::Acquire) {
++            let caller_scheduled = self.shared.paused.load(Ordering::Acquire);
++            if caller_scheduled {
+                 self.caller_schedule.apply();
+             }
+             self.shared.paused.store(false, Ordering::Release);
+             self.shared.generation.store(generation, Ordering::Release);
+             self.shared.wake.notify_all();
+-        }
++            caller_scheduled
++        };
++        let _numa = numa::GraphScope::after_caller_scheduling(caller_scheduled);
+         let main_failed = run(job, 0);
+         let mut state = lock(&self.shared.state);
+         while state.pending != 0 {
+@@ -287,6 +291,10 @@ impl ThreadPool {
+ }
+ 
+ fn run(job: Job, index: usize) -> bool {
++    // The submitting thread is already pinned by its GraphScope.
++    if index != 0 {
++        numa::bind_current_worker(index);
++    }
+     let _active = Active::enter();
+     contain_panic(|| {
+         // SAFETY: workers invoke only the currently published job; the submitter
+diff --git a/crates/cpu-threadpool/src/numa.rs b/crates/cpu-threadpool/src/numa.rs
+new file mode 100644
+index 00000000..223da430
+--- /dev/null
++++ b/crates/cpu-threadpool/src/numa.rs
+@@ -0,0 +1,454 @@
++//! Frozen ggml NUMA discovery and graph affinity for GNU/Linux.
++//!
++//! Initialization is process-global and bounded to eight contiguous nodes and
++//! 512 contiguous CPU IDs. Windows and other non-GNU/Linux targets have the
++//! frozen source's no-NUMA behavior. This module never changes memory policy,
++//! kernel NUMA balancing, another process, or another thread's affinity.
++use std::cell::Cell;
++use std::marker::PhantomData;
++use std::sync::Mutex;
++
++pub const MAX_NODES: usize = 8;
++pub const MAX_CPUS: usize = 512;
++const MASK_BITS: usize = 1024;
++const WORD_BITS: usize = usize::BITS as usize;
++const MASK_WORDS: usize = MASK_BITS / WORD_BITS;
++
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++#[repr(i32)]
++pub enum Strategy {
++    #[default]
++    Disabled = 0,
++    Distribute = 1,
++    Isolate = 2,
++    Numactl = 3,
++    Mirror = 4,
++}
++impl TryFrom<i32> for Strategy {
++    type Error = &'static str;
++    fn try_from(value: i32) -> Result<Self, Self::Error> {
++        match value {
++            0 => Ok(Self::Disabled),
++            1 => Ok(Self::Distribute),
++            2 => Ok(Self::Isolate),
++            3 => Ok(Self::Numactl),
++            4 => Ok(Self::Mirror),
++            _ => Err("invalid NUMA strategy"),
++        }
++    }
++}
++
++/// These are discovery results, not a claim of a multi-node hardware test.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct Info {
++    pub strategy: Strategy,
++    pub nodes: usize,
++    pub cpus: usize,
++    pub current_node: usize,
++}
++impl Info {
++    pub const fn is_numa(self) -> bool {
++        self.nodes > 1
++    }
++}
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum Init {
++    Initialized,
++    AlreadyInitialized,
++    Unavailable,
++}
++
++/// Fixed, naturally aligned glibc cpu_set_t storage. Linux NUMA binding passes
++/// the same rounded CPU_ALLOC_SIZE as the source, so at most its first 512 bits
++/// are consumed. Initial numactl affinity retains all 1024 bits.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++#[repr(C)]
++#[cfg_attr(
++    not(any(all(target_os = "linux", target_env = "gnu"), test)),
++    allow(dead_code)
++)]
++struct CpuMask([usize; MASK_WORDS]);
++#[cfg_attr(
++    not(any(all(target_os = "linux", target_env = "gnu"), test)),
++    allow(dead_code)
++)]
++impl CpuMask {
++    const EMPTY: Self = Self([0; MASK_WORDS]);
++    fn insert(&mut self, cpu: usize) {
++        if cpu < MASK_BITS {
++            self.0[cpu / WORD_BITS] |= 1usize << (cpu % WORD_BITS);
++        }
++    }
++    #[cfg(test)]
++    fn contains(&self, cpu: usize) -> bool {
++        cpu < MASK_BITS && self.0[cpu / WORD_BITS] & (1usize << (cpu % WORD_BITS)) != 0
++    }
++}
++
++#[derive(Clone, Debug)]
++#[cfg_attr(
++    not(any(all(target_os = "linux", target_env = "gnu"), test)),
++    allow(dead_code)
++)]
++struct State {
++    strategy: Strategy,
++    nodes: [CpuMask; MAX_NODES],
++    node_count: usize,
++    cpu_count: usize,
++    current_node: usize,
++    initial_affinity: CpuMask,
++}
++#[cfg_attr(
++    not(any(all(target_os = "linux", target_env = "gnu"), test)),
++    allow(dead_code)
++)]
++impl State {
++    const EMPTY: Self = Self {
++        strategy: Strategy::Disabled,
++        nodes: [CpuMask::EMPTY; MAX_NODES],
++        node_count: 0,
++        cpu_count: 0,
++        current_node: 0,
++        initial_affinity: CpuMask::EMPTY,
++    };
++    fn info(&self) -> Info {
++        Info {
++            strategy: self.strategy,
++            nodes: self.node_count,
++            cpus: self.cpu_count,
++            current_node: self.current_node,
++        }
++    }
++    fn binding(&self, worker: usize) -> Option<CpuMask> {
++        if self.node_count <= 1 {
++            return None;
++        }
++        match self.strategy {
++            Strategy::Distribute => Some(self.nodes[worker % self.node_count]),
++            Strategy::Isolate => self.nodes.get(self.current_node).copied(),
++            Strategy::Numactl => Some(self.initial_affinity),
++            Strategy::Disabled | Strategy::Mirror => None,
++        }
++    }
++    fn cleared(&self) -> Option<CpuMask> {
++        if self.node_count <= 1 {
++            return None;
++        }
++        let mut mask = CpuMask::EMPTY;
++        for cpu in 0..self.cpu_count {
++            mask.insert(cpu);
++        }
++        Some(mask)
++    }
++    fn set_size(&self) -> usize {
++        self.cpu_count.div_ceil(WORD_BITS) * std::mem::size_of::<usize>()
++    }
++}
++static STATE: Mutex<State> = Mutex::new(State::EMPTY);
++fn state() -> std::sync::MutexGuard<'static, State> {
++    STATE
++        .lock()
++        .unwrap_or_else(|poisoned| poisoned.into_inner())
++}
++
++#[cfg(any(all(target_os = "linux", target_env = "gnu"), test))]
++trait Probe {
++    fn affinity(&mut self) -> CpuMask;
++    fn node_exists(&mut self, node: usize) -> bool;
++    fn cpu_exists(&mut self, cpu: usize) -> bool;
++    fn current_node(&mut self) -> Option<usize>;
++    fn belongs(&mut self, node: usize, cpu: usize) -> bool;
++    fn balancing_enabled(&mut self) -> bool;
++}
++
++#[cfg(any(all(target_os = "linux", target_env = "gnu"), test))]
++fn discover(state: &mut State, strategy: Strategy, probe: &mut impl Probe) -> (Init, bool) {
++    if state.node_count != 0 {
++        return (Init::AlreadyInitialized, false);
++    }
++    state.strategy = strategy;
++    state.initial_affinity = probe.affinity();
++    while state.node_count < MAX_NODES && probe.node_exists(state.node_count) {
++        state.node_count += 1;
++    }
++    // The original retains the count after a failed getcpu, even on retry.
++    while state.cpu_count < MAX_CPUS && probe.cpu_exists(state.cpu_count) {
++        state.cpu_count += 1;
++    }
++    let node = probe.current_node();
++    if let Some(node) = node {
++        state.current_node = node;
++    }
++    if state.node_count == 0 || state.cpu_count == 0 || node.is_none() {
++        state.node_count = 0;
++        return (Init::Unavailable, false);
++    }
++    if state.current_node >= state.node_count {
++        // The original would index outside its node table during ISOLATE.
++        // A changing/capped/sparse topology must never create a Rust OOB access.
++        state.node_count = 0;
++        return (Init::Unavailable, false);
++    }
++    for node in 0..state.node_count {
++        state.nodes[node] = CpuMask::EMPTY;
++        for cpu in 0..state.cpu_count {
++            if probe.belongs(node, cpu) {
++                state.nodes[node].insert(cpu);
++            }
++        }
++    }
++    let warning = state.node_count > 1 && probe.balancing_enabled();
++    (Init::Initialized, warning)
++}
++
++/// Initialize the CPU backend NUMA state (the ggml-level operation).
++///
++/// As in the frozen source this also discovers topology for Disabled. The llama
++/// facade skips Disabled before calling this operation. Repeated successful
++/// discovery, including a one-node result, retains the original strategy/mask.
++/// The logger handles the frozen balancing warning; no state lock is held while
++/// it runs. Initialization must precede model execution.
++pub fn initialize(strategy: Strategy, warn: impl FnOnce(&std::ffi::CStr)) -> Init {
++    #[cfg(all(target_os = "linux", target_env = "gnu"))]
++    {
++        let (outcome, balancing) = discover(&mut state(), strategy, &mut platform::System);
++        if outcome == Init::AlreadyInitialized {
++            stderr_bytes(b"ggml_numa_init: NUMA already initialized\n");
++        }
++        if balancing {
++            warn(c"/proc/sys/kernel/numa_balancing is enabled, this has been observed to impair performance\n");
++        }
++        outcome
++    }
++    #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
++    {
++        let _ = (strategy, warn);
++        Init::Unavailable
++    }
++}
++
++pub fn info() -> Info {
++    state().info()
++}
++
++pub fn is_numa() -> bool {
++    state().node_count > 1
++}
++
++/// Pin only the current worker. Background persistent workers retain their
++/// affinity after a graph, as in ggml. Failed OS requests warn and computation
++/// continues. The OS remains responsible for intersecting cpusets/cgroups.
++pub fn bind_current_worker(worker: usize) {
++    #[cfg(all(target_os = "linux", target_env = "gnu"))]
++    {
++        let binding = {
++            let state = state();
++            state.binding(worker).map(|mask| (mask, state.set_size()))
++        };
++        if let Some((mask, size)) = binding {
++            platform::bind(&mask, size);
++        }
++    }
++    #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
++    let _ = worker;
++}
++
++fn clear_current_thread() {
++    #[cfg(all(target_os = "linux", target_env = "gnu"))]
++    {
++        let binding = {
++            let state = state();
++            state.cleared().map(|mask| (mask, state.set_size()))
++        };
++        if let Some((mask, size)) = binding {
++            platform::bind(&mask, size);
++        }
++    }
++}
++
++thread_local! {
++    static GRAPH_DEPTH: Cell<usize> = const { Cell::new(0) };
++}
++
++/// Caller-thread graph scope. Nested kernel dispatch keeps the caller pinned
++/// until its containing graph completes; cancellation, error and panic unwind
++/// all clear the outermost caller's affinity to the source's enumerated CPUs.
++/// This guard cannot be moved to another thread.
++#[must_use]
++pub struct GraphScope {
++    active: bool,
++    _same_thread: PhantomData<*mut ()>,
++}
++impl GraphScope {
++    pub fn enter() -> Self {
++        Self::after_caller_scheduling(false)
++    }
++
++    /// A paused pool's kickoff may replace the affinity of an enclosing graph.
++    /// Reapply NUMA after that scheduling change; ordinary nested dispatch does
++    /// not need another OS call or another failure diagnostic.
++    pub(crate) fn after_caller_scheduling(caller_scheduled: bool) -> Self {
++        let active = is_numa();
++        if active {
++            let outermost = GRAPH_DEPTH.with(|depth| {
++                let previous = depth.get();
++                depth.set(previous.saturating_add(1));
++                previous == 0
++            });
++            if outermost || caller_scheduled {
++                bind_current_worker(0);
++            }
++        }
++        Self {
++            active,
++            _same_thread: PhantomData,
++        }
++    }
++}
++impl Drop for GraphScope {
++    fn drop(&mut self) {
++        if self.active {
++            let outermost = GRAPH_DEPTH.with(|depth| {
++                let remaining = depth.get().saturating_sub(1);
++                depth.set(remaining);
++                remaining == 0
++            });
++            if outermost {
++                clear_current_thread();
++            }
++        }
++    }
++}
++
++#[cfg(all(target_os = "linux", target_env = "gnu"))]
++fn stderr_bytes(bytes: &[u8]) {
++    use std::ffi::c_void;
++    unsafe extern "C" {
++        fn fwrite(bytes: *const c_void, size: usize, count: usize, stream: *mut c_void) -> usize;
++        static mut stderr: *mut c_void;
++    }
++    // SAFETY: glibc owns the live stderr FILE. The immutable input remains
++    // borrowed for the synchronous write. fwrite locks its stream.
++    unsafe {
++        fwrite(bytes.as_ptr().cast(), 1, bytes.len(), stderr);
++    }
++}
++
++#[cfg(all(target_os = "linux", target_env = "gnu"))]
++mod platform {
++    use super::*;
++    use std::ffi::{CStr, c_char, c_int, c_ulong, c_void};
++    use std::io::Read;
++
++    #[link(name = "pthread")]
++    unsafe extern "C" {
++        fn pthread_self() -> c_ulong;
++        fn pthread_getaffinity_np(thread: c_ulong, size: usize, set: *mut CpuMask) -> c_int;
++        fn pthread_setaffinity_np(thread: c_ulong, size: usize, set: *const c_void) -> c_int;
++        fn strerror(error: c_int) -> *const c_char;
++    }
++
++    // Use the Linux getcpu system call on the native x86-64 target to preserve
++    // old-glibc compatibility. Other GNU/Linux targets use glibc's getcpu ABI
++    // (available on glibc >= 2.29); these targets need their own native evidence.
++    #[cfg(target_arch = "x86_64")]
++    unsafe extern "C" {
++        fn syscall(number: std::ffi::c_long, ...) -> std::ffi::c_long;
++    }
++    #[cfg(not(target_arch = "x86_64"))]
++    unsafe extern "C" {
++        fn getcpu(cpu: *mut u32, node: *mut u32) -> c_int;
++    }
++
++    pub(super) struct System;
++    impl Probe for System {
++        fn affinity(&mut self) -> CpuMask {
++            let mut mask = CpuMask::EMPTY;
++            // SAFETY: initialized, aligned glibc cpu_set_t storage is writable
++            // for its complete size; the handle is this live thread.
++            unsafe {
++                pthread_getaffinity_np(pthread_self(), std::mem::size_of::<CpuMask>(), &mut mask);
++            }
++            mask
++        }
++        fn node_exists(&mut self, node: usize) -> bool {
++            std::fs::metadata(format!("/sys/devices/system/node/node{node}")).is_ok()
++        }
++        fn cpu_exists(&mut self, cpu: usize) -> bool {
++            std::fs::metadata(format!("/sys/devices/system/cpu/cpu{cpu}")).is_ok()
++        }
++        fn current_node(&mut self) -> Option<usize> {
++            let mut cpu = 0u32;
++            let mut node = 0u32;
++            // SAFETY: Linux writes two live u32 output objects. The optional
++            // getcpu cache pointer is null and is unused by current kernels.
++            #[cfg(target_arch = "x86_64")]
++            let result =
++                unsafe { syscall(309, &raw mut cpu, &raw mut node, std::ptr::null_mut::<u8>()) };
++            #[cfg(not(target_arch = "x86_64"))]
++            let result = unsafe { getcpu(&mut cpu, &mut node) };
++            (result == 0).then_some(node as usize)
++        }
++        fn belongs(&mut self, node: usize, cpu: usize) -> bool {
++            std::fs::metadata(format!("/sys/devices/system/node/node{node}/cpu{cpu}")).is_ok()
++        }
++        fn balancing_enabled(&mut self) -> bool {
++            let Ok(mut file) = std::fs::File::open("/proc/sys/kernel/numa_balancing") else {
++                return false;
++            };
++            let mut bytes = [0u8; 41];
++            let mut length = 0;
++            while length < bytes.len() {
++                match file.read(&mut bytes[length..length + 1]) {
++                    Ok(1) => {
++                        length += 1;
++                        if bytes[length - 1] == b'\n' {
++                            break;
++                        }
++                    }
++                    _ => break,
++                }
++            }
++            length != 0 && &bytes[..length] != b"0\n"
++        }
++    }
++
++    #[cfg(test)]
++    thread_local! {
++        static BIND_CALLS: Cell<usize> = const { Cell::new(0) };
++    }
++    #[cfg(test)]
++    pub(super) fn bind_calls() -> usize {
++        BIND_CALLS.with(Cell::get)
++    }
++
++    pub(super) fn bind(mask: &CpuMask, size: usize) {
++        #[cfg(test)]
++        BIND_CALLS.with(|count| count.set(count.get() + 1));
++        // SAFETY: the current pthread is live; size is rounded as CPU_ALLOC_SIZE
++        // and bounded by 512 bits, within the initialized mask's 1024 bits.
++        let error = unsafe {
++            pthread_setaffinity_np(pthread_self(), size, std::ptr::from_ref(mask).cast())
++        };
++        if error != 0 {
++            // SAFETY: glibc strerror returns a valid NUL-terminated error string.
++            // The resulting bytes are consumed before another strerror call.
++            let detail = unsafe { CStr::from_ptr(strerror(error)) }.to_bytes();
++            let mut message = Vec::new();
++            let prefix = b"warning: pthread_setaffinity_np() failed: ";
++            if message
++                .try_reserve_exact(prefix.len() + detail.len() + 1)
++                .is_ok()
++            {
++                message.extend_from_slice(prefix);
++                message.extend_from_slice(detail);
++                message.push(b'\n');
++                stderr_bytes(&message);
++            }
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests;
+diff --git a/crates/cpu-threadpool/src/numa/tests.rs b/crates/cpu-threadpool/src/numa/tests.rs
+new file mode 100644
+index 00000000..a88bead4
+--- /dev/null
++++ b/crates/cpu-threadpool/src/numa/tests.rs
+@@ -0,0 +1,347 @@
++use super::*;
++
++struct FixtureProbe<'a> {
++    fields: Vec<&'a str>,
++    affinity: CpuMask,
++    members: [CpuMask; MAX_NODES],
++}
++fn number(text: &str) -> i32 {
++    text.parse().expect("integer fixture field")
++}
++fn mask(text: &str) -> CpuMask {
++    let mut mask = CpuMask::EMPTY;
++    if text != "-" {
++        for word in text.split(',') {
++            let cpu: usize = word.parse().expect("CPU fixture ID");
++            assert!(cpu < MASK_BITS);
++            mask.insert(cpu);
++        }
++    }
++    mask
++}
++impl<'a> FixtureProbe<'a> {
++    fn new(line: &'a str) -> Self {
++        let fields: Vec<_> = line.split('\t').collect();
++        assert_eq!(fields.len(), 21);
++        let affinity = mask(fields[12]);
++        let members = std::array::from_fn(|node| mask(fields[13 + node]));
++        Self {
++            fields,
++            affinity,
++            members,
++        }
++    }
++}
++impl Probe for FixtureProbe<'_> {
++    fn affinity(&mut self) -> CpuMask {
++        if number(self.fields[9]) == 0 {
++            self.affinity
++        } else {
++            CpuMask::EMPTY
++        }
++    }
++    fn node_exists(&mut self, node: usize) -> bool {
++        node < number(self.fields[3]) as usize && node as i32 != number(self.fields[5])
++    }
++    fn cpu_exists(&mut self, cpu: usize) -> bool {
++        cpu < number(self.fields[4]) as usize && cpu as i32 != number(self.fields[6])
++    }
++    fn current_node(&mut self) -> Option<usize> {
++        (number(self.fields[8]) == 0).then(|| number(self.fields[7]) as usize)
++    }
++    fn belongs(&mut self, node: usize, cpu: usize) -> bool {
++        self.members[node].contains(cpu)
++    }
++    fn balancing_enabled(&mut self) -> bool {
++        matches!(number(self.fields[10]), 1 | 2)
++    }
++}
++fn format_binding(mask: Option<CpuMask>, size: usize) -> String {
++    let Some(mask) = mask else {
++        return "-".to_owned();
++    };
++    let cpus: Vec<_> = (0..size * 8)
++        .filter(|&cpu| mask.contains(cpu))
++        .map(|cpu| cpu.to_string())
++        .collect();
++    format!(
++        "{size}:{}",
++        if cpus.is_empty() {
++            "empty".to_owned()
++        } else {
++            cpus.join(",")
++        }
++    )
++}
++
++#[test]
++#[cfg(target_pointer_width = "64")]
++fn frozen_source_topology_and_affinity_oracle() {
++    let input = include_str!("../../tests/fixtures/numa-inputs.tsv");
++    let output = include_str!("../../tests/fixtures/numa-original.tsv");
++    let inputs: Vec<_> = input.lines().skip(1).collect();
++    let outputs: Vec<_> = output.lines().skip(1).collect();
++    assert_eq!(inputs.len(), outputs.len());
++    assert_eq!(inputs.len(), 35);
++    let mut state = State::EMPTY;
++    for (line, expected) in inputs.into_iter().zip(outputs) {
++        let mut probe = FixtureProbe::new(line);
++        let name = probe.fields[0];
++        if number(probe.fields[1]) != 0 {
++            state = State::EMPTY;
++        }
++        let strategy = Strategy::try_from(number(probe.fields[2])).unwrap();
++        let was_initialized = state.node_count != 0;
++        let (outcome, warning) = discover(&mut state, strategy, &mut probe);
++        assert_eq!(
++            outcome == Init::AlreadyInitialized,
++            was_initialized,
++            "{name}"
++        );
++        let info = state.info();
++        let mut observed = vec![
++            name.to_owned(),
++            (info.strategy as i32).to_string(),
++            info.nodes.to_string(),
++            info.cpus.to_string(),
++            info.current_node.to_string(),
++            usize::from(warning).to_string(),
++            usize::from(info.is_numa()).to_string(),
++        ];
++        for worker in [0, 1, 2, 7, 511] {
++            observed.push(format_binding(state.binding(worker), state.set_size()));
++        }
++        observed.push(format_binding(state.cleared(), state.set_size()));
++        assert_eq!(observed.join("\t"), expected, "frozen source case {name}");
++    }
++}
++
++#[test]
++fn inconsistent_current_node_is_safely_rejected() {
++    let input = include_str!("../../tests/fixtures/numa-inputs.tsv");
++    let line = input
++        .lines()
++        .find(|line| line.starts_with("two-2\t"))
++        .unwrap();
++    let mut probe = FixtureProbe::new(line);
++    probe.fields[7] = "9";
++    let mut state = State::EMPTY;
++    assert_eq!(
++        discover(&mut state, Strategy::Isolate, &mut probe),
++        (Init::Unavailable, false)
++    );
++    assert!(!state.info().is_numa());
++    assert!(state.binding(0).is_none());
++    assert!(state.cleared().is_none());
++}
++
++#[test]
++fn source_strategy_values_and_cpu_alloc_rounding() {
++    for value in 0..=4 {
++        assert_eq!(Strategy::try_from(value).unwrap() as i32, value);
++    }
++    for invalid in [i32::MIN, -1, 5, i32::MAX] {
++        assert!(Strategy::try_from(invalid).is_err());
++    }
++    let mut state = State::EMPTY;
++    for count in [1, WORD_BITS - 1, WORD_BITS, WORD_BITS + 1, MAX_CPUS] {
++        state.cpu_count = count;
++        assert!(state.set_size() * 8 >= count);
++        assert!(state.set_size() * 8 < count + WORD_BITS);
++        assert!(state.set_size() <= std::mem::size_of::<CpuMask>());
++    }
++}
++
++#[cfg(all(target_os = "linux", target_env = "gnu"))]
++#[test]
++fn native_discovery_and_real_thread_affinity_in_isolated_processes() {
++    for mode in ["discovery", "logical-topology"] {
++        let output = std::process::Command::new(std::env::current_exe().unwrap())
++            .args([
++                "--exact",
++                "numa::tests::numa_child_process",
++                "--nocapture",
++                "--test-threads=1",
++            ])
++            .env("LLAMA_NUMA_TEST_CHILD", mode)
++            .output()
++            .unwrap();
++        assert!(
++            output.status.success(),
++            "{mode}: stdout={} stderr={}",
++            String::from_utf8_lossy(&output.stdout),
++            String::from_utf8_lossy(&output.stderr),
++        );
++        println!("{}", String::from_utf8_lossy(&output.stdout));
++    }
++}
++
++#[cfg(all(target_os = "linux", target_env = "gnu"))]
++#[test]
++fn numa_child_process() {
++    let Ok(mode) = std::env::var("LLAMA_NUMA_TEST_CHILD") else {
++        return;
++    };
++    let mut system = platform::System;
++    if mode == "discovery" {
++        let expected_nodes = (0..MAX_NODES)
++            .take_while(|&n| system.node_exists(n))
++            .count();
++        let expected_cpus = (0..MAX_CPUS).take_while(|&c| system.cpu_exists(c)).count();
++        let before = system.affinity();
++        let outcome = initialize(Strategy::Distribute, |_| {});
++        assert_eq!(outcome, Init::Initialized);
++        let first = info();
++        assert_eq!(first.nodes, expected_nodes);
++        assert_eq!(first.cpus, expected_cpus);
++        assert!(first.current_node < first.nodes);
++        assert_eq!(
++            before,
++            system.affinity(),
++            "initialization must not pin caller"
++        );
++        assert_eq!(
++            initialize(Strategy::Isolate, |_| {}),
++            Init::AlreadyInitialized
++        );
++        assert_eq!(info(), first);
++        println!(
++            "Live discovery: nodes={} cpus={} current_node={}; repeated init preserved state",
++            first.nodes, first.cpus, first.current_node
++        );
++        return;
++    }
++    assert_eq!(mode, "logical-topology");
++    let cpus = (0..MAX_CPUS).take_while(|&c| system.cpu_exists(c)).count();
++    let mut all = CpuMask::EMPTY;
++    for cpu in 0..cpus {
++        all.insert(cpu);
++    }
++    let size = cpus.div_ceil(WORD_BITS) * std::mem::size_of::<usize>();
++    platform::bind(&all, size);
++    let wide = system.affinity();
++    let ids: Vec<_> = (0..cpus).filter(|&cpu| wide.contains(cpu)).collect();
++    assert!(
++        ids.len() >= 2,
++        "real affinity test needs two permitted CPUs below source cap"
++    );
++    let mut groups = [CpuMask::EMPTY; MAX_NODES];
++    for (index, &cpu) in ids.iter().enumerate() {
++        groups[index % 2].insert(cpu);
++    }
++    let mut custom = [false; crate::MAX_THREADS];
++    custom[ids[0]] = true;
++    custom[ids[1]] = true;
++    for strategy in [
++        Strategy::Disabled,
++        Strategy::Distribute,
++        Strategy::Isolate,
++        Strategy::Numactl,
++        Strategy::Mirror,
++    ] {
++        platform::bind(&wide, size);
++        *state() = State {
++            strategy,
++            nodes: groups,
++            node_count: 2,
++            cpu_count: cpus,
++            current_node: 1,
++            initial_affinity: groups[0],
++        };
++        let pool = crate::ThreadPool::new_with_scheduling(
++            4,
++            0,
++            true,
++            crate::Scheduling::new(custom, crate::Priority::Normal, true),
++        )
++        .unwrap();
++        // Source caller scheduling applies first, and NUMA then overrides it.
++        // This standalone kickoff also clears the source caller's NUMA mask.
++        pool.for_each(1, |_| {}).unwrap();
++        let calls = platform::bind_calls();
++        let pins = usize::from(matches!(
++            strategy,
++            Strategy::Distribute | Strategy::Isolate | Strategy::Numactl
++        ));
++        let outer = GraphScope::enter();
++        assert_eq!(platform::bind_calls(), calls + pins);
++        {
++            let _nested = GraphScope::enter();
++            assert_eq!(platform::bind_calls(), calls + pins);
++        }
++        assert_eq!(platform::bind_calls(), calls + pins);
++        let mut expected = [wide; 4];
++        for (index, value) in expected.iter_mut().enumerate() {
++            *value = match strategy {
++                Strategy::Distribute => groups[index % 2],
++                Strategy::Isolate => groups[1],
++                Strategy::Numactl => groups[0],
++                Strategy::Disabled | Strategy::Mirror => {
++                    let mut chosen = CpuMask::EMPTY;
++                    // Strict workers are assigned 1,2,3 before caller 0.
++                    chosen.insert(ids[if index == 0 { 1 } else { (index - 1) % 2 }]);
++                    chosen
++                }
++            };
++        }
++        // Mirror/Disabled perform no NUMA pinning. The first graph cleanup
++        // expands caller zero; sleeping background workers retain scheduling.
++        if matches!(strategy, Strategy::Disabled | Strategy::Mirror) {
++            expected[0] = wide;
++        }
++        let observed = std::sync::Mutex::new(Vec::new());
++        pool.for_each(4, |index| {
++            let mut probe = platform::System;
++            observed.lock().unwrap().push((index, probe.affinity()));
++        })
++        .unwrap();
++        let mut observed = observed.into_inner().unwrap();
++        observed.sort_by_key(|entry| entry.0);
++        for (index, mask) in observed {
++            assert_eq!(mask, expected[index], "{strategy:?} worker {index}");
++        }
++        assert_eq!(
++            system.affinity(),
++            expected[0],
++            "nested graph prematurely cleared caller"
++        );
++        assert_eq!(
++            platform::bind_calls(),
++            calls + pins,
++            "ordinary nested dispatch must not duplicate caller affinity calls"
++        );
++        // A paused pool's caller scheduling can replace the outer NUMA mask.
++        // Its kickoff must reapply NUMA without ending the enclosing graph.
++        pool.pause();
++        pool.for_each(4, |_| {}).unwrap();
++        let mut paused_expected = expected[0];
++        if matches!(strategy, Strategy::Disabled | Strategy::Mirror) {
++            paused_expected = CpuMask::EMPTY;
++            paused_expected.insert(ids[1]);
++        }
++        assert_eq!(
++            system.affinity(),
++            paused_expected,
++            "{strategy:?} paused nested kickoff"
++        );
++        assert_eq!(platform::bind_calls(), calls + 2 * pins);
++        drop(outer);
++        assert_eq!(system.affinity(), wide, "{strategy:?} caller cleanup");
++        assert_eq!(platform::bind_calls(), calls + 2 * pins + 1);
++        let failure = pool.for_each(4, |index| {
++            if index == 2 {
++                panic!("NUMA cleanup probe");
++            }
++        });
++        assert!(matches!(failure, Err(crate::Error::WorkerPanic)));
++        assert_eq!(system.affinity(), wide, "panic path must clear caller");
++        pool.pause();
++        pool.for_each(4, |_| {}).unwrap();
++        assert_eq!(system.affinity(), wide, "paused kickoff cleanup");
++    }
++    *state() = State::EMPTY;
++    println!(
++        "Real affinity calls passed for five strategies, four persistent workers, nested scopes without duplicate pins, panic and paused reuse; topology was simulated on {} permitted CPU IDs",
++        ids.len()
++    );
++}
+diff --git a/crates/cpu-threadpool/src/scheduling.rs b/crates/cpu-threadpool/src/scheduling.rs
+index 4a1a5293..556b506f 100644
+--- a/crates/cpu-threadpool/src/scheduling.rs
++++ b/crates/cpu-threadpool/src/scheduling.rs
+@@ -314,7 +314,7 @@ mod platform {
+ #[cfg(all(target_os = "linux", target_env = "gnu"))]
+ mod platform {
+     use super::*;
+-    use std::ffi::{c_char, c_int, c_ulong};
++    use std::ffi::{c_char, c_int, c_ulong, c_void};
+     use std::fmt::Write as _;
+ 
+     // glibc's cpu_set_t contains 1024 bits in native unsigned-long words;
+@@ -328,7 +328,7 @@ mod platform {
+     #[link(name = "pthread")]
+     unsafe extern "C" {
+         fn pthread_self() -> c_ulong;
+-        fn pthread_setaffinity_np(thread: c_ulong, size: usize, set: *const CpuSet) -> c_int;
++        fn pthread_setaffinity_np(thread: c_ulong, size: usize, set: *const c_void) -> c_int;
+         fn pthread_setschedparam(thread: c_ulong, policy: c_int, param: *const SchedParam)
+         -> c_int;
+         fn strerror(error: c_int) -> *const c_char;
+@@ -368,8 +368,13 @@ mod platform {
+         }
+         // SAFETY: pthread_self names this live thread; set owns the complete,
+         // initialized glibc cpu_set_t and is borrowed for this synchronous call.
+-        let error =
+-            unsafe { pthread_setaffinity_np(pthread_self(), std::mem::size_of::<CpuSet>(), &set) };
++        let error = unsafe {
++            pthread_setaffinity_np(
++                pthread_self(),
++                std::mem::size_of::<CpuSet>(),
++                (&raw const set).cast(),
++            )
++        };
+         if error != 0 {
+             // The source prints the bool-mask address, not the packed bits.
+             warning(
+diff --git a/crates/cpu-threadpool/tests/fixtures/README.md b/crates/cpu-threadpool/tests/fixtures/README.md
+new file mode 100644
+index 00000000..844e440a
+--- /dev/null
++++ b/crates/cpu-threadpool/tests/fixtures/README.md
+@@ -0,0 +1,32 @@
++# Independent NUMA policy fixtures
++
++`numa-inputs.tsv` describes 35 deterministic operating-system probe cases.
++`numa-original.tsv` is the exact output of the frozen C NUMA implementation,
++compiled from unchanged source slices. System-call replacements provide the
++listed topology, location and initial affinity; they capture affinity requests
++instead of changing the host.
++
++Each output records retained strategy, discovered node/CPU counts, current
++node, balancing warning, multi-node predicate, affinity for worker indices
++0/1/2/7/511 and the caller cleanup mask. The mask prefix is the byte length
++passed to the native affinity call. A dash means no call; `empty` means a call
++with an empty mask. Native-word rounding is checked on 64-bit targets.
++
++The input includes retry and repeated-call pairs. A reset field of zero retains
++the preceding original global state. Cases cover all five source strategies,
++discovery failures, sparse and capped node/CPU inventories, mask capture failure,
++overlapping and empty node masks, and balancing-file edge behavior.
++
++`numa-provenance.json` pins the frozen source, compiler, independently compiled
++oracle, fixture inputs and exact expected bytes. No expected output is produced
++by the Rust implementation. The oracle generator and C source remain outside
++the maintained Rust product in the named reference workspace.
++
++Rust tests additionally reject inconsistent current-node discovery safely.
++That safety case is not represented as successful source behavior, because
++indexing outside the original node table is unsafe.
++
++These fixtures prove policy and branch behavior with simulated topology.
++Separate native tests exercise real pthread-affinity calls and original-header
++C ABI clients. Neither simulated topology nor a single-node host establishes
++physical multi-node NUMA performance or locality.
+diff --git a/crates/cpu-threadpool/tests/fixtures/fixture-manifest.tsv b/crates/cpu-threadpool/tests/fixtures/fixture-manifest.tsv
+new file mode 100644
+index 00000000..98f77705
+--- /dev/null
++++ b/crates/cpu-threadpool/tests/fixtures/fixture-manifest.tsv
+@@ -0,0 +1,5 @@
++path	bytes	sha256	purpose
++crates/cpu-threadpool/tests/fixtures/README.md	1841	48e20dd612e3d9d06a4ade25203ee559020a5d1784bee5bd75c681e6420fc12a	independent frozen NUMA topology and affinity oracle or provenance
++crates/cpu-threadpool/tests/fixtures/numa-inputs.tsv	10883	dc62ed1e9397989ccdb965e42dd3356575c024307df6f91dd3d2b521b64b57fb	independent frozen NUMA topology and affinity oracle or provenance
++crates/cpu-threadpool/tests/fixtures/numa-original.tsv	9706	a52ab9baf079a1981025f8f30212415e38ca077205e025e965f6163ca2515a0d	independent frozen NUMA topology and affinity oracle or provenance
++crates/cpu-threadpool/tests/fixtures/numa-provenance.json	1662	7e194ebaa894588be6cdc96beaf035862954d5f609b73edd885ff524dc204d96	independent frozen NUMA topology and affinity oracle or provenance
+diff --git a/crates/cpu-threadpool/tests/fixtures/numa-inputs.tsv b/crates/cpu-threadpool/tests/fixtures/numa-inputs.tsv
+new file mode 100644
+index 00000000..4f4d3e0e
+--- /dev/null
++++ b/crates/cpu-threadpool/tests/fixtures/numa-inputs.tsv
+@@ -0,0 +1,36 @@
++name	reset	strategy	nodes	cpus	node_hole	cpu_hole	current	location_error	affinity_error	balance	bind_error	affinity	members0	members1	members2	members3	members4	members5	members6	members7
++two-0	1	0	2	16	-1	-1	0	0	0	0	0	0,1,3,4,6,7,9,10,12,13,15	0,2,4,6,8,10,12,14	1,3,5,7,9,11,13,15	-	-	-	-	-	-
++single-0	1	0	1	12	-1	-1	0	0	0	0	0	0,1,3,4,6,7,9,10	0,1,2,3,4,5,6,7,8,9,10,11	-	-	-	-	-	-	-
++two-1	1	1	2	16	-1	-1	0	0	0	0	0	0,1,3,4,6,7,9,10,12,13,15	0,2,4,6,8,10,12,14	1,3,5,7,9,11,13,15	-	-	-	-	-	-
++single-1	1	1	1	12	-1	-1	0	0	0	0	0	0,1,3,4,6,7,9,10	0,1,2,3,4,5,6,7,8,9,10,11	-	-	-	-	-	-	-
++two-2	1	2	2	16	-1	-1	0	0	0	0	0	0,1,3,4,6,7,9,10,12,13,15	0,2,4,6,8,10,12,14	1,3,5,7,9,11,13,15	-	-	-	-	-	-
++single-2	1	2	1	12	-1	-1	0	0	0	0	0	0,1,3,4,6,7,9,10	0,1,2,3,4,5,6,7,8,9,10,11	-	-	-	-	-	-	-
++two-3	1	3	2	16	-1	-1	0	0	0	0	0	0,1,3,4,6,7,9,10,12,13,15	0,2,4,6,8,10,12,14	1,3,5,7,9,11,13,15	-	-	-	-	-	-
++single-3	1	3	1	12	-1	-1	0	0	0	0	0	0,1,3,4,6,7,9,10	0,1,2,3,4,5,6,7,8,9,10,11	-	-	-	-	-	-	-
++two-4	1	4	2	16	-1	-1	0	0	0	0	0	0,1,3,4,6,7,9,10,12,13,15	0,2,4,6,8,10,12,14	1,3,5,7,9,11,13,15	-	-	-	-	-	-
++single-4	1	4	1	12	-1	-1	0	0	0	0	0	0,1,3,4,6,7,9,10	0,1,2,3,4,5,6,7,8,9,10,11	-	-	-	-	-	-	-
++empty	1	1	0	0	-1	-1	0	1	0	0	0	-	-	-	-	-	-	-	-	-
++no-nodes	1	2	0	16	-1	-1	7	0	0	0	0	0,1,3,4,6,7,9,10,12,13,15	0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15	-	-	-	-	-	-	-
++no-cpus	1	3	2	0	-1	-1	1	0	0	0	0	-	-	-	-	-	-	-	-	-
++getcpu-fails	1	1	2	16	-1	-1	0	1	0	0	0	0,1,3,4,6,7,9,10,12,13,15	0,2,4,6,8,10,12,14	1,3,5,7,9,11,13,15	-	-	-	-	-	-
++getcpu-retry	0	2	3	5	-1	-1	2	0	0	0	0	0,1,3,4	0,3	1,4	2	-	-	-	-	-
++four-isolate	1	2	4	64	-1	-1	3	0	0	0	0	0,1,3,4,6,7,9,10,12,13,15,16,18,19,21,22,24,25,27,28,30,31,33,34,36,37,39,40,42,43,45,46,48,49,51,52,54,55,57,58,60,61,63	0,4,8,12,16,20,24,28,32,36,40,44,48,52,56,60	1,5,9,13,17,21,25,29,33,37,41,45,49,53,57,61	2,6,10,14,18,22,26,30,34,38,42,46,50,54,58,62	3,7,11,15,19,23,27,31,35,39,43,47,51,55,59,63	-	-	-	-
++four-distribute	1	1	4	64	-1	-1	3	0	0	0	0	0,1,3,4,6,7,9,10,12,13,15,16,18,19,21,22,24,25,27,28,30,31,33,34,36,37,39,40,42,43,45,46,48,49,51,52,54,55,57,58,60,61,63	0,4,8,12,16,20,24,28,32,36,40,44,48,52,56,60	1,5,9,13,17,21,25,29,33,37,41,45,49,53,57,61	2,6,10,14,18,22,26,30,34,38,42,46,50,54,58,62	3,7,11,15,19,23,27,31,35,39,43,47,51,55,59,63	-	-	-	-
++eight-max	1	1	8	512	-1	-1	7	0	0	0	0	0,1,3,4,6,7,9,10,12,13,15,16,18,19,21,22,24,25,27,28,30,31,33,34,36,37,39,40,42,43,45,46,48,49,51,52,54,55,57,58,60,61,63,64,66,67,69,70,72,73,75,76,78,79,81,82,84,85,87,88,90,91,93,94,96,97,99,100,102,103,105,106,108,109,111,112,114,115,117,118,120,121,123,124,126,127,129,130,132,133,135,136,138,139,141,142,144,145,147,148,150,151,153,154,156,157,159,160,162,163,165,166,168,169,171,172,174,175,177,178,180,181,183,184,186,187,189,190,192,193,195,196,198,199,201,202,204,205,207,208,210,211,213,214,216,217,219,220,222,223,225,226,228,229,231,232,234,235,237,238,240,241,243,244,246,247,249,250,252,253,255,256,258,259,261,262,264,265,267,268,270,271,273,274,276,277,279,280,282,283,285,286,288,289,291,292,294,295,297,298,300,301,303,304,306,307,309,310,312,313,315,316,318,319,321,322,324,325,327,328,330,331,333,334,336,337,339,340,342,343,345,346,348,349,351,352,354,355,357,358,360,361,363,364,366,367,369,370,372,373,375,376,378,379,381,382,384,385,387,388,390,391,393,394,396,397,399,400,402,403,405,406,408,409,411,412,414,415,417,418,420,421,423,424,426,427,429,430,432,433,435,436,438,439,441,442,444,445,447,448,450,451,453,454,456,457,459,460,462,463,465,466,468,469,471,472,474,475,477,478,480,481,483,484,486,487,489,490,492,493,495,496,498,499,501,502,504,505,507,508,510,511	0,8,16,24,32,40,48,56,64,72,80,88,96,104,112,120,128,136,144,152,160,168,176,184,192,200,208,216,224,232,240,248,256,264,272,280,288,296,304,312,320,328,336,344,352,360,368,376,384,392,400,408,416,424,432,440,448,456,464,472,480,488,496,504	1,9,17,25,33,41,49,57,65,73,81,89,97,105,113,121,129,137,145,153,161,169,177,185,193,201,209,217,225,233,241,249,257,265,273,281,289,297,305,313,321,329,337,345,353,361,369,377,385,393,401,409,417,425,433,441,449,457,465,473,481,489,497,505	2,10,18,26,34,42,50,58,66,74,82,90,98,106,114,122,130,138,146,154,162,170,178,186,194,202,210,218,226,234,242,250,258,266,274,282,290,298,306,314,322,330,338,346,354,362,370,378,386,394,402,410,418,426,434,442,450,458,466,474,482,490,498,506	3,11,19,27,35,43,51,59,67,75,83,91,99,107,115,123,131,139,147,155,163,171,179,187,195,203,211,219,227,235,243,251,259,267,275,283,291,299,307,315,323,331,339,347,355,363,371,379,387,395,403,411,419,427,435,443,451,459,467,475,483,491,499,507	4,12,20,28,36,44,52,60,68,76,84,92,100,108,116,124,132,140,148,156,164,172,180,188,196,204,212,220,228,236,244,252,260,268,276,284,292,300,308,316,324,332,340,348,356,364,372,380,388,396,404,412,420,428,436,444,452,460,468,476,484,492,500,508	5,13,21,29,37,45,53,61,69,77,85,93,101,109,117,125,133,141,149,157,165,173,181,189,197,205,213,221,229,237,245,253,261,269,277,285,293,301,309,317,325,333,341,349,357,365,373,381,389,397,405,413,421,429,437,445,453,461,469,477,485,493,501,509	6,14,22,30,38,46,54,62,70,78,86,94,102,110,118,126,134,142,150,158,166,174,182,190,198,206,214,222,230,238,246,254,262,270,278,286,294,302,310,318,326,334,342,350,358,366,374,382,390,398,406,414,422,430,438,446,454,462,470,478,486,494,502,510	7,15,23,31,39,47,55,63,71,79,87,95,103,111,119,127,135,143,151,159,167,175,183,191,199,207,215,223,231,239,247,255,263,271,279,287,295,303,311,319,327,335,343,351,359,367,375,383,391,399,407,415,423,431,439,447,455,463,471,479,487,495,503,511
++capped	1	1	9	600	-1	-1	7	0	0	0	0	0,1,3,4,6,7,9,10,12,13,15,16,18,19,21,22,24,25,27,28,30,31,33,34,36,37,39,40,42,43,45,46,48,49,51,52,54,55,57,58,60,61,63,64,66,67,69,70,72,73,75,76,78,79,81,82,84,85,87,88,90,91,93,94,96,97,99,100,102,103,105,106,108,109,111,112,114,115,117,118,120,121,123,124,126,127,129,130,132,133,135,136,138,139,141,142,144,145,147,148,150,151,153,154,156,157,159,160,162,163,165,166,168,169,171,172,174,175,177,178,180,181,183,184,186,187,189,190,192,193,195,196,198,199,201,202,204,205,207,208,210,211,213,214,216,217,219,220,222,223,225,226,228,229,231,232,234,235,237,238,240,241,243,244,246,247,249,250,252,253,255,256,258,259,261,262,264,265,267,268,270,271,273,274,276,277,279,280,282,283,285,286,288,289,291,292,294,295,297,298,300,301,303,304,306,307,309,310,312,313,315,316,318,319,321,322,324,325,327,328,330,331,333,334,336,337,339,340,342,343,345,346,348,349,351,352,354,355,357,358,360,361,363,364,366,367,369,370,372,373,375,376,378,379,381,382,384,385,387,388,390,391,393,394,396,397,399,400,402,403,405,406,408,409,411,412,414,415,417,418,420,421,423,424,426,427,429,430,432,433,435,436,438,439,441,442,444,445,447,448,450,451,453,454,456,457,459,460,462,463,465,466,468,469,471,472,474,475,477,478,480,481,483,484,486,487,489,490,492,493,495,496,498,499,501,502,504,505,507,508,510,511,513,514,516,517,519,520,522,523,525,526,528,529,531,532,534,535,537,538,540,541,543,544,546,547,549,550,552,553,555,556,558,559,561,562,564,565,567,568,570,571,573,574,576,577,579,580,582,583,585,586,588,589,591,592,594,595,597,598	0,9,18,27,36,45,54,63,72,81,90,99,108,117,126,135,144,153,162,171,180,189,198,207,216,225,234,243,252,261,270,279,288,297,306,315,324,333,342,351,360,369,378,387,396,405,414,423,432,441,450,459,468,477,486,495,504,513,522,531,540,549,558,567,576,585,594	1,10,19,28,37,46,55,64,73,82,91,100,109,118,127,136,145,154,163,172,181,190,199,208,217,226,235,244,253,262,271,280,289,298,307,316,325,334,343,352,361,370,379,388,397,406,415,424,433,442,451,460,469,478,487,496,505,514,523,532,541,550,559,568,577,586,595	2,11,20,29,38,47,56,65,74,83,92,101,110,119,128,137,146,155,164,173,182,191,200,209,218,227,236,245,254,263,272,281,290,299,308,317,326,335,344,353,362,371,380,389,398,407,416,425,434,443,452,461,470,479,488,497,506,515,524,533,542,551,560,569,578,587,596	3,12,21,30,39,48,57,66,75,84,93,102,111,120,129,138,147,156,165,174,183,192,201,210,219,228,237,246,255,264,273,282,291,300,309,318,327,336,345,354,363,372,381,390,399,408,417,426,435,444,453,462,471,480,489,498,507,516,525,534,543,552,561,570,579,588,597	4,13,22,31,40,49,58,67,76,85,94,103,112,121,130,139,148,157,166,175,184,193,202,211,220,229,238,247,256,265,274,283,292,301,310,319,328,337,346,355,364,373,382,391,400,409,418,427,436,445,454,463,472,481,490,499,508,517,526,535,544,553,562,571,580,589,598	5,14,23,32,41,50,59,68,77,86,95,104,113,122,131,140,149,158,167,176,185,194,203,212,221,230,239,248,257,266,275,284,293,302,311,320,329,338,347,356,365,374,383,392,401,410,419,428,437,446,455,464,473,482,491,500,509,518,527,536,545,554,563,572,581,590,599	6,15,24,33,42,51,60,69,78,87,96,105,114,123,132,141,150,159,168,177,186,195,204,213,222,231,240,249,258,267,276,285,294,303,312,321,330,339,348,357,366,375,384,393,402,411,420,429,438,447,456,465,474,483,492,501,510,519,528,537,546,555,564,573,582,591	7,16,25,34,43,52,61,70,79,88,97,106,115,124,133,142,151,160,169,178,187,196,205,214,223,232,241,250,259,268,277,286,295,304,313,322,331,340,349,358,367,376,385,394,403,412,421,430,439,448,457,466,475,484,493,502,511,520,529,538,547,556,565,574,583,592
++node-hole	1	1	4	20	2	-1	1	0	0	0	0	0,1,3,4,6,7,9,10,12,13,15,16,18,19	0,4,8,12,16	1,5,9,13,17	2,6,10,14,18	3,7,11,15,19	-	-	-	-
++cpu-hole	1	3	2	24	-1	5	0	0	0	0	0	0,4,20,63,64,511,900	0,2,4,6,8,10,12,14,16,18,20,22	1,3,5,7,9,11,13,15,17,19,21,23	-	-	-	-	-	-
++empty-node	1	2	3	12	-1	-1	1	0	0	0	0	0,1,3,4,6,7,9,10	0,1,2,3,4,5,6,7,8,9,10,11	-	-	-	-	-	-	-
++overlap	1	1	3	6	-1	-1	0	0	0	0	0	0,1,3,4	0,1,2	2,3,4	0,4,5	-	-	-	-	-
++affinity-fails	1	3	2	16	-1	-1	0	0	1	0	0	0,1,3,4,6,7,9,10,12,13,15	0,2,4,6,8,10,12,14	1,3,5,7,9,11,13,15	-	-	-	-	-	-
++bind-fails	1	1	2	16	-1	-1	0	0	0	0	22	0,1,3,4,6,7,9,10,12,13,15	0,2,4,6,8,10,12,14	1,3,5,7,9,11,13,15	-	-	-	-	-	-
++balance--1	1	4	2	16	-1	-1	0	0	0	-1	0	0,1,3,4,6,7,9,10,12,13,15	0,2,4,6,8,10,12,14	1,3,5,7,9,11,13,15	-	-	-	-	-	-
++balance-0	1	4	2	16	-1	-1	0	0	0	0	0	0,1,3,4,6,7,9,10,12,13,15	0,2,4,6,8,10,12,14	1,3,5,7,9,11,13,15	-	-	-	-	-	-
++balance-1	1	4	2	16	-1	-1	0	0	0	1	0	0,1,3,4,6,7,9,10,12,13,15	0,2,4,6,8,10,12,14	1,3,5,7,9,11,13,15	-	-	-	-	-	-
++balance-2	1	4	2	16	-1	-1	0	0	0	2	0	0,1,3,4,6,7,9,10,12,13,15	0,2,4,6,8,10,12,14	1,3,5,7,9,11,13,15	-	-	-	-	-	-
++balance-3	1	4	2	16	-1	-1	0	0	0	3	0	0,1,3,4,6,7,9,10,12,13,15	0,2,4,6,8,10,12,14	1,3,5,7,9,11,13,15	-	-	-	-	-	-
++balance-4	1	4	2	16	-1	-1	0	0	0	4	0	0,1,3,4,6,7,9,10,12,13,15	0,2,4,6,8,10,12,14	1,3,5,7,9,11,13,15	-	-	-	-	-	-
++repeat-first	1	1	2	8	-1	-1	0	0	0	0	0	0,3,6	0,2,4,6	1,3,5,7	-	-	-	-	-	-
++repeat-ignored	0	2	4	16	-1	-1	3	0	0	1	0	1,5,9	0,4,8,12	1,5,9,13	2,6,10,14	3,7,11,15	-	-	-	-
++disabled-first	1	0	2	8	-1	-1	0	0	0	0	0	0,1,3,4,6,7	0,2,4,6	1,3,5,7	-	-	-	-	-	-
++disabled-locks	0	1	4	32	-1	-1	0	0	0	0	0	0,1,3,4,6,7,9,10,12,13,15,16,18,19,21,22,24,25,27,28,30,31	0,4,8,12,16,20,24,28	1,5,9,13,17,21,25,29	2,6,10,14,18,22,26,30	3,7,11,15,19,23,27,31	-	-	-	-
+diff --git a/crates/cpu-threadpool/tests/fixtures/numa-original.tsv b/crates/cpu-threadpool/tests/fixtures/numa-original.tsv
+new file mode 100644
+index 00000000..db59a26d
+--- /dev/null
++++ b/crates/cpu-threadpool/tests/fixtures/numa-original.tsv
+@@ -0,0 +1,36 @@
++name	strategy	nodes	cpus	current	warning	is_numa	bind0	bind1	bind2	bind7	bind511	clear
++two-0	0	2	16	0	0	1	-	-	-	-	-	8:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
++single-0	0	1	12	0	0	0	-	-	-	-	-	-
++two-1	1	2	16	0	0	1	8:0,2,4,6,8,10,12,14	8:1,3,5,7,9,11,13,15	8:0,2,4,6,8,10,12,14	8:1,3,5,7,9,11,13,15	8:1,3,5,7,9,11,13,15	8:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
++single-1	1	1	12	0	0	0	-	-	-	-	-	-
++two-2	2	2	16	0	0	1	8:0,2,4,6,8,10,12,14	8:0,2,4,6,8,10,12,14	8:0,2,4,6,8,10,12,14	8:0,2,4,6,8,10,12,14	8:0,2,4,6,8,10,12,14	8:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
++single-2	2	1	12	0	0	0	-	-	-	-	-	-
++two-3	3	2	16	0	0	1	8:0,1,3,4,6,7,9,10,12,13,15	8:0,1,3,4,6,7,9,10,12,13,15	8:0,1,3,4,6,7,9,10,12,13,15	8:0,1,3,4,6,7,9,10,12,13,15	8:0,1,3,4,6,7,9,10,12,13,15	8:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
++single-3	3	1	12	0	0	0	-	-	-	-	-	-
++two-4	4	2	16	0	0	1	-	-	-	-	-	8:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
++single-4	4	1	12	0	0	0	-	-	-	-	-	-
++empty	1	0	0	0	0	0	-	-	-	-	-	-
++no-nodes	2	0	16	7	0	0	-	-	-	-	-	-
++no-cpus	3	0	0	1	0	0	-	-	-	-	-	-
++getcpu-fails	1	0	16	0	0	0	-	-	-	-	-	-
++getcpu-retry	2	3	16	2	0	1	8:2	8:2	8:2	8:2	8:2	8:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
++four-isolate	2	4	64	3	0	1	8:3,7,11,15,19,23,27,31,35,39,43,47,51,55,59,63	8:3,7,11,15,19,23,27,31,35,39,43,47,51,55,59,63	8:3,7,11,15,19,23,27,31,35,39,43,47,51,55,59,63	8:3,7,11,15,19,23,27,31,35,39,43,47,51,55,59,63	8:3,7,11,15,19,23,27,31,35,39,43,47,51,55,59,63	8:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63
++four-distribute	1	4	64	3	0	1	8:0,4,8,12,16,20,24,28,32,36,40,44,48,52,56,60	8:1,5,9,13,17,21,25,29,33,37,41,45,49,53,57,61	8:2,6,10,14,18,22,26,30,34,38,42,46,50,54,58,62	8:3,7,11,15,19,23,27,31,35,39,43,47,51,55,59,63	8:3,7,11,15,19,23,27,31,35,39,43,47,51,55,59,63	8:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63
++eight-max	1	8	512	7	0	1	64:0,8,16,24,32,40,48,56,64,72,80,88,96,104,112,120,128,136,144,152,160,168,176,184,192,200,208,216,224,232,240,248,256,264,272,280,288,296,304,312,320,328,336,344,352,360,368,376,384,392,400,408,416,424,432,440,448,456,464,472,480,488,496,504	64:1,9,17,25,33,41,49,57,65,73,81,89,97,105,113,121,129,137,145,153,161,169,177,185,193,201,209,217,225,233,241,249,257,265,273,281,289,297,305,313,321,329,337,345,353,361,369,377,385,393,401,409,417,425,433,441,449,457,465,473,481,489,497,505	64:2,10,18,26,34,42,50,58,66,74,82,90,98,106,114,122,130,138,146,154,162,170,178,186,194,202,210,218,226,234,242,250,258,266,274,282,290,298,306,314,322,330,338,346,354,362,370,378,386,394,402,410,418,426,434,442,450,458,466,474,482,490,498,506	64:7,15,23,31,39,47,55,63,71,79,87,95,103,111,119,127,135,143,151,159,167,175,183,191,199,207,215,223,231,239,247,255,263,271,279,287,295,303,311,319,327,335,343,351,359,367,375,383,391,399,407,415,423,431,439,447,455,463,471,479,487,495,503,511	64:7,15,23,31,39,47,55,63,71,79,87,95,103,111,119,127,135,143,151,159,167,175,183,191,199,207,215,223,231,239,247,255,263,271,279,287,295,303,311,319,327,335,343,351,359,367,375,383,391,399,407,415,423,431,439,447,455,463,471,479,487,495,503,511	64:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,148,149,150,151,152,153,154,155,156,157,158,159,160,161,162,163,164,165,166,167,168,169,170,171,172,173,174,175,176,177,178,179,180,181,182,183,184,185,186,187,188,189,190,191,192,193,194,195,196,197,198,199,200,201,202,203,204,205,206,207,208,209,210,211,212,213,214,215,216,217,218,219,220,221,222,223,224,225,226,227,228,229,230,231,232,233,234,235,236,237,238,239,240,241,242,243,244,245,246,247,248,249,250,251,252,253,254,255,256,257,258,259,260,261,262,263,264,265,266,267,268,269,270,271,272,273,274,275,276,277,278,279,280,281,282,283,284,285,286,287,288,289,290,291,292,293,294,295,296,297,298,299,300,301,302,303,304,305,306,307,308,309,310,311,312,313,314,315,316,317,318,319,320,321,322,323,324,325,326,327,328,329,330,331,332,333,334,335,336,337,338,339,340,341,342,343,344,345,346,347,348,349,350,351,352,353,354,355,356,357,358,359,360,361,362,363,364,365,366,367,368,369,370,371,372,373,374,375,376,377,378,379,380,381,382,383,384,385,386,387,388,389,390,391,392,393,394,395,396,397,398,399,400,401,402,403,404,405,406,407,408,409,410,411,412,413,414,415,416,417,418,419,420,421,422,423,424,425,426,427,428,429,430,431,432,433,434,435,436,437,438,439,440,441,442,443,444,445,446,447,448,449,450,451,452,453,454,455,456,457,458,459,460,461,462,463,464,465,466,467,468,469,470,471,472,473,474,475,476,477,478,479,480,481,482,483,484,485,486,487,488,489,490,491,492,493,494,495,496,497,498,499,500,501,502,503,504,505,506,507,508,509,510,511
++capped	1	8	512	7	0	1	64:0,9,18,27,36,45,54,63,72,81,90,99,108,117,126,135,144,153,162,171,180,189,198,207,216,225,234,243,252,261,270,279,288,297,306,315,324,333,342,351,360,369,378,387,396,405,414,423,432,441,450,459,468,477,486,495,504	64:1,10,19,28,37,46,55,64,73,82,91,100,109,118,127,136,145,154,163,172,181,190,199,208,217,226,235,244,253,262,271,280,289,298,307,316,325,334,343,352,361,370,379,388,397,406,415,424,433,442,451,460,469,478,487,496,505	64:2,11,20,29,38,47,56,65,74,83,92,101,110,119,128,137,146,155,164,173,182,191,200,209,218,227,236,245,254,263,272,281,290,299,308,317,326,335,344,353,362,371,380,389,398,407,416,425,434,443,452,461,470,479,488,497,506	64:7,16,25,34,43,52,61,70,79,88,97,106,115,124,133,142,151,160,169,178,187,196,205,214,223,232,241,250,259,268,277,286,295,304,313,322,331,340,349,358,367,376,385,394,403,412,421,430,439,448,457,466,475,484,493,502,511	64:7,16,25,34,43,52,61,70,79,88,97,106,115,124,133,142,151,160,169,178,187,196,205,214,223,232,241,250,259,268,277,286,295,304,313,322,331,340,349,358,367,376,385,394,403,412,421,430,439,448,457,466,475,484,493,502,511	64:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,148,149,150,151,152,153,154,155,156,157,158,159,160,161,162,163,164,165,166,167,168,169,170,171,172,173,174,175,176,177,178,179,180,181,182,183,184,185,186,187,188,189,190,191,192,193,194,195,196,197,198,199,200,201,202,203,204,205,206,207,208,209,210,211,212,213,214,215,216,217,218,219,220,221,222,223,224,225,226,227,228,229,230,231,232,233,234,235,236,237,238,239,240,241,242,243,244,245,246,247,248,249,250,251,252,253,254,255,256,257,258,259,260,261,262,263,264,265,266,267,268,269,270,271,272,273,274,275,276,277,278,279,280,281,282,283,284,285,286,287,288,289,290,291,292,293,294,295,296,297,298,299,300,301,302,303,304,305,306,307,308,309,310,311,312,313,314,315,316,317,318,319,320,321,322,323,324,325,326,327,328,329,330,331,332,333,334,335,336,337,338,339,340,341,342,343,344,345,346,347,348,349,350,351,352,353,354,355,356,357,358,359,360,361,362,363,364,365,366,367,368,369,370,371,372,373,374,375,376,377,378,379,380,381,382,383,384,385,386,387,388,389,390,391,392,393,394,395,396,397,398,399,400,401,402,403,404,405,406,407,408,409,410,411,412,413,414,415,416,417,418,419,420,421,422,423,424,425,426,427,428,429,430,431,432,433,434,435,436,437,438,439,440,441,442,443,444,445,446,447,448,449,450,451,452,453,454,455,456,457,458,459,460,461,462,463,464,465,466,467,468,469,470,471,472,473,474,475,476,477,478,479,480,481,482,483,484,485,486,487,488,489,490,491,492,493,494,495,496,497,498,499,500,501,502,503,504,505,506,507,508,509,510,511
++node-hole	1	2	20	1	0	1	8:0,4,8,12,16	8:1,5,9,13,17	8:0,4,8,12,16	8:1,5,9,13,17	8:1,5,9,13,17	8:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19
++cpu-hole	3	2	5	0	0	1	8:0,4,20,63	8:0,4,20,63	8:0,4,20,63	8:0,4,20,63	8:0,4,20,63	8:0,1,2,3,4
++empty-node	2	3	12	1	0	1	8:empty	8:empty	8:empty	8:empty	8:empty	8:0,1,2,3,4,5,6,7,8,9,10,11
++overlap	1	3	6	0	0	1	8:0,1,2	8:2,3,4	8:0,4,5	8:2,3,4	8:2,3,4	8:0,1,2,3,4,5
++affinity-fails	3	2	16	0	0	1	8:empty	8:empty	8:empty	8:empty	8:empty	8:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
++bind-fails	1	2	16	0	0	1	8:0,2,4,6,8,10,12,14	8:1,3,5,7,9,11,13,15	8:0,2,4,6,8,10,12,14	8:1,3,5,7,9,11,13,15	8:1,3,5,7,9,11,13,15	8:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
++balance--1	4	2	16	0	0	1	-	-	-	-	-	8:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
++balance-0	4	2	16	0	0	1	-	-	-	-	-	8:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
++balance-1	4	2	16	0	1	1	-	-	-	-	-	8:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
++balance-2	4	2	16	0	1	1	-	-	-	-	-	8:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
++balance-3	4	2	16	0	0	1	-	-	-	-	-	8:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
++balance-4	4	2	16	0	0	1	-	-	-	-	-	8:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
++repeat-first	1	2	8	0	0	1	8:0,2,4,6	8:1,3,5,7	8:0,2,4,6	8:1,3,5,7	8:1,3,5,7	8:0,1,2,3,4,5,6,7
++repeat-ignored	1	2	8	0	0	1	8:0,2,4,6	8:1,3,5,7	8:0,2,4,6	8:1,3,5,7	8:1,3,5,7	8:0,1,2,3,4,5,6,7
++disabled-first	0	2	8	0	0	1	-	-	-	-	-	8:0,1,2,3,4,5,6,7
++disabled-locks	0	2	8	0	0	1	-	-	-	-	-	8:0,1,2,3,4,5,6,7
+diff --git a/crates/cpu-threadpool/tests/fixtures/numa-provenance.json b/crates/cpu-threadpool/tests/fixtures/numa-provenance.json
+new file mode 100644
+index 00000000..22ef5040
+--- /dev/null
++++ b/crates/cpu-threadpool/tests/fixtures/numa-provenance.json
+@@ -0,0 +1,27 @@
++{
++  "baseline_zip_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
++  "method": "Unmodified frozen ggml-cpu NUMA source slices, with deterministic OS topology and affinity probes replacing system calls. No Rust output is used as expected data.",
++  "source_path": "ggml/src/ggml-cpu/ggml-cpu.c",
++  "source_sha256": "aeae3376375667dd84fd35f5d4d413015b3f3c24985eef5399b94c337bdf84bd",
++  "compiler": "cc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0\nCopyright (C) 2021 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.\n\n",
++  "command": [
++    "cc",
++    "-std=c11",
++    "-O2",
++    "-Wall",
++    "-Wextra",
++    "-Werror",
++    "-I/mnt/c/Users/adyba/Downloads/llama.cpp-master (4)/llama.cpp-master/ggml/include",
++    "/mnt/c/Users/adyba/rust-llama-reference/numa-night-20261114/original-numa-slice.c",
++    "-pthread",
++    "-o",
++    "/mnt/c/Users/adyba/rust-llama-reference/numa-night-20261114/original-numa-slice"
++  ],
++  "oracle_source_sha256": "e0bb4ebf28eeea78f6e0f4dea6bc959507ad2decac3eb01180add8dbd49fe724",
++  "oracle_binary_sha256": "0583a37c7319a71c2110423e3f8aacc688ddd6d3813b3bd68ab923de750c4a88",
++  "inputs_sha256": "dc62ed1e9397989ccdb965e42dd3356575c024307df6f91dd3d2b521b64b57fb",
++  "outputs_sha256": "a52ab9baf079a1981025f8f30212415e38ca077205e025e965f6163ca2515a0d",
++  "stderr_sha256": "97a48bb3b9dcf93b286279c607d7ca37b440e1a80da926d34761e3a89670acf4",
++  "cases": 35,
++  "qualification": "Simulated topology branch evidence; this does not establish physical multi-node scheduling or performance."
++}
+diff --git a/crates/ffi/NUMA.md b/crates/ffi/NUMA.md
+new file mode 100644
+index 00000000..3dd2901d
+--- /dev/null
++++ b/crates/ffi/NUMA.md
+@@ -0,0 +1,99 @@
++# Native NUMA initialization and CPU graph affinity
++
++This component implements the frozen `llama_numa_init` entry point, with the
++separately counted `ggml_numa_init` and `ggml_is_numa` helpers. Rust owns all
++discovery, policy, state and scheduling integration. The only foreign calls
++are the host C runtime and Linux thread-affinity/getcpu interfaces. No original
++llama or ggml library supplies production behavior.
++
++## Source contract
++
++The source is the frozen ZIP with SHA-256
++`2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122`.
++The relevant definitions are `src/llama.cpp`,
++`ggml/include/ggml-cpu.h`, and the NUMA discovery, affinity, and graph-compute
++sections of `ggml/src/ggml-cpu/ggml-cpu.c`.
++
++NUMA initialization is process-global and is intended to precede model
++execution. Successful discovery, including discovery of a single node, makes
++later initialization calls retain the first strategy, topology, current node
++and numactl mask. The source diagnostic for a repeated call is preserved.
++`llama_backend_free` does not reset this state.
++
++| Strategy | Frozen GNU/Linux behavior |
++| --- | --- |
++| Disabled (0) | The llama entry point skips initialization. Calling the ggml helper directly still discovers topology, with no worker NUMA pinning. |
++| Distribute (1) | Worker index modulo discovered node count selects the node's CPU mask. |
++| Isolate (2) | Every worker uses the node on which initialization ran. |
++| Numactl (3) | Every worker uses the affinity mask captured during initialization. |
++| Mirror (4) | Discovery runs, but the frozen implementation has no mirror-specific pinning or memory replication. |
++
++Discovery follows contiguous sysfs node and CPU names, with the source caps of
++eight nodes and 512 CPU IDs. Node membership and the captured 1024-bit glibc
++affinity mask are separate. Affinity calls use the original rounded
++`CPU_ALLOC_SIZE`, preserving its handling of bits above the discovered CPU
++count but within that rounded size. Discovery failure leaves NUMA inactive;
++source CPU-count retention on a retry is preserved.
++
++The frozen implementation has no NUMA support outside GNU/Linux. On Windows,
++these APIs therefore do not discover nodes, pin threads, or change memory
++policy, and `ggml_is_numa` remains false. This is the measured source contract.
++
++## Graph lifecycle
++
++The module is integrated with persistent CPU threadpools, scoped flash workers,
++scalar tensor graphs and custom workers, native decoder and BERT graphs, and
++the high-level Context. Background workers receive their NUMA policy when
++executing a graph, after ordinary pool scheduling. The submitting thread acts
++as worker zero. Ordinary nested kernel dispatch retains its containing graph's
++policy without a duplicate affinity request. A paused pool's kickoff reapplies
++NUMA after ordinary caller scheduling, which may replace the containing graph's
++mask. Cleanup runs on ordinary completion, errors, cancellation and panic unwinding.
++
++The source clears the caller's affinity to **all enumerated CPU IDs** after a
++graph. It does not restore an arbitrary previous caller mask. The operating
++system still applies its cpuset/cgroup restrictions. Persistent background
++workers retain their last graph affinity until another scheduling or graph
++operation changes it. The Rust implementation preserves these distinctions.
++
++OS affinity failures print the source warning and allow computation to
++continue. Initialization never changes kernel NUMA balancing, process memory
++policy, or another thread's affinity. A balancing warning is delivered to the
++registered logger after the NUMA state lock has been released.
++
++## Bounded and platform-specific behavior
++
++The frozen model loader additionally uses NUMA state to disable mmap prefetch
++and request random page advice (`src/llama-model-loader.cpp` and
++`src/llama-mmap.cpp`). The current Rust C model loader supports eager owned
++reads and explicitly rejects mmap/mlock/direct-I/O modes. NUMA-aware mapped
++loading remains part of that existing loading-mode gap; this component does
++not claim to provide it.
++
++Invalid strategy integers are rejected through the existing Rust C diagnostic
++channel. A topology whose current node lies outside the bounded contiguous
++node table is not used for affinity, preventing the frozen source's possible
++out-of-bounds node access. These are explicit safety boundaries.
++
++GNU x86-64 uses the Linux getcpu syscall, retaining compatibility with glibc
++versions lacking its wrapper. Other GNU/Linux targets use the getcpu C entry
++point and retain separate ABI/platform acceptance requirements. No hardware
++performance or full CPU backend gate is closed by these APIs.
++
++## Independent evidence
++
++The portable fixture corpus contains 35 calls to **unmodified frozen NUMA
++source slices** with deterministic system probes. It covers zero/single/multiple
++nodes, all five strategy values, repeated initialization, failed discovery and
++retry, sparse/capped topology, failed affinity capture, empty/overlapping node
++masks, rounded-size numactl masks, and the balancing warning. The original
++source produces every expected output. Fixture provenance records its source,
++compiler, binary and input/output hashes.
++
++Native host acceptance additionally runs original-header C clients against the
++original library and the Rust libraries. Linux tests exercise actual
++pthread-affinity changes with persistent workers, nested scopes, panic cleanup
++and paused reuse, using an explicitly simulated two-node policy over permitted
++CPU IDs. **A simulated topology does not establish physical multi-node NUMA
++execution or locality/performance parity.** Actual host topology and every
++native validation result are recorded in the component evidence.
+diff --git a/crates/ffi/src/lib.rs b/crates/ffi/src/lib.rs
+index b2504211..8fe0aad0 100644
+--- a/crates/ffi/src/lib.rs
++++ b/crates/ffi/src/lib.rs
+@@ -28,6 +28,8 @@ mod logging;
+ mod memory;
+ mod model;
+ mod model_save;
++mod numa;
++pub use numa::GgmlNumaStrategy;
+ mod quantization;
+ pub use quantization::{
+     LlamaModelImatrixData, LlamaModelKvOverride, LlamaModelKvOverrideValue,
+diff --git a/crates/ffi/src/numa.rs b/crates/ffi/src/numa.rs
+new file mode 100644
+index 00000000..2dba9180
+--- /dev/null
++++ b/crates/ffi/src/numa.rs
+@@ -0,0 +1,53 @@
++//! Source NUMA API: the llama facade skips Disabled; ggml discovers it.
++use crate::*;
++use llama_quant::threadpool::numa;
++pub use llama_quant::threadpool::numa::Strategy as GgmlNumaStrategy;
++
++fn initialize(strategy: i32, skip_disabled: bool) -> Result<()> {
++    let strategy = GgmlNumaStrategy::try_from(strategy).map_err(str::to_owned)?;
++    if !skip_disabled || strategy != GgmlNumaStrategy::Disabled {
++        numa::initialize(strategy, |message| {
++            let _ = logging::emit(3, message);
++        });
++    }
++    Ok(())
++}
++ffi!(llama_numa_init(strategy: i32) -> (), (), {
++    initialize(strategy, true)
++});
++ffi!(ggml_numa_init(strategy: i32) -> (), (), {
++    initialize(strategy, false)
++});
++ffi!(ggml_is_numa() -> bool, false, {
++    Ok(numa::is_numa())
++});
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn defined_numa_discriminants_and_invalid_input() {
++        for value in 0..=4 {
++            assert_eq!(GgmlNumaStrategy::try_from(value).unwrap() as i32, value);
++        }
++        for value in [-1, 5, i32::MIN, i32::MAX] {
++            unsafe {
++                llama_rust_clear_error();
++                llama_numa_init(value);
++                assert_eq!(
++                    CStr::from_ptr(llama_rust_last_error()).to_bytes(),
++                    b"invalid NUMA strategy"
++                );
++            }
++        }
++        unsafe {
++            llama_rust_clear_error();
++            llama_numa_init(0);
++            assert!(
++                CStr::from_ptr(llama_rust_last_error())
++                    .to_bytes()
++                    .is_empty()
++            );
++        }
++    }
++}
+diff --git a/crates/model-runtime/src/bert/native.rs b/crates/model-runtime/src/bert/native.rs
+index 2ebe3a9d..c5d19bca 100644
+--- a/crates/model-runtime/src/bert/native.rs
++++ b/crates/model-runtime/src/bert/native.rs
+@@ -265,6 +265,7 @@ impl BertModel {
+             pool.for_each(1, |_| {})
+                 .map_err(|e| invalid(&e.to_string()))?;
+         }
++        let _numa = llama_quant::threadpool::numa::GraphScope::enter();
+         let c = &self.config;
+         let n = batch.len();
+         let kv_width = c.kv_width()?;
+diff --git a/crates/model-runtime/src/context.rs b/crates/model-runtime/src/context.rs
+index 963f766c..856a1920 100644
+--- a/crates/model-runtime/src/context.rs
++++ b/crates/model-runtime/src/context.rs
+@@ -479,6 +479,7 @@ impl Context {
+         drop(plan);
+         // Result records are not persistent state, but their reserve is fallible too.
+         let mut outputs = owned::allocate(batch.len(), "batch result records")?;
++        let _numa = llama_quant::threadpool::numa::GraphScope::enter();
+         for (chunk_index, chunk) in batch.chunks(self.options.microbatch_tokens).enumerate() {
+             if cancelled() {
+                 return Err(Error::Cancelled);
+diff --git a/crates/model-runtime/src/context/native_decode.rs b/crates/model-runtime/src/context/native_decode.rs
+index 4314363d..97acfd4c 100644
+--- a/crates/model-runtime/src/context/native_decode.rs
++++ b/crates/model-runtime/src/context/native_decode.rs
+@@ -181,6 +181,7 @@ impl NativeContext {
+             pool.for_each(1, |_| {})
+                 .map_err(|e| invalid(e.to_string()))?;
+         }
++        let _numa = llama_quant::threadpool::numa::GraphScope::enter();
+         let mut slots = zeros::<usize>(chunk.indices.len())?;
+         for selected in 0..chunk.streams {
+             let stream = chunk.first_stream + selected;
+diff --git a/crates/quant/src/flash_attention.rs b/crates/quant/src/flash_attention.rs
+index d9dbc919..0a18a32e 100644
+--- a/crates/quant/src/flash_attention.rs
++++ b/crates/quant/src/flash_attention.rs
+@@ -801,6 +801,7 @@ impl<'a> Plan<'a> {
+             });
+         }
+         self.validate_rows()?;
++        let _numa = crate::threadpool::numa::GraphScope::enter();
+         let mut output = zeros::<f32>(requirements.output_bytes / 4)?;
+         let mut prepared = reserved(self.params.workers)?;
+         for worker in 0..self.params.workers {
+@@ -870,6 +871,7 @@ impl<'a> Plan<'a> {
+                     let spawn = thread::Builder::new()
+                         .stack_size(WORKER_STACK_BYTES)
+                         .spawn_scoped(scope, move || {
++                            crate::threadpool::numa::bind_current_worker(buffers.worker);
+                             assert_ne!(
+                                 faults.panic_at,
+                                 Some(buffers.worker),
+diff --git a/crates/tensor/src/cpu_custom.rs b/crates/tensor/src/cpu_custom.rs
+index b1f9c7ee..ca512cbc 100644
+--- a/crates/tensor/src/cpu_custom.rs
++++ b/crates/tensor/src/cpu_custom.rs
+@@ -259,6 +259,7 @@ fn execute(
+             let output_ref = &output;
+             for ith in 1..nth {
+                 match std::thread::Builder::new().spawn_scoped(scope, move || {
++                    llama_quant::threadpool::numa::bind_current_worker(ith);
+                     let mut gate = start_ref
+                         .0
+                         .lock()
+diff --git a/crates/tensor/src/graph.rs b/crates/tensor/src/graph.rs
+index 0db73bb4..7b82138c 100644
+--- a/crates/tensor/src/graph.rs
++++ b/crates/tensor/src/graph.rs
+@@ -811,6 +811,7 @@ impl Graph {
+         }
+         let mut values: Vec<Option<NodeValue>> = crate::reserved(last + 1)?;
+         values.resize_with(last + 1, || None);
++        let _numa = llama_quant::threadpool::numa::GraphScope::enter();
+         for (index, node) in self.nodes.iter().enumerate().take(last + 1) {
+             if !needed[index] {
+                 continue;

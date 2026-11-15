@@ -314,7 +314,7 @@ mod platform {
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod platform {
     use super::*;
-    use std::ffi::{c_char, c_int, c_ulong};
+    use std::ffi::{c_char, c_int, c_ulong, c_void};
     use std::fmt::Write as _;
 
     // glibc's cpu_set_t contains 1024 bits in native unsigned-long words;
@@ -328,7 +328,7 @@ mod platform {
     #[link(name = "pthread")]
     unsafe extern "C" {
         fn pthread_self() -> c_ulong;
-        fn pthread_setaffinity_np(thread: c_ulong, size: usize, set: *const CpuSet) -> c_int;
+        fn pthread_setaffinity_np(thread: c_ulong, size: usize, set: *const c_void) -> c_int;
         fn pthread_setschedparam(thread: c_ulong, policy: c_int, param: *const SchedParam)
         -> c_int;
         fn strerror(error: c_int) -> *const c_char;
@@ -368,8 +368,13 @@ mod platform {
         }
         // SAFETY: pthread_self names this live thread; set owns the complete,
         // initialized glibc cpu_set_t and is borrowed for this synchronous call.
-        let error =
-            unsafe { pthread_setaffinity_np(pthread_self(), std::mem::size_of::<CpuSet>(), &set) };
+        let error = unsafe {
+            pthread_setaffinity_np(
+                pthread_self(),
+                std::mem::size_of::<CpuSet>(),
+                (&raw const set).cast(),
+            )
+        };
         if error != 0 {
             // The source prints the bool-mask address, not the packed bits.
             warning(

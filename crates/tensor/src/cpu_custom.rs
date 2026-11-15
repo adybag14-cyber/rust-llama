@@ -259,6 +259,7 @@ fn execute(
             let output_ref = &output;
             for ith in 1..nth {
                 match std::thread::Builder::new().spawn_scoped(scope, move || {
+                    llama_quant::threadpool::numa::bind_current_worker(ith);
                     let mut gate = start_ref
                         .0
                         .lock()

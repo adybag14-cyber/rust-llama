@@ -1,0 +1,42 @@
+   Compiling llama-cpu-threadpool v0.1.0 (C:\Users\adyba\rust-llama-worktrees\numa-night-20261114\crates\cpu-threadpool)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.12s
+     Running unittests src\lib.rs (C:\Users\adyba\rust-llama-reference\numa-night-20261114\target-msvc\debug\deps\llama_cpu_threadpool-6be94c151ea0074f.exe)
+
+running 8 tests
+test numa::tests::frozen_source_topology_and_affinity_oracle ... ok
+test numa::tests::inconsistent_current_node_is_safely_rejected ... ok
+test numa::tests::source_strategy_values_and_cpu_alloc_rounding ... ok
+test tests::attachment_aliases_batch_and_pauses_distinct_generation_pool ... ok
+test tests::panic_joins_all_borrowers_and_pool_recovers ... 
+thread 'llama-cpu-2' (60688) panicked at crates\cpu-threadpool\src\lib.rs:466:17:
+injected worker failure
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'tests::panic_joins_all_borrowers_and_pool_recovers' (42084) panicked at crates\cpu-threadpool\src\lib.rs:475:21:
+main failure
+ok
+test tests::panicking_payload_destructor_does_not_strand_borrowed_workers ... 
+thread 'llama-cpu-1' (23796) panicked at crates\cpu-threadpool\src\lib.rs:533:17:
+Box<dyn Any>
+
+thread 'llama-cpu-1' (23796) panicked at crates\cpu-threadpool\src\lib.rs:526:17:
+injected panic payload destructor
+ok
+test tests::simultaneous_callers_serialize_and_recursion_is_rejected ... ok
+test tests::workers_reuse_identity_borrow_inputs_and_preserve_order ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\scheduling_reference.rs (C:\Users\adyba\rust-llama-reference\numa-night-20261114\target-msvc\debug\deps\scheduling_reference-7b398e827e6e68c0.exe)
+
+running 1 test
+test frozen_native_affinity_priority_and_caller_timing ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests llama_cpu_threadpool
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

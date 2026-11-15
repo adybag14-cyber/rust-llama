@@ -181,6 +181,7 @@ impl NativeContext {
             pool.for_each(1, |_| {})
                 .map_err(|e| invalid(e.to_string()))?;
         }
+        let _numa = llama_quant::threadpool::numa::GraphScope::enter();
         let mut slots = zeros::<usize>(chunk.indices.len())?;
         for selected in 0..chunk.streams {
             let stream = chunk.first_stream + selected;

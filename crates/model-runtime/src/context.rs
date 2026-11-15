@@ -479,6 +479,7 @@ impl Context {
         drop(plan);
         // Result records are not persistent state, but their reserve is fallible too.
         let mut outputs = owned::allocate(batch.len(), "batch result records")?;
+        let _numa = llama_quant::threadpool::numa::GraphScope::enter();
         for (chunk_index, chunk) in batch.chunks(self.options.microbatch_tokens).enumerate() {
             if cancelled() {
                 return Err(Error::Cancelled);

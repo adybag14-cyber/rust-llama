@@ -811,6 +811,7 @@ impl Graph {
         }
         let mut values: Vec<Option<NodeValue>> = crate::reserved(last + 1)?;
         values.resize_with(last + 1, || None);
+        let _numa = llama_quant::threadpool::numa::GraphScope::enter();
         for (index, node) in self.nodes.iter().enumerate().take(last + 1) {
             if !needed[index] {
                 continue;

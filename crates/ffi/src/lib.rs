@@ -28,6 +28,8 @@ mod logging;
 mod memory;
 mod model;
 mod model_save;
+mod numa;
+pub use numa::GgmlNumaStrategy;
 mod quantization;
 pub use quantization::{
     LlamaModelImatrixData, LlamaModelKvOverride, LlamaModelKvOverrideValue,

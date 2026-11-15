@@ -265,6 +265,7 @@ impl BertModel {
             pool.for_each(1, |_| {})
                 .map_err(|e| invalid(&e.to_string()))?;
         }
+        let _numa = llama_quant::threadpool::numa::GraphScope::enter();
         let c = &self.config;
         let n = batch.len();
         let kv_width = c.kv_width()?;
