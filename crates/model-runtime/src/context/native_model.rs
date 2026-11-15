@@ -1,7 +1,9 @@
 //! Shared model-specific arithmetic for the native dense physical-cache executor.
 //! Gemma2 needs the original dual ISWA cache and is deliberately not admitted.
 use crate::llama::LayerProjection;
-use crate::{AdapterSet, Error, GemmaModel, LlamaModel, Model, Qwen2Model, Qwen3Model, Result};
+use crate::{
+    AdapterSet, Error, GemmaModel, LlamaModel, Model, MptModel, Qwen2Model, Qwen3Model, Result,
+};
 
 #[derive(Clone, Copy)]
 pub(super) struct Config {
@@ -16,6 +18,8 @@ pub(super) struct Config {
     pub rope_base: f32,
     pub attention_scale: f32,
     pub neox: bool,
+    pub rotary: bool,
+    pub max_alibi_bias: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -24,6 +28,7 @@ enum Kind<'a> {
     Gemma(&'a GemmaModel),
     Qwen2(&'a Qwen2Model),
     Qwen3(&'a Qwen3Model),
+    Mpt(&'a MptModel),
 }
 
 #[derive(Clone, Copy)]
@@ -53,6 +58,8 @@ impl<'a> NativeModel<'a> {
                             .attention_scale
                             .unwrap_or_else(|| (head_dim as f32).sqrt().recip()),
                         neox: false,
+                        rotary: true,
+                        max_alibi_bias: 0.0,
                     },
                 )
             }
@@ -73,6 +80,8 @@ impl<'a> NativeModel<'a> {
                         // Gemma scales Q before dot products, in project_layer.
                         attention_scale: 1.0,
                         neox: true,
+                        rotary: true,
+                        max_alibi_bias: 0.0,
                     },
                 )
             }
@@ -93,6 +102,8 @@ impl<'a> NativeModel<'a> {
                         rope_base: c.rope_base,
                         attention_scale: (head_dim as f32).sqrt().recip(),
                         neox: true,
+                        rotary: true,
+                        max_alibi_bias: 0.0,
                     },
                 )
             }
@@ -113,6 +124,30 @@ impl<'a> NativeModel<'a> {
                         rope_base: c.rope_base,
                         attention_scale: (head_dim as f32).sqrt().recip(),
                         neox: true,
+                        rotary: true,
+                        max_alibi_bias: 0.0,
+                    },
+                )
+            }
+            Model::Mpt(model) => {
+                let c = model.config();
+                let head_dim = c.head_dim()?;
+                (
+                    Kind::Mpt(model),
+                    Config {
+                        width: c.width,
+                        query_width: c.width,
+                        kv_width: c.kv_width()?,
+                        head_dim,
+                        heads: c.heads,
+                        kv_heads: c.kv_heads,
+                        feed_forward: c.feed_forward,
+                        vocabulary: c.vocabulary,
+                        rope_base: 0.0,
+                        attention_scale: (head_dim as f32).sqrt().recip(),
+                        neox: false,
+                        rotary: false,
+                        max_alibi_bias: c.max_alibi_bias,
                     },
                 )
             }
@@ -122,7 +157,7 @@ impl<'a> NativeModel<'a> {
                 ));
             }
             _ => return Err(Error::Unsupported(
-                "native compatibility memory currently supports dense Llama, Gemma1, Qwen2 and Qwen3 models only"
+                "native compatibility memory currently supports dense Llama, Gemma1, Qwen2, Qwen3 and MPT models only"
                     .into(),
             )),
         };
@@ -131,12 +166,31 @@ impl<'a> NativeModel<'a> {
     pub fn config(&self) -> &Config {
         &self.config
     }
+    pub fn validate_reservation(
+        &self,
+        microbatch_tokens: usize,
+        maximum_sequences: usize,
+    ) -> Result<()> {
+        if let Kind::Mpt(model) = self.kind
+            && model.has_query_norm()
+            && (microbatch_tokens != 1 || maximum_sequences != 1)
+        {
+            // The original fused QKV views cannot be reshaped for active Q/K
+            // normalization with more than one reserved token. Its generation
+            // graph reserves one token per sequence, independently of ubatch.
+            return Err(Error::Unsupported(
+                "MPT Q/K normalization requires one microbatch token and one sequence".into(),
+            ));
+        }
+        Ok(())
+    }
     pub fn layer_count(&self) -> usize {
         match self.kind {
             Kind::Llama(model) => model.layer_count(),
             Kind::Gemma(model) => model.layer_count(),
             Kind::Qwen2(model) => model.layer_count(),
             Kind::Qwen3(model) => model.layer_count(),
+            Kind::Mpt(model) => model.layer_count(),
         }
     }
     pub fn embedding(&self, token: u32) -> Result<Vec<f32>> {
@@ -145,11 +199,14 @@ impl<'a> NativeModel<'a> {
             Kind::Gemma(model) => model.embedding(token),
             Kind::Qwen2(model) => model.embedding(token),
             Kind::Qwen3(model) => model.embedding(token),
+            Kind::Mpt(model) => model.embedding(token),
         }
     }
-    pub fn prepare_input(&self, hidden: &mut [f32]) -> Result<()> {
-        if let Kind::Gemma(model) = self.kind {
-            model.prepare_input(hidden)?;
+    pub fn prepare_input(&self, hidden: &mut [f32], position: usize) -> Result<()> {
+        match self.kind {
+            Kind::Gemma(model) => model.prepare_input(hidden)?,
+            Kind::Mpt(model) => model.prepare_input(hidden, position)?,
+            _ => {}
         }
         Ok(())
     }
@@ -165,6 +222,7 @@ impl<'a> NativeModel<'a> {
             Kind::Gemma(model) => model.project_layer(index, hidden, position, adapters),
             Kind::Qwen2(model) => model.project_layer(index, hidden, position, adapters),
             Kind::Qwen3(model) => model.project_layer(index, hidden, position, adapters),
+            Kind::Mpt(model) => model.project_layer(index, hidden, adapters),
         }
     }
     pub fn finish_layer(
@@ -179,6 +237,7 @@ impl<'a> NativeModel<'a> {
             Kind::Gemma(model) => model.finish_layer(index, hidden, attention, adapters),
             Kind::Qwen2(model) => model.finish_layer(index, hidden, attention, adapters),
             Kind::Qwen3(model) => model.finish_layer(index, hidden, attention, adapters),
+            Kind::Mpt(model) => model.finish_layer(index, hidden, attention, adapters),
         }
     }
     pub fn finish_hidden(
@@ -191,6 +250,7 @@ impl<'a> NativeModel<'a> {
             Kind::Gemma(model) => model.finish_hidden(hidden, adapters),
             Kind::Qwen2(model) => model.finish_hidden(hidden, adapters),
             Kind::Qwen3(model) => model.finish_hidden(hidden, adapters),
+            Kind::Mpt(model) => model.finish_hidden(hidden, adapters),
         }
     }
 }

@@ -14,6 +14,15 @@ batch/state/session comparisons and explicit unsupported domains. The unchanged
 2 GiB C weight cap excludes the cached public Qwen models; high-level pretrained
 acceptance does not establish native C pretrained acceptance.
 
+The MPT native-context checkpoint also expands existing model loading, decode,
+memory, state and session APIs without adding symbols. [Its contract](../../docs/mpt-native-context.md)
+records 190 independent original requests per profile, with each of four native
+libraries repeating 154 exact executions and 36 explicit checked boundaries.
+It retains the 2 GiB decoded C weight cap, 32 MiB temporary bound and single-worker
+nonflash policy. Active Q/K normalization reserves one microbatch token and one
+sequence. MPT model saving and pretrained native C inference remain outside this
+component. Its isolated qualification inventory stays at 310 exports.
+
 The context-performance and FILE-pointer checkpoint adds seven real exports.
 CONTEXT_PERFORMANCE.md records measured context timing, synchronization/reset
 boundaries, dense warmup behavior and truthful runtime feature information.

@@ -1,7 +1,7 @@
 //! Frozen MPT decoder: optional learned positions, ALiBi, fused QKV clipping,
 //! whole-row Q/K LayerNorm, sequential GELU and optional AWQ activation scales.
 //! This strict CPU executor owns contiguous F32 KV state.
-use crate::llama::KvLayer;
+use crate::llama::{KvLayer, LayerProjection};
 use crate::{AdapterSet, Error, Fingerprint, Matrix, Result, check_epsilon, check_positive, math};
 
 #[derive(Debug, Clone)]
@@ -261,103 +261,168 @@ impl MptModel {
         {
             return Err(Error::InvalidState("MPT cache position mismatch".into()));
         }
-        if let Some(table) = &self.weights.position_embedding {
-            math::add(&mut hidden, &table.row_owned(position)?);
-        }
+        self.prepare_input(&mut hidden, position)?;
         let head_dim = c.head_dim()?;
         let scale = (head_dim as f32).sqrt().recip();
-        for (index, (layer, kv)) in self.weights.layers.iter().zip(cache).enumerate() {
+        for (index, kv) in cache.iter_mut().enumerate() {
             if cancel() {
                 return Err(Error::Cancelled);
             }
-            let normalized = math::layer_norm_optional_bias(
-                &hidden,
-                &layer.attention_norm,
-                layer.attention_norm_bias.as_deref(),
-                c.norm_epsilon,
-            )?;
-            let mut qkv = adapters.multiply(
-                &format!("blk.{index}.attn_qkv.weight"),
-                &layer.qkv,
-                &normalized,
-            )?;
-            optional_add(&mut qkv, &layer.qkv_bias);
-            if c.clamp_qkv > 0.0 {
-                for value in &mut qkv {
-                    *value = value.clamp(-c.clamp_qkv, c.clamp_qkv);
-                }
-            }
-            let (q, rest) = qkv.split_at_mut(c.width);
-            let (k, v) = rest.split_at_mut(kv_width);
-            if let Some(query_norm) = &layer.query_norm {
-                let normalized = math::layer_norm_optional_bias(
-                    q,
-                    query_norm,
-                    layer.query_norm_bias.as_deref(),
-                    c.norm_epsilon,
-                )?;
-                q.copy_from_slice(&normalized);
-                // Source build_norm still executes when its affine weight is null.
-                let identity;
-                let key_norm = if let Some(weight) = layer.key_norm.as_deref() {
-                    weight
-                } else {
-                    let mut values =
-                        crate::context::owned::allocate(kv_width, "MPT key norm identity")?;
-                    values.resize(kv_width, 1.0);
-                    identity = values;
-                    &identity
-                };
-                let normalized = math::layer_norm_optional_bias(
-                    k,
-                    key_norm,
-                    layer.key_norm_bias.as_deref(),
-                    c.norm_epsilon,
-                )?;
-                k.copy_from_slice(&normalized);
-            }
-            kv.keys.extend_from_slice(k);
-            kv.values.extend_from_slice(v);
-            let attention = mpt_attention(q, &kv.keys, &kv.values, c, scale)?;
-            let mut projected = adapters.multiply(
-                &format!("blk.{index}.attn_output.weight"),
-                &layer.attention_output,
-                &attention,
-            )?;
-            optional_add(&mut projected, &layer.attention_output_bias);
-            // Source residual order is attention + input.
-            math::add(&mut projected, &hidden);
-            hidden = projected;
-            let normalized = math::layer_norm_optional_bias(
-                &hidden,
-                &layer.feed_forward_norm,
-                layer.feed_forward_norm_bias.as_deref(),
-                c.norm_epsilon,
-            )?;
-            let mut up = adapters.multiply(
-                &format!("blk.{index}.ffn_up.weight"),
-                &layer.up,
-                &normalized,
-            )?;
-            optional_add(&mut up, &layer.up_bias);
-            for value in &mut up {
-                *value = math::gelu(*value);
-            }
-            if let Some(scales) = &layer.activation_scales {
-                for (value, scale) in up.iter_mut().zip(scales) {
-                    *value /= *scale;
-                }
-            }
-            let mut output =
-                adapters.multiply(&format!("blk.{index}.ffn_down.weight"), &layer.down, &up)?;
-            optional_add(&mut output, &layer.down_bias);
-            math::add(&mut output, &hidden);
-            hidden = output;
-            adapters.control(index, &mut hidden);
-            math::finite(&hidden, "MPT layer output")?;
+            let projected = self.project_layer(index, &hidden, adapters)?;
+            kv.keys.extend_from_slice(&projected.key);
+            kv.values.extend_from_slice(&projected.value);
+            let attention = mpt_attention(&projected.query, &kv.keys, &kv.values, c, scale)?;
+            hidden = self.finish_layer(index, hidden, &attention, adapters)?;
         }
-        let embedding = math::layer_norm_optional_bias(
+        self.finish_hidden(&hidden, adapters)
+    }
+
+    /// The position table applies to both token and explicit embedding inputs.
+    /// Native contexts may exceed training positions when no table is present.
+    pub(crate) fn prepare_input(&self, hidden: &mut [f32], position: usize) -> Result<()> {
+        math::vector(hidden, self.config.width, "MPT input embedding")?;
+        if let Some(table) = &self.weights.position_embedding {
+            math::add(hidden, &table.row_owned(position)?);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn has_query_norm(&self) -> bool {
+        self.weights
+            .layers
+            .iter()
+            .any(|layer| layer.query_norm.is_some())
+    }
+
+    // The strict and physical-cache executors share the original arithmetic.
+    // Only cache layout, batching and the attention kernel differ.
+    pub(crate) fn project_layer(
+        &self,
+        index: usize,
+        hidden: &[f32],
+        adapters: &AdapterSet,
+    ) -> Result<LayerProjection> {
+        let c = &self.config;
+        let kv_width = c.kv_width()?;
+        let layer = self.weights.layers.get(index).ok_or_else(|| {
+            Error::InvalidState("MPT layer projection index is outside the model".into())
+        })?;
+        let normalized = math::layer_norm_optional_bias(
+            hidden,
+            &layer.attention_norm,
+            layer.attention_norm_bias.as_deref(),
+            c.norm_epsilon,
+        )?;
+        let mut qkv = adapters.multiply(
+            &format!("blk.{index}.attn_qkv.weight"),
+            &layer.qkv,
+            &normalized,
+        )?;
+        optional_add(&mut qkv, &layer.qkv_bias);
+        if c.clamp_qkv > 0.0 {
+            for value in &mut qkv {
+                *value = value.clamp(-c.clamp_qkv, c.clamp_qkv);
+            }
+        }
+        let (q, rest) = qkv.split_at_mut(c.width);
+        let (k, v) = rest.split_at_mut(kv_width);
+        if let Some(query_norm) = &layer.query_norm {
+            let normalized = math::layer_norm_optional_bias(
+                q,
+                query_norm,
+                layer.query_norm_bias.as_deref(),
+                c.norm_epsilon,
+            )?;
+            q.copy_from_slice(&normalized);
+            // Source build_norm still executes when its affine weight is null.
+            let identity;
+            let key_norm = if let Some(weight) = layer.key_norm.as_deref() {
+                weight
+            } else {
+                let mut values =
+                    crate::context::owned::allocate(kv_width, "MPT key norm identity")?;
+                values.resize(kv_width, 1.0);
+                identity = values;
+                &identity
+            };
+            let normalized = math::layer_norm_optional_bias(
+                k,
+                key_norm,
+                layer.key_norm_bias.as_deref(),
+                c.norm_epsilon,
+            )?;
+            k.copy_from_slice(&normalized);
+        }
+        let mut key = crate::context::owned::allocate(kv_width, "MPT projected key")?;
+        key.extend_from_slice(k);
+        let mut value = crate::context::owned::allocate(kv_width, "MPT projected value")?;
+        value.extend_from_slice(v);
+        qkv.truncate(c.width);
+        Ok(LayerProjection {
+            query: qkv,
+            key,
+            value,
+        })
+    }
+
+    pub(crate) fn finish_layer(
+        &self,
+        index: usize,
+        mut hidden: Vec<f32>,
+        attention: &[f32],
+        adapters: &AdapterSet,
+    ) -> Result<Vec<f32>> {
+        let c = &self.config;
+        let layer = self.weights.layers.get(index).ok_or_else(|| {
+            Error::InvalidState("MPT layer finish index is outside the model".into())
+        })?;
+        let mut projected = adapters.multiply(
+            &format!("blk.{index}.attn_output.weight"),
+            &layer.attention_output,
+            attention,
+        )?;
+        optional_add(&mut projected, &layer.attention_output_bias);
+        // Source residual order is attention + input.
+        math::add(&mut projected, &hidden);
+        hidden = projected;
+        let normalized = math::layer_norm_optional_bias(
             &hidden,
+            &layer.feed_forward_norm,
+            layer.feed_forward_norm_bias.as_deref(),
+            c.norm_epsilon,
+        )?;
+        let mut up = adapters.multiply(
+            &format!("blk.{index}.ffn_up.weight"),
+            &layer.up,
+            &normalized,
+        )?;
+        optional_add(&mut up, &layer.up_bias);
+        for value in &mut up {
+            *value = math::gelu(*value);
+        }
+        if let Some(scales) = &layer.activation_scales {
+            for (value, scale) in up.iter_mut().zip(scales) {
+                *value /= *scale;
+            }
+        }
+        let mut output =
+            adapters.multiply(&format!("blk.{index}.ffn_down.weight"), &layer.down, &up)?;
+        optional_add(&mut output, &layer.down_bias);
+        math::add(&mut output, &hidden);
+        hidden = output;
+        adapters.control(index, &mut hidden);
+        math::finite(&hidden, "MPT layer output")?;
+        Ok(hidden)
+    }
+
+    pub(crate) fn finish_hidden(
+        &self,
+        hidden: &[f32],
+        adapters: &AdapterSet,
+    ) -> Result<(Vec<f32>, Vec<f32>)> {
+        let c = &self.config;
+        let embedding = math::layer_norm_optional_bias(
+            hidden,
             &self.weights.output_norm,
             self.weights.output_norm_bias.as_deref(),
             c.norm_epsilon,

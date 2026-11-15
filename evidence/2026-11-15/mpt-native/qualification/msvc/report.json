@@ -1,0 +1,2665 @@
+{
+  "binaries_unchanged": true,
+  "census": {
+    "debug-ffi": {
+      "active_names": [
+        "abi::tests::frozen_x64_layout",
+        "adapter::tests::failed_adapter_updates_preserve_active_weights_kv_and_outputs",
+        "adapter::tests::loaded_adapter_and_context_own_weights_and_model_lifetimes",
+        "adapter::tests::metadata_and_tied_embedding_checked_boundaries_are_explicit",
+        "adapter::tests::native_pointer_map_order_is_exact_for_both_compilers",
+        "adapter::tests::original_lora_control_vectors_and_retained_kv_execution_are_bit_exact",
+        "adapter::tests::original_lora_load_metadata_buffers_and_invocation_tokens_are_exact",
+        "adapter::tests::reused_handle_slot_refreshes_owned_execution_weights",
+        "batch::tests::allocated_token_and_embedding_batches_have_native_shape_and_safe_free",
+        "batch::tests::unsafe_allocation_sizes_fail_without_allocating",
+        "batch_ext::tests::checked_descriptor_overflow_and_invalid_bool_preserve_owned_rows",
+        "batch_ext::tests::original_extended_batch_builders_and_decode_are_exact",
+        "chat::tests::all_original_c_chat_bytes_buffers_and_builtin_layouts",
+        "chat::tests::checked_foreign_boundaries_preserve_output",
+        "chat::tests::cumulative_input_and_output_limits_are_checked_before_writes",
+        "chat::tests::source_undefined_signed_case_conversion_is_checked_and_safe_text_api_is_unchanged",
+        "context::encoder::tests::encoder_ownership_and_source_invalid_inputs_are_bounded",
+        "context::encoder::tests::encoder_shape_preflight_precedes_foreign_input_copy",
+        "context::encoder::tests::independent_native_bert_encoder_corpus",
+        "context::encoder::tests::independent_native_bert_vector_storage_admission",
+        "context::encoder::tests::native_i32_set_order_matches_both_independent_compiler_profiles",
+        "context::encoder::tests::rust_embedding_facade_executes_optional_classifier_heads",
+        "context::sampling::tests::attached_lifetime_reinitialization_topology_and_checked_failures",
+        "context::sampling::tests::original_cpu_suffix_typical_order_and_distribution",
+        "context::sampling::tests::original_header_backend_sampling_context_and_lifecycle",
+        "context_perf::tests::original_context_performance_boundaries",
+        "context_perf::tests::original_context_performance_printing",
+        "context_perf::tests::performance_overflow_and_invalid_handles_are_checked",
+        "context_reference_tests::malformed_state_is_atomic_and_device_state_requires_its_owner",
+        "context_reference_tests::native_memory_and_sequence_state_match_original_bytes_and_continuations",
+        "context_reference_tests::native_session_files_aliases_short_buffers_and_failure_side_effects",
+        "context_reference_tests::original_physical_attention_rows_match_boundary_holes_and_shared_masks_bitwise",
+        "enum_names::tests::original_abort_cases_and_null_string_are_checked",
+        "enum_names::tests::original_enum_names_and_byte_load_modes",
+        "enum_names::tests::original_file_type_names_include_guessed_bits_and_unknown_values",
+        "enum_names::tests::original_guessed_names_share_the_static_suffix_pointer",
+        "f16_context_reference_tests::original_default_layout_and_remaining_explicit_rejections",
+        "f16_context_reference_tests::original_four_dtype_pairs_nonflash_and_flash_state_and_continuations",
+        "file_pointer::tests::file_errors_preserve_caller_streams_and_unowned_handles",
+        "file_pointer::tests::original_embedded_model_and_lora_file_pointer_cases",
+        "gemma_context_reference_tests::gemma_native_context_rejects_gemma2_iswa_and_model_save",
+        "gemma_context_reference_tests::original_gemma_native_context_batches_shifts_states_and_sessions",
+        "gemma_context_reference_tests::original_gemma_native_context_checked_input_and_cancellation",
+        "gemma_context_reference_tests::original_gemma_native_context_keeps_nonflash_multiworker_explicitly_unsupported",
+        "gguf::reference_tests::checked_errors_and_oversized_arrays_do_not_mutate_context",
+        "gguf::reference_tests::frozen_c_metadata_requests_and_complete_bytes",
+        "gguf::reference_tests::unaligned_numeric_input_is_copied_to_owned_aligned_storage",
+        "model_metadata::tests::aggregate_metadata_budget_and_index_work_are_enforced",
+        "model_metadata::tests::raw_optional_copy_preserves_guards_and_null_capacity_contract",
+        "model_metadata_reference_tests::original_metadata_bytes_order_buffers_tokenization_and_continuation_logits",
+        "model_save::tests::checked_failures_preserve_destination_and_remove_staging_files",
+        "model_save::tests::file_pointer_and_explicit_shards_save_without_live_sources",
+        "model_save::tests::original_charsmap_abort_is_a_checked_error_without_destination_changes",
+        "model_save::tests::original_complete_files_and_second_save_replay_from_owned_models",
+        "model_save::tests::original_filter_all_truth_table_ignores_arguments",
+        "model_save::tests::retained_encoding_budget_precedes_payload_reads",
+        "model_save::tests::same_file_overwrite_keeps_live_weights_and_roundtrip_logits",
+        "model_shard_tests::original_auto_shard_loading_getters_and_inference",
+        "model_shard_tests::split_list_tests::explicit_split_list_argument_guards_are_checked",
+        "model_shard_tests::split_list_tests::explicit_split_list_copies_every_shard_before_foreign_callbacks",
+        "model_shard_tests::split_list_tests::model_path_owners_survive_foreign_callback_input_changes",
+        "model_shard_tests::split_list_tests::original_explicit_split_lists_getters_paths_and_inference",
+        "mpt_context_reference_tests::mpt_native_c_checks_qk_reservations_workers_and_evaluation_callbacks",
+        "mpt_context_reference_tests::mpt_native_c_preserves_original_failures_and_checked_model_boundaries",
+        "mpt_context_reference_tests::mpt_native_c_retains_checked_model_save_boundary",
+        "mpt_context_reference_tests::original_mpt_native_c_batches_positions_layers_norms_and_biases",
+        "mpt_context_reference_tests::original_mpt_native_c_cancellation_and_invalid_tokens",
+        "mpt_context_reference_tests::original_mpt_native_c_flash_storage_physical_padding_and_sequences",
+        "native_metadata_policy::tests::every_native_hash_growth_snapshot_and_iteration_index",
+        "native_metadata_policy::tests::original_float_strings_preserve_rounding_sign_payload_and_full_ieee_range",
+        "native_metadata_policy::tests::policy_limits_reject_before_unbounded_growth_or_collision_work",
+        "native_microbatch_reference_tests::original_native_microbatches_defaults_workers_masks_and_exact_state",
+        "numa::tests::defined_numa_discriminants_and_invalid_input",
+        "quantization::tests::defaults_and_layout_match_independent_original_header",
+        "quantization::tests::typed_arrays_are_owned_and_duplicate_importance_names_keep_first",
+        "qwen_context_reference_tests::original_qwen2_active_vector_storage_and_inactive_fused_biases",
+        "qwen_context_reference_tests::original_qwen2_native_c_batches_geometry_shifts_states_and_sessions",
+        "qwen_context_reference_tests::original_qwen3_native_c_batches_geometry_shifts_states_and_sessions",
+        "qwen_context_reference_tests::original_qwen_native_c_checked_input_and_cancellation",
+        "qwen_context_reference_tests::original_qwen_native_c_nondefault_rope_and_pooling_metadata_boundary",
+        "qwen_context_reference_tests::qwen3_native_c_rejects_unimplemented_and_malformed_model_geometry",
+        "qwen_context_reference_tests::qwen_native_c_preserves_unsupported_workers_parameters_and_model_save",
+        "sampler::tests::chain_owns_children_rejects_cycles_and_remove_transfers_ownership",
+        "sampler::tests::cloned_distribution_and_copy_preserve_rng_and_reset",
+        "sampler::tests::frozen_windows_tied_sort_regressions",
+        "sampler::tests::malformed_candidates_do_not_advance_builtin_rng",
+        "sampler::tests::native_filter_retains_selection_and_xtc_advances_pointer",
+        "sampler::tests::penalty_accept_rejects_out_of_vocabulary_before_history_mutation",
+        "sampler::tests::sampler_layout_matches_frozen_x64_contract",
+        "sampler_grammar::tests::source_word_escaping_and_capture_start",
+        "sampler_perf_reference_tests::original_sampler_performance_and_logger_observations",
+        "sampler_perf_reference_tests::performance_misuse_and_invalid_logger_outputs_are_checked",
+        "sampler_reference_tests::empty_grammar_ignores_unused_pointers_and_owned_vocabulary_survives_model_free",
+        "sampler_reference_tests::frozen_dll_adaptive_rng_and_infill_candidate_corpus",
+        "sampler_reference_tests::frozen_dll_grammar_lazy_and_dry_corpus",
+        "sampler_reference_tests::pending_adaptive_clone_and_copy_fail_atomically",
+        "split_path::tests::original_split_helpers_bytes_signed_bounds_and_partial_buffers",
+        "split_path::tests::source_undefined_arguments_produce_checked_errors_before_writes",
+        "state::tests::actual_read_limit_does_not_depend_on_reported_file_length",
+        "state::tests::legacy_reader_arithmetic_rejects_oversized_offsets_before_access",
+        "tests::count_only_and_truncated_buffers_follow_c_conventions",
+        "tests::panic_is_contained_and_diagnostic_is_thread_local",
+        "threadpool::tests::frozen_parameter_helpers_ignore_paused_and_reject_malformed_construction",
+        "threadpool_reference_tests::attached_context_retains_workers_after_public_pool_handle_is_freed",
+        "threadpool_reference_tests::native_threadpool_frozen_parameters_and_context_outputs"
+      ],
+      "all_names": [
+        "abi::tests::frozen_x64_layout",
+        "adapter::tests::failed_adapter_updates_preserve_active_weights_kv_and_outputs",
+        "adapter::tests::loaded_adapter_and_context_own_weights_and_model_lifetimes",
+        "adapter::tests::metadata_and_tied_embedding_checked_boundaries_are_explicit",
+        "adapter::tests::native_pointer_map_order_is_exact_for_both_compilers",
+        "adapter::tests::original_lora_control_vectors_and_retained_kv_execution_are_bit_exact",
+        "adapter::tests::original_lora_load_metadata_buffers_and_invocation_tokens_are_exact",
+        "adapter::tests::reused_handle_slot_refreshes_owned_execution_weights",
+        "batch::tests::allocated_token_and_embedding_batches_have_native_shape_and_safe_free",
+        "batch::tests::unsafe_allocation_sizes_fail_without_allocating",
+        "batch_ext::tests::checked_descriptor_overflow_and_invalid_bool_preserve_owned_rows",
+        "batch_ext::tests::original_extended_batch_builders_and_decode_are_exact",
+        "chat::tests::all_original_c_chat_bytes_buffers_and_builtin_layouts",
+        "chat::tests::checked_foreign_boundaries_preserve_output",
+        "chat::tests::cumulative_input_and_output_limits_are_checked_before_writes",
+        "chat::tests::source_undefined_signed_case_conversion_is_checked_and_safe_text_api_is_unchanged",
+        "context::encoder::tests::encoder_ownership_and_source_invalid_inputs_are_bounded",
+        "context::encoder::tests::encoder_shape_preflight_precedes_foreign_input_copy",
+        "context::encoder::tests::independent_native_bert_encoder_corpus",
+        "context::encoder::tests::independent_native_bert_vector_storage_admission",
+        "context::encoder::tests::independent_pretrained_native_bert_encoder_corpus",
+        "context::encoder::tests::native_i32_set_order_matches_both_independent_compiler_profiles",
+        "context::encoder::tests::rust_embedding_facade_executes_optional_classifier_heads",
+        "context::sampling::tests::attached_lifetime_reinitialization_topology_and_checked_failures",
+        "context::sampling::tests::original_cpu_suffix_typical_order_and_distribution",
+        "context::sampling::tests::original_header_backend_sampling_context_and_lifecycle",
+        "context_perf::tests::original_context_performance_boundaries",
+        "context_perf::tests::original_context_performance_printing",
+        "context_perf::tests::performance_overflow_and_invalid_handles_are_checked",
+        "context_reference_tests::malformed_state_is_atomic_and_device_state_requires_its_owner",
+        "context_reference_tests::native_memory_and_sequence_state_match_original_bytes_and_continuations",
+        "context_reference_tests::native_session_files_aliases_short_buffers_and_failure_side_effects",
+        "context_reference_tests::original_physical_attention_rows_match_boundary_holes_and_shared_masks_bitwise",
+        "enum_names::tests::original_abort_cases_and_null_string_are_checked",
+        "enum_names::tests::original_enum_names_and_byte_load_modes",
+        "enum_names::tests::original_file_type_names_include_guessed_bits_and_unknown_values",
+        "enum_names::tests::original_guessed_names_share_the_static_suffix_pointer",
+        "f16_context_reference_tests::original_default_layout_and_remaining_explicit_rejections",
+        "f16_context_reference_tests::original_four_dtype_pairs_nonflash_and_flash_state_and_continuations",
+        "file_pointer::tests::file_errors_preserve_caller_streams_and_unowned_handles",
+        "file_pointer::tests::original_embedded_model_and_lora_file_pointer_cases",
+        "gemma_context_reference_tests::gemma_native_context_rejects_gemma2_iswa_and_model_save",
+        "gemma_context_reference_tests::original_gemma_native_context_batches_shifts_states_and_sessions",
+        "gemma_context_reference_tests::original_gemma_native_context_checked_input_and_cancellation",
+        "gemma_context_reference_tests::original_gemma_native_context_keeps_nonflash_multiworker_explicitly_unsupported",
+        "gemma_context_reference_tests::pretrained_gemma_2b_native_c_state_and_batch_replay",
+        "gguf::reference_tests::checked_errors_and_oversized_arrays_do_not_mutate_context",
+        "gguf::reference_tests::frozen_c_metadata_requests_and_complete_bytes",
+        "gguf::reference_tests::unaligned_numeric_input_is_copied_to_owned_aligned_storage",
+        "model_metadata::tests::aggregate_metadata_budget_and_index_work_are_enforced",
+        "model_metadata::tests::raw_optional_copy_preserves_guards_and_null_capacity_contract",
+        "model_metadata_reference_tests::original_metadata_bytes_order_buffers_tokenization_and_continuation_logits",
+        "model_save::tests::checked_failures_preserve_destination_and_remove_staging_files",
+        "model_save::tests::file_pointer_and_explicit_shards_save_without_live_sources",
+        "model_save::tests::original_charsmap_abort_is_a_checked_error_without_destination_changes",
+        "model_save::tests::original_complete_files_and_second_save_replay_from_owned_models",
+        "model_save::tests::original_filter_all_truth_table_ignores_arguments",
+        "model_save::tests::retained_encoding_budget_precedes_payload_reads",
+        "model_save::tests::same_file_overwrite_keeps_live_weights_and_roundtrip_logits",
+        "model_shard_tests::original_auto_shard_loading_getters_and_inference",
+        "model_shard_tests::split_list_tests::explicit_split_list_argument_guards_are_checked",
+        "model_shard_tests::split_list_tests::explicit_split_list_copies_every_shard_before_foreign_callbacks",
+        "model_shard_tests::split_list_tests::model_path_owners_survive_foreign_callback_input_changes",
+        "model_shard_tests::split_list_tests::original_explicit_split_lists_getters_paths_and_inference",
+        "mpt_context_reference_tests::mpt_native_c_checks_qk_reservations_workers_and_evaluation_callbacks",
+        "mpt_context_reference_tests::mpt_native_c_preserves_original_failures_and_checked_model_boundaries",
+        "mpt_context_reference_tests::mpt_native_c_retains_checked_model_save_boundary",
+        "mpt_context_reference_tests::original_mpt_native_c_batches_positions_layers_norms_and_biases",
+        "mpt_context_reference_tests::original_mpt_native_c_cancellation_and_invalid_tokens",
+        "mpt_context_reference_tests::original_mpt_native_c_flash_storage_physical_padding_and_sequences",
+        "native_metadata_policy::tests::every_native_hash_growth_snapshot_and_iteration_index",
+        "native_metadata_policy::tests::original_float_strings_preserve_rounding_sign_payload_and_full_ieee_range",
+        "native_metadata_policy::tests::policy_limits_reject_before_unbounded_growth_or_collision_work",
+        "native_microbatch_reference_tests::original_native_microbatches_defaults_workers_masks_and_exact_state",
+        "numa::tests::defined_numa_discriminants_and_invalid_input",
+        "quantization::tests::defaults_and_layout_match_independent_original_header",
+        "quantization::tests::typed_arrays_are_owned_and_duplicate_importance_names_keep_first",
+        "qwen_context_reference_tests::original_qwen2_active_vector_storage_and_inactive_fused_biases",
+        "qwen_context_reference_tests::original_qwen2_native_c_batches_geometry_shifts_states_and_sessions",
+        "qwen_context_reference_tests::original_qwen3_native_c_batches_geometry_shifts_states_and_sessions",
+        "qwen_context_reference_tests::original_qwen_native_c_checked_input_and_cancellation",
+        "qwen_context_reference_tests::original_qwen_native_c_nondefault_rope_and_pooling_metadata_boundary",
+        "qwen_context_reference_tests::qwen3_native_c_rejects_unimplemented_and_malformed_model_geometry",
+        "qwen_context_reference_tests::qwen_native_c_preserves_unsupported_workers_parameters_and_model_save",
+        "sampler::tests::chain_owns_children_rejects_cycles_and_remove_transfers_ownership",
+        "sampler::tests::cloned_distribution_and_copy_preserve_rng_and_reset",
+        "sampler::tests::frozen_windows_tied_sort_regressions",
+        "sampler::tests::malformed_candidates_do_not_advance_builtin_rng",
+        "sampler::tests::native_filter_retains_selection_and_xtc_advances_pointer",
+        "sampler::tests::penalty_accept_rejects_out_of_vocabulary_before_history_mutation",
+        "sampler::tests::sampler_layout_matches_frozen_x64_contract",
+        "sampler_grammar::tests::source_word_escaping_and_capture_start",
+        "sampler_perf_reference_tests::original_sampler_performance_and_logger_observations",
+        "sampler_perf_reference_tests::performance_misuse_and_invalid_logger_outputs_are_checked",
+        "sampler_reference_tests::empty_grammar_ignores_unused_pointers_and_owned_vocabulary_survives_model_free",
+        "sampler_reference_tests::frozen_dll_adaptive_rng_and_infill_candidate_corpus",
+        "sampler_reference_tests::frozen_dll_grammar_lazy_and_dry_corpus",
+        "sampler_reference_tests::pending_adaptive_clone_and_copy_fail_atomically",
+        "split_path::tests::original_split_helpers_bytes_signed_bounds_and_partial_buffers",
+        "split_path::tests::source_undefined_arguments_produce_checked_errors_before_writes",
+        "state::tests::actual_read_limit_does_not_depend_on_reported_file_length",
+        "state::tests::legacy_reader_arithmetic_rejects_oversized_offsets_before_access",
+        "tests::count_only_and_truncated_buffers_follow_c_conventions",
+        "tests::panic_is_contained_and_diagnostic_is_thread_local",
+        "threadpool::tests::frozen_parameter_helpers_ignore_paused_and_reject_malformed_construction",
+        "threadpool_reference_tests::attached_context_retains_workers_after_public_pool_handle_is_freed",
+        "threadpool_reference_tests::native_threadpool_frozen_parameters_and_context_outputs"
+      ],
+      "expected_filtered": 2,
+      "ignored_prerequisite_names": [
+        "context::encoder::tests::independent_pretrained_native_bert_encoder_corpus",
+        "gemma_context_reference_tests::pretrained_gemma_2b_native_c_state_and_batch_replay"
+      ],
+      "intentionally_filtered_names": [
+        "context::encoder::tests::independent_pretrained_native_bert_encoder_corpus",
+        "gemma_context_reference_tests::pretrained_gemma_2b_native_c_state_and_batch_replay"
+      ],
+      "scoped_names": [
+        "abi::tests::frozen_x64_layout",
+        "adapter::tests::failed_adapter_updates_preserve_active_weights_kv_and_outputs",
+        "adapter::tests::loaded_adapter_and_context_own_weights_and_model_lifetimes",
+        "adapter::tests::metadata_and_tied_embedding_checked_boundaries_are_explicit",
+        "adapter::tests::native_pointer_map_order_is_exact_for_both_compilers",
+        "adapter::tests::original_lora_control_vectors_and_retained_kv_execution_are_bit_exact",
+        "adapter::tests::original_lora_load_metadata_buffers_and_invocation_tokens_are_exact",
+        "adapter::tests::reused_handle_slot_refreshes_owned_execution_weights",
+        "batch::tests::allocated_token_and_embedding_batches_have_native_shape_and_safe_free",
+        "batch::tests::unsafe_allocation_sizes_fail_without_allocating",
+        "batch_ext::tests::checked_descriptor_overflow_and_invalid_bool_preserve_owned_rows",
+        "batch_ext::tests::original_extended_batch_builders_and_decode_are_exact",
+        "chat::tests::all_original_c_chat_bytes_buffers_and_builtin_layouts",
+        "chat::tests::checked_foreign_boundaries_preserve_output",
+        "chat::tests::cumulative_input_and_output_limits_are_checked_before_writes",
+        "chat::tests::source_undefined_signed_case_conversion_is_checked_and_safe_text_api_is_unchanged",
+        "context::encoder::tests::encoder_ownership_and_source_invalid_inputs_are_bounded",
+        "context::encoder::tests::encoder_shape_preflight_precedes_foreign_input_copy",
+        "context::encoder::tests::independent_native_bert_encoder_corpus",
+        "context::encoder::tests::independent_native_bert_vector_storage_admission",
+        "context::encoder::tests::independent_pretrained_native_bert_encoder_corpus",
+        "context::encoder::tests::native_i32_set_order_matches_both_independent_compiler_profiles",
+        "context::encoder::tests::rust_embedding_facade_executes_optional_classifier_heads",
+        "context::sampling::tests::attached_lifetime_reinitialization_topology_and_checked_failures",
+        "context::sampling::tests::original_cpu_suffix_typical_order_and_distribution",
+        "context::sampling::tests::original_header_backend_sampling_context_and_lifecycle",
+        "context_perf::tests::original_context_performance_boundaries",
+        "context_perf::tests::original_context_performance_printing",
+        "context_perf::tests::performance_overflow_and_invalid_handles_are_checked",
+        "context_reference_tests::malformed_state_is_atomic_and_device_state_requires_its_owner",
+        "context_reference_tests::native_memory_and_sequence_state_match_original_bytes_and_continuations",
+        "context_reference_tests::native_session_files_aliases_short_buffers_and_failure_side_effects",
+        "context_reference_tests::original_physical_attention_rows_match_boundary_holes_and_shared_masks_bitwise",
+        "enum_names::tests::original_abort_cases_and_null_string_are_checked",
+        "enum_names::tests::original_enum_names_and_byte_load_modes",
+        "enum_names::tests::original_file_type_names_include_guessed_bits_and_unknown_values",
+        "enum_names::tests::original_guessed_names_share_the_static_suffix_pointer",
+        "f16_context_reference_tests::original_default_layout_and_remaining_explicit_rejections",
+        "f16_context_reference_tests::original_four_dtype_pairs_nonflash_and_flash_state_and_continuations",
+        "file_pointer::tests::file_errors_preserve_caller_streams_and_unowned_handles",
+        "file_pointer::tests::original_embedded_model_and_lora_file_pointer_cases",
+        "gemma_context_reference_tests::gemma_native_context_rejects_gemma2_iswa_and_model_save",
+        "gemma_context_reference_tests::original_gemma_native_context_batches_shifts_states_and_sessions",
+        "gemma_context_reference_tests::original_gemma_native_context_checked_input_and_cancellation",
+        "gemma_context_reference_tests::original_gemma_native_context_keeps_nonflash_multiworker_explicitly_unsupported",
+        "gemma_context_reference_tests::pretrained_gemma_2b_native_c_state_and_batch_replay",
+        "gguf::reference_tests::checked_errors_and_oversized_arrays_do_not_mutate_context",
+        "gguf::reference_tests::frozen_c_metadata_requests_and_complete_bytes",
+        "gguf::reference_tests::unaligned_numeric_input_is_copied_to_owned_aligned_storage",
+        "model_metadata::tests::aggregate_metadata_budget_and_index_work_are_enforced",
+        "model_metadata::tests::raw_optional_copy_preserves_guards_and_null_capacity_contract",
+        "model_metadata_reference_tests::original_metadata_bytes_order_buffers_tokenization_and_continuation_logits",
+        "model_save::tests::checked_failures_preserve_destination_and_remove_staging_files",
+        "model_save::tests::file_pointer_and_explicit_shards_save_without_live_sources",
+        "model_save::tests::original_charsmap_abort_is_a_checked_error_without_destination_changes",
+        "model_save::tests::original_complete_files_and_second_save_replay_from_owned_models",
+        "model_save::tests::original_filter_all_truth_table_ignores_arguments",
+        "model_save::tests::retained_encoding_budget_precedes_payload_reads",
+        "model_save::tests::same_file_overwrite_keeps_live_weights_and_roundtrip_logits",
+        "model_shard_tests::original_auto_shard_loading_getters_and_inference",
+        "model_shard_tests::split_list_tests::explicit_split_list_argument_guards_are_checked",
+        "model_shard_tests::split_list_tests::explicit_split_list_copies_every_shard_before_foreign_callbacks",
+        "model_shard_tests::split_list_tests::model_path_owners_survive_foreign_callback_input_changes",
+        "model_shard_tests::split_list_tests::original_explicit_split_lists_getters_paths_and_inference",
+        "mpt_context_reference_tests::mpt_native_c_checks_qk_reservations_workers_and_evaluation_callbacks",
+        "mpt_context_reference_tests::mpt_native_c_preserves_original_failures_and_checked_model_boundaries",
+        "mpt_context_reference_tests::mpt_native_c_retains_checked_model_save_boundary",
+        "mpt_context_reference_tests::original_mpt_native_c_batches_positions_layers_norms_and_biases",
+        "mpt_context_reference_tests::original_mpt_native_c_cancellation_and_invalid_tokens",
+        "mpt_context_reference_tests::original_mpt_native_c_flash_storage_physical_padding_and_sequences",
+        "native_metadata_policy::tests::every_native_hash_growth_snapshot_and_iteration_index",
+        "native_metadata_policy::tests::original_float_strings_preserve_rounding_sign_payload_and_full_ieee_range",
+        "native_metadata_policy::tests::policy_limits_reject_before_unbounded_growth_or_collision_work",
+        "native_microbatch_reference_tests::original_native_microbatches_defaults_workers_masks_and_exact_state",
+        "numa::tests::defined_numa_discriminants_and_invalid_input",
+        "quantization::tests::defaults_and_layout_match_independent_original_header",
+        "quantization::tests::typed_arrays_are_owned_and_duplicate_importance_names_keep_first",
+        "qwen_context_reference_tests::original_qwen2_active_vector_storage_and_inactive_fused_biases",
+        "qwen_context_reference_tests::original_qwen2_native_c_batches_geometry_shifts_states_and_sessions",
+        "qwen_context_reference_tests::original_qwen3_native_c_batches_geometry_shifts_states_and_sessions",
+        "qwen_context_reference_tests::original_qwen_native_c_checked_input_and_cancellation",
+        "qwen_context_reference_tests::original_qwen_native_c_nondefault_rope_and_pooling_metadata_boundary",
+        "qwen_context_reference_tests::qwen3_native_c_rejects_unimplemented_and_malformed_model_geometry",
+        "qwen_context_reference_tests::qwen_native_c_preserves_unsupported_workers_parameters_and_model_save",
+        "sampler::tests::chain_owns_children_rejects_cycles_and_remove_transfers_ownership",
+        "sampler::tests::cloned_distribution_and_copy_preserve_rng_and_reset",
+        "sampler::tests::frozen_windows_tied_sort_regressions",
+        "sampler::tests::malformed_candidates_do_not_advance_builtin_rng",
+        "sampler::tests::native_filter_retains_selection_and_xtc_advances_pointer",
+        "sampler::tests::penalty_accept_rejects_out_of_vocabulary_before_history_mutation",
+        "sampler::tests::sampler_layout_matches_frozen_x64_contract",
+        "sampler_grammar::tests::source_word_escaping_and_capture_start",
+        "sampler_perf_reference_tests::original_sampler_performance_and_logger_observations",
+        "sampler_perf_reference_tests::performance_misuse_and_invalid_logger_outputs_are_checked",
+        "sampler_reference_tests::empty_grammar_ignores_unused_pointers_and_owned_vocabulary_survives_model_free",
+        "sampler_reference_tests::frozen_dll_adaptive_rng_and_infill_candidate_corpus",
+        "sampler_reference_tests::frozen_dll_grammar_lazy_and_dry_corpus",
+        "sampler_reference_tests::pending_adaptive_clone_and_copy_fail_atomically",
+        "split_path::tests::original_split_helpers_bytes_signed_bounds_and_partial_buffers",
+        "split_path::tests::source_undefined_arguments_produce_checked_errors_before_writes",
+        "state::tests::actual_read_limit_does_not_depend_on_reported_file_length",
+        "state::tests::legacy_reader_arithmetic_rejects_oversized_offsets_before_access",
+        "tests::count_only_and_truncated_buffers_follow_c_conventions",
+        "tests::panic_is_contained_and_diagnostic_is_thread_local",
+        "threadpool::tests::frozen_parameter_helpers_ignore_paused_and_reject_malformed_construction",
+        "threadpool_reference_tests::attached_context_retains_workers_after_public_pool_handle_is_freed",
+        "threadpool_reference_tests::native_threadpool_frozen_parameters_and_context_outputs"
+      ]
+    },
+    "debug-model-runtime": {
+      "active_names": [
+        "context::allocation_tests::checked_overflow_and_concurrent_reservations_never_exceed_the_ledger",
+        "context::allocation_tests::every_fallible_state_reservation_rolls_back_when_allocation_fails",
+        "context::allocation_tests::explicit_default_and_zero_state_budget",
+        "context::allocation_tests::fork_checkpoint_restore_and_serialized_restore_fail_atomically",
+        "context::allocation_tests::initial_state_capacity_has_an_exact_checked_threshold",
+        "context::allocation_tests::live_checkpoints_and_fallible_copies_share_the_originating_budget",
+        "context::allocation_tests::pending_kv_growth_and_sequence_multiplicity_cannot_bypass_budget",
+        "context::allocation_tests::reset_removal_and_truncation_preserve_truthful_capacity_accounting",
+        "context::allocation_tests::serialized_output_reserve_is_checked_and_then_returns_caller_owned_bytes",
+        "context::native::native_batch::tests::both_original_compilers_select_the_same_native_input_order",
+        "context::native::native_batch::tests::unified_order_is_contiguous_and_empty_invalid_domains_are_checked",
+        "context::native::native_decode::tests::complete_logical_row_maps_are_charged_before_state_clone",
+        "context::native::native_decode::tests::configured_workers_execute_each_actual_microbatch",
+        "context::native::native_decode::tests::flash_state_uses_untransposed_raw_half_bytes_and_rejects_cross_layout",
+        "context::native::native_decode::tests::rejected_output_consumer_preserves_native_state_and_statistics",
+        "context::native::native_decode::tests::worker_stack_budget_and_cancelled_decode_do_not_commit",
+        "context::native::native_kv::tests::half_storage_preserves_every_payload_without_conversion",
+        "context::native::native_kv::tests::typed_copy_rejects_mismatch_without_writes",
+        "context::native::native_row_map::tests::original_row_map_bytes_and_logical_query_geometry",
+        "context::native::native_row_map::tests::source_slice_conditions_and_full_batch_bound",
+        "context::native::tests::decode_ids_use_configured_limit_while_memory_keeps_256_ids",
+        "context::native::tests::full_microbatch_metadata_is_counted_separately_from_attention_rows",
+        "context::native::tests::later_microbatches_are_counted_before_any_state_is_committed",
+        "context::native::tests::metadata_membership_is_fixed_and_queued_copies_reuse_buffers_in_order",
+        "context::native::tests::native_half_state_preserves_raw_payloads_and_rejects_wrong_storage_type_atomically",
+        "context::native::tests::native_resource_limits_fail_before_allocating_or_mutating",
+        "math::compact_matrix_tests::compact_native_formats_preserve_rows_products_and_fingerprints_without_caching",
+        "math::compact_matrix_tests::compact_validation_rejects_nonfinite_storage_and_invalid_shapes_before_use",
+        "math::compact_matrix_tests::nonzero_compact_formats_and_explicit_materialization_keep_exact_bits_and_accounting",
+        "math::compact_matrix_tests::shared_explicit_materialization_has_one_stable_cache_and_does_not_change_identity",
+        "math::native_attention_tests::twelve_bert_layers_match_original_scalar_attention",
+        "math::packed_matrix_tests::every_source_cpu_weight_type_loads_and_executes_through_matrix",
+        "math::packed_matrix_tests::packed_matrix_preserves_storage_and_native_activation_quantization",
+        "math::packed_matrix_tests::unsupported_dot_types_are_rejected_at_load",
+        "math::tests::attention_masks_and_physical_layout_bounds_fail_safely",
+        "math::tests::half_rounding_handles_normal_and_subnormal_ties_even",
+        "math::tests::overflowing_normalization_cannot_silently_create_zero_embeddings",
+        "state::tests::known_crc32_vector"
+      ],
+      "all_names": [
+        "context::allocation_tests::checked_overflow_and_concurrent_reservations_never_exceed_the_ledger",
+        "context::allocation_tests::every_fallible_state_reservation_rolls_back_when_allocation_fails",
+        "context::allocation_tests::explicit_default_and_zero_state_budget",
+        "context::allocation_tests::fork_checkpoint_restore_and_serialized_restore_fail_atomically",
+        "context::allocation_tests::initial_state_capacity_has_an_exact_checked_threshold",
+        "context::allocation_tests::live_checkpoints_and_fallible_copies_share_the_originating_budget",
+        "context::allocation_tests::pending_kv_growth_and_sequence_multiplicity_cannot_bypass_budget",
+        "context::allocation_tests::reset_removal_and_truncation_preserve_truthful_capacity_accounting",
+        "context::allocation_tests::serialized_output_reserve_is_checked_and_then_returns_caller_owned_bytes",
+        "context::native::native_batch::tests::both_original_compilers_select_the_same_native_input_order",
+        "context::native::native_batch::tests::unified_order_is_contiguous_and_empty_invalid_domains_are_checked",
+        "context::native::native_decode::tests::complete_logical_row_maps_are_charged_before_state_clone",
+        "context::native::native_decode::tests::configured_workers_execute_each_actual_microbatch",
+        "context::native::native_decode::tests::flash_state_uses_untransposed_raw_half_bytes_and_rejects_cross_layout",
+        "context::native::native_decode::tests::rejected_output_consumer_preserves_native_state_and_statistics",
+        "context::native::native_decode::tests::worker_stack_budget_and_cancelled_decode_do_not_commit",
+        "context::native::native_kv::tests::half_storage_preserves_every_payload_without_conversion",
+        "context::native::native_kv::tests::typed_copy_rejects_mismatch_without_writes",
+        "context::native::native_row_map::tests::original_row_map_bytes_and_logical_query_geometry",
+        "context::native::native_row_map::tests::source_slice_conditions_and_full_batch_bound",
+        "context::native::tests::decode_ids_use_configured_limit_while_memory_keeps_256_ids",
+        "context::native::tests::full_microbatch_metadata_is_counted_separately_from_attention_rows",
+        "context::native::tests::later_microbatches_are_counted_before_any_state_is_committed",
+        "context::native::tests::metadata_membership_is_fixed_and_queued_copies_reuse_buffers_in_order",
+        "context::native::tests::native_half_state_preserves_raw_payloads_and_rejects_wrong_storage_type_atomically",
+        "context::native::tests::native_resource_limits_fail_before_allocating_or_mutating",
+        "math::compact_matrix_tests::compact_native_formats_preserve_rows_products_and_fingerprints_without_caching",
+        "math::compact_matrix_tests::compact_validation_rejects_nonfinite_storage_and_invalid_shapes_before_use",
+        "math::compact_matrix_tests::nonzero_compact_formats_and_explicit_materialization_keep_exact_bits_and_accounting",
+        "math::compact_matrix_tests::shared_explicit_materialization_has_one_stable_cache_and_does_not_change_identity",
+        "math::native_attention_tests::twelve_bert_layers_match_original_scalar_attention",
+        "math::packed_matrix_tests::every_source_cpu_weight_type_loads_and_executes_through_matrix",
+        "math::packed_matrix_tests::packed_matrix_preserves_storage_and_native_activation_quantization",
+        "math::packed_matrix_tests::unsupported_dot_types_are_rejected_at_load",
+        "math::tests::attention_masks_and_physical_layout_bounds_fail_safely",
+        "math::tests::half_rounding_handles_normal_and_subnormal_ties_even",
+        "math::tests::overflowing_normalization_cannot_silently_create_zero_embeddings",
+        "state::tests::known_crc32_vector"
+      ],
+      "expected_filtered": 0,
+      "ignored_prerequisite_names": [],
+      "intentionally_filtered_names": [],
+      "scoped_names": [
+        "context::allocation_tests::checked_overflow_and_concurrent_reservations_never_exceed_the_ledger",
+        "context::allocation_tests::every_fallible_state_reservation_rolls_back_when_allocation_fails",
+        "context::allocation_tests::explicit_default_and_zero_state_budget",
+        "context::allocation_tests::fork_checkpoint_restore_and_serialized_restore_fail_atomically",
+        "context::allocation_tests::initial_state_capacity_has_an_exact_checked_threshold",
+        "context::allocation_tests::live_checkpoints_and_fallible_copies_share_the_originating_budget",
+        "context::allocation_tests::pending_kv_growth_and_sequence_multiplicity_cannot_bypass_budget",
+        "context::allocation_tests::reset_removal_and_truncation_preserve_truthful_capacity_accounting",
+        "context::allocation_tests::serialized_output_reserve_is_checked_and_then_returns_caller_owned_bytes",
+        "context::native::native_batch::tests::both_original_compilers_select_the_same_native_input_order",
+        "context::native::native_batch::tests::unified_order_is_contiguous_and_empty_invalid_domains_are_checked",
+        "context::native::native_decode::tests::complete_logical_row_maps_are_charged_before_state_clone",
+        "context::native::native_decode::tests::configured_workers_execute_each_actual_microbatch",
+        "context::native::native_decode::tests::flash_state_uses_untransposed_raw_half_bytes_and_rejects_cross_layout",
+        "context::native::native_decode::tests::rejected_output_consumer_preserves_native_state_and_statistics",
+        "context::native::native_decode::tests::worker_stack_budget_and_cancelled_decode_do_not_commit",
+        "context::native::native_kv::tests::half_storage_preserves_every_payload_without_conversion",
+        "context::native::native_kv::tests::typed_copy_rejects_mismatch_without_writes",
+        "context::native::native_row_map::tests::original_row_map_bytes_and_logical_query_geometry",
+        "context::native::native_row_map::tests::source_slice_conditions_and_full_batch_bound",
+        "context::native::tests::decode_ids_use_configured_limit_while_memory_keeps_256_ids",
+        "context::native::tests::full_microbatch_metadata_is_counted_separately_from_attention_rows",
+        "context::native::tests::later_microbatches_are_counted_before_any_state_is_committed",
+        "context::native::tests::metadata_membership_is_fixed_and_queued_copies_reuse_buffers_in_order",
+        "context::native::tests::native_half_state_preserves_raw_payloads_and_rejects_wrong_storage_type_atomically",
+        "context::native::tests::native_resource_limits_fail_before_allocating_or_mutating",
+        "math::compact_matrix_tests::compact_native_formats_preserve_rows_products_and_fingerprints_without_caching",
+        "math::compact_matrix_tests::compact_validation_rejects_nonfinite_storage_and_invalid_shapes_before_use",
+        "math::compact_matrix_tests::nonzero_compact_formats_and_explicit_materialization_keep_exact_bits_and_accounting",
+        "math::compact_matrix_tests::shared_explicit_materialization_has_one_stable_cache_and_does_not_change_identity",
+        "math::native_attention_tests::twelve_bert_layers_match_original_scalar_attention",
+        "math::packed_matrix_tests::every_source_cpu_weight_type_loads_and_executes_through_matrix",
+        "math::packed_matrix_tests::packed_matrix_preserves_storage_and_native_activation_quantization",
+        "math::packed_matrix_tests::unsupported_dot_types_are_rejected_at_load",
+        "math::tests::attention_masks_and_physical_layout_bounds_fail_safely",
+        "math::tests::half_rounding_handles_normal_and_subnormal_ties_even",
+        "math::tests::overflowing_normalization_cannot_silently_create_zero_embeddings",
+        "state::tests::known_crc32_vector"
+      ]
+    },
+    "debug-mpt-inference": {
+      "active_names": [
+        "mpt_context_checkpoint_cancellation_and_embedding_input",
+        "mpt_state_identity_and_allocation_limits_are_enforced",
+        "mpt_typed_metadata_and_unsupported_domains_are_explicit",
+        "mpt_weight_budget_context_and_token_boundaries",
+        "original_mpt_alibi_clamp_positions_qk_norm_scales_storage_and_embeddings"
+      ],
+      "all_names": [
+        "mpt_context_checkpoint_cancellation_and_embedding_input",
+        "mpt_state_identity_and_allocation_limits_are_enforced",
+        "mpt_typed_metadata_and_unsupported_domains_are_explicit",
+        "mpt_weight_budget_context_and_token_boundaries",
+        "original_mpt_alibi_clamp_positions_qk_norm_scales_storage_and_embeddings",
+        "pretrained_titulm_mpt_1b_f16_matches_original_native_profile",
+        "pretrained_titulm_mpt_1b_q8_0_matches_original_native_profile"
+      ],
+      "expected_filtered": 2,
+      "ignored_prerequisite_names": [
+        "pretrained_titulm_mpt_1b_f16_matches_original_native_profile",
+        "pretrained_titulm_mpt_1b_q8_0_matches_original_native_profile"
+      ],
+      "intentionally_filtered_names": [
+        "pretrained_titulm_mpt_1b_f16_matches_original_native_profile",
+        "pretrained_titulm_mpt_1b_q8_0_matches_original_native_profile"
+      ],
+      "scoped_names": [
+        "mpt_context_checkpoint_cancellation_and_embedding_input",
+        "mpt_state_identity_and_allocation_limits_are_enforced",
+        "mpt_typed_metadata_and_unsupported_domains_are_explicit",
+        "mpt_weight_budget_context_and_token_boundaries",
+        "original_mpt_alibi_clamp_positions_qk_norm_scales_storage_and_embeddings",
+        "pretrained_titulm_mpt_1b_f16_matches_original_native_profile",
+        "pretrained_titulm_mpt_1b_q8_0_matches_original_native_profile"
+      ]
+    },
+    "release-ffi": {
+      "active_names": [
+        "abi::tests::frozen_x64_layout",
+        "adapter::tests::failed_adapter_updates_preserve_active_weights_kv_and_outputs",
+        "adapter::tests::loaded_adapter_and_context_own_weights_and_model_lifetimes",
+        "adapter::tests::metadata_and_tied_embedding_checked_boundaries_are_explicit",
+        "adapter::tests::native_pointer_map_order_is_exact_for_both_compilers",
+        "adapter::tests::original_lora_control_vectors_and_retained_kv_execution_are_bit_exact",
+        "adapter::tests::original_lora_load_metadata_buffers_and_invocation_tokens_are_exact",
+        "adapter::tests::reused_handle_slot_refreshes_owned_execution_weights",
+        "batch::tests::allocated_token_and_embedding_batches_have_native_shape_and_safe_free",
+        "batch::tests::unsafe_allocation_sizes_fail_without_allocating",
+        "batch_ext::tests::checked_descriptor_overflow_and_invalid_bool_preserve_owned_rows",
+        "batch_ext::tests::original_extended_batch_builders_and_decode_are_exact",
+        "chat::tests::all_original_c_chat_bytes_buffers_and_builtin_layouts",
+        "chat::tests::checked_foreign_boundaries_preserve_output",
+        "chat::tests::cumulative_input_and_output_limits_are_checked_before_writes",
+        "chat::tests::source_undefined_signed_case_conversion_is_checked_and_safe_text_api_is_unchanged",
+        "context::encoder::tests::encoder_ownership_and_source_invalid_inputs_are_bounded",
+        "context::encoder::tests::encoder_shape_preflight_precedes_foreign_input_copy",
+        "context::encoder::tests::independent_native_bert_encoder_corpus",
+        "context::encoder::tests::independent_native_bert_vector_storage_admission",
+        "context::encoder::tests::native_i32_set_order_matches_both_independent_compiler_profiles",
+        "context::encoder::tests::rust_embedding_facade_executes_optional_classifier_heads",
+        "context::sampling::tests::attached_lifetime_reinitialization_topology_and_checked_failures",
+        "context::sampling::tests::original_cpu_suffix_typical_order_and_distribution",
+        "context::sampling::tests::original_header_backend_sampling_context_and_lifecycle",
+        "context_perf::tests::original_context_performance_boundaries",
+        "context_perf::tests::original_context_performance_printing",
+        "context_perf::tests::performance_overflow_and_invalid_handles_are_checked",
+        "context_reference_tests::malformed_state_is_atomic_and_device_state_requires_its_owner",
+        "context_reference_tests::native_memory_and_sequence_state_match_original_bytes_and_continuations",
+        "context_reference_tests::native_session_files_aliases_short_buffers_and_failure_side_effects",
+        "context_reference_tests::original_physical_attention_rows_match_boundary_holes_and_shared_masks_bitwise",
+        "enum_names::tests::original_abort_cases_and_null_string_are_checked",
+        "enum_names::tests::original_enum_names_and_byte_load_modes",
+        "enum_names::tests::original_file_type_names_include_guessed_bits_and_unknown_values",
+        "enum_names::tests::original_guessed_names_share_the_static_suffix_pointer",
+        "f16_context_reference_tests::original_default_layout_and_remaining_explicit_rejections",
+        "f16_context_reference_tests::original_four_dtype_pairs_nonflash_and_flash_state_and_continuations",
+        "file_pointer::tests::file_errors_preserve_caller_streams_and_unowned_handles",
+        "file_pointer::tests::original_embedded_model_and_lora_file_pointer_cases",
+        "gemma_context_reference_tests::gemma_native_context_rejects_gemma2_iswa_and_model_save",
+        "gemma_context_reference_tests::original_gemma_native_context_batches_shifts_states_and_sessions",
+        "gemma_context_reference_tests::original_gemma_native_context_checked_input_and_cancellation",
+        "gemma_context_reference_tests::original_gemma_native_context_keeps_nonflash_multiworker_explicitly_unsupported",
+        "gguf::reference_tests::checked_errors_and_oversized_arrays_do_not_mutate_context",
+        "gguf::reference_tests::frozen_c_metadata_requests_and_complete_bytes",
+        "gguf::reference_tests::unaligned_numeric_input_is_copied_to_owned_aligned_storage",
+        "model_metadata::tests::aggregate_metadata_budget_and_index_work_are_enforced",
+        "model_metadata::tests::raw_optional_copy_preserves_guards_and_null_capacity_contract",
+        "model_metadata_reference_tests::original_metadata_bytes_order_buffers_tokenization_and_continuation_logits",
+        "model_save::tests::checked_failures_preserve_destination_and_remove_staging_files",
+        "model_save::tests::file_pointer_and_explicit_shards_save_without_live_sources",
+        "model_save::tests::original_charsmap_abort_is_a_checked_error_without_destination_changes",
+        "model_save::tests::original_complete_files_and_second_save_replay_from_owned_models",
+        "model_save::tests::original_filter_all_truth_table_ignores_arguments",
+        "model_save::tests::retained_encoding_budget_precedes_payload_reads",
+        "model_save::tests::same_file_overwrite_keeps_live_weights_and_roundtrip_logits",
+        "model_shard_tests::original_auto_shard_loading_getters_and_inference",
+        "model_shard_tests::split_list_tests::explicit_split_list_argument_guards_are_checked",
+        "model_shard_tests::split_list_tests::explicit_split_list_copies_every_shard_before_foreign_callbacks",
+        "model_shard_tests::split_list_tests::model_path_owners_survive_foreign_callback_input_changes",
+        "model_shard_tests::split_list_tests::original_explicit_split_lists_getters_paths_and_inference",
+        "mpt_context_reference_tests::mpt_native_c_checks_qk_reservations_workers_and_evaluation_callbacks",
+        "mpt_context_reference_tests::mpt_native_c_preserves_original_failures_and_checked_model_boundaries",
+        "mpt_context_reference_tests::mpt_native_c_retains_checked_model_save_boundary",
+        "mpt_context_reference_tests::original_mpt_native_c_batches_positions_layers_norms_and_biases",
+        "mpt_context_reference_tests::original_mpt_native_c_cancellation_and_invalid_tokens",
+        "mpt_context_reference_tests::original_mpt_native_c_flash_storage_physical_padding_and_sequences",
+        "native_metadata_policy::tests::every_native_hash_growth_snapshot_and_iteration_index",
+        "native_metadata_policy::tests::original_float_strings_preserve_rounding_sign_payload_and_full_ieee_range",
+        "native_metadata_policy::tests::policy_limits_reject_before_unbounded_growth_or_collision_work",
+        "native_microbatch_reference_tests::original_native_microbatches_defaults_workers_masks_and_exact_state",
+        "numa::tests::defined_numa_discriminants_and_invalid_input",
+        "quantization::tests::defaults_and_layout_match_independent_original_header",
+        "quantization::tests::typed_arrays_are_owned_and_duplicate_importance_names_keep_first",
+        "qwen_context_reference_tests::original_qwen2_active_vector_storage_and_inactive_fused_biases",
+        "qwen_context_reference_tests::original_qwen2_native_c_batches_geometry_shifts_states_and_sessions",
+        "qwen_context_reference_tests::original_qwen3_native_c_batches_geometry_shifts_states_and_sessions",
+        "qwen_context_reference_tests::original_qwen_native_c_checked_input_and_cancellation",
+        "qwen_context_reference_tests::original_qwen_native_c_nondefault_rope_and_pooling_metadata_boundary",
+        "qwen_context_reference_tests::qwen3_native_c_rejects_unimplemented_and_malformed_model_geometry",
+        "qwen_context_reference_tests::qwen_native_c_preserves_unsupported_workers_parameters_and_model_save",
+        "sampler::tests::chain_owns_children_rejects_cycles_and_remove_transfers_ownership",
+        "sampler::tests::cloned_distribution_and_copy_preserve_rng_and_reset",
+        "sampler::tests::frozen_windows_tied_sort_regressions",
+        "sampler::tests::malformed_candidates_do_not_advance_builtin_rng",
+        "sampler::tests::native_filter_retains_selection_and_xtc_advances_pointer",
+        "sampler::tests::penalty_accept_rejects_out_of_vocabulary_before_history_mutation",
+        "sampler::tests::sampler_layout_matches_frozen_x64_contract",
+        "sampler_grammar::tests::source_word_escaping_and_capture_start",
+        "sampler_perf_reference_tests::original_sampler_performance_and_logger_observations",
+        "sampler_perf_reference_tests::performance_misuse_and_invalid_logger_outputs_are_checked",
+        "sampler_reference_tests::empty_grammar_ignores_unused_pointers_and_owned_vocabulary_survives_model_free",
+        "sampler_reference_tests::frozen_dll_adaptive_rng_and_infill_candidate_corpus",
+        "sampler_reference_tests::frozen_dll_grammar_lazy_and_dry_corpus",
+        "sampler_reference_tests::pending_adaptive_clone_and_copy_fail_atomically",
+        "split_path::tests::original_split_helpers_bytes_signed_bounds_and_partial_buffers",
+        "split_path::tests::source_undefined_arguments_produce_checked_errors_before_writes",
+        "state::tests::actual_read_limit_does_not_depend_on_reported_file_length",
+        "state::tests::legacy_reader_arithmetic_rejects_oversized_offsets_before_access",
+        "tests::count_only_and_truncated_buffers_follow_c_conventions",
+        "tests::panic_is_contained_and_diagnostic_is_thread_local",
+        "threadpool::tests::frozen_parameter_helpers_ignore_paused_and_reject_malformed_construction",
+        "threadpool_reference_tests::attached_context_retains_workers_after_public_pool_handle_is_freed",
+        "threadpool_reference_tests::native_threadpool_frozen_parameters_and_context_outputs"
+      ],
+      "all_names": [
+        "abi::tests::frozen_x64_layout",
+        "adapter::tests::failed_adapter_updates_preserve_active_weights_kv_and_outputs",
+        "adapter::tests::loaded_adapter_and_context_own_weights_and_model_lifetimes",
+        "adapter::tests::metadata_and_tied_embedding_checked_boundaries_are_explicit",
+        "adapter::tests::native_pointer_map_order_is_exact_for_both_compilers",
+        "adapter::tests::original_lora_control_vectors_and_retained_kv_execution_are_bit_exact",
+        "adapter::tests::original_lora_load_metadata_buffers_and_invocation_tokens_are_exact",
+        "adapter::tests::reused_handle_slot_refreshes_owned_execution_weights",
+        "batch::tests::allocated_token_and_embedding_batches_have_native_shape_and_safe_free",
+        "batch::tests::unsafe_allocation_sizes_fail_without_allocating",
+        "batch_ext::tests::checked_descriptor_overflow_and_invalid_bool_preserve_owned_rows",
+        "batch_ext::tests::original_extended_batch_builders_and_decode_are_exact",
+        "chat::tests::all_original_c_chat_bytes_buffers_and_builtin_layouts",
+        "chat::tests::checked_foreign_boundaries_preserve_output",
+        "chat::tests::cumulative_input_and_output_limits_are_checked_before_writes",
+        "chat::tests::source_undefined_signed_case_conversion_is_checked_and_safe_text_api_is_unchanged",
+        "context::encoder::tests::encoder_ownership_and_source_invalid_inputs_are_bounded",
+        "context::encoder::tests::encoder_shape_preflight_precedes_foreign_input_copy",
+        "context::encoder::tests::independent_native_bert_encoder_corpus",
+        "context::encoder::tests::independent_native_bert_vector_storage_admission",
+        "context::encoder::tests::independent_pretrained_native_bert_encoder_corpus",
+        "context::encoder::tests::native_i32_set_order_matches_both_independent_compiler_profiles",
+        "context::encoder::tests::rust_embedding_facade_executes_optional_classifier_heads",
+        "context::sampling::tests::attached_lifetime_reinitialization_topology_and_checked_failures",
+        "context::sampling::tests::original_cpu_suffix_typical_order_and_distribution",
+        "context::sampling::tests::original_header_backend_sampling_context_and_lifecycle",
+        "context_perf::tests::original_context_performance_boundaries",
+        "context_perf::tests::original_context_performance_printing",
+        "context_perf::tests::performance_overflow_and_invalid_handles_are_checked",
+        "context_reference_tests::malformed_state_is_atomic_and_device_state_requires_its_owner",
+        "context_reference_tests::native_memory_and_sequence_state_match_original_bytes_and_continuations",
+        "context_reference_tests::native_session_files_aliases_short_buffers_and_failure_side_effects",
+        "context_reference_tests::original_physical_attention_rows_match_boundary_holes_and_shared_masks_bitwise",
+        "enum_names::tests::original_abort_cases_and_null_string_are_checked",
+        "enum_names::tests::original_enum_names_and_byte_load_modes",
+        "enum_names::tests::original_file_type_names_include_guessed_bits_and_unknown_values",
+        "enum_names::tests::original_guessed_names_share_the_static_suffix_pointer",
+        "f16_context_reference_tests::original_default_layout_and_remaining_explicit_rejections",
+        "f16_context_reference_tests::original_four_dtype_pairs_nonflash_and_flash_state_and_continuations",
+        "file_pointer::tests::file_errors_preserve_caller_streams_and_unowned_handles",
+        "file_pointer::tests::original_embedded_model_and_lora_file_pointer_cases",
+        "gemma_context_reference_tests::gemma_native_context_rejects_gemma2_iswa_and_model_save",
+        "gemma_context_reference_tests::original_gemma_native_context_batches_shifts_states_and_sessions",
+        "gemma_context_reference_tests::original_gemma_native_context_checked_input_and_cancellation",
+        "gemma_context_reference_tests::original_gemma_native_context_keeps_nonflash_multiworker_explicitly_unsupported",
+        "gemma_context_reference_tests::pretrained_gemma_2b_native_c_state_and_batch_replay",
+        "gguf::reference_tests::checked_errors_and_oversized_arrays_do_not_mutate_context",
+        "gguf::reference_tests::frozen_c_metadata_requests_and_complete_bytes",
+        "gguf::reference_tests::unaligned_numeric_input_is_copied_to_owned_aligned_storage",
+        "model_metadata::tests::aggregate_metadata_budget_and_index_work_are_enforced",
+        "model_metadata::tests::raw_optional_copy_preserves_guards_and_null_capacity_contract",
+        "model_metadata_reference_tests::original_metadata_bytes_order_buffers_tokenization_and_continuation_logits",
+        "model_save::tests::checked_failures_preserve_destination_and_remove_staging_files",
+        "model_save::tests::file_pointer_and_explicit_shards_save_without_live_sources",
+        "model_save::tests::original_charsmap_abort_is_a_checked_error_without_destination_changes",
+        "model_save::tests::original_complete_files_and_second_save_replay_from_owned_models",
+        "model_save::tests::original_filter_all_truth_table_ignores_arguments",
+        "model_save::tests::retained_encoding_budget_precedes_payload_reads",
+        "model_save::tests::same_file_overwrite_keeps_live_weights_and_roundtrip_logits",
+        "model_shard_tests::original_auto_shard_loading_getters_and_inference",
+        "model_shard_tests::split_list_tests::explicit_split_list_argument_guards_are_checked",
+        "model_shard_tests::split_list_tests::explicit_split_list_copies_every_shard_before_foreign_callbacks",
+        "model_shard_tests::split_list_tests::model_path_owners_survive_foreign_callback_input_changes",
+        "model_shard_tests::split_list_tests::original_explicit_split_lists_getters_paths_and_inference",
+        "mpt_context_reference_tests::mpt_native_c_checks_qk_reservations_workers_and_evaluation_callbacks",
+        "mpt_context_reference_tests::mpt_native_c_preserves_original_failures_and_checked_model_boundaries",
+        "mpt_context_reference_tests::mpt_native_c_retains_checked_model_save_boundary",
+        "mpt_context_reference_tests::original_mpt_native_c_batches_positions_layers_norms_and_biases",
+        "mpt_context_reference_tests::original_mpt_native_c_cancellation_and_invalid_tokens",
+        "mpt_context_reference_tests::original_mpt_native_c_flash_storage_physical_padding_and_sequences",
+        "native_metadata_policy::tests::every_native_hash_growth_snapshot_and_iteration_index",
+        "native_metadata_policy::tests::original_float_strings_preserve_rounding_sign_payload_and_full_ieee_range",
+        "native_metadata_policy::tests::policy_limits_reject_before_unbounded_growth_or_collision_work",
+        "native_microbatch_reference_tests::original_native_microbatches_defaults_workers_masks_and_exact_state",
+        "numa::tests::defined_numa_discriminants_and_invalid_input",
+        "quantization::tests::defaults_and_layout_match_independent_original_header",
+        "quantization::tests::typed_arrays_are_owned_and_duplicate_importance_names_keep_first",
+        "qwen_context_reference_tests::original_qwen2_active_vector_storage_and_inactive_fused_biases",
+        "qwen_context_reference_tests::original_qwen2_native_c_batches_geometry_shifts_states_and_sessions",
+        "qwen_context_reference_tests::original_qwen3_native_c_batches_geometry_shifts_states_and_sessions",
+        "qwen_context_reference_tests::original_qwen_native_c_checked_input_and_cancellation",
+        "qwen_context_reference_tests::original_qwen_native_c_nondefault_rope_and_pooling_metadata_boundary",
+        "qwen_context_reference_tests::qwen3_native_c_rejects_unimplemented_and_malformed_model_geometry",
+        "qwen_context_reference_tests::qwen_native_c_preserves_unsupported_workers_parameters_and_model_save",
+        "sampler::tests::chain_owns_children_rejects_cycles_and_remove_transfers_ownership",
+        "sampler::tests::cloned_distribution_and_copy_preserve_rng_and_reset",
+        "sampler::tests::frozen_windows_tied_sort_regressions",
+        "sampler::tests::malformed_candidates_do_not_advance_builtin_rng",
+        "sampler::tests::native_filter_retains_selection_and_xtc_advances_pointer",
+        "sampler::tests::penalty_accept_rejects_out_of_vocabulary_before_history_mutation",
+        "sampler::tests::sampler_layout_matches_frozen_x64_contract",
+        "sampler_grammar::tests::source_word_escaping_and_capture_start",
+        "sampler_perf_reference_tests::original_sampler_performance_and_logger_observations",
+        "sampler_perf_reference_tests::performance_misuse_and_invalid_logger_outputs_are_checked",
+        "sampler_reference_tests::empty_grammar_ignores_unused_pointers_and_owned_vocabulary_survives_model_free",
+        "sampler_reference_tests::frozen_dll_adaptive_rng_and_infill_candidate_corpus",
+        "sampler_reference_tests::frozen_dll_grammar_lazy_and_dry_corpus",
+        "sampler_reference_tests::pending_adaptive_clone_and_copy_fail_atomically",
+        "split_path::tests::original_split_helpers_bytes_signed_bounds_and_partial_buffers",
+        "split_path::tests::source_undefined_arguments_produce_checked_errors_before_writes",
+        "state::tests::actual_read_limit_does_not_depend_on_reported_file_length",
+        "state::tests::legacy_reader_arithmetic_rejects_oversized_offsets_before_access",
+        "tests::count_only_and_truncated_buffers_follow_c_conventions",
+        "tests::panic_is_contained_and_diagnostic_is_thread_local",
+        "threadpool::tests::frozen_parameter_helpers_ignore_paused_and_reject_malformed_construction",
+        "threadpool_reference_tests::attached_context_retains_workers_after_public_pool_handle_is_freed",
+        "threadpool_reference_tests::native_threadpool_frozen_parameters_and_context_outputs"
+      ],
+      "expected_filtered": 2,
+      "ignored_prerequisite_names": [
+        "context::encoder::tests::independent_pretrained_native_bert_encoder_corpus",
+        "gemma_context_reference_tests::pretrained_gemma_2b_native_c_state_and_batch_replay"
+      ],
+      "intentionally_filtered_names": [
+        "context::encoder::tests::independent_pretrained_native_bert_encoder_corpus",
+        "gemma_context_reference_tests::pretrained_gemma_2b_native_c_state_and_batch_replay"
+      ],
+      "scoped_names": [
+        "abi::tests::frozen_x64_layout",
+        "adapter::tests::failed_adapter_updates_preserve_active_weights_kv_and_outputs",
+        "adapter::tests::loaded_adapter_and_context_own_weights_and_model_lifetimes",
+        "adapter::tests::metadata_and_tied_embedding_checked_boundaries_are_explicit",
+        "adapter::tests::native_pointer_map_order_is_exact_for_both_compilers",
+        "adapter::tests::original_lora_control_vectors_and_retained_kv_execution_are_bit_exact",
+        "adapter::tests::original_lora_load_metadata_buffers_and_invocation_tokens_are_exact",
+        "adapter::tests::reused_handle_slot_refreshes_owned_execution_weights",
+        "batch::tests::allocated_token_and_embedding_batches_have_native_shape_and_safe_free",
+        "batch::tests::unsafe_allocation_sizes_fail_without_allocating",
+        "batch_ext::tests::checked_descriptor_overflow_and_invalid_bool_preserve_owned_rows",
+        "batch_ext::tests::original_extended_batch_builders_and_decode_are_exact",
+        "chat::tests::all_original_c_chat_bytes_buffers_and_builtin_layouts",
+        "chat::tests::checked_foreign_boundaries_preserve_output",
+        "chat::tests::cumulative_input_and_output_limits_are_checked_before_writes",
+        "chat::tests::source_undefined_signed_case_conversion_is_checked_and_safe_text_api_is_unchanged",
+        "context::encoder::tests::encoder_ownership_and_source_invalid_inputs_are_bounded",
+        "context::encoder::tests::encoder_shape_preflight_precedes_foreign_input_copy",
+        "context::encoder::tests::independent_native_bert_encoder_corpus",
+        "context::encoder::tests::independent_native_bert_vector_storage_admission",
+        "context::encoder::tests::independent_pretrained_native_bert_encoder_corpus",
+        "context::encoder::tests::native_i32_set_order_matches_both_independent_compiler_profiles",
+        "context::encoder::tests::rust_embedding_facade_executes_optional_classifier_heads",
+        "context::sampling::tests::attached_lifetime_reinitialization_topology_and_checked_failures",
+        "context::sampling::tests::original_cpu_suffix_typical_order_and_distribution",
+        "context::sampling::tests::original_header_backend_sampling_context_and_lifecycle",
+        "context_perf::tests::original_context_performance_boundaries",
+        "context_perf::tests::original_context_performance_printing",
+        "context_perf::tests::performance_overflow_and_invalid_handles_are_checked",
+        "context_reference_tests::malformed_state_is_atomic_and_device_state_requires_its_owner",
+        "context_reference_tests::native_memory_and_sequence_state_match_original_bytes_and_continuations",
+        "context_reference_tests::native_session_files_aliases_short_buffers_and_failure_side_effects",
+        "context_reference_tests::original_physical_attention_rows_match_boundary_holes_and_shared_masks_bitwise",
+        "enum_names::tests::original_abort_cases_and_null_string_are_checked",
+        "enum_names::tests::original_enum_names_and_byte_load_modes",
+        "enum_names::tests::original_file_type_names_include_guessed_bits_and_unknown_values",
+        "enum_names::tests::original_guessed_names_share_the_static_suffix_pointer",
+        "f16_context_reference_tests::original_default_layout_and_remaining_explicit_rejections",
+        "f16_context_reference_tests::original_four_dtype_pairs_nonflash_and_flash_state_and_continuations",
+        "file_pointer::tests::file_errors_preserve_caller_streams_and_unowned_handles",
+        "file_pointer::tests::original_embedded_model_and_lora_file_pointer_cases",
+        "gemma_context_reference_tests::gemma_native_context_rejects_gemma2_iswa_and_model_save",
+        "gemma_context_reference_tests::original_gemma_native_context_batches_shifts_states_and_sessions",
+        "gemma_context_reference_tests::original_gemma_native_context_checked_input_and_cancellation",
+        "gemma_context_reference_tests::original_gemma_native_context_keeps_nonflash_multiworker_explicitly_unsupported",
+        "gemma_context_reference_tests::pretrained_gemma_2b_native_c_state_and_batch_replay",
+        "gguf::reference_tests::checked_errors_and_oversized_arrays_do_not_mutate_context",
+        "gguf::reference_tests::frozen_c_metadata_requests_and_complete_bytes",
+        "gguf::reference_tests::unaligned_numeric_input_is_copied_to_owned_aligned_storage",
+        "model_metadata::tests::aggregate_metadata_budget_and_index_work_are_enforced",
+        "model_metadata::tests::raw_optional_copy_preserves_guards_and_null_capacity_contract",
+        "model_metadata_reference_tests::original_metadata_bytes_order_buffers_tokenization_and_continuation_logits",
+        "model_save::tests::checked_failures_preserve_destination_and_remove_staging_files",
+        "model_save::tests::file_pointer_and_explicit_shards_save_without_live_sources",
+        "model_save::tests::original_charsmap_abort_is_a_checked_error_without_destination_changes",
+        "model_save::tests::original_complete_files_and_second_save_replay_from_owned_models",
+        "model_save::tests::original_filter_all_truth_table_ignores_arguments",
+        "model_save::tests::retained_encoding_budget_precedes_payload_reads",
+        "model_save::tests::same_file_overwrite_keeps_live_weights_and_roundtrip_logits",
+        "model_shard_tests::original_auto_shard_loading_getters_and_inference",
+        "model_shard_tests::split_list_tests::explicit_split_list_argument_guards_are_checked",
+        "model_shard_tests::split_list_tests::explicit_split_list_copies_every_shard_before_foreign_callbacks",
+        "model_shard_tests::split_list_tests::model_path_owners_survive_foreign_callback_input_changes",
+        "model_shard_tests::split_list_tests::original_explicit_split_lists_getters_paths_and_inference",
+        "mpt_context_reference_tests::mpt_native_c_checks_qk_reservations_workers_and_evaluation_callbacks",
+        "mpt_context_reference_tests::mpt_native_c_preserves_original_failures_and_checked_model_boundaries",
+        "mpt_context_reference_tests::mpt_native_c_retains_checked_model_save_boundary",
+        "mpt_context_reference_tests::original_mpt_native_c_batches_positions_layers_norms_and_biases",
+        "mpt_context_reference_tests::original_mpt_native_c_cancellation_and_invalid_tokens",
+        "mpt_context_reference_tests::original_mpt_native_c_flash_storage_physical_padding_and_sequences",
+        "native_metadata_policy::tests::every_native_hash_growth_snapshot_and_iteration_index",
+        "native_metadata_policy::tests::original_float_strings_preserve_rounding_sign_payload_and_full_ieee_range",
+        "native_metadata_policy::tests::policy_limits_reject_before_unbounded_growth_or_collision_work",
+        "native_microbatch_reference_tests::original_native_microbatches_defaults_workers_masks_and_exact_state",
+        "numa::tests::defined_numa_discriminants_and_invalid_input",
+        "quantization::tests::defaults_and_layout_match_independent_original_header",
+        "quantization::tests::typed_arrays_are_owned_and_duplicate_importance_names_keep_first",
+        "qwen_context_reference_tests::original_qwen2_active_vector_storage_and_inactive_fused_biases",
+        "qwen_context_reference_tests::original_qwen2_native_c_batches_geometry_shifts_states_and_sessions",
+        "qwen_context_reference_tests::original_qwen3_native_c_batches_geometry_shifts_states_and_sessions",
+        "qwen_context_reference_tests::original_qwen_native_c_checked_input_and_cancellation",
+        "qwen_context_reference_tests::original_qwen_native_c_nondefault_rope_and_pooling_metadata_boundary",
+        "qwen_context_reference_tests::qwen3_native_c_rejects_unimplemented_and_malformed_model_geometry",
+        "qwen_context_reference_tests::qwen_native_c_preserves_unsupported_workers_parameters_and_model_save",
+        "sampler::tests::chain_owns_children_rejects_cycles_and_remove_transfers_ownership",
+        "sampler::tests::cloned_distribution_and_copy_preserve_rng_and_reset",
+        "sampler::tests::frozen_windows_tied_sort_regressions",
+        "sampler::tests::malformed_candidates_do_not_advance_builtin_rng",
+        "sampler::tests::native_filter_retains_selection_and_xtc_advances_pointer",
+        "sampler::tests::penalty_accept_rejects_out_of_vocabulary_before_history_mutation",
+        "sampler::tests::sampler_layout_matches_frozen_x64_contract",
+        "sampler_grammar::tests::source_word_escaping_and_capture_start",
+        "sampler_perf_reference_tests::original_sampler_performance_and_logger_observations",
+        "sampler_perf_reference_tests::performance_misuse_and_invalid_logger_outputs_are_checked",
+        "sampler_reference_tests::empty_grammar_ignores_unused_pointers_and_owned_vocabulary_survives_model_free",
+        "sampler_reference_tests::frozen_dll_adaptive_rng_and_infill_candidate_corpus",
+        "sampler_reference_tests::frozen_dll_grammar_lazy_and_dry_corpus",
+        "sampler_reference_tests::pending_adaptive_clone_and_copy_fail_atomically",
+        "split_path::tests::original_split_helpers_bytes_signed_bounds_and_partial_buffers",
+        "split_path::tests::source_undefined_arguments_produce_checked_errors_before_writes",
+        "state::tests::actual_read_limit_does_not_depend_on_reported_file_length",
+        "state::tests::legacy_reader_arithmetic_rejects_oversized_offsets_before_access",
+        "tests::count_only_and_truncated_buffers_follow_c_conventions",
+        "tests::panic_is_contained_and_diagnostic_is_thread_local",
+        "threadpool::tests::frozen_parameter_helpers_ignore_paused_and_reject_malformed_construction",
+        "threadpool_reference_tests::attached_context_retains_workers_after_public_pool_handle_is_freed",
+        "threadpool_reference_tests::native_threadpool_frozen_parameters_and_context_outputs"
+      ]
+    },
+    "release-model-runtime": {
+      "active_names": [
+        "context::allocation_tests::checked_overflow_and_concurrent_reservations_never_exceed_the_ledger",
+        "context::allocation_tests::every_fallible_state_reservation_rolls_back_when_allocation_fails",
+        "context::allocation_tests::explicit_default_and_zero_state_budget",
+        "context::allocation_tests::fork_checkpoint_restore_and_serialized_restore_fail_atomically",
+        "context::allocation_tests::initial_state_capacity_has_an_exact_checked_threshold",
+        "context::allocation_tests::live_checkpoints_and_fallible_copies_share_the_originating_budget",
+        "context::allocation_tests::pending_kv_growth_and_sequence_multiplicity_cannot_bypass_budget",
+        "context::allocation_tests::reset_removal_and_truncation_preserve_truthful_capacity_accounting",
+        "context::allocation_tests::serialized_output_reserve_is_checked_and_then_returns_caller_owned_bytes",
+        "context::native::native_batch::tests::both_original_compilers_select_the_same_native_input_order",
+        "context::native::native_batch::tests::unified_order_is_contiguous_and_empty_invalid_domains_are_checked",
+        "context::native::native_decode::tests::complete_logical_row_maps_are_charged_before_state_clone",
+        "context::native::native_decode::tests::configured_workers_execute_each_actual_microbatch",
+        "context::native::native_decode::tests::flash_state_uses_untransposed_raw_half_bytes_and_rejects_cross_layout",
+        "context::native::native_decode::tests::rejected_output_consumer_preserves_native_state_and_statistics",
+        "context::native::native_decode::tests::worker_stack_budget_and_cancelled_decode_do_not_commit",
+        "context::native::native_kv::tests::half_storage_preserves_every_payload_without_conversion",
+        "context::native::native_kv::tests::typed_copy_rejects_mismatch_without_writes",
+        "context::native::native_row_map::tests::original_row_map_bytes_and_logical_query_geometry",
+        "context::native::native_row_map::tests::source_slice_conditions_and_full_batch_bound",
+        "context::native::tests::decode_ids_use_configured_limit_while_memory_keeps_256_ids",
+        "context::native::tests::full_microbatch_metadata_is_counted_separately_from_attention_rows",
+        "context::native::tests::later_microbatches_are_counted_before_any_state_is_committed",
+        "context::native::tests::metadata_membership_is_fixed_and_queued_copies_reuse_buffers_in_order",
+        "context::native::tests::native_half_state_preserves_raw_payloads_and_rejects_wrong_storage_type_atomically",
+        "context::native::tests::native_resource_limits_fail_before_allocating_or_mutating",
+        "math::compact_matrix_tests::compact_native_formats_preserve_rows_products_and_fingerprints_without_caching",
+        "math::compact_matrix_tests::compact_validation_rejects_nonfinite_storage_and_invalid_shapes_before_use",
+        "math::compact_matrix_tests::nonzero_compact_formats_and_explicit_materialization_keep_exact_bits_and_accounting",
+        "math::compact_matrix_tests::shared_explicit_materialization_has_one_stable_cache_and_does_not_change_identity",
+        "math::native_attention_tests::twelve_bert_layers_match_original_scalar_attention",
+        "math::packed_matrix_tests::every_source_cpu_weight_type_loads_and_executes_through_matrix",
+        "math::packed_matrix_tests::packed_matrix_preserves_storage_and_native_activation_quantization",
+        "math::packed_matrix_tests::unsupported_dot_types_are_rejected_at_load",
+        "math::tests::attention_masks_and_physical_layout_bounds_fail_safely",
+        "math::tests::half_rounding_handles_normal_and_subnormal_ties_even",
+        "math::tests::overflowing_normalization_cannot_silently_create_zero_embeddings",
+        "state::tests::known_crc32_vector"
+      ],
+      "all_names": [
+        "context::allocation_tests::checked_overflow_and_concurrent_reservations_never_exceed_the_ledger",
+        "context::allocation_tests::every_fallible_state_reservation_rolls_back_when_allocation_fails",
+        "context::allocation_tests::explicit_default_and_zero_state_budget",
+        "context::allocation_tests::fork_checkpoint_restore_and_serialized_restore_fail_atomically",
+        "context::allocation_tests::initial_state_capacity_has_an_exact_checked_threshold",
+        "context::allocation_tests::live_checkpoints_and_fallible_copies_share_the_originating_budget",
+        "context::allocation_tests::pending_kv_growth_and_sequence_multiplicity_cannot_bypass_budget",
+        "context::allocation_tests::reset_removal_and_truncation_preserve_truthful_capacity_accounting",
+        "context::allocation_tests::serialized_output_reserve_is_checked_and_then_returns_caller_owned_bytes",
+        "context::native::native_batch::tests::both_original_compilers_select_the_same_native_input_order",
+        "context::native::native_batch::tests::unified_order_is_contiguous_and_empty_invalid_domains_are_checked",
+        "context::native::native_decode::tests::complete_logical_row_maps_are_charged_before_state_clone",
+        "context::native::native_decode::tests::configured_workers_execute_each_actual_microbatch",
+        "context::native::native_decode::tests::flash_state_uses_untransposed_raw_half_bytes_and_rejects_cross_layout",
+        "context::native::native_decode::tests::rejected_output_consumer_preserves_native_state_and_statistics",
+        "context::native::native_decode::tests::worker_stack_budget_and_cancelled_decode_do_not_commit",
+        "context::native::native_kv::tests::half_storage_preserves_every_payload_without_conversion",
+        "context::native::native_kv::tests::typed_copy_rejects_mismatch_without_writes",
+        "context::native::native_row_map::tests::original_row_map_bytes_and_logical_query_geometry",
+        "context::native::native_row_map::tests::source_slice_conditions_and_full_batch_bound",
+        "context::native::tests::decode_ids_use_configured_limit_while_memory_keeps_256_ids",
+        "context::native::tests::full_microbatch_metadata_is_counted_separately_from_attention_rows",
+        "context::native::tests::later_microbatches_are_counted_before_any_state_is_committed",
+        "context::native::tests::metadata_membership_is_fixed_and_queued_copies_reuse_buffers_in_order",
+        "context::native::tests::native_half_state_preserves_raw_payloads_and_rejects_wrong_storage_type_atomically",
+        "context::native::tests::native_resource_limits_fail_before_allocating_or_mutating",
+        "math::compact_matrix_tests::compact_native_formats_preserve_rows_products_and_fingerprints_without_caching",
+        "math::compact_matrix_tests::compact_validation_rejects_nonfinite_storage_and_invalid_shapes_before_use",
+        "math::compact_matrix_tests::nonzero_compact_formats_and_explicit_materialization_keep_exact_bits_and_accounting",
+        "math::compact_matrix_tests::shared_explicit_materialization_has_one_stable_cache_and_does_not_change_identity",
+        "math::native_attention_tests::twelve_bert_layers_match_original_scalar_attention",
+        "math::packed_matrix_tests::every_source_cpu_weight_type_loads_and_executes_through_matrix",
+        "math::packed_matrix_tests::packed_matrix_preserves_storage_and_native_activation_quantization",
+        "math::packed_matrix_tests::unsupported_dot_types_are_rejected_at_load",
+        "math::tests::attention_masks_and_physical_layout_bounds_fail_safely",
+        "math::tests::half_rounding_handles_normal_and_subnormal_ties_even",
+        "math::tests::overflowing_normalization_cannot_silently_create_zero_embeddings",
+        "state::tests::known_crc32_vector"
+      ],
+      "expected_filtered": 0,
+      "ignored_prerequisite_names": [],
+      "intentionally_filtered_names": [],
+      "scoped_names": [
+        "context::allocation_tests::checked_overflow_and_concurrent_reservations_never_exceed_the_ledger",
+        "context::allocation_tests::every_fallible_state_reservation_rolls_back_when_allocation_fails",
+        "context::allocation_tests::explicit_default_and_zero_state_budget",
+        "context::allocation_tests::fork_checkpoint_restore_and_serialized_restore_fail_atomically",
+        "context::allocation_tests::initial_state_capacity_has_an_exact_checked_threshold",
+        "context::allocation_tests::live_checkpoints_and_fallible_copies_share_the_originating_budget",
+        "context::allocation_tests::pending_kv_growth_and_sequence_multiplicity_cannot_bypass_budget",
+        "context::allocation_tests::reset_removal_and_truncation_preserve_truthful_capacity_accounting",
+        "context::allocation_tests::serialized_output_reserve_is_checked_and_then_returns_caller_owned_bytes",
+        "context::native::native_batch::tests::both_original_compilers_select_the_same_native_input_order",
+        "context::native::native_batch::tests::unified_order_is_contiguous_and_empty_invalid_domains_are_checked",
+        "context::native::native_decode::tests::complete_logical_row_maps_are_charged_before_state_clone",
+        "context::native::native_decode::tests::configured_workers_execute_each_actual_microbatch",
+        "context::native::native_decode::tests::flash_state_uses_untransposed_raw_half_bytes_and_rejects_cross_layout",
+        "context::native::native_decode::tests::rejected_output_consumer_preserves_native_state_and_statistics",
+        "context::native::native_decode::tests::worker_stack_budget_and_cancelled_decode_do_not_commit",
+        "context::native::native_kv::tests::half_storage_preserves_every_payload_without_conversion",
+        "context::native::native_kv::tests::typed_copy_rejects_mismatch_without_writes",
+        "context::native::native_row_map::tests::original_row_map_bytes_and_logical_query_geometry",
+        "context::native::native_row_map::tests::source_slice_conditions_and_full_batch_bound",
+        "context::native::tests::decode_ids_use_configured_limit_while_memory_keeps_256_ids",
+        "context::native::tests::full_microbatch_metadata_is_counted_separately_from_attention_rows",
+        "context::native::tests::later_microbatches_are_counted_before_any_state_is_committed",
+        "context::native::tests::metadata_membership_is_fixed_and_queued_copies_reuse_buffers_in_order",
+        "context::native::tests::native_half_state_preserves_raw_payloads_and_rejects_wrong_storage_type_atomically",
+        "context::native::tests::native_resource_limits_fail_before_allocating_or_mutating",
+        "math::compact_matrix_tests::compact_native_formats_preserve_rows_products_and_fingerprints_without_caching",
+        "math::compact_matrix_tests::compact_validation_rejects_nonfinite_storage_and_invalid_shapes_before_use",
+        "math::compact_matrix_tests::nonzero_compact_formats_and_explicit_materialization_keep_exact_bits_and_accounting",
+        "math::compact_matrix_tests::shared_explicit_materialization_has_one_stable_cache_and_does_not_change_identity",
+        "math::native_attention_tests::twelve_bert_layers_match_original_scalar_attention",
+        "math::packed_matrix_tests::every_source_cpu_weight_type_loads_and_executes_through_matrix",
+        "math::packed_matrix_tests::packed_matrix_preserves_storage_and_native_activation_quantization",
+        "math::packed_matrix_tests::unsupported_dot_types_are_rejected_at_load",
+        "math::tests::attention_masks_and_physical_layout_bounds_fail_safely",
+        "math::tests::half_rounding_handles_normal_and_subnormal_ties_even",
+        "math::tests::overflowing_normalization_cannot_silently_create_zero_embeddings",
+        "state::tests::known_crc32_vector"
+      ]
+    },
+    "release-mpt-inference": {
+      "active_names": [
+        "mpt_context_checkpoint_cancellation_and_embedding_input",
+        "mpt_state_identity_and_allocation_limits_are_enforced",
+        "mpt_typed_metadata_and_unsupported_domains_are_explicit",
+        "mpt_weight_budget_context_and_token_boundaries",
+        "original_mpt_alibi_clamp_positions_qk_norm_scales_storage_and_embeddings"
+      ],
+      "all_names": [
+        "mpt_context_checkpoint_cancellation_and_embedding_input",
+        "mpt_state_identity_and_allocation_limits_are_enforced",
+        "mpt_typed_metadata_and_unsupported_domains_are_explicit",
+        "mpt_weight_budget_context_and_token_boundaries",
+        "original_mpt_alibi_clamp_positions_qk_norm_scales_storage_and_embeddings",
+        "pretrained_titulm_mpt_1b_f16_matches_original_native_profile",
+        "pretrained_titulm_mpt_1b_q8_0_matches_original_native_profile"
+      ],
+      "expected_filtered": 2,
+      "ignored_prerequisite_names": [
+        "pretrained_titulm_mpt_1b_f16_matches_original_native_profile",
+        "pretrained_titulm_mpt_1b_q8_0_matches_original_native_profile"
+      ],
+      "intentionally_filtered_names": [
+        "pretrained_titulm_mpt_1b_f16_matches_original_native_profile",
+        "pretrained_titulm_mpt_1b_q8_0_matches_original_native_profile"
+      ],
+      "scoped_names": [
+        "mpt_context_checkpoint_cancellation_and_embedding_input",
+        "mpt_state_identity_and_allocation_limits_are_enforced",
+        "mpt_typed_metadata_and_unsupported_domains_are_explicit",
+        "mpt_weight_budget_context_and_token_boundaries",
+        "original_mpt_alibi_clamp_positions_qk_norm_scales_storage_and_embeddings",
+        "pretrained_titulm_mpt_1b_f16_matches_original_native_profile",
+        "pretrained_titulm_mpt_1b_q8_0_matches_original_native_profile"
+      ]
+    }
+  },
+  "counts": {
+    "checked_boundaries": 72,
+    "exact_replays": 308,
+    "native_requests": 380
+  },
+  "driver": {
+    "bytes": 47492,
+    "sha256": "c3b522a986614c02246cc268989f31439feffe1998c4e622a05f455dd4bfa8e1"
+  },
+  "finished_utc": "2026-11-15T18:04:47.361085+00:00",
+  "libraries": {
+    "debug": {
+      "bytes": 8628224,
+      "exports": {
+        "bytes": 8962,
+        "sha256": "1d5ff067218fdb0de1f05064a86b763ae7adb8e7883c5a991eb3cbb4ca1e0114"
+      },
+      "path": "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\llama_ffi.dll",
+      "replay_report": {
+        "bytes": 1679861,
+        "sha256": "3944b7c01563189fa443426482fd6a96a295993cb09eb2f70360d39dc5a26f00"
+      },
+      "sha256": "8d4060bb44e634e25fd6bc002b6322ac30d2075fae893226c0dcbc89cd6dfa07"
+    },
+    "release": {
+      "bytes": 4037120,
+      "exports": {
+        "bytes": 8962,
+        "sha256": "1d5ff067218fdb0de1f05064a86b763ae7adb8e7883c5a991eb3cbb4ca1e0114"
+      },
+      "path": "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\llama_ffi.dll",
+      "replay_report": {
+        "bytes": 1682893,
+        "sha256": "ffb2c9278ed001e0a563afbaa6d7be2552cca1b594bdfd944e0238e4c28eea44"
+      },
+      "sha256": "67938a88b42e882ca004c5fa0c501755879de6a2f9b86d9777456f063b0f0f03"
+    }
+  },
+  "profile": "msvc",
+  "revision": "3285ca4ab4b2a258fcc85bd74162d0a34c5305f4",
+  "rust_version": "rustc 1.99.1 (58cf8f9c3 2026-10-13)\nbinary: rustc\ncommit-hash: 58cf8f9c35b355199727627d07ae34a4e2846d67\ncommit-date: 2026-10-13\nhost: x86_64-pc-windows-msvc\nrelease: 1.99.1\nLLVM version: 23.1.1\n",
+  "schema": 1,
+  "source_manifest": {
+    "bytes": 340358,
+    "sha256": "6cf1d383691a0d180d34d5b7366862b23d67918ef4f120886f2e61f0ecd575b0"
+  },
+  "source_unchanged": true,
+  "started_utc": "2026-11-15T17:55:09.178792+00:00",
+  "status": "passed",
+  "steps": [
+    {
+      "argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\rustc.exe",
+        "-Vv"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 382,
+        "sha256": "9f64ba84ce59376add7db3d06d5e9e55c9e77d9b3bbf32d06d77112b4d69da97"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\rustc.exe",
+        "-Vv"
+      ],
+      "exit_code": 0,
+      "memory_after": 31850590208,
+      "memory_before": 31845576704,
+      "name": "rust-version",
+      "seconds": 0.016,
+      "status": "passed",
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 194,
+        "sha256": "341fed434cf52bd9ba5ab2f3507dbd943a2062212028574e529fc3e7e5ecd7a8"
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "fmt",
+        "--all",
+        "--",
+        "--check"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 452,
+        "sha256": "c0ebc9796b0e4d49a5e405612a56f438cfcb48012c32e3418743b81a71b0c3ef"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "fmt",
+        "--all",
+        "--",
+        "--check"
+      ],
+      "exit_code": 0,
+      "memory_after": 31984951296,
+      "memory_before": 31849455616,
+      "name": "format",
+      "seconds": 2.759,
+      "status": "passed",
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-ffi",
+        "--lib",
+        "--no-run",
+        "--message-format=json"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 630,
+        "sha256": "73ecea6f0e80962b9e61608e5ef9cf5930f17185046f316f4659afd10ae532b9"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-ffi",
+        "--lib",
+        "--no-run",
+        "--message-format=json"
+      ],
+      "exit_code": 0,
+      "memory_after": 31812435968,
+      "memory_before": 31985491968,
+      "name": "debug-ffi-build-tests",
+      "seconds": 23.984,
+      "status": "passed",
+      "stderr": {
+        "bytes": 1523,
+        "sha256": "f735a65833576fec071a3684faea63a8ee353a0174ac768bbd372fbdc1bceb46"
+      },
+      "stdout": {
+        "bytes": 12580,
+        "sha256": "735b2ce48e14c190378cb249b1e645b384001e45355ca19fc0f74f3e6b355871"
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\llama_ffi-2619a61b3649a5fa.exe",
+        "--list"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 494,
+        "sha256": "77aa888f90a3d3134b2c0b0b54e83b731d6b53c76da80b9468d59a16f4528319"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\llama_ffi-2619a61b3649a5fa.exe",
+        "--list"
+      ],
+      "exit_code": 0,
+      "memory_after": 31820890112,
+      "memory_before": 31819419648,
+      "name": "debug-ffi-all-list",
+      "seconds": 0.017,
+      "status": "passed",
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 9334,
+        "sha256": "00c14901f64ac70983e9a824b5074fa0d77935f409c742e6eccc5fa246361827"
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\llama_ffi-2619a61b3649a5fa.exe",
+        "--ignored",
+        "--list"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 532,
+        "sha256": "7945a2df272fceec3af7fd036965e1641cf9b05e6181dfc58272a08053178e67"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\llama_ffi-2619a61b3649a5fa.exe",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "memory_after": 31820226560,
+      "memory_before": 31820079104,
+      "name": "debug-ffi-ignored-list",
+      "seconds": 0.008,
+      "status": "passed",
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 193,
+        "sha256": "2b813a396d229ec2f235cfc0e63c4db9317b9809d0300cf78819c74ab87b355b"
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\llama_ffi-2619a61b3649a5fa.exe",
+        "--skip",
+        "context::encoder::tests::independent_pretrained_native_bert_encoder_corpus",
+        "--skip",
+        "gemma_context_reference_tests::pretrained_gemma_2b_native_c_state_and_batch_replay",
+        "--list"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 897,
+        "sha256": "951e5f35f65bfe5699ea092193bee2ddef9657110c2d3e828077cdad4c142a47"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\llama_ffi-2619a61b3649a5fa.exe",
+        "--skip",
+        "context::encoder::tests::independent_pretrained_native_bert_encoder_corpus",
+        "--skip",
+        "gemma_context_reference_tests::pretrained_gemma_2b_native_c_state_and_batch_replay",
+        "--list"
+      ],
+      "exit_code": 0,
+      "memory_after": 31819833344,
+      "memory_before": 31819931648,
+      "name": "debug-ffi-active-list",
+      "seconds": 0.008,
+      "status": "passed",
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 9164,
+        "sha256": "5d3df3585120503f24c95a23cf89dd8ca7d9fac10921598058644367f57bc39c"
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\llama_ffi-2619a61b3649a5fa.exe",
+        "--skip",
+        "context::encoder::tests::independent_pretrained_native_bert_encoder_corpus",
+        "--skip",
+        "gemma_context_reference_tests::pretrained_gemma_2b_native_c_state_and_batch_replay",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 949,
+        "sha256": "6580671d6815e35ec49025852798f77c89e766929e5facd12d41dcffa50b3f55"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\llama_ffi-2619a61b3649a5fa.exe",
+        "--skip",
+        "context::encoder::tests::independent_pretrained_native_bert_encoder_corpus",
+        "--skip",
+        "gemma_context_reference_tests::pretrained_gemma_2b_native_c_state_and_batch_replay",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "memory_after": 32455409664,
+      "memory_before": 31819550720,
+      "name": "debug-ffi-tests",
+      "seconds": 151.5,
+      "status": "passed",
+      "stderr": {
+        "bytes": 43707,
+        "sha256": "3b91e8379f6b6161eea62a87feac860ac314afaeba952aca42d95f91469ad13a"
+      },
+      "stdout": {
+        "bytes": 10083,
+        "sha256": "f6e2b29445fffd172b45c5ee11c415f410b7c125e7763c6a5ce239c15a1290e5"
+      },
+      "test_counts": {
+        "failed": 0,
+        "filtered": 2,
+        "ignored": 0,
+        "measured": 0,
+        "passed": 105
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-inference",
+        "--test",
+        "mpt",
+        "--no-run",
+        "--message-format=json"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 675,
+        "sha256": "d11207dece576b0a6e188795b654a4562971bfe250638c10fe20fe64aadca40d"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-inference",
+        "--test",
+        "mpt",
+        "--no-run",
+        "--message-format=json"
+      ],
+      "exit_code": 0,
+      "memory_after": 32497975296,
+      "memory_before": 32451764224,
+      "name": "debug-mpt-inference-build-tests",
+      "seconds": 1.125,
+      "status": "passed",
+      "stderr": {
+        "bytes": 184,
+        "sha256": "8e958542b469cab1dd9f5ea62ecae62c061d60ef2d22bf6a1d951bdbf0b396e3"
+      },
+      "stdout": {
+        "bytes": 9638,
+        "sha256": "f1818a3d3c3b04df396112664b16a585453d1bdbc2a213036e833bf856827116"
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\mpt-92619bd74f168800.exe",
+        "--list"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 492,
+        "sha256": "fbbb95c4acff4e6fd4cf67d01598f4d85d6deb56b65e646ad5123f9478fd7301"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\mpt-92619bd74f168800.exe",
+        "--list"
+      ],
+      "exit_code": 0,
+      "memory_after": 32487297024,
+      "memory_before": 32496001024,
+      "name": "debug-mpt-inference-all-list",
+      "seconds": 0.012,
+      "status": "passed",
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 474,
+        "sha256": "373a371aa70050f386c9b1537af8fb47e95c80347666f494f78fa4fe43f60370"
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\mpt-92619bd74f168800.exe",
+        "--ignored",
+        "--list"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 530,
+        "sha256": "cc07e009f5b1e7978d60b698b9f3d6288b92a7d0d3ca7330f96175fbb42c927c"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\mpt-92619bd74f168800.exe",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "memory_after": 32486461440,
+      "memory_before": 32486637568,
+      "name": "debug-mpt-inference-ignored-list",
+      "seconds": 0.007,
+      "status": "passed",
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 158,
+        "sha256": "8e4831c6d97e3732ef70e9af958db3bbb836b53525c46aa4ad78b752ed9f90f9"
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\mpt-92619bd74f168800.exe",
+        "--skip",
+        "pretrained_titulm_mpt_1b_f16_matches_original_native_profile",
+        "--skip",
+        "pretrained_titulm_mpt_1b_q8_0_matches_original_native_profile",
+        "--list"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 825,
+        "sha256": "3c00ad1eac05476e7c573b0ef8d6a074dc07de7c9c91fd2860627afc2387bf63"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\mpt-92619bd74f168800.exe",
+        "--skip",
+        "pretrained_titulm_mpt_1b_f16_matches_original_native_profile",
+        "--skip",
+        "pretrained_titulm_mpt_1b_q8_0_matches_original_native_profile",
+        "--list"
+      ],
+      "exit_code": 0,
+      "memory_after": 32486240256,
+      "memory_before": 32486387712,
+      "name": "debug-mpt-inference-active-list",
+      "seconds": 0.007,
+      "status": "passed",
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 339,
+        "sha256": "aff2ef102526e8cc5a04114197391d7b7bd4fe3d177e88225ae0b8f156e2aedc"
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\mpt-92619bd74f168800.exe",
+        "--skip",
+        "pretrained_titulm_mpt_1b_f16_matches_original_native_profile",
+        "--skip",
+        "pretrained_titulm_mpt_1b_q8_0_matches_original_native_profile",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 878,
+        "sha256": "67a7a09da76fe4e13a25779d0f1b1e60a841787ef85ceae588839d0110d9838c"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\mpt-92619bd74f168800.exe",
+        "--skip",
+        "pretrained_titulm_mpt_1b_f16_matches_original_native_profile",
+        "--skip",
+        "pretrained_titulm_mpt_1b_q8_0_matches_original_native_profile",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "memory_after": 32539578368,
+      "memory_before": 32485896192,
+      "name": "debug-mpt-inference-tests",
+      "seconds": 21.868,
+      "status": "passed",
+      "stderr": {
+        "bytes": 202,
+        "sha256": "5349d294f7169c8562896ee03781e503ba52160b0572da40035614e53e2a5b55"
+      },
+      "stdout": {
+        "bytes": 460,
+        "sha256": "9e0323b75f49e84bb5374ec55e0107c7a3f6413921951dd2edce9e41fe054e1f"
+      },
+      "test_counts": {
+        "failed": 0,
+        "filtered": 2,
+        "ignored": 0,
+        "measured": 0,
+        "passed": 5
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-model-runtime",
+        "--lib",
+        "--no-run",
+        "--message-format=json"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 659,
+        "sha256": "e75fdc0f08229eece8464d319d85f157d9b0c46ce03c6a9e972c4ed305e8b2df"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-model-runtime",
+        "--lib",
+        "--no-run",
+        "--message-format=json"
+      ],
+      "exit_code": 0,
+      "memory_after": 32579293184,
+      "memory_before": 32543666176,
+      "name": "debug-model-runtime-build-tests",
+      "seconds": 3.312,
+      "status": "passed",
+      "stderr": {
+        "bytes": 192,
+        "sha256": "508d9ee91bfa7b1a2b307b2ab07671a135e2a04f5d9709931648ca743be84b89"
+      },
+      "stdout": {
+        "bytes": 4061,
+        "sha256": "3b8dd7ce521c8ace7d74b92a58b532e3e38b26baf8cf5c2f43b093328d1a17ca"
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\llama_model_runtime-18f0ca93b38ac2ae.exe",
+        "--list"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 524,
+        "sha256": "00a199d59b06a2459e607da85554bf66b377a1550550a3f05e840e9afa7e1a56"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\llama_model_runtime-18f0ca93b38ac2ae.exe",
+        "--list"
+      ],
+      "exit_code": 0,
+      "memory_after": 32581844992,
+      "memory_before": 32580694016,
+      "name": "debug-model-runtime-all-list",
+      "seconds": 0.012,
+      "status": "passed",
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 3646,
+        "sha256": "5c084b64d71df715ed90ce28bfbde336eedeb46e68ad9914e103a6328e952772"
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\llama_model_runtime-18f0ca93b38ac2ae.exe",
+        "--ignored",
+        "--list"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 562,
+        "sha256": "7f26c73b8b41338a64142a095ad4841848dfdbc1c0fc5fb48cafe4129d3d01f6"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\llama_model_runtime-18f0ca93b38ac2ae.exe",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "memory_after": 32584368128,
+      "memory_before": 32581021696,
+      "name": "debug-model-runtime-ignored-list",
+      "seconds": 0.007,
+      "status": "passed",
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 22,
+        "sha256": "414c144fa67f1df75f7b14a69af5641637772e81c4c3fa0a171e3228adbb922e"
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\llama_model_runtime-18f0ca93b38ac2ae.exe",
+        "--list"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 527,
+        "sha256": "a84b150556a8886a1f49545922a8dea37dadeaaf66a8494866e3e0f93520a416"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\llama_model_runtime-18f0ca93b38ac2ae.exe",
+        "--list"
+      ],
+      "exit_code": 0,
+      "memory_after": 32585211904,
+      "memory_before": 32584802304,
+      "name": "debug-model-runtime-active-list",
+      "seconds": 0.007,
+      "status": "passed",
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 3646,
+        "sha256": "5c084b64d71df715ed90ce28bfbde336eedeb46e68ad9914e103a6328e952772"
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\llama_model_runtime-18f0ca93b38ac2ae.exe",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 579,
+        "sha256": "3ebd848cbe7fc8909aaa1d6ba56747ab94de7907e2a437052a4307f25e72a036"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\llama_model_runtime-18f0ca93b38ac2ae.exe",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "memory_after": 32596398080,
+      "memory_before": 32584835072,
+      "name": "debug-model-runtime-tests",
+      "seconds": 0.727,
+      "status": "passed",
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 3965,
+        "sha256": "bd8a2411ae5f0ae743a31d2c6e4c412ae3f890e9614da40c81d91618a1068254"
+      },
+      "test_counts": {
+        "failed": 0,
+        "filtered": 0,
+        "ignored": 0,
+        "measured": 0,
+        "passed": 38
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "build",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-ffi"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 509,
+        "sha256": "960c8d19476b12df301703658c351f9e7c9427674968429488bb232eb9f0b0f3"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "build",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-ffi"
+      ],
+      "exit_code": 0,
+      "memory_after": 32289927168,
+      "memory_before": 32597082112,
+      "name": "debug-ffi-build",
+      "seconds": 4.412,
+      "status": "passed",
+      "stderr": {
+        "bytes": 171,
+        "sha256": "ed847fe20c0a689ddd1151971ca0dc846f4863d6c1aceec26df043a037b79ba9"
+      },
+      "stdout": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-ffi",
+        "--lib",
+        "--release",
+        "--no-run",
+        "--message-format=json"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 666,
+        "sha256": "006cffbdd7f582f2931444f8a955516004b8d3c11d658a9e6708061255777b21"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-ffi",
+        "--lib",
+        "--release",
+        "--no-run",
+        "--message-format=json"
+      ],
+      "exit_code": 0,
+      "memory_after": 32339341312,
+      "memory_before": 32396836864,
+      "name": "release-ffi-build-tests",
+      "seconds": 86.189,
+      "status": "passed",
+      "stderr": {
+        "bytes": 1512,
+        "sha256": "0b49b854d5e767a7dffed5b3a68b0dcaed6fbab7de2699ebf1bbee6a3485a89f"
+      },
+      "stdout": {
+        "bytes": 12660,
+        "sha256": "2d37158a421e7cf4c0175ed12a46728fa0f115289e042cd92538bc65e85abda4"
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\llama_ffi-3e2b1bd8802beb0b.exe",
+        "--list"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 500,
+        "sha256": "c083576e2cafbdf85d74aa1d8cc8e7f4b7f0be04532f93a814e29cd02549164d"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\llama_ffi-3e2b1bd8802beb0b.exe",
+        "--list"
+      ],
+      "exit_code": 0,
+      "memory_after": 32339320832,
+      "memory_before": 32338325504,
+      "name": "release-ffi-all-list",
+      "seconds": 0.017,
+      "status": "passed",
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 9334,
+        "sha256": "00c14901f64ac70983e9a824b5074fa0d77935f409c742e6eccc5fa246361827"
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\llama_ffi-3e2b1bd8802beb0b.exe",
+        "--ignored",
+        "--list"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 538,
+        "sha256": "dc3fc6f4cc3c91e6f1cd506c1686f203ee14e3fd8c1c59f1ec75f5b83b816e8f"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\llama_ffi-3e2b1bd8802beb0b.exe",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "memory_after": 32344944640,
+      "memory_before": 32340832256,
+      "name": "release-ffi-ignored-list",
+      "seconds": 0.009,
+      "status": "passed",
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 193,
+        "sha256": "2b813a396d229ec2f235cfc0e63c4db9317b9809d0300cf78819c74ab87b355b"
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\llama_ffi-3e2b1bd8802beb0b.exe",
+        "--skip",
+        "context::encoder::tests::independent_pretrained_native_bert_encoder_corpus",
+        "--skip",
+        "gemma_context_reference_tests::pretrained_gemma_2b_native_c_state_and_batch_replay",
+        "--list"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 903,
+        "sha256": "d1eff18ddb55692f53875a8e75f05923af8bb90034a23a37dcd28b30762ccce1"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\llama_ffi-3e2b1bd8802beb0b.exe",
+        "--skip",
+        "context::encoder::tests::independent_pretrained_native_bert_encoder_corpus",
+        "--skip",
+        "gemma_context_reference_tests::pretrained_gemma_2b_native_c_state_and_batch_replay",
+        "--list"
+      ],
+      "exit_code": 0,
+      "memory_after": 32346095616,
+      "memory_before": 32345673728,
+      "name": "release-ffi-active-list",
+      "seconds": 0.009,
+      "status": "passed",
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 9164,
+        "sha256": "5d3df3585120503f24c95a23cf89dd8ca7d9fac10921598058644367f57bc39c"
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\llama_ffi-3e2b1bd8802beb0b.exe",
+        "--skip",
+        "context::encoder::tests::independent_pretrained_native_bert_encoder_corpus",
+        "--skip",
+        "gemma_context_reference_tests::pretrained_gemma_2b_native_c_state_and_batch_replay",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 956,
+        "sha256": "e52c521266bde42f06d81c6e0f29754874b2d503cdb56d31934671bd25942436"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\llama_ffi-3e2b1bd8802beb0b.exe",
+        "--skip",
+        "context::encoder::tests::independent_pretrained_native_bert_encoder_corpus",
+        "--skip",
+        "gemma_context_reference_tests::pretrained_gemma_2b_native_c_state_and_batch_replay",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "memory_after": 32290496512,
+      "memory_before": 32346714112,
+      "name": "release-ffi-tests",
+      "seconds": 15.754,
+      "status": "passed",
+      "stderr": {
+        "bytes": 43707,
+        "sha256": "258a3efa84875f53570b52dc1981df0abf504f588ade3bfac12c034e49286eb1"
+      },
+      "stdout": {
+        "bytes": 10082,
+        "sha256": "b5e2b412661b9ef60624cfe8ef2a37925c648a690e2565eac613daeb894b0a8c"
+      },
+      "test_counts": {
+        "failed": 0,
+        "filtered": 2,
+        "ignored": 0,
+        "measured": 0,
+        "passed": 105
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-inference",
+        "--test",
+        "mpt",
+        "--release",
+        "--no-run",
+        "--message-format=json"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 712,
+        "sha256": "e352ea8dcad44070bf8aba0c62e305d8dee5fd290630687d293f8233ad46f941"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-inference",
+        "--test",
+        "mpt",
+        "--release",
+        "--no-run",
+        "--message-format=json"
+      ],
+      "exit_code": 0,
+      "memory_after": 32363270144,
+      "memory_before": 32369606656,
+      "name": "release-mpt-inference-build-tests",
+      "seconds": 23.155,
+      "status": "passed",
+      "stderr": {
+        "bytes": 174,
+        "sha256": "9e41f8c28eec68f5541e93889e8318e90a6896e940e9a4915a7eb4f42f07d23a"
+      },
+      "stdout": {
+        "bytes": 9700,
+        "sha256": "eea12e4e328363b251a19d9d8fed9eed168cddfb15225db438bd3788d2f63505"
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\mpt-5faeaa265dfb4241.exe",
+        "--list"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 498,
+        "sha256": "efe55e13b91a85cef94adbd3a894337aa69a3437f03277c2f4a08077547a41c4"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\mpt-5faeaa265dfb4241.exe",
+        "--list"
+      ],
+      "exit_code": 0,
+      "memory_after": 32364191744,
+      "memory_before": 32362901504,
+      "name": "release-mpt-inference-all-list",
+      "seconds": 0.011,
+      "status": "passed",
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 474,
+        "sha256": "373a371aa70050f386c9b1537af8fb47e95c80347666f494f78fa4fe43f60370"
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\mpt-5faeaa265dfb4241.exe",
+        "--ignored",
+        "--list"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 536,
+        "sha256": "e9aef86400dcc7356586b170908aa4641cebef8914b5da058d71dc7a075de873"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\mpt-5faeaa265dfb4241.exe",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "memory_after": 32365142016,
+      "memory_before": 32364646400,
+      "name": "release-mpt-inference-ignored-list",
+      "seconds": 0.007,
+      "status": "passed",
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 158,
+        "sha256": "8e4831c6d97e3732ef70e9af958db3bbb836b53525c46aa4ad78b752ed9f90f9"
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\mpt-5faeaa265dfb4241.exe",
+        "--skip",
+        "pretrained_titulm_mpt_1b_f16_matches_original_native_profile",
+        "--skip",
+        "pretrained_titulm_mpt_1b_q8_0_matches_original_native_profile",
+        "--list"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 831,
+        "sha256": "3322eed9d88c976f9beff3495bdcd2066c1f43a95213999fb751127fc50c513c"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\mpt-5faeaa265dfb4241.exe",
+        "--skip",
+        "pretrained_titulm_mpt_1b_f16_matches_original_native_profile",
+        "--skip",
+        "pretrained_titulm_mpt_1b_q8_0_matches_original_native_profile",
+        "--list"
+      ],
+      "exit_code": 0,
+      "memory_after": 32356376576,
+      "memory_before": 32363323392,
+      "name": "release-mpt-inference-active-list",
+      "seconds": 0.007,
+      "status": "passed",
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 339,
+        "sha256": "aff2ef102526e8cc5a04114197391d7b7bd4fe3d177e88225ae0b8f156e2aedc"
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\mpt-5faeaa265dfb4241.exe",
+        "--skip",
+        "pretrained_titulm_mpt_1b_f16_matches_original_native_profile",
+        "--skip",
+        "pretrained_titulm_mpt_1b_q8_0_matches_original_native_profile",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 883,
+        "sha256": "d6a49419fa1b78a0053f34b504b3c299970c881f647a3da77d3a4c27a718d73c"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\mpt-5faeaa265dfb4241.exe",
+        "--skip",
+        "pretrained_titulm_mpt_1b_f16_matches_original_native_profile",
+        "--skip",
+        "pretrained_titulm_mpt_1b_q8_0_matches_original_native_profile",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "memory_after": 32368410624,
+      "memory_before": 32363806720,
+      "name": "release-mpt-inference-tests",
+      "seconds": 1.599,
+      "status": "passed",
+      "stderr": {
+        "bytes": 202,
+        "sha256": "5349d294f7169c8562896ee03781e503ba52160b0572da40035614e53e2a5b55"
+      },
+      "stdout": {
+        "bytes": 459,
+        "sha256": "6b5364a2c91a5cb91cb376d9b62b495c9b235fec86d76edc12708481ad09b7d2"
+      },
+      "test_counts": {
+        "failed": 0,
+        "filtered": 2,
+        "ignored": 0,
+        "measured": 0,
+        "passed": 5
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-model-runtime",
+        "--lib",
+        "--release",
+        "--no-run",
+        "--message-format=json"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 696,
+        "sha256": "a805d53d68e341136e97129179d4fb83d6bd831e783a4379258817a1646190fb"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-model-runtime",
+        "--lib",
+        "--release",
+        "--no-run",
+        "--message-format=json"
+      ],
+      "exit_code": 0,
+      "memory_after": 32209678336,
+      "memory_before": 32369430528,
+      "name": "release-model-runtime-build-tests",
+      "seconds": 22.511,
+      "status": "passed",
+      "stderr": {
+        "bytes": 182,
+        "sha256": "48781c31742df57ce5c2756cdbda45872be83d5ae6c348846bc1459538311a74"
+      },
+      "stdout": {
+        "bytes": 4087,
+        "sha256": "9e00f0653e5e9f192f436c79b8862460e3cf3e05ea20aa4254e22fb2b1135340"
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\llama_model_runtime-f9cb71af133783de.exe",
+        "--list"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 530,
+        "sha256": "b2cdd6467bf7ea91225459a9e060e53b973a6b5e6d9d0a9c9899d17172a1a026"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\llama_model_runtime-f9cb71af133783de.exe",
+        "--list"
+      ],
+      "exit_code": 0,
+      "memory_after": 32210235392,
+      "memory_before": 32208793600,
+      "name": "release-model-runtime-all-list",
+      "seconds": 0.012,
+      "status": "passed",
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 3646,
+        "sha256": "5c084b64d71df715ed90ce28bfbde336eedeb46e68ad9914e103a6328e952772"
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\llama_model_runtime-f9cb71af133783de.exe",
+        "--ignored",
+        "--list"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 568,
+        "sha256": "5019d76d799a498b8116e6925853b41e36fd0295c379083efd6734cc5a224ee0"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\llama_model_runtime-f9cb71af133783de.exe",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "memory_after": 32208490496,
+      "memory_before": 32209588224,
+      "name": "release-model-runtime-ignored-list",
+      "seconds": 0.008,
+      "status": "passed",
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 22,
+        "sha256": "414c144fa67f1df75f7b14a69af5641637772e81c4c3fa0a171e3228adbb922e"
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\llama_model_runtime-f9cb71af133783de.exe",
+        "--list"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 533,
+        "sha256": "f4aaa7f46e075254befd839abbdad7e7057bef8b2f45c41771796855dede65fa"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\llama_model_runtime-f9cb71af133783de.exe",
+        "--list"
+      ],
+      "exit_code": 0,
+      "memory_after": 32209489920,
+      "memory_before": 32209256448,
+      "name": "release-model-runtime-active-list",
+      "seconds": 0.007,
+      "status": "passed",
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 3646,
+        "sha256": "5c084b64d71df715ed90ce28bfbde336eedeb46e68ad9914e103a6328e952772"
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\llama_model_runtime-f9cb71af133783de.exe",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 585,
+        "sha256": "ff7d4cdb3c076c14b640a4a21b70cf3a3db0c41a2dccfc4aad0490e7c77454dd"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\llama_model_runtime-f9cb71af133783de.exe",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "memory_after": 32210997248,
+      "memory_before": 32208871424,
+      "name": "release-model-runtime-tests",
+      "seconds": 0.068,
+      "status": "passed",
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stdout": {
+        "bytes": 3965,
+        "sha256": "bcf6f45dc7342fc5a6dc58275d4da4335244fb4a60c6f2710098231505307497"
+      },
+      "test_counts": {
+        "failed": 0,
+        "filtered": 0,
+        "ignored": 0,
+        "measured": 0,
+        "passed": 38
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "build",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-ffi",
+        "--release"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 546,
+        "sha256": "b22fe7b2ff6ef83778d617b630f3bdcba7bcce8b6d28153b0f12d7241a2d71fe"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "build",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-ffi",
+        "--release"
+      ],
+      "exit_code": 0,
+      "memory_after": 32316194816,
+      "memory_before": 32209006592,
+      "name": "release-ffi-build",
+      "seconds": 49.761,
+      "status": "passed",
+      "stderr": {
+        "bytes": 1286,
+        "sha256": "c4aec9529b117b3be23c57c7cb3c3341d881c1027cbc640a33ca4cc8716c7033"
+      },
+      "stdout": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "clippy",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-ffi",
+        "-p",
+        "llama-inference",
+        "-p",
+        "llama-model-runtime",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "cleanup_ok": true,
+      "completion": {
+        "bytes": 757,
+        "sha256": "8182bb1f49f0496c96fcdd6a1247d739b97704b42814dbb98d9b8508175570ee"
+      },
+      "controller_argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "clippy",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-ffi",
+        "-p",
+        "llama-inference",
+        "-p",
+        "llama-model-runtime",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit_code": 0,
+      "memory_after": 32205291520,
+      "memory_before": 32208658432,
+      "name": "clippy",
+      "seconds": 11.229,
+      "status": "passed",
+      "stderr": {
+        "bytes": 1522,
+        "sha256": "0027585b1e2e77d171641155ae1ad4a40392ba6b252864aa8a0617a74ca8b1e9"
+      },
+      "stdout": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "timed_out": false
+    }
+  ],
+  "target": "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc",
+  "test_binaries": {
+    "debug-ffi": {
+      "bytes": 142191616,
+      "cargo_artifact": {
+        "executable": "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\llama_ffi-2619a61b3649a5fa.exe",
+        "features": [],
+        "filenames": [
+          "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\llama_ffi-2619a61b3649a5fa.exe",
+          "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\llama_ffi-2619a61b3649a5fa.pdb"
+        ],
+        "fresh": false,
+        "manifest_path": "C:\\Users\\adyba\\rust-llama-worktrees\\mpt-native-20261115\\crates\\ffi\\Cargo.toml",
+        "package_id": "path+file:///C:/Users/adyba/rust-llama-worktrees/mpt-native-20261115/crates/ffi#llama-ffi@0.1.0",
+        "profile": {
+          "debug_assertions": true,
+          "debuginfo": 2,
+          "opt_level": "0",
+          "overflow_checks": true,
+          "test": true
+        },
+        "reason": "compiler-artifact",
+        "target": {
+          "crate_types": [
+            "cdylib",
+            "staticlib",
+            "rlib"
+          ],
+          "doc": true,
+          "doctest": true,
+          "edition": "2024",
+          "kind": [
+            "cdylib",
+            "staticlib",
+            "rlib"
+          ],
+          "name": "llama_ffi",
+          "src_path": "C:\\Users\\adyba\\rust-llama-worktrees\\mpt-native-20261115\\crates\\ffi\\src\\lib.rs",
+          "test": true
+        }
+      },
+      "path": "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\llama_ffi-2619a61b3649a5fa.exe",
+      "sha256": "7d2783408e52f1c00781d62077032dcd67ac2f12e693aa20b612a4104317b33f"
+    },
+    "debug-model-runtime": {
+      "bytes": 4327424,
+      "cargo_artifact": {
+        "executable": "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\llama_model_runtime-18f0ca93b38ac2ae.exe",
+        "features": [],
+        "filenames": [
+          "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\llama_model_runtime-18f0ca93b38ac2ae.exe",
+          "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\llama_model_runtime-18f0ca93b38ac2ae.pdb"
+        ],
+        "fresh": false,
+        "manifest_path": "C:\\Users\\adyba\\rust-llama-worktrees\\mpt-native-20261115\\crates\\model-runtime\\Cargo.toml",
+        "package_id": "path+file:///C:/Users/adyba/rust-llama-worktrees/mpt-native-20261115/crates/model-runtime#llama-model-runtime@0.1.0",
+        "profile": {
+          "debug_assertions": true,
+          "debuginfo": 2,
+          "opt_level": "0",
+          "overflow_checks": true,
+          "test": true
+        },
+        "reason": "compiler-artifact",
+        "target": {
+          "crate_types": [
+            "lib"
+          ],
+          "doc": true,
+          "doctest": true,
+          "edition": "2024",
+          "kind": [
+            "lib"
+          ],
+          "name": "llama_model_runtime",
+          "src_path": "C:\\Users\\adyba\\rust-llama-worktrees\\mpt-native-20261115\\crates\\model-runtime\\src\\lib.rs",
+          "test": true
+        }
+      },
+      "path": "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\llama_model_runtime-18f0ca93b38ac2ae.exe",
+      "sha256": "1368c6f52dd51f070eac63569075dcffa0d33c8fc3feb30fa516aeefeb095942"
+    },
+    "debug-mpt-inference": {
+      "bytes": 5587456,
+      "cargo_artifact": {
+        "executable": "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\mpt-92619bd74f168800.exe",
+        "features": [],
+        "filenames": [
+          "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\mpt-92619bd74f168800.exe",
+          "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\mpt-92619bd74f168800.pdb"
+        ],
+        "fresh": false,
+        "manifest_path": "C:\\Users\\adyba\\rust-llama-worktrees\\mpt-native-20261115\\crates\\inference\\Cargo.toml",
+        "package_id": "path+file:///C:/Users/adyba/rust-llama-worktrees/mpt-native-20261115/crates/inference#llama-inference@0.1.0",
+        "profile": {
+          "debug_assertions": true,
+          "debuginfo": 2,
+          "opt_level": "0",
+          "overflow_checks": true,
+          "test": true
+        },
+        "reason": "compiler-artifact",
+        "target": {
+          "crate_types": [
+            "bin"
+          ],
+          "doc": false,
+          "doctest": false,
+          "edition": "2024",
+          "kind": [
+            "test"
+          ],
+          "name": "mpt",
+          "src_path": "C:\\Users\\adyba\\rust-llama-worktrees\\mpt-native-20261115\\crates\\inference\\tests\\mpt.rs",
+          "test": true
+        }
+      },
+      "path": "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\debug\\deps\\mpt-92619bd74f168800.exe",
+      "sha256": "65e954913ade38c853af4a688862df33bdcac03cc5e3bf7b1047104ec0442fb4"
+    },
+    "release-ffi": {
+      "bytes": 135938048,
+      "cargo_artifact": {
+        "executable": "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\llama_ffi-3e2b1bd8802beb0b.exe",
+        "features": [],
+        "filenames": [
+          "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\llama_ffi-3e2b1bd8802beb0b.exe",
+          "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\llama_ffi-3e2b1bd8802beb0b.pdb"
+        ],
+        "fresh": false,
+        "manifest_path": "C:\\Users\\adyba\\rust-llama-worktrees\\mpt-native-20261115\\crates\\ffi\\Cargo.toml",
+        "package_id": "path+file:///C:/Users/adyba/rust-llama-worktrees/mpt-native-20261115/crates/ffi#llama-ffi@0.1.0",
+        "profile": {
+          "debug_assertions": false,
+          "debuginfo": 0,
+          "opt_level": "3",
+          "overflow_checks": false,
+          "test": true
+        },
+        "reason": "compiler-artifact",
+        "target": {
+          "crate_types": [
+            "cdylib",
+            "staticlib",
+            "rlib"
+          ],
+          "doc": true,
+          "doctest": true,
+          "edition": "2024",
+          "kind": [
+            "cdylib",
+            "staticlib",
+            "rlib"
+          ],
+          "name": "llama_ffi",
+          "src_path": "C:\\Users\\adyba\\rust-llama-worktrees\\mpt-native-20261115\\crates\\ffi\\src\\lib.rs",
+          "test": true
+        }
+      },
+      "path": "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\llama_ffi-3e2b1bd8802beb0b.exe",
+      "sha256": "16833fabe9d74129c14f5f8ea34b5dae47e77ca6f0ec5b865afad0afd979070e"
+    },
+    "release-model-runtime": {
+      "bytes": 3017728,
+      "cargo_artifact": {
+        "executable": "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\llama_model_runtime-f9cb71af133783de.exe",
+        "features": [],
+        "filenames": [
+          "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\llama_model_runtime-f9cb71af133783de.exe",
+          "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\llama_model_runtime-f9cb71af133783de.pdb"
+        ],
+        "fresh": false,
+        "manifest_path": "C:\\Users\\adyba\\rust-llama-worktrees\\mpt-native-20261115\\crates\\model-runtime\\Cargo.toml",
+        "package_id": "path+file:///C:/Users/adyba/rust-llama-worktrees/mpt-native-20261115/crates/model-runtime#llama-model-runtime@0.1.0",
+        "profile": {
+          "debug_assertions": false,
+          "debuginfo": 0,
+          "opt_level": "3",
+          "overflow_checks": false,
+          "test": true
+        },
+        "reason": "compiler-artifact",
+        "target": {
+          "crate_types": [
+            "lib"
+          ],
+          "doc": true,
+          "doctest": true,
+          "edition": "2024",
+          "kind": [
+            "lib"
+          ],
+          "name": "llama_model_runtime",
+          "src_path": "C:\\Users\\adyba\\rust-llama-worktrees\\mpt-native-20261115\\crates\\model-runtime\\src\\lib.rs",
+          "test": true
+        }
+      },
+      "path": "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\llama_model_runtime-f9cb71af133783de.exe",
+      "sha256": "00920ec8cce6d2cd7425e9780f8e74dba181b9caf4f6a3b8868bc9fb968930d5"
+    },
+    "release-mpt-inference": {
+      "bytes": 3483136,
+      "cargo_artifact": {
+        "executable": "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\mpt-5faeaa265dfb4241.exe",
+        "features": [],
+        "filenames": [
+          "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\mpt-5faeaa265dfb4241.exe",
+          "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\mpt-5faeaa265dfb4241.pdb"
+        ],
+        "fresh": false,
+        "manifest_path": "C:\\Users\\adyba\\rust-llama-worktrees\\mpt-native-20261115\\crates\\inference\\Cargo.toml",
+        "package_id": "path+file:///C:/Users/adyba/rust-llama-worktrees/mpt-native-20261115/crates/inference#llama-inference@0.1.0",
+        "profile": {
+          "debug_assertions": false,
+          "debuginfo": 0,
+          "opt_level": "3",
+          "overflow_checks": false,
+          "test": true
+        },
+        "reason": "compiler-artifact",
+        "target": {
+          "crate_types": [
+            "bin"
+          ],
+          "doc": false,
+          "doctest": false,
+          "edition": "2024",
+          "kind": [
+            "test"
+          ],
+          "name": "mpt",
+          "src_path": "C:\\Users\\adyba\\rust-llama-worktrees\\mpt-native-20261115\\crates\\inference\\tests\\mpt.rs",
+          "test": true
+        }
+      },
+      "path": "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\target-qualification-v2-msvc\\release\\deps\\mpt-5faeaa265dfb4241.exe",
+      "sha256": "9e18b867d80cae86fd9a1676f3e0785585ee5301d5f919bc9749798bea86efff"
+    }
+  },
+  "test_counts": {
+    "debug-ffi-tests": {
+      "failed": 0,
+      "filtered": 2,
+      "ignored": 0,
+      "measured": 0,
+      "passed": 105
+    },
+    "debug-model-runtime-tests": {
+      "failed": 0,
+      "filtered": 0,
+      "ignored": 0,
+      "measured": 0,
+      "passed": 38
+    },
+    "debug-mpt-inference-tests": {
+      "failed": 0,
+      "filtered": 2,
+      "ignored": 0,
+      "measured": 0,
+      "passed": 5
+    },
+    "release-ffi-tests": {
+      "failed": 0,
+      "filtered": 2,
+      "ignored": 0,
+      "measured": 0,
+      "passed": 105
+    },
+    "release-model-runtime-tests": {
+      "failed": 0,
+      "filtered": 0,
+      "ignored": 0,
+      "measured": 0,
+      "passed": 38
+    },
+    "release-mpt-inference-tests": {
+      "failed": 0,
+      "filtered": 2,
+      "ignored": 0,
+      "measured": 0,
+      "passed": 5
+    }
+  },
+  "toolchain": {
+    "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe": {
+      "bytes": 27543552,
+      "sha256": "aa5b8980be3681899fde765ba47e2ed361463ae9dd8ee7cd1963c18d23743a0f"
+    },
+    "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\rustc.exe": {
+      "bytes": 110592,
+      "sha256": "ba03e3ba03a73d9fef19ab3659140f94b43615ec1d587fe9befc9aed3bd5aa72"
+    }
+  }
+}

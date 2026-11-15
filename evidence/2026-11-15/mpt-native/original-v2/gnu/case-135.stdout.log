@@ -1,0 +1,17 @@
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib/x86_64-linux-gnu/libthread_db.so.1".
+0x00007b5b65eea3aa in wait4 () from /lib/x86_64-linux-gnu/libc.so.6
+#0  0x00007b5b65eea3aa in wait4 () from /lib/x86_64-linux-gnu/libc.so.6
+#1  0x00007b5b665a46cb in ggml_print_backtrace () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0
+#2  0x00007b5b665a4862 in ggml_abort () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0
+#3  0x00007b5b665ac1cb in ggml_reshape_2d () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0
+#4  0x00007b5b65ad9e71 in llama_model_mpt::graph::graph(llm_graph_params const&) () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0
+#5  0x00007b5b65ada157 in llama_model_mpt::build_arch_graph(llm_graph_params const&) const () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0
+#6  0x00007b5b65cc1251 in llama_model::build_graph(llm_graph_params const&) const () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0
+#7  0x00007b5b65bdaaff in llama_context::graph_reserve(unsigned int, unsigned int, unsigned int, llama_memory_context_i const*, bool, unsigned long*) () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0
+#8  0x00007b5b65bdc958 in llama_context::resolve_fused_ops(llama_memory_context_i const*, unsigned int) () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0
+#9  0x00007b5b65bddae9 in llama_context::sched_reserve() () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0
+#10 0x00007b5b65bdf38a in llama_context::llama_context(llama_model const&, llama_context_params) () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0
+#11 0x00007b5b65be03f7 in llama_init_from_model () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0
+#12 0x000064f59552f412 in main ()
+[Inferior 1 (process 218181) detached]

@@ -614,19 +614,18 @@ fn mpt_context_checkpoint_cancellation_and_embedding_input() {
     for name in ["gqa", "position-and-alibi", "combined"] {
         let model = corpus.load(corpus.case(name)).unwrap();
         let runtime = model.runtime_model().unwrap();
-        assert!(matches!(
-            llama_model_runtime::NativeContext::new(
-                runtime.clone(),
-                llama_model_runtime::NativeContextOptions {
-                    context_tokens: 64,
-                    maximum_sequences: 1,
-                    microbatch_tokens: 1,
-                    maximum_batch_tokens: 64,
-                    unified: true
-                }
-            ),
-            Err(llama_model_runtime::Error::Unsupported(_))
-        ));
+        // Native MPT admission is independently replayed by the frozen C corpus.
+        llama_model_runtime::NativeContext::new(
+            runtime.clone(),
+            llama_model_runtime::NativeContextOptions {
+                context_tokens: 64,
+                maximum_sequences: 1,
+                microbatch_tokens: 1,
+                maximum_batch_tokens: 64,
+                unified: true,
+            },
+        )
+        .expect("native MPT context must admit the source-valid fixture");
         let mut context = Context::new(
             runtime.clone(),
             ContextOptions {

@@ -341,3 +341,13 @@ mod gemma_context_reference_tests;
     )
 ))]
 mod qwen_context_reference_tests;
+
+#[cfg(all(
+    test,
+    target_arch = "x86_64",
+    any(
+        all(target_os = "windows", target_env = "msvc"),
+        all(target_os = "linux", target_env = "gnu")
+    )
+))]
+mod mpt_context_reference_tests;

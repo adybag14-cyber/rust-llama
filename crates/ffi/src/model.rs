@@ -330,9 +330,9 @@ unsafe fn load_set(
             "unsupported C ABI model architecture: {architecture}"
         ));
     }
-    if !vocab_only && !["llama", "bert", "gemma", "qwen2", "qwen3"].contains(&architecture) {
+    if !vocab_only && !["llama", "bert", "gemma", "qwen2", "qwen3", "mpt"].contains(&architecture) {
         return Err(
-            "this C ABI currently executes Llama, BERT, Gemma1, Qwen2 and Qwen3; this architecture supports vocabulary-only loading"
+            "this C ABI currently executes Llama, BERT, Gemma1, Qwen2, Qwen3 and MPT; this architecture supports vocabulary-only loading"
                 .into(),
         );
     }
@@ -481,6 +481,12 @@ unsafe fn load_set(
         match layers {
             18 => "2B",
             28 => "7B",
+            _ => "?B",
+        }
+    } else if architecture == "mpt" {
+        match layers {
+            32 => "7B",
+            48 => "30B",
             _ => "?B",
         }
     } else if architecture == "qwen2" {

@@ -1,0 +1,403 @@
+"""Independent canonical Qwen saver capture/replay; never generates expected bytes with Rust."""
+from __future__ import annotations
+import argparse, hashlib, importlib.util, json, os, pathlib, subprocess, sys, time, traceback
+
+Path = pathlib.Path
+USER_BASE = Path('C:/Users/adyba') if os.name == 'nt' else Path('/mnt/c/Users/adyba')
+REF = USER_BASE / 'rust-llama-reference'
+OLD = REF / 'continue-20261114b/model-save'
+INTEGRATION = REF / 'continue-night-20261114/integration'
+QWEN = REF / 'continue-20261114-evening/qwen-native'
+HERE = Path(__file__).resolve().parent
+CORPUS_SHA = 'b4be49342f63cf844dd89cc5f3f5a4d3aae7e23cf8f0d7706bfb34a23829ed75'
+LAUNCH_SHA = 'c78d0661be1948a8642b56e7354691704a85ff3682b79327b909a2ecec47b091'
+PINS = {
+    OLD/'oracle.cpp': 'c940bd326c04c4f44768dd335cc6d6f7372293fb4693029df81770b926d0bb3e',
+    OLD/'replay_guarded.py': '032f1a1cdb5f21a49f4548383c536cb433de38b7522d1fa244cf27dbdf8c1a44',
+    OLD/'gguf_support.py': 'cf97628f59e717f0a2a6d378e49845b388b3daa18f04ac4c89fdb71cf3ce1dc0',
+    QWEN/'replay-qwen-libraries.py': 'c22c4eba5610d05cb30c5cc5946182d43b27aed5df4a9e1d0ed80917d32749c5',
+    INTEGRATION/'launch-final-matrix-v1.py': LAUNCH_SHA,
+    HERE/'source-mirror-cache-review.json': 'dc2fef8656ba9a00c8d876ddb041c085c59a872d339cdd97099a202b1b14c198',
+}
+ORACLES = {
+    'msvc': (str(OLD/'build-msvc/Release/model-save-oracle.exe'), '2c40d267daf595f6a5372735220d68ae768a56931743d87b47231bade97bcc3c'),
+    'gnu': ('/home/tdamre/.cache/rust-llama-model-save-oracle-20261114b/model-save-oracle', '682534f4f8db375b1977beccf12766b46f5220e8778f0340c6ccde3da928cb39'),
+}
+ORIGINAL = {
+    'msvc': (str(REF/'build/bin/Release/llama.dll'), '42689f712beaaa3fbcada31b10a05e62730e6ca3e5f7e46a9d741cc5c41f63f3'),
+    'gnu': (str(REF/'build-ggml-linux-llama/bin/libllama.so.0.9.0'), '9b1e5f5ab3fb33912903f035e0fbe018d18a2a78b20b56bce8100ba51b4b15b9'),
+}
+
+def require(condition, label):
+    if not condition:
+        raise RuntimeError(label)
+
+def digest(path):
+    h = hashlib.sha256()
+    with Path(path).open('rb') as source:
+        for block in iter(lambda: source.read(1024 * 1024), b''):
+            h.update(block)
+    return h.hexdigest()
+
+def identity(path):
+    path = Path(path)
+    return {'bytes': path.stat().st_size, 'sha256': digest(path)}
+
+def byte_identity(raw):
+    return {'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()}
+
+def checked(path, expected):
+    observed = identity(path)
+    require(observed == expected, 'file identity changed: ' + str(path))
+    return observed
+
+def read(path):
+    return json.loads(Path(path).read_bytes())
+
+def write(path, value):
+    Path(path).write_text(json.dumps(value, indent=2, sort_keys=True) + '\n', encoding='utf8')
+
+def module(path, expected):
+    require(digest(path) == expected, 'helper bytes changed: ' + str(path))
+    spec = importlib.util.spec_from_file_location('qwen_save_' + Path(path).stem.replace('-', '_'), path)
+    result = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = result
+    spec.loader.exec_module(result)
+    return result
+
+def safe(root, relative):
+    name = pathlib.PurePosixPath(relative)
+    require(not name.is_absolute() and name.parts and all(part not in ('.', '..') for part in name.parts)
+            and '\\' not in relative and ':' not in relative, 'unsafe relative path: ' + relative)
+    return Path(root).joinpath(*name.parts)
+
+def linux(path):
+    text = str(path).replace('\\', '/')
+    if text.startswith('C:/'):
+        return '/mnt/c/' + text[3:]
+    require(text.startswith('/'), 'not an absolute native path: ' + text)
+    return text
+
+def host_path(path):
+    text = str(path).replace('\\', '/')
+    if os.name == 'nt' and text.startswith('/mnt/c/'):
+        return Path('C:/' + text[7:])
+    if os.name == 'nt' and text.startswith('/home/'):
+        return Path('//wsl.localhost/Ubuntu' + text)
+    if os.name != 'nt' and text.startswith('C:/'):
+        return Path('/mnt/c/' + text[3:])
+    return Path(path)
+
+def source_tree_identity(root, expected, cache_pins):
+    """Check every original ZIP member and separately bind reviewed cache data.
+
+    Cache bytes are never executed or imported by the C saver or this guard.
+    They remain untouched because other ongoing source work created them.
+    """
+    actual = {path.relative_to(root).as_posix():path for path in root.rglob('*') if path.is_file()}
+    require(not (set(expected) & set(cache_pins)), 'cache/source inventory overlap')
+    require(set(actual) == set(expected) | set(cache_pins), 'source or reviewed cache file inventory drift: '+str(root))
+    source_hashes = {}
+    for name, wanted in sorted(expected.items()):
+        source_hashes[name] = checked(actual[name], wanted)['sha256']
+    caches = {}
+    for name, wanted in sorted(cache_pins.items()):
+        require(name.startswith('gguf-py/gguf/__pycache__/') and name.endswith('.cpython-314.pyc'), 'unexpected reviewed cache path')
+        require(not actual[name].is_symlink(), 'reviewed cache must remain a regular owned file')
+        caches[name] = checked(actual[name], wanted)
+    encoded = json.dumps(source_hashes, sort_keys=True, separators=(',',':')).encode()
+    return {'path':str(root), 'files':len(source_hashes), 'file_hash_map_sha256':hashlib.sha256(encoded).hexdigest(),
+            'generated_cache_files':len(caches), 'generated_cache_pins':caches, 'generated_caches_executed':False}
+
+def baseline(repository):
+    """Controller-only ZIP, complete source trees, native caller/dependency guard."""
+    require(os.name == 'nt', 'capture controller requires the qualified Windows host')
+    guard = module(OLD/'replay_guarded.py', PINS[OLD/'replay_guarded.py'])
+    require(digest(guard.ARCHIVE) == '2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122', 'frozen archive drift')
+    expected = guard.archive_entries()
+    review_path = HERE/'source-mirror-cache-review.json'
+    require(digest(review_path) == PINS[review_path], 'reviewed cache inventory manifest drift')
+    review = read(review_path)
+    require(review['status'] == 'passed' and review['frozen_entries'] == 4082, 'incomplete source/cache review')
+    require([row['path'] for row in review['trees']] == [str(root) for root in guard.SOURCE_TREES], 'reviewed source roots drift')
+    require([len(row['extras']) for row in review['trees']] == [0,10], 'exact reviewed cache count required')
+    result = {'archive': identity(guard.ARCHIVE),
+              'source_trees': [source_tree_identity(root, expected, row['extras']) for root,row in zip(guard.SOURCE_TREES,review['trees'],strict=True)],
+              'files': {}, 'native_dependency_directories': {}}
+    files = [Path(__file__), repository/'fixtures/ffi/qwen-context/reference.json', *PINS]
+    for path, sha in PINS.items():
+        require(digest(path) == sha, 'qualified helper drift: ' + str(path))
+    require(digest(files[1]) == CORPUS_SHA, 'Qwen corpus drift')
+    for profile in ('msvc', 'gnu'):
+        oracle, sha = ORACLES[profile]
+        oracle = host_path(oracle)
+        require(digest(oracle) == sha, 'qualified original C caller drift')
+        files.extend([oracle, oracle.parent.parent/'CMakeCache.txt' if profile == 'msvc' else oracle.parent/'CMakeCache.txt'])
+        library, sha = ORIGINAL[profile]
+        library = host_path(library)
+        require(digest(library) == sha, 'qualified original library drift')
+        directory = library.parent
+        members = sorted(p for p in directory.iterdir() if p.is_file() and
+                         (p.suffix.lower() == '.dll' if profile == 'msvc' else '.so' in p.name))
+        require(library in members, 'original library absent from dependency inventory')
+        result['native_dependency_directories'][str(directory)] = [p.name for p in members]
+        files.extend(members)
+    files.extend([REF/'build/CMakeCache.txt', REF/'build-ggml-linux-llama/CMakeCache.txt', OLD/'CMakeLists.txt'])
+    for path in sorted(set(files)):
+        result['files'][str(path)] = identity(path)
+    return result
+
+def stage_inputs(repository, output):
+    document = read(repository/'fixtures/ffi/qwen-context/reference.json')
+    require(len(document['models']) == 76 and len(document['cases']) == 122, 'fixed Qwen corpus counts')
+    excluded = {'unsupported-active-vector-storage', 'unsupported-pooling-metadata'}
+    indices = sorted({case['model'] for case in document['cases'] if case['scope'] not in excluded})
+    require(indices == list(range(59)) + [69, 70, 71, 74, 75], 'admitted source model inventory changed')
+    require(len(indices) == 64, 'admitted Qwen source count')
+    gguf = module(OLD/'gguf_support.py', PINS[OLD/'gguf_support.py'])
+    pools, cases, files = {}, [], {}
+    for index in indices:
+        model = document['models'][index]
+        folder = output/'inputs'/str(index)
+        folder.mkdir(parents=True, exist_ok=False)
+        paths = []
+        for item in model['files']:
+            source = item['source']
+            path = safe(repository, source['path'])
+            if source['path'] not in pools:
+                pools[source['path']] = path.read_bytes()
+                files[str(path)] = byte_identity(pools[source['path']])
+            pool = pools[source['path']]
+            offset = source.get('offset', 0)
+            raw = pool[offset:offset + source['bytes']]
+            require(byte_identity(raw) == {key: source[key] for key in ('bytes', 'sha256')}, 'source model slice drift')
+            require(byte_identity(raw) == item['identity'], 'model file identity drift')
+            dest = safe(folder, item['file'])
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(raw)
+            paths.append({'path': str(dest), **identity(dest)})
+        case = {'id': model['name'], 'architecture': model['architecture'], 'model_index': index,
+                'path': str(safe(folder, model['file'])), 'files': paths,
+                'input_model': model, 'vocabulary': model['vocabulary']}
+        cases.append(case)
+    require(sum(c['architecture'] == 'qwen2' for c in cases) == 26 and
+            sum(c['architecture'] == 'qwen3' for c in cases) == 38, 'architecture inventory changed')
+    for architecture in ('qwen2', 'qwen3'):
+        source = next(case for case in cases if case['architecture'] == architecture and len(case['files']) == 1)
+        model = gguf.parse(source['path'])
+        key = (architecture + '.pooling_type').encode()
+        require(not any(k == key for k, _, _ in model['metadata']), 'pooling control requires an absent-key baseline')
+        for name, value in [('none', 0), ('unspecified', 0xffffffff)]:
+            gguf.setv(model, key, 4, value)
+            path = output/'inputs'/f'{architecture}-pooling-{name}.gguf'
+            path.write_bytes(gguf.encode(model))
+            cases.append({'id': f'{architecture}-pooling-{name}', 'architecture': architecture,
+                          'model_index': None, 'control_from': source['model_index'], 'pooling': value,
+                          'path': str(path), 'files': [{'path': str(path), **identity(path)}],
+                          'vocabulary': source['vocabulary']})
+    require(len(cases) == 68, 'complete source plus pooling control count')
+    manifest = {'schema': 1, 'source_reference': {'path': str(repository/'fixtures/ffi/qwen-context/reference.json'),
+                **identity(repository/'fixtures/ffi/qwen-context/reference.json')}, 'source_files': files,
+                'cases': cases, 'counts': {'corpus_models': 64, 'pooling_controls': 4, 'total': 68}}
+    write(output/'inputs.json', manifest)
+    return manifest
+
+def input_guard(manifest):
+    result = {}
+    for path, expected in manifest['source_files'].items():
+        result[path] = checked(host_path(path), expected)
+    reference = manifest['source_reference']
+    result[reference['path']] = checked(host_path(reference['path']), {k: reference[k] for k in ('bytes', 'sha256')})
+    for case in manifest['cases']:
+        for file in case['files']:
+            result[file['path']] = checked(host_path(file['path']), {k: file[k] for k in ('bytes', 'sha256')})
+    return result
+
+def stage(name, command, output, timeout):
+    if os.name == 'nt':
+        launcher = module(INTEGRATION/'launch-final-matrix-v1.py', LAUNCH_SHA)
+        result = launcher.run_owned(name, command, str(HERE), output, timeout)
+        require(result['status'] == 'passed', 'native caller failed: ' + name)
+        return result
+    token = os.environ.get('RUST_LLAMA_ACCEPTANCE_GROUP', '')
+    require(len(token) == 32 and all(char in '0123456789abcdef' for char in token)
+            and os.getpid() == os.getpgrp() == os.getsid(0),
+            'GNU controller must lead its supervised process group and session')
+    result = {'name': name, 'argv': command, 'status': 'failed', 'timeout': False,
+              'supervisor_token': token, 'process_group': os.getpgrp(), 'session': os.getsid(0)}
+    started = time.monotonic()
+    try:
+        with (output/(name+'.stdout.log')).open('wb') as stdout, (output/(name+'.stderr.log')).open('wb') as stderr:
+            child = subprocess.Popen(command, cwd=HERE, stdout=stdout, stderr=stderr)
+            result['exit_code'] = child.wait(timeout=timeout)
+        require(result['exit_code'] == 0, 'native caller nonzero: ' + name)
+        result['status'] = 'passed'
+    except subprocess.TimeoutExpired:
+        result['timeout'] = True
+        result['cleanup'] = 'deferred to authoritative outer owned process-group supervisor'
+        raise
+    finally:
+        result['seconds'] = round(time.monotonic()-started, 3)
+        write(output/(name+'-completion.json'), result)
+    return result
+
+def native(args):
+    require(args.profile == ('msvc' if os.name == 'nt' else 'gnu'), 'profile does not match native host')
+    output = args.output
+    output.mkdir(parents=True, exist_ok=False)
+    manifest = read(args.inputs)
+    oracle, oracle_sha = ORACLES[args.profile]
+    oracle = host_path(oracle)
+    library = host_path(args.library or ORIGINAL[args.profile][0])
+    expected_sha = args.library_sha256 or ORIGINAL[args.profile][1]
+    report = {'schema': 1, 'status': 'failed', 'profile': args.profile, 'mode': 'replay' if args.reference else 'capture',
+              'cases': [], 'builds_run': False, 'caller': str(oracle), 'library': str(library)}
+    before = None
+    try:
+        require(digest(oracle) == oracle_sha, 'qualified C oracle drift')
+        require(digest(library) == expected_sha, 'candidate or original library drift')
+        pins = [Path(__file__), args.inputs, oracle, library, OLD/'oracle.cpp', INTEGRATION/'launch-final-matrix-v1.py']
+        if args.reference:
+            pins.append(args.reference/'report.json')
+        before = {str(path): identity(path) for path in pins}
+        report['before'] = before
+        report['inputs_before'] = input_guard(manifest)
+        require(len(manifest['cases']) == 68 and len({c['id'] for c in manifest['cases']}) == 68, 'exact unique native case count')
+        expected = read(args.reference/'report.json') if args.reference else None
+        if expected:
+            require(expected['status'] == 'passed' and len(expected['cases']) == 68, 'original reference report incomplete')
+            require([c['id'] for c in expected['cases']] == [c['id'] for c in manifest['cases']], 'original reference case order drift')
+            for case in expected['cases']:
+                for part in ('first', 'second'):
+                    path = args.reference/case[part]['file']
+                    checked(path, {k: case[part][k] for k in ('bytes', 'sha256')})
+                    before[str(path)] = identity(path)
+        for index, case in enumerate(manifest['cases']):
+            folder = output/f'{index:02d}-{case["id"]}'
+            folder.mkdir()
+            dest = folder/'saved.gguf'
+            command = [str(oracle), str(library), str(host_path(case['path'])), str(dest), '0']
+            completion = stage('caller', command, folder, 90)
+            observation = read(folder/'caller.stdout.log')
+            require(observation.get('loaded') is True and observation.get('reload_loaded') is True, 'first/reload load failed: ' + case['id'])
+            require(observation.get('filter_all') == [True]*4 and observation.get('error') == '', 'caller diagnostic failure: ' + case['id'])
+            again = Path(str(dest)+'.again.gguf')
+            require(observation['output_bytes'] == dest.stat().st_size and dest.stat().st_size > 0, 'save size/report mismatch')
+            row = {'id': case['id'], 'architecture': case['architecture'], 'observation': observation,
+                   'completion': completion, 'first': {'file': dest.relative_to(output).as_posix(), **identity(dest)},
+                   'second': {'file': again.relative_to(output).as_posix(), **identity(again)}}
+            if expected:
+                source = expected['cases'][index]
+                for part, path in [('first', dest), ('second', again)]:
+                    require(path.read_bytes() == (args.reference/source[part]['file']).read_bytes(), 'complete original '+part+' bytes differ: '+case['id'])
+                row['original_bytes_equal'] = True
+            report['cases'].append(row)
+            write(output/'report.json', report)
+            print(args.profile, case['id'], row['first']['bytes'], row['second']['bytes'], flush=True)
+        after = {str(path): identity(path) for path in map(Path, before)}
+        require(after == before, 'native pinned bytes changed during capture/replay')
+        report['after'] = after
+        report['inputs_after'] = input_guard(manifest)
+        require(report['inputs_after'] == report['inputs_before'], 'inputs changed during native execution')
+        report['counts'] = {'cases': len(report['cases']), 'first_files': len(report['cases']), 'reloads': len(report['cases']),
+                            'second_files': len(report['cases']), 'first_bytes': sum(c['first']['bytes'] for c in report['cases']),
+                            'second_bytes': sum(c['second']['bytes'] for c in report['cases'])}
+        require(report['counts']['cases'] == 68, 'native coverage incomplete')
+        report['status'] = 'passed'
+    except BaseException as error:
+        report['error'] = repr(error)
+        report['traceback'] = traceback.format_exc()
+    finally:
+        write(output/'report.json', report)
+    return 0 if report['status'] == 'passed' else 1
+
+def controller(args):
+    import psutil, shutil
+    require(os.name == 'nt', 'controller is a qualified Windows host entry point')
+    require(sys.flags.optimize == 0, 'Python optimization unsupported')
+    output, repository = args.output, args.repository.resolve(strict=True)
+    require(output.is_absolute() and not output.resolve().is_relative_to(repository), 'output must be fresh and external')
+    output.mkdir(parents=True, exist_ok=False)
+    report = {'schema': 1, 'status': 'failed', 'repository': str(repository), 'builds_run': False, 'profiles': {}}
+    try:
+        before = baseline(repository)
+        report['baseline_before'] = before
+        report['resources'] = {'available_memory': psutil.virtual_memory().available,
+                               'output_disk_free': shutil.disk_usage(output).free}
+        require(report['resources']['available_memory'] >= 1024**3, 'source saver capture requires 1 GiB available memory')
+        require(report['resources']['output_disk_free'] >= 512*1024**2, 'source saver capture requires 512 MiB free output disk')
+        manifest = stage_inputs(repository, output)
+        report['inputs'] = identity(output/'inputs.json')
+        input_before = input_guard(manifest)
+        launcher = module(INTEGRATION/'launch-final-matrix-v1.py', LAUNCH_SHA)
+        for profile in ('msvc', 'gnu'):
+            profile_output = output/profile
+            command = [sys.executable if profile == 'msvc' else '/usr/bin/python3', '-B',
+                       str(Path(__file__)) if profile == 'msvc' else linux(__file__), '--native',
+                       '--profile', profile, '--inputs', str(output/'inputs.json') if profile == 'msvc' else linux(output/'inputs.json'),
+                       '--output', str(profile_output) if profile == 'msvc' else linux(profile_output)]
+            guest = None if profile == 'msvc' else {'controller': linux(INTEGRATION/'launch-final-matrix-v1.py'),
+                'cwd': linux(HERE), 'output': linux(output)}
+            completion = launcher.run_owned(profile, command, str(HERE), output, 1200, guest=guest)
+            report['profiles'][profile] = completion
+            require(completion['status'] == 'passed', 'native source profile failed: ' + profile)
+            profile_report = read(profile_output/'report.json')
+            require(profile_report['status'] == 'passed' and profile_report['counts']['cases'] == 68, 'incomplete native report')
+            report['profiles'][profile]['report'] = identity(profile_output/'report.json')
+        windows, gnu = read(output/'msvc/report.json'), read(output/'gnu/report.json')
+        require([c['id'] for c in windows['cases']] == [c['id'] for c in gnu['cases']] == [c['id'] for c in manifest['cases']], 'native case inventory/order differs')
+        gguf = module(OLD/'gguf_support.py', PINS[OLD/'gguf_support.py'])
+        pooling_inputs = {}
+        for case in manifest['cases']:
+            key = (case['architecture']+'.pooling_type').encode()
+            pooling = [(t, v) for k, t, v in gguf.parse(case['path'])['metadata'] if k == key]
+            require(not pooling or pooling in ([(4, 0)], [(4, 0xffffffff)]), 'unexpected admitted pooling input')
+            pooling_inputs[case['id']] = pooling[0][1] if pooling else 0xffffffff
+        for left, right in zip(windows['cases'], gnu['cases'], strict=True):
+            for part in ('first', 'second'):
+                for profile, case in [('msvc', left), ('gnu', right)]:
+                    path = output/profile/case[part]['file']
+                    checked(path, {k: case[part][k] for k in ('bytes', 'sha256')})
+                    metadata = gguf.parse(path)['metadata']
+                    pooling = [(t, v) for k, t, v in metadata if k == (case['architecture']+'.pooling_type').encode()]
+                    expected_pooling = pooling_inputs[case['id']]
+                    require(pooling == [(4, expected_pooling)], 'canonical source pooling semantics changed: ' + case['id'])
+                require((output/'msvc'/left[part]['file']).read_bytes() == (output/'gnu'/right[part]['file']).read_bytes(), 'source profiles differ: ' + left['id'] + '/' + part)
+        report['baseline_after'] = baseline(repository)
+        require(before == report['baseline_after'], 'frozen source, caller, dependency, or harness drift')
+        require(identity(output/'inputs.json') == report['inputs'] and input_guard(manifest) == input_before, 'capture inputs changed')
+        for profile in ('msvc', 'gnu'):
+            checked(output/profile/'report.json', report['profiles'][profile]['report'])
+        report['counts'] = {'models_per_profile': 68, 'native_first_saves': 136, 'native_reloads': 136, 'native_second_saves': 136,
+                            'corpus_models': 64, 'pooling_controls': 4}
+        report['status'] = 'passed'
+    except BaseException as error:
+        report['error'] = repr(error)
+        report['traceback'] = traceback.format_exc()
+    finally:
+        write(output/'report.json', report)
+        print(json.dumps({'status': report['status'], 'output': str(output), 'error': report.get('error')}), flush=True)
+    return 0 if report['status'] == 'passed' else 1
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--native', action='store_true')
+    parser.add_argument('--repository', type=Path)
+    parser.add_argument('--inputs', type=Path)
+    parser.add_argument('--profile', choices=('msvc', 'gnu'))
+    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--library')
+    parser.add_argument('--library-sha256')
+    parser.add_argument('--reference', type=Path)
+    args = parser.parse_args()
+    require(sys.flags.optimize == 0, 'Python optimization unsupported')
+    if args.native:
+        require(args.inputs is not None and args.profile is not None, 'native mode requires input manifest and profile')
+        require(bool(args.library) == bool(args.library_sha256), 'candidate replay requires explicit library hash')
+        require(bool(args.library) == bool(args.reference), 'candidate replay requires immutable original reference')
+        return native(args)
+    require(args.repository is not None and args.library is None and args.reference is None, 'controller capture requires repository only')
+    return controller(args)
+
+if __name__ == '__main__':
+    raise SystemExit(main())

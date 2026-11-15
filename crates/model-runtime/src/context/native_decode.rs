@@ -31,6 +31,16 @@ fn zeros<T: Default + Clone>(count: usize) -> Result<Vec<T>> {
     Ok(values)
 }
 
+fn visible_position_mask(max_alibi_bias: f32, query: i32, key: i32) -> f32 {
+    if max_alibi_bias > 0.0 {
+        // The original casts the negated integer distance to F32. In
+        // particular a self-position produces positive zero before F16 casts.
+        (-(i64::from(key) - i64::from(query)).abs()) as f32
+    } else {
+        0.0
+    }
+}
+
 /// This bounds simultaneous owned buffers independently of how many early
 /// microbatches have executed. Full physical cache capacity bounds later rows.
 fn owned_work(context: &NativeContext, batch: &[NativeBatchToken]) -> Result<usize> {
@@ -249,7 +259,7 @@ impl NativeContext {
                 Input::Token(token) => self.adapters.embedding(*token, model.embedding(*token)?)?,
                 Input::Embedding(values) => copy_values(values)?,
             };
-            model.prepare_input(&mut input)?;
+            model.prepare_input(&mut input, batch[original].position as usize)?;
             hidden[within * width..(within + 1) * width].copy_from_slice(&input);
         }
         for layer in 0..model.layer_count() {
@@ -344,6 +354,15 @@ impl NativeContext {
         let config = model.config();
         let head_dim = config.head_dim;
         let scale = config.attention_scale;
+        let head_power = 1usize << config.heads.ilog2();
+        let (m0, m1) = if config.max_alibi_bias > 0.0 {
+            (
+                2.0f32.powf(-config.max_alibi_bias / head_power as f32),
+                2.0f32.powf(-(config.max_alibi_bias / 2.0) / head_power as f32),
+            )
+        } else {
+            (1.0, 1.0)
+        };
         let mut result = zeros::<f32>(queries.len())?;
         let mut scores = zeros::<f32>(row_len)?;
         let mut sum = zeros::<f64>(head_dim)?;
@@ -352,6 +371,13 @@ impl NativeContext {
             let stream = &self.streams[chunk.first_stream + within / chunk.queries_per_stream];
             let cache = &stream.layers[layer];
             for head in 0..config.heads {
+                let slope = if config.max_alibi_bias <= 0.0 {
+                    1.0
+                } else if head < head_power {
+                    m0.powf((head + 1) as f32)
+                } else {
+                    m1.powf((2 * (head - head_power) + 1) as f32)
+                };
                 let kv_head = head / (config.heads / config.kv_heads);
                 let offset = within * config.query_width + head * head_dim;
                 let query = &queries[offset..offset + head_dim];
@@ -366,13 +392,18 @@ impl NativeContext {
                         && cell.position <= item.position
                         && cell.sequences.contains(&item.sequences[0])
                     {
-                        0.0
+                        visible_position_mask(config.max_alibi_bias, item.position, cell.position)
                     } else {
                         f32::NEG_INFINITY
                     };
                     // Source applies mask after the complete physical KQ
                     // multiplication, preserving masked exceptional operands.
-                    *score = (dot as f32) * scale + mask;
+                    let bias = if config.max_alibi_bias > 0.0 {
+                        slope * mask
+                    } else {
+                        mask
+                    };
+                    *score = (dot as f32) * scale + bias;
                 }
                 math::softmax(&mut scores)?;
                 sum.fill(0.0);
@@ -458,7 +489,11 @@ impl NativeContext {
                     && cell.position <= token.position
                     && cell.sequences.contains(&token.sequences[0])
                 {
-                    0
+                    llama_quant::f32_to_f16(visible_position_mask(
+                        config.max_alibi_bias,
+                        token.position,
+                        cell.position,
+                    ))
                 } else {
                     0xfc00
                 };
@@ -515,6 +550,7 @@ impl NativeContext {
         };
         let params = Params {
             scale: config.attention_scale,
+            max_bias: config.max_alibi_bias,
             workers,
             ..Params::default()
         };

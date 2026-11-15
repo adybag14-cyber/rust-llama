@@ -1,0 +1,775 @@
+"""Bounded MPT native C qualification against fixed original-only expectations."""
+from pathlib import Path, PurePosixPath
+import argparse
+import ast
+import collections
+import datetime
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import struct
+import sys
+import time
+import traceback
+import types
+
+sys.dont_write_bytecode = True
+HERE = Path(__file__).resolve().parent
+ROOT = Path("C:/Users/adyba/rust-llama-worktrees/mpt-native-20261115") if os.name == "nt" else Path("/mnt/c/Users/adyba/rust-llama-worktrees/mpt-native-20261115")
+CAPTURE = HERE / "capture-mpt-native-v2.py"
+CAPTURE_SHA = "cff669b43cd67131efd610460bac157878177932376eae51c9eeb49b170f1e3e"
+EXPORT_READER = HERE.parent / "continue-night-20261114/integration/replay-metadata-libraries-v1.py"
+EXPORT_SHA = "eecdf78281b2a9a55c662118552b474a4b000997534cb45f27a0b99e915fe6dc"
+PARSER = HERE.parent / "mamba-recovery-20261115/qualify-platform-v4.py"
+PARSER_SHA = "993a406c59bed93726cdead0f9961200b57a4014c298f5d298997a4e720bb04f"
+REFERENCE_SHA = "f64e709a723172fab41fc5f9ae5d0fc593653617dde796ff72dbfb84159035e5"
+IMPORT_RECEIPT_SHA = "93991a97702f9e569f1996ef546296fae0e50c05b7b42966b91c346516399fb8"
+ORIGINAL_SHA = "8641ef2b07018abb9916f4662b63be9e34d0902ec39feb53d88d05f0dd9dd31b"
+PROFILE_LIMIT = 5400
+STAGE_LIMIT = 1800
+MPT_TESTS = (
+    "original_mpt_native_c_batches_positions_layers_norms_and_biases",
+    "original_mpt_native_c_flash_storage_physical_padding_and_sequences",
+    "original_mpt_native_c_cancellation_and_invalid_tokens",
+    "mpt_native_c_preserves_original_failures_and_checked_model_boundaries",
+    "mpt_native_c_checks_qk_reservations_workers_and_evaluation_callbacks",
+    "mpt_native_c_retains_checked_model_save_boundary",
+)
+REPLAY_TOTALS = {"cases": 190, "checked_model": 15, "checked_context": 21, "replay": 154,
+                 "binary_files": 7569, "binary_bytes": 56020195,
+                 "logit_words": 1217024, "embedding_words": 36020}
+OWNED = {
+    "crates/model-runtime/src/mpt.rs", "crates/model-runtime/src/context/native_model.rs",
+    "crates/model-runtime/src/context/native_decode.rs", "crates/model-runtime/src/context/native.rs",
+    "crates/ffi/src/model.rs", "crates/ffi/src/lib.rs", "crates/ffi/src/mpt_context_reference_tests.rs",
+    "crates/inference/tests/mpt.rs",
+}
+FIXTURE_NAMES = {"reference.json", "data-msvc.bin", "data-gnu.bin", "fixture-manifest.tsv"}
+
+
+def test_specs():
+    return [
+        ("ffi", "llama-ffi", "llama_ffi", ["--lib"], {"kind": "rlib", "source": "crates/ffi/src/lib.rs",
+            "ignored": ["context::encoder::tests::independent_pretrained_native_bert_encoder_corpus",
+                        "gemma_context_reference_tests::pretrained_gemma_2b_native_c_state_and_batch_replay"],
+            "required": sorted("mpt_context_reference_tests::" + name for name in MPT_TESTS)}),
+        ("mpt-inference", "llama-inference", "mpt", ["--test", "mpt"], {"kind": "test", "source": "crates/inference/tests/mpt.rs",
+            "ignored": ["pretrained_titulm_mpt_1b_f16_matches_original_native_profile", "pretrained_titulm_mpt_1b_q8_0_matches_original_native_profile"],
+            "compiled_count": 7, "active_count": 5,
+            "required": ["original_mpt_alibi_clamp_positions_qk_norm_scales_storage_and_embeddings",
+                "mpt_weight_budget_context_and_token_boundaries", "mpt_typed_metadata_and_unsupported_domains_are_explicit",
+                "mpt_context_checkpoint_cancellation_and_embedding_input", "mpt_state_identity_and_allocation_limits_are_enforced"]}),
+        ("model-runtime", "llama-model-runtime", "llama_model_runtime", ["--lib"], {"kind": "lib", "source": "crates/model-runtime/src/lib.rs",
+            "ignored": [], "required": []}),
+    ]
+
+
+def require(value, message):
+    if not value:
+        raise RuntimeError(message)
+
+
+def utc():
+    return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
+def no_links(path):
+    require(path.is_absolute(), "absolute path required")
+    for item in (path, *path.parents):
+        require(not item.is_symlink() and not getattr(item, "is_junction", lambda: False)(),
+                "linked path rejected: " + str(item))
+
+
+def identity(path):
+    no_links(path)
+    require(path.is_file(), "regular file required: " + str(path))
+    digest, size = hashlib.sha256(), 0
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+            size += len(block)
+    return {"bytes": size, "sha256": digest.hexdigest()}
+
+
+def byte_identity(raw):
+    return {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+
+
+def expected(value):
+    return {key: value[key] for key in ("bytes", "sha256")}
+
+
+def check(path, wanted):
+    result = identity(path)
+    require(result == expected(wanted), "identity changed: " + str(path))
+    return result
+
+
+def safe(root, name):
+    parts = PurePosixPath(name)
+    require(name and not parts.is_absolute() and "\\" not in name
+            and all(part not in (".", "..") and ":" not in part for part in parts.parts),
+            "unsafe relative name: " + name)
+    path = root.joinpath(*parts.parts)
+    no_links(path)
+    return path
+
+
+def encoded(document):
+    return (json.dumps(document, indent=2, sort_keys=True) + "\n").encode("utf8")
+
+
+def read(path):
+    no_links(path)
+    return json.loads(path.read_bytes())
+
+
+def checked_json(path, wanted):
+    no_links(path)
+    raw = path.read_bytes()
+    require(byte_identity(raw) == expected(wanted), "JSON changed during read: " + str(path))
+    return json.loads(raw)
+
+
+def write(path, document):
+    no_links(path)
+    path.write_bytes(encoded(document))
+
+
+def create(path, raw):
+    no_links(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    no_links(path)
+    with path.open("xb") as output:
+        output.write(raw)
+    return check(path, byte_identity(raw))
+
+
+def module(path, sha, name):
+    no_links(path)
+    raw = path.read_bytes()
+    require(len(raw) <= 1024 * 1024 and byte_identity(raw)["sha256"] == sha, "reviewed helper source changed")
+    value = types.ModuleType(name)
+    value.__file__ = str(path)
+    value.__package__ = ""
+    sys.modules[name] = value
+    exec(compile(raw, str(path), "exec"), value.__dict__)
+    return value
+
+
+def support():
+    C = module(CAPTURE, CAPTURE_SHA, "mpt_capture_reference_guard")
+    return C, C.support()
+
+
+def export_reader(S):
+    # Reuse only the reviewed pure PE/header readers and symbol constants.
+    # The original metadata driver has unrelated module-loading startup code;
+    # selecting these exact AST nodes avoids executing that cached loader.
+    check(EXPORT_READER, {"bytes": 18030, "sha256": EXPORT_SHA})
+    raw = EXPORT_READER.read_bytes()
+    require(byte_identity(raw)["sha256"] == EXPORT_SHA, "export reader changed during read")
+    functions = {"header_symbols", "expected_exports", "pe_exports"}
+    constants = {"MISSING_LLAMA", "DIAGNOSTICS", "POOL", "GGUF_EXPORTS", "MISSING_GGUF"}
+    nodes, found = [], set()
+    for node in ast.parse(raw, filename=str(EXPORT_READER)).body:
+        if isinstance(node, ast.FunctionDef) and node.name in functions:
+            nodes.append(node)
+            found.add(node.name)
+        elif isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) and node.targets[0].id in constants:
+            nodes.append(node)
+            found.add(node.targets[0].id)
+    require(found == functions | constants and len(nodes) == 8, "reviewed export reader selection changed")
+    scope = {"struct": struct, "re": re,
+             "FROZEN": S.host_path("C:/Users/adyba/Downloads/llama.cpp-master (4)/llama.cpp-master")}
+    exec(compile(ast.Module(body=nodes, type_ignores=[]), str(EXPORT_READER), "exec"), scope)
+    return types.SimpleNamespace(**{name: scope[name] for name in functions})
+
+
+def git(S, *arguments):
+    directory = str(ROOT).replace("\\", "/")
+    if directory.startswith("/mnt/c/"):
+        directory = "C:/" + directory[7:]
+    return subprocess.check_output([str(S.host_path("C:/Program Files/Git/cmd/git.EXE")),
+        "--no-optional-locks", "-C", directory, *arguments], cwd=ROOT, stderr=subprocess.PIPE, timeout=60)
+
+
+def selected(S):
+    names = git(S, "ls-files", "--cached", "--others", "--exclude-standard", "-z").decode().split("\0")
+    files = {}
+    for name in sorted(set(names) - {""}):
+        if name in ("Cargo.lock", "Cargo.toml", "rust-toolchain.toml", "rustfmt.toml", "AGENTS.md", "docs/plan.md",
+                    ".gitattributes", ".github/workflows/ci.yml", "release/gates.tsv", "ledger/baseline-files.tsv",
+                    "release/reviewed-dependencies.json", "release/dependency-inventory.tsv",
+                    "crates/model-runtime/tests/data/ggml_reference.tsv") or \
+                name.endswith((".rs", ".toml")) or name.startswith(".cargo/") or \
+                name.startswith("fixtures/") or "/tests/fixtures/" in name or name.endswith("fixture-manifest.tsv"):
+            files[name] = identity(safe(ROOT, name))
+    require("crates/ffi/src/mpt_context_reference_tests.rs" in files and
+            "fixtures/ffi/mpt-context/reference.json" in files, "candidate MPT source/fixtures absent")
+    return files
+
+
+def verify(S, path, exact_status=False):
+    manifest = checked_json(path, identity(path))
+    require(git(S, "rev-parse", "HEAD").decode().strip() == manifest["revision"], "candidate revision changed")
+    require(git(S, "branch", "--show-current").decode().strip() == "work/mpt-native-20261115", "candidate branch changed")
+    require(selected(S) == manifest["files"], "candidate source/fixture inventory or bytes changed")
+    for helper, wanted in manifest["drivers"].items():
+        check(S.host_path(helper), wanted)
+    if exact_status:
+        require(git(S, "status", "--porcelain=v1", "--untracked-files=all").decode() == manifest["status"],
+                "candidate worktree state changed during qualification")
+    return manifest
+
+
+def fixtures():
+    folder = ROOT / "fixtures/ffi/mpt-context"
+    reference_pin = identity(folder / "reference.json")
+    require(reference_pin["sha256"] == REFERENCE_SHA, "fixed original MPT reference changed")
+    doc = checked_json(folder / "reference.json", reference_pin)
+    require(len(doc["models"]) == 63 and len(doc["cases"]) == 190, "MPT fixture census changed")
+    require(dict(collections.Counter(case["scope"] for case in doc["cases"])) ==
+            {"replay": 154, "checked-model": 15, "checked-context": 21}, "MPT fixture admission census changed")
+    importer = HERE / "imported-fixture-v1/receipt.json"
+    import_pin = identity(importer)
+    require(import_pin["sha256"] == IMPORT_RECEIPT_SHA, "frozen import receipt changed")
+    imported = checked_json(importer, import_pin)
+    require(imported["status"] == "passed" and imported["original_status"] == "passed" and
+            imported["product_or_native_execution"] is False, "complete original-only import required")
+    require(set(imported["files"]) == FIXTURE_NAMES and
+            {path.relative_to(folder).as_posix() for path in folder.rglob("*") if path.is_file()} == FIXTURE_NAMES,
+            "complete original fixture inventory differs")
+    for name, wanted in imported["files"].items():
+        check(safe(folder, name), wanted)
+        check(safe(HERE / "imported-fixture-v1/fixture", name), wanted)
+    original_pin = identity(HERE / "original-v2/report.json")
+    require(original_pin["sha256"] == ORIGINAL_SHA, "original host capture changed")
+    original = checked_json(HERE / "original-v2/report.json", original_pin)
+    require(original["status"] == "passed", "passed original host required")
+    for profile in ("msvc", "gnu"):
+        check(HERE / "original-v2" / profile / "report.json", original["profiles"][profile]["report"])
+        check(folder / doc["data"][profile]["path"], doc["data"][profile])
+    for key in ("source_pool", "source_index"):
+        descriptor = doc["contract"][key]
+        # Source fixtures live at the same relative names on both native hosts.
+        check(ROOT / "fixtures/inference/mpt" / Path(descriptor["path"].replace("\\", "/")).name, descriptor)
+    return doc
+
+
+def memory():
+    if os.name == "nt":
+        import psutil
+        return psutil.virtual_memory().available
+    return next(int(line.split()[1]) * 1024 for line in Path("/proc/meminfo").read_text().splitlines()
+                if line.startswith("MemAvailable:"))
+
+
+def stage(C, S, launcher, name, command, output, timeout=STAGE_LIMIT):
+    available = memory()
+    require(available >= 1536 * 1024**2, "less than 1.5 GiB available before " + name)
+    if os.name == "nt":
+        result = launcher.run_owned(name, command, str(ROOT), output, timeout)
+        require(result["cleanup_ok"], "owned stage cleanup incomplete")
+    else:
+        token = os.environ.get("RUST_LLAMA_ACCEPTANCE_GROUP", "")
+        require(len(token) == 32 and all(char in "0123456789abcdef" for char in token) and
+                os.getpid() == os.getpgrp() == os.getsid(0), "GNU qualification must lead its supervised group")
+        result = {"name": name, "argv": command, "status": "failed", "timed_out": False,
+                  "cleanup": "authoritative outer native process group", "cargo_build_jobs": 1}
+        start = time.monotonic()
+        try:
+            with (output / (name + ".stdout.log")).open("xb") as stdout, \
+                    (output / (name + ".stderr.log")).open("xb") as stderr:
+                child = subprocess.Popen(command, cwd=ROOT, stdout=stdout, stderr=stderr)
+                result["pid"] = child.pid
+                result["exit_code"] = child.wait(timeout=timeout)
+            if result["exit_code"] == 0:
+                result["status"] = "passed"
+        except subprocess.TimeoutExpired:
+            result["timed_out"] = True
+            result["cleanup"] = "deferred to outer owned process-group supervisor"
+            raise
+        finally:
+            result["seconds"] = round(time.monotonic() - start, 3)
+            write(output / (name + "-completion.json"), result)
+    result["memory_before"] = available
+    result["memory_after"] = memory()
+    for kind in ("stdout", "stderr"):
+        result[kind] = identity(output / (name + "." + kind + ".log"))
+    result["completion"] = identity(output / (name + "-completion.json"))
+    require(result["status"] == "passed" and result["exit_code"] == 0 and not result["timed_out"],
+            "candidate stage failed: " + name)
+    return result
+
+
+def section(pool, descriptor):
+    start, length = descriptor["offset"], descriptor["bytes"]
+    require(type(start) is int and type(length) is int and 0 <= start <= len(pool)
+            and 0 <= length <= len(pool) - start, "fixture pool slice outside bounds")
+    result = pool[start:start + length]
+    require(byte_identity(result) == expected(descriptor), "fixture pool slice identity changed")
+    return result
+
+
+def stage_models(output, document):
+    pool = (ROOT / "fixtures/inference/mpt/tiny-inputs.bin").read_bytes()
+    require(byte_identity(pool) == expected(document["contract"]["source_pool"]), "original model pool changed")
+    paths = []
+    staged = {}
+    for index, model in enumerate(document["models"]):
+        folder = output / "models" / str(index)
+        for item in model["files"]:
+            source = item["source"]
+            require(source["path"] == "fixtures/inference/mpt/tiny-inputs.bin", "unexpected model input pool")
+            raw = section(pool, source)
+            require(byte_identity(raw) == item["identity"], "input model identity differs")
+            destination = safe(folder, item["file"])
+            staged[str(destination)] = create(destination, raw)
+        paths.append(safe(folder, model["file"]))
+    return paths, staged
+
+
+def compare_case(C, profile, folder, case, original, pool, code, stderr, defaults):
+    artifacts = C.artifact_set(folder) if folder.exists() else {}
+    if case["scope"] == "checked-model":
+        require(code == 1 and b"model load" in stderr and not artifacts, "incorrect checked model rejection: " + case["name"])
+        return {"cases": 1, "checked_model": 1, "checked_context": 0, "replay": 0,
+                "binary_files": 0, "binary_bytes": 0, "logit_words": 0, "embedding_words": 0}, artifacts
+    require(code == 0 and "reference.json" in artifacts, "native caller failed for " + case["name"] + ": " + str(code))
+    actual = checked_json(folder / "reference.json", artifacts["reference.json"])
+    if case["scope"] == "checked-context":
+        require(actual["schema"] == 1 and actual["name"] == case["name"] and actual["created"] is False and
+                actual["requested_parameters"] == case["request"]["params"] and actual["default_parameters"] == defaults and
+                actual["steps"] == [] and actual["nodes"] == [] and actual["trace_enabled"] == case["trace"] and
+                actual["trace_failed"] is False and case["required_error"] in actual.get("checked_error", "") and
+                set(artifacts) == {"reference.json"}, "incorrect checked context rejection: " + case["name"])
+        return {"cases": 1, "checked_model": 0, "checked_context": 1, "replay": 0,
+                "binary_files": 0, "binary_bytes": 0, "logit_words": 0, "embedding_words": 0}, artifacts
+    require(case["scope"] == "replay" and original["complete_request_observed"], "unreviewed native comparison")
+    require(actual == original["report"], "native C metadata/operation report differs: " + case["name"])
+    require(set(artifacts) == {"reference.json", *(item["name"] for item in original["files"])},
+            "native C artifact inventory differs: " + case["name"])
+    for item in original["files"]:
+        raw = safe(folder, item["name"]).read_bytes()
+        wanted = section(pool, item)
+        if raw != wanted:
+            first = next((i for i, (a, b) in enumerate(zip(raw, wanted)) if a != b), min(len(raw), len(wanted)))
+            raise RuntimeError("native exact bytes differ: " + case["name"] + "/" + item["name"] +
+                               " first_byte=" + str(first) + " actual=" + json.dumps(byte_identity(raw)) +
+                               " expected=" + json.dumps(expected(item)))
+    measured = C.measure(folder, artifacts)
+    require(measured == original["counts"], "native comparison counts differ")
+    return {"cases": 1, "checked_model": 0, "checked_context": 0, "replay": 1,
+            **{key: measured[key] for key in ("binary_files", "binary_bytes", "logit_words", "embedding_words")}}, artifacts
+
+
+def replay(C, S, launcher, args, library, output, document):
+    no_links(output)
+    output.mkdir(exist_ok=False)
+    report = {"schema": 1, "status": "running", "profile": args.profile, "started_utc": utc(), "cases": [],
+              "library": {"path": str(library), **identity(library)}, "driver": identity(Path(__file__))}
+    write(output / "report.json", report)
+    try:
+        paths, staged = stage_models(output, document)
+        for case in document["cases"]:
+            path = output / "requests" / (case["name"] + ".json")
+            staged[str(path)] = create(path, encoded(case["request"]))
+            require(staged[str(path)] == case["request_identity"], "recreated native request differs")
+        base = S.host_path(document["contract"]["oracle_base"])
+        executable = base / ("build-msvc/Release/gemma-native-oracle.exe" if args.profile == "msvc" else "build-gnu/gemma-native-oracle")
+        original_pins = {}
+        for name, wanted in document["contract"]["oracle_files"].items():
+            original_pins[str(base / name)] = check(base / name, wanted)
+        report["oracle"] = {"path": str(executable), **identity(executable)}
+        pool_descriptor = document["data"][args.profile]
+        pool = (ROOT / "fixtures/ffi/mpt-context" / pool_descriptor["path"]).read_bytes()
+        require(byte_identity(pool) == expected(pool_descriptor), "native expected pool differs")
+        references = document["profiles"][args.profile]
+        defaults = references[0]["report"]["default_parameters"]
+        totals = collections.Counter()
+        for number, (case, reference) in enumerate(zip(document["cases"], references, strict=True)):
+            require(reference["case"] == number, "native expected case order differs")
+            destination = output / "captures" / case["name"]
+            no_links(destination)
+            require(not destination.exists(), "fresh native case output required")
+            destination.parent.mkdir(exist_ok=True)
+            command = [str(executable), str(library), str(paths[case["model"]]),
+                       str(output / "requests" / (case["name"] + ".json")), str(destination),
+                       "trace" if case["trace"] else "plain"]
+            name = "case-" + str(number).zfill(3)
+            completion = C.process(S, launcher, args.profile, name, command, output)
+            completion["completion"] = identity(output / (name + "-completion.json"))
+            row = {"name": case["name"], "scope": case["scope"], "status": "checking", "completion": completion}
+            report["cases"].append(row)
+            write(output / "report.json", report)
+            counts, artifacts = compare_case(C, args.profile, destination, case, reference, pool, completion["exit_code"],
+                                             (output / (name + ".stderr.log")).read_bytes(), defaults)
+            row.update(status="passed", counts=counts, artifacts=artifacts)
+            totals.update(counts)
+            check(library, report["library"])
+            check(executable, report["oracle"])
+            check(paths[case["model"]], document["models"][case["model"]]["identity"])
+            check(output / "requests" / (case["name"] + ".json"), case["request_identity"])
+            write(output / "report.json", report)
+            print(json.dumps({"native": args.profile, "build": library.parent.name, "case": case["name"], "counts": counts}), flush=True)
+        require(dict(totals) == REPLAY_TOTALS, "native fixed replay census differs")
+        for path, wanted in {**staged, **original_pins}.items():
+            check(Path(path), wanted)
+        for row in report["cases"]:
+            require(C.artifact_set(output / "captures" / row["name"]) == row["artifacts"], "native output changed after comparison")
+            name = row["completion"]["name"]
+            for kind in ("stdout", "stderr"):
+                check(output / (name + "." + kind + ".log"), row["completion"][kind])
+            check(output / (name + "-completion.json"), row["completion"]["completion"])
+        check(library, report["library"])
+        check(Path(__file__), report["driver"])
+        report.update(status="passed", counts=dict(totals), finished_utc=utc())
+    except BaseException as error:
+        report.update(status="failed", error=repr(error), traceback=traceback.format_exc(), finished_utc=utc())
+    write(output / "report.json", report)
+    require(report["status"] == "passed", report.get("error", "native replay failed"))
+    return report
+
+
+def native(args):
+    C, S = support()
+    require(args.profile == ("msvc" if os.name == "nt" else "gnu"), "host/profile mismatch")
+    no_links(args.output)
+    args.output.mkdir(exist_ok=False)
+    report = {"schema": 1, "status": "running", "profile": args.profile, "started_utc": utc(),
+              "revision": args.revision, "driver": identity(Path(__file__)), "target": str(args.target),
+              "steps": [], "libraries": {}, "test_binaries": {}, "census": {}, "source_manifest": identity(args.manifest)}
+    write(args.output / "report.json", report)
+    try:
+        manifest = verify(S, args.manifest, exact_status=True)
+        document = fixtures()
+        launcher = C.module(C.LAUNCHER, C.LAUNCH_SHA, "mpt_owned_native_stages") if os.name == "nt" else None
+        parser = module(PARSER, PARSER_SHA, "mpt_strict_compiled_test_census")
+        exports = export_reader(S)
+        expected_exports, _, _ = exports.expected_exports()
+        require(len(expected_exports) == 310, "isolated baseline export census differs")
+        tool = Path("C:/Users/adyba/.rustup/toolchains/1.99.1-x86_64-pc-windows-msvc/bin") if os.name == "nt" else \
+               Path("/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin")
+        cargo = str(tool / ("cargo.exe" if os.name == "nt" else "cargo"))
+        for key in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER",
+                    "CARGO_BUILD_TARGET", "LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT"):
+            require(not os.environ.get(key), "unreviewed environment override: " + key)
+        require(not any(value and (key.startswith("CARGO_PROFILE_") or key.startswith("CARGO_TARGET_") and
+                    key.endswith(("_RUSTFLAGS", "_RUNNER", "_LINKER"))) for key, value in os.environ.items()),
+                "unreviewed profile/target override")
+        os.environ.update(CARGO_TARGET_DIR=str(args.target), CARGO_BUILD_JOBS="1", RUST_TEST_THREADS="1",
+                          RUSTC=str(tool / ("rustc.exe" if os.name == "nt" else "rustc")), PYTHONDONTWRITEBYTECODE="1")
+        os.environ["PATH"] = str(tool) + os.pathsep + (os.environ["PATH"] if os.name == "nt" else "/usr/bin:/bin")
+        if os.name != "nt":
+            import resource
+            resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+            os.environ.update(PATH=str(tool) + ":/usr/bin:/bin", CARGO_HOME="/home/tdamre/rust-llama-hf-converter-cargo-home")
+        no_links(args.target)
+        require(args.target == S.host_path(manifest["targets"][args.profile]) and not args.target.exists(),
+                "fresh tag-specific native target required")
+        args.target.mkdir(parents=True, exist_ok=False)
+        require(shutil.disk_usage(args.target).free >= 4 * 1024**3, "less than 4 GiB target headroom")
+        report["toolchain"] = {str(path): identity(path) for path in (Path(cargo), tool / ("rustc.exe" if os.name == "nt" else "rustc"))}
+        def run(name, command, timeout=STAGE_LIMIT):
+            result = stage(C, S, launcher, name, command, args.output, timeout)
+            report["steps"].append(result)
+            write(args.output / "report.json", report)
+            return tuple((args.output / (name + "." + kind + ".log")).read_text(encoding="utf8") for kind in ("stdout", "stderr"))
+        version, _ = run("rust-version", [os.environ["RUSTC"], "-Vv"], 60)
+        require("release: 1.99.1" in version, "qualified Rust compiler version differs")
+        report["rust_version"] = version
+        run("format", [cargo, "fmt", "--all", "--", "--check"], 180)
+        for mode in ("debug", "release"):
+            release = [] if mode == "debug" else ["--release"]
+            for label, package, target_name, target_flags, spec in test_specs():
+                name = mode + "-" + label
+                stdout, _ = run(name + "-build-tests", [cargo, "test", "--offline", "--locked", "-p", package,
+                    *target_flags, *release, "--no-run", "--message-format=json"])
+                binary, artifact = parser.choose_artifact(stdout, target_name, spec, ROOT, args.target, mode)
+                report["test_binaries"][name] = {"path": str(binary), **identity(binary), "cargo_artifact": artifact}
+                skips = [part for ignored in spec["ignored"] for part in ("--skip", ignored)]
+                all_text, _ = run(name + "-all-list", [str(binary), "--list"], 60)
+                ignored_text, _ = run(name + "-ignored-list", [str(binary), "--ignored", "--list"], 60)
+                active_text, _ = run(name + "-active-list", [str(binary), *skips, "--list"], 60)
+                census = parser.compiled_census(all_text, ignored_text, active_text, spec)
+                report["census"][name] = census
+                stdout, stderr = run(name + "-tests", [str(binary), *skips, "--nocapture", "--test-threads=1"])
+                counts = parser.require_census_suite(stdout, census, stderr)
+                report["steps"][-1]["test_counts"] = counts
+                check(binary, report["test_binaries"][name])
+                write(args.output / "report.json", report)
+            run(mode + "-ffi-build", [cargo, "build", "--offline", "--locked", "-p", "llama-ffi", *release])
+            library = args.target / mode / ("llama_ffi.dll" if os.name == "nt" else "libllama_ffi.so")
+            report["libraries"][mode] = {"path": str(library), **identity(library)}
+            if os.name == "nt":
+                observed_exports = exports.pe_exports(library)
+            else:
+                nm = Path("/usr/bin/nm").resolve(strict=True)
+                nm_pin = identity(nm)
+                stdout, _ = run(mode + "-exports", [str(nm), "-D", "--defined-only", str(library)], 60)
+                observed_exports = {line.split()[-1] for line in stdout.splitlines() if line.split()}
+                check(nm, nm_pin)
+                report["toolchain"][str(nm)] = nm_pin
+            require(observed_exports == expected_exports, "candidate export set differs: " +
+                    json.dumps({"missing": sorted(expected_exports - observed_exports), "extra": sorted(observed_exports - expected_exports)}))
+            export_path = args.output / (mode + "-exports.json")
+            report["libraries"][mode]["exports"] = create(export_path, encoded({"symbols": sorted(observed_exports), "count": len(observed_exports)}))
+            replay_report = replay(C, S, launcher, args, library, args.output / (mode + "-native"), document)
+            require(replay_report["counts"]["cases"] == 190, "complete native request set required")
+            report["libraries"][mode]["replay_report"] = identity(args.output / (mode + "-native/report.json"))
+            check(library, report["libraries"][mode])
+            write(args.output / "report.json", report)
+        run("clippy", [cargo, "clippy", "--offline", "--locked", "-p", "llama-ffi", "-p", "llama-inference",
+                       "-p", "llama-model-runtime", "--all-targets", "--", "-D", "warnings"])
+        verify(S, args.manifest, exact_status=True)
+        require(identity(args.manifest) == report["source_manifest"], "qualification manifest changed")
+        fixtures()
+        counts = {row["name"]: row["test_counts"] for row in report["steps"] if "test_counts" in row}
+        for mode in ("debug", "release"):
+            require(counts[mode + "-ffi-tests"]["passed"] >= 100 and counts[mode + "-mpt-inference-tests"]["passed"] == 5
+                    and counts[mode + "-model-runtime-tests"]["passed"] > 0, "relevant complete test suites missing")
+        for entry in [*report["test_binaries"].values(), *report["libraries"].values()]:
+            check(Path(entry["path"]), entry)
+        for path, wanted in report["toolchain"].items():
+            check(Path(path), wanted)
+        for step in report["steps"]:
+            for kind in ("stdout", "stderr"):
+                check(args.output / (step["name"] + "." + kind + ".log"), step[kind])
+            check(args.output / (step["name"] + "-completion.json"), step["completion"])
+        check(Path(__file__), report["driver"])
+        report.update(status="passed", test_counts=counts, source_unchanged=True, binaries_unchanged=True,
+                      counts={"native_requests": 380, "exact_replays": 308, "checked_boundaries": 72})
+    except BaseException as error:
+        report.update(status="failed", error=repr(error), traceback=traceback.format_exc())
+    finally:
+        report["finished_utc"] = utc()
+        write(args.output / "report.json", report)
+    return 0 if report["status"] == "passed" else 1
+
+
+def audit_native(C, S, profile, folder, manifest, revision, document, expected_target):
+    """Rebind the native receipt, complete test census and all exact captures."""
+    path = folder / "report.json"
+    pin = identity(path)
+    report = checked_json(path, pin)
+    require(report["status"] == "passed" and report["profile"] == profile and
+            report["revision"] == revision and report["source_manifest"] == identity(manifest) and
+            report["driver"] == identity(Path(__file__)) and report["source_unchanged"] is True and
+            report["binaries_unchanged"] is True and report["counts"] ==
+            {"native_requests": 380, "exact_replays": 308, "checked_boundaries": 72},
+            "native qualification receipt binding differs")
+    parser = module(PARSER, PARSER_SHA, "mpt_host_compiled_test_census")
+    wanted_exports, _, _ = export_reader(S).expected_exports()
+    target = S.host_path(expected_target)
+    require(S.host_path(report["target"]) == target, "native target binding differs")
+    logs, steps = {}, {}
+    for step in report["steps"]:
+        name = step["name"]
+        require(name not in logs and step["status"] == "passed" and step["exit_code"] == 0 and
+                step["timed_out"] is False and (profile != "msvc" or step["cleanup_ok"] is True),
+                "duplicate or failed native build/test stage")
+        pair = []
+        for kind in ("stdout", "stderr"):
+            log = folder / (name + "." + kind + ".log")
+            check(log, step[kind])
+            pair.append(log.read_text(encoding="utf8"))
+        check(folder / (name + "-completion.json"), step["completion"])
+        logs[name], steps[name] = pair, step
+    schedule = ["rust-version", "format"]
+    require(logs["rust-version"][0] == report["rust_version"] and "release: 1.99.1" in report["rust_version"],
+            "native compiler report binding differs")
+    suite_counts, replay_counts = {}, collections.Counter()
+    binary_names = set()
+    for mode in ("debug", "release"):
+        for label, _, target_name, _, spec in test_specs():
+            name = mode + "-" + label
+            binary_names.add(name)
+            schedule.extend(name + suffix for suffix in ("-build-tests", "-all-list", "-ignored-list", "-active-list", "-tests"))
+            census = parser.compiled_census(logs[name + "-all-list"][0], logs[name + "-ignored-list"][0],
+                                            logs[name + "-active-list"][0], spec)
+            require(census == report["census"][name], "native compiled census differs")
+            counts = parser.require_census_suite(logs[name + "-tests"][0], census, logs[name + "-tests"][1])
+            require(counts == steps[name + "-tests"]["test_counts"], "native exact test counts differ")
+            suite_counts[name + "-tests"] = counts
+            entry = report["test_binaries"][name]
+            messages = [json.loads(line) for line in logs[name + "-build-tests"][0].splitlines() if line.strip()]
+            candidates = [item for item in messages if item.get("reason") == "compiler-artifact" and
+                          item.get("target", {}).get("name") == target_name and
+                          spec["kind"] in item.get("target", {}).get("kind", []) and
+                          item.get("profile", {}).get("test") is True and item.get("executable")]
+            require([item.get("success") for item in messages if item.get("reason") == "build-finished"] == [True]
+                    and candidates == [entry["cargo_artifact"]], "native Cargo artifact selection differs")
+            artifact = candidates[0]
+            executable = S.host_path(entry["path"])
+            require(executable == S.host_path(artifact["executable"]) and executable.parent == target / mode / "deps"
+                    and S.host_path(artifact["target"]["src_path"]) == ROOT / spec["source"] and
+                    str(artifact["profile"].get("opt_level")) == ("3" if mode == "release" else "0"),
+                    "native test artifact path/profile differs")
+            check(executable, entry)
+        schedule.append(mode + "-ffi-build")
+        if profile == "gnu":
+            schedule.append(mode + "-exports")
+        library = report["libraries"][mode]
+        require(S.host_path(library["path"]) == target / mode / ("llama_ffi.dll" if profile == "msvc" else "libllama_ffi.so"),
+                "native library path binding differs")
+        check(S.host_path(library["path"]), library)
+        export_path = folder / (mode + "-exports.json")
+        check(export_path, library["exports"])
+        require(checked_json(export_path, library["exports"]) == {"symbols": sorted(wanted_exports), "count": 310}, "native full export inventory differs")
+        if profile == "gnu":
+            require({line.split()[-1] for line in logs[mode + "-exports"][0].splitlines() if line.split()} == wanted_exports,
+                    "native GNU symbol output differs")
+        else:
+            require(export_reader(S).pe_exports(S.host_path(library["path"])) == wanted_exports, "native MSVC symbols differ")
+        output = folder / (mode + "-native")
+        check(output / "report.json", library["replay_report"])
+        replay_report = checked_json(output / "report.json", library["replay_report"])
+        require(replay_report["status"] == "passed" and replay_report["profile"] == profile and
+                replay_report["counts"] == REPLAY_TOTALS and replay_report["driver"] == report["driver"] and
+                replay_report["library"] == {"path": library["path"], **expected(library)} and
+                len(replay_report["cases"]) == 190, "native replay report binding differs")
+        oracle_base = S.host_path(document["contract"]["oracle_base"])
+        oracle_name = "build-msvc/Release/gemma-native-oracle.exe" if profile == "msvc" else "build-gnu/gemma-native-oracle"
+        require(S.host_path(replay_report["oracle"]["path"]) == oracle_base / oracle_name and
+                expected(replay_report["oracle"]) == document["contract"]["oracle_files"][oracle_name],
+                "unchanged original caller binding differs")
+        for name, wanted in document["contract"]["oracle_files"].items():
+            check(oracle_base / name, wanted)
+        pool = (ROOT / "fixtures/ffi/mpt-context" / document["data"][profile]["path"]).read_bytes()
+        require(byte_identity(pool) == expected(document["data"][profile]), "original comparison pool changed")
+        defaults = document["profiles"][profile][0]["report"]["default_parameters"]
+        observed_counts = collections.Counter()
+        for number, (case, original, row) in enumerate(zip(document["cases"], document["profiles"][profile], replay_report["cases"], strict=True)):
+            require(original["case"] == number and row["name"] == case["name"] and row["scope"] == case["scope"] and
+                    row["status"] == "passed", "native replay ordered case binding differs")
+            completion = row["completion"]
+            name = "case-" + str(number).zfill(3)
+            require(completion["name"] == name and completion["timed_out"] is False and
+                    (profile != "msvc" or completion["cleanup_ok"] is True), "native caller completion differs")
+            for kind in ("stdout", "stderr"):
+                check(output / (name + "." + kind + ".log"), completion[kind])
+            check(output / (name + "-completion.json"), completion["completion"])
+            model = document["models"][case["model"]]
+            check(safe(output / "models" / str(case["model"]), model["file"]), model["identity"])
+            check(output / "requests" / (case["name"] + ".json"), case["request_identity"])
+            counts, artifacts = compare_case(C, profile, output / "captures" / case["name"], case, original, pool,
+                                             completion["exit_code"], (output / (name + ".stderr.log")).read_bytes(), defaults)
+            require(counts == row["counts"] and artifacts == row["artifacts"], "native checked capture identity/count differs")
+            observed_counts.update(counts)
+        require(dict(observed_counts) == REPLAY_TOTALS, "host checked replay census differs")
+        replay_counts.update(observed_counts)
+        check(output / "report.json", library["replay_report"])
+    schedule.append("clippy")
+    require(list(logs) == schedule and set(report["test_binaries"]) == binary_names and
+            set(report["census"]) == binary_names and set(report["libraries"]) == {"debug", "release"} and
+            suite_counts == report["test_counts"], "complete native build/test schedule differs")
+    check(path, pin)
+    return {"report": pin, "passed_tests": sum(item["passed"] for item in suite_counts.values()),
+            "host_rechecked_capture_counts": dict(replay_counts)}
+
+
+def controller(args):
+    require(os.name == "nt", "Windows qualification controller required")
+    C, S = support()
+    no_links(args.output)
+    require(args.output.parent == HERE and not args.output.exists() and
+            re.fullmatch("[a-z0-9][a-z0-9_-]{0,47}", args.output.name), "fresh owned external qualification tag required")
+    args.output.mkdir()
+    report = {"schema": 1, "status": "running", "started_utc": utc(), "profiles": {}, "driver": identity(Path(__file__))}
+    write(args.output / "report.json", report)
+    try:
+        require(git(S, "rev-parse", "HEAD").decode().strip() == args.revision, "candidate base revision differs")
+        require(args.admission is not None and re.fullmatch("[0-9a-f]{64}", args.admission_sha256 or ""),
+                "reviewed source admission receipt and hash required")
+        admission_pin = identity(args.admission)
+        require(admission_pin["sha256"] == args.admission_sha256, "source admission receipt changed")
+        admission = checked_json(args.admission, admission_pin)
+        allowed = OWNED | {"fixtures/ffi/mpt-context/" + name for name in FIXTURE_NAMES}
+        require(admission["status"] == "passed" and admission["base"] == "74cc3335747f5780daa9b4fa9134422e2131a572" and
+                admission["revision"] == args.revision and admission["branch"] == "work/mpt-native-20261115" and
+                admission["compiler_or_native_execution"] is False and set(admission["files"]) == allowed,
+                "isolated source admission scope differs")
+        for name, wanted in {**admission["source_after"], **admission["files"]}.items():
+            check(safe(ROOT, name), wanted)
+        require(git(S, "status", "--porcelain=v1", "--untracked-files=all").decode() == admission["worktree_status"] and
+                not git(S, "diff", "--name-only").strip() and not git(S, "ls-files", "-u").strip(),
+                "source state changed after reviewed admission")
+        staged = set(filter(None, git(S, "diff", "--cached", "--name-only", "-z").decode().split("\0")))
+        require(staged == allowed, "exact scoped source/fixture staging differs")
+        document = {"revision": args.revision, "files": selected(S),
+                    "status": git(S, "status", "--porcelain=v1", "--untracked-files=all").decode(),
+                    "drivers": {str(path): identity(path) for path in (Path(__file__), CAPTURE, C.GUARD, C.LAUNCHER, PARSER, EXPORT_READER)}}
+        document["admission"] = {"path": str(args.admission), **admission_pin}
+        document["drivers"][str(args.admission)] = admission_pin
+        document["drivers"][str(HERE / "admit-mpt-native-v2.py")] = check(HERE / "admit-mpt-native-v2.py", admission["driver"])
+        document["targets"] = {
+            "msvc": str(HERE / ("target-" + args.output.name + "-msvc")),
+            "gnu": "/home/tdamre/.cache/rust-llama-mpt-native-20261115-" + args.output.name + "-gnu",
+        }
+        for target in document["targets"].values():
+            no_links(S.host_path(target))
+            require(not S.host_path(target).exists(), "fresh candidate build target required")
+        manifest = args.output / "source-manifest.json"
+        create(manifest, encoded(document))
+        report["source_manifest"] = identity(manifest)
+        verify(S, manifest, exact_status=True)
+        reference = fixtures()
+        report["original_before"] = S.baseline(ROOT)
+        original_pins = {str(path): identity(path) for path in (
+            HERE / "original-v2/report.json", HERE / "original-v2/inputs.json", HERE / "original-v2/msvc/report.json",
+            HERE / "original-v2/gnu/report.json", HERE / "imported-fixture-v1/receipt.json")}
+        report["capture_pins"] = original_pins
+        launcher = C.module(C.LAUNCHER, C.LAUNCH_SHA, "mpt_owned_qualification_controller")
+        for profile in ("msvc", "gnu"):
+            target = document["targets"][profile]
+            native_path = (lambda value: str(value)) if profile == "msvc" else S.linux
+            command = [sys.executable if profile == "msvc" else "/usr/bin/python3", "-B", native_path(__file__),
+                "--native", "--profile", profile, "--output", native_path(args.output / profile),
+                "--target", str(target), "--manifest", native_path(manifest), "--revision", args.revision]
+            guest = None if profile == "msvc" else {"controller": S.linux(C.LAUNCHER), "cwd": S.linux(HERE), "output": S.linux(args.output)}
+            completion = launcher.run_owned(profile, command, str(HERE), args.output, PROFILE_LIMIT, guest=guest)
+            report["profiles"][profile] = completion
+            write(args.output / "report.json", report)
+            require(completion["status"] == "passed" and completion["cleanup_ok"] and completion["exit_code"] == 0
+                    and not completion["timed_out"], "native MPT qualification incomplete: " + profile)
+            report["profiles"][profile].update(audit_native(C, S, profile, args.output / profile, manifest, args.revision, reference, target))
+            write(args.output / "report.json", report)
+        verify(S, manifest, exact_status=True)
+        check(manifest, report["source_manifest"])
+        fixtures()
+        for path, wanted in original_pins.items():
+            check(Path(path), wanted)
+        report["original_after"] = S.baseline(ROOT)
+        require(report["original_after"] == report["original_before"], "frozen original source/dependencies changed")
+        check(Path(__file__), report["driver"])
+        report.update(status="passed", counts={"profiles": 2, "builds": 4, "native_requests": 760,
+                                               "exact_replays": 616, "checked_boundaries": 144})
+    except BaseException as error:
+        report.update(status="failed", error=repr(error), traceback=traceback.format_exc())
+    finally:
+        report["finished_utc"] = utc()
+        write(args.output / "report.json", report)
+        print(json.dumps({"status": report["status"], "output": str(args.output), "error": report.get("error")}), flush=True)
+    return 0 if report["status"] == "passed" else 1
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--native", action="store_true")
+    parser.add_argument("--profile", choices=("msvc", "gnu"))
+    parser.add_argument("--revision", required=True)
+    parser.add_argument("--admission", type=Path)
+    parser.add_argument("--admission-sha256")
+    for name in ("output", "target", "manifest"):
+        parser.add_argument("--" + name, type=Path, required=name == "output")
+    args = parser.parse_args()
+    require(not sys.flags.optimize and re.fullmatch("[0-9a-f]{40}", args.revision), "unoptimized driver and full revision required")
+    return native(args) if args.native else controller(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

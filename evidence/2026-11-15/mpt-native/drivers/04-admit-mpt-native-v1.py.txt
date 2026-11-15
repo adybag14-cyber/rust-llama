@@ -1,0 +1,246 @@
+"""Install only the reviewed isolated MPT source and original fixture, then format it."""
+from pathlib import Path, PurePosixPath
+import argparse
+import base64
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import traceback
+
+sys.dont_write_bytecode = True
+HERE = Path(__file__).resolve().parent
+ROOT = Path("C:/Users/adyba/rust-llama-worktrees/mpt-native-20261115")
+GIT = Path("C:/Program Files/Git/cmd/git.EXE")
+BASE = "74cc3335747f5780daa9b4fa9134422e2131a572"
+BRANCH = "work/mpt-native-20261115"
+OWNED = {
+    "crates/model-runtime/src/mpt.rs", "crates/model-runtime/src/context/native_model.rs",
+    "crates/model-runtime/src/context/native_decode.rs", "crates/model-runtime/src/context/native.rs",
+    "crates/ffi/src/model.rs", "crates/ffi/src/lib.rs", "crates/ffi/src/mpt_context_reference_tests.rs",
+}
+FIXTURE_NAMES = {"reference.json", "data-msvc.bin", "data-gnu.bin", "fixture-manifest.tsv"}
+BEFORE = {
+    "crates/model-runtime/src/mpt.rs": "7ff4e493fee998fb469a30d1d8f726582bac490e6537b08f893e87e0c371148c",
+    "crates/model-runtime/src/context/native_model.rs": "feae3f69a15f4ebe89d8b6aec1646eb4c4dbcee504f596c60660309ebe66a8ca",
+    "crates/model-runtime/src/context/native_decode.rs": "dca00efd519b2c26ecb96eb5c19f6155bca9b2df90e5f5e62492d9ebf389547f",
+    "crates/model-runtime/src/context/native.rs": "beb37046fc3832d7a78f9d6734661a32438033dabeff41c765d4b56d43178f90",
+    "crates/ffi/src/model.rs": "be232947421902d34a938a8a5a0a1a00195beafdf796364b90f1304fdda96b32",
+    "crates/ffi/src/lib.rs": "248cf5e373f6e5e580eb60e9fb5ba75d9f74e9483e7bbe9037c3780cce78315e",
+    "crates/ffi/src/mpt_context_reference_tests.rs": "missing",
+}
+
+
+def need(value, label):
+    if not value:
+        raise RuntimeError(label)
+
+
+def no_links(path):
+    need(path.is_absolute(), "absolute path required")
+    for part in (path, *path.parents):
+        need(not part.is_symlink() and not getattr(part, "is_junction", lambda: False)(), "linked path rejected: " + str(part))
+
+
+def identity(path):
+    no_links(path)
+    need(path.is_file(), "regular file required: " + str(path))
+    digest, length = hashlib.sha256(), 0
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+            length += len(block)
+    return {"bytes": length, "sha256": digest.hexdigest()}
+
+
+def raw_identity(raw):
+    return {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+
+
+def check(path, expected):
+    result = identity(path)
+    need(result == {key: expected[key] for key in ("bytes", "sha256")}, "identity changed: " + str(path))
+    return result
+
+
+def safe(name):
+    relative = PurePosixPath(name)
+    need(name and not relative.is_absolute() and "\\" not in name and ":" not in name and
+         all(part not in (".", "..") for part in relative.parts), "unsafe relative path")
+    path = ROOT.joinpath(*relative.parts)
+    no_links(path)
+    return path
+
+
+def encoded(value):
+    return (json.dumps(value, indent=2, sort_keys=True) + "\n").encode()
+
+
+def create(path, raw):
+    no_links(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    no_links(path)
+    with path.open("xb") as destination:
+        destination.write(raw)
+    return check(path, raw_identity(raw))
+
+
+def inventory(folder):
+    no_links(folder)
+    files = {}
+    for current, directories, names in os.walk(folder, followlinks=False):
+        for name in directories:
+            no_links(Path(current) / name)
+        for name in names:
+            path = Path(current) / name
+            files[path.relative_to(folder).as_posix()] = identity(path)
+    return files
+
+
+def git(*arguments):
+    result = subprocess.run([str(GIT), "--no-optional-locks", "-C", str(ROOT), *arguments],
+                            cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120, check=True)
+    return result.stdout
+
+
+def names(*arguments):
+    return set(filter(None, git(*arguments, "-z").decode().split("\0")))
+
+
+def source_snapshot():
+    selected = names("ls-files", "--cached", "--others", "--exclude-standard")
+    return {name: identity(safe(name)) for name in sorted(selected) if name.endswith((".rs", ".toml")) or
+            name in {"Cargo.lock", "AGENTS.md", "docs/plan.md", ".gitattributes", ".github/workflows/ci.yml"}
+            or name.startswith(".cargo/")}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--revision", required=True)
+    parser.add_argument("--bundle-sha256", required=True)
+    parser.add_argument("--import-sha256", required=True)
+    parser.add_argument("--tag", required=True)
+    args = parser.parse_args()
+    need(os.name == "nt" and not sys.flags.optimize, "unoptimized Windows admission required")
+    need(re.fullmatch("[0-9a-f]{40}", args.revision) and re.fullmatch("[0-9a-f]{64}", args.bundle_sha256)
+         and re.fullmatch("[0-9a-f]{64}", args.import_sha256) and re.fullmatch("[a-z0-9][a-z0-9_-]{0,47}", args.tag),
+         "exact revision, hashes and safe tag required")
+    output = HERE / args.tag
+    no_links(output)
+    output.mkdir(exist_ok=False)
+    report = {"schema": 1, "status": "running", "base": BASE, "revision": args.revision, "branch": BRANCH,
+              "driver": identity(Path(__file__)), "compiler_or_native_execution": False}
+    receipt = output / "receipt.json"
+    previous = None
+
+    def save():
+        nonlocal previous
+        no_links(receipt)
+        if previous is None:
+            need(not receipt.exists(), "fresh admission receipt required")
+        else:
+            check(receipt, previous)
+        pending = output / "receipt.pending.json"
+        create(pending, encoded(report))
+        os.replace(pending, receipt)
+        previous = identity(receipt)
+
+    save()
+    try:
+        report["git"] = identity(GIT)
+        need(git("rev-parse", "HEAD").decode().strip() == args.revision and
+             git("branch", "--show-current").decode().strip() == BRANCH, "isolated revision/branch differs")
+        git("merge-base", "--is-ancestor", BASE, args.revision)
+        need(not git("status", "--porcelain=v1", "--untracked-files=all").strip(), "clean qualified dependency checkout required")
+        before = source_snapshot()
+        bundle_path = HERE / "mpt-candidate-source-v1.json"
+        report["bundle"] = identity(bundle_path)
+        need(report["bundle"]["sha256"] == args.bundle_sha256 and report["bundle"]["bytes"] <= 1024 * 1024, "reviewed source bundle differs")
+        bundle_raw = bundle_path.read_bytes()
+        need(raw_identity(bundle_raw) == report["bundle"], "source bundle changed during read")
+        bundle = json.loads(bundle_raw)
+        need(bundle["base"] == BASE and set(bundle["files"]) == OWNED, "source bundle ownership differs")
+        raw_sources = {}
+        for name, entry in bundle["files"].items():
+            path = safe(name)
+            need(entry["before_sha256"] == BEFORE[name], "reviewed source predecessor differs")
+            need((not path.exists()) if BEFORE[name] == "missing" else identity(path)["sha256"] == BEFORE[name],
+                 "newer source detected: " + name)
+            raw = base64.b64decode(entry["base64"], validate=True)
+            need(raw_identity(raw) == entry["after"] and 0 < len(raw) < 256 * 1024 and b"IMPORT_REFERENCE_SHA256" not in raw,
+                 "source bytes or final reference pin missing")
+            raw.decode("utf8")
+            raw_sources[name] = raw
+        imported_path = HERE / "imported-fixture-v1/receipt.json"
+        report["import"] = identity(imported_path)
+        need(report["import"]["sha256"] == args.import_sha256, "reviewed original-only import changed")
+        import_raw = imported_path.read_bytes()
+        need(raw_identity(import_raw) == report["import"], "original import receipt changed during read")
+        imported = json.loads(import_raw)
+        need(imported["status"] == "passed" and imported["original_status"] == "passed" and
+             imported["product_or_native_execution"] is False and imported["repository_modified"] is False and
+             set(imported["files"]) == FIXTURE_NAMES, "complete independent fixture import required")
+        origin = HERE / "imported-fixture-v1/fixture"
+        need(inventory(origin) == imported["files"], "original-only fixture inventory changed")
+        fixture = ROOT / "fixtures/ffi/mpt-context"
+        no_links(fixture)
+        need(not fixture.exists(), "existing MPT fixture cannot be overwritten")
+        # Mutations begin only after the complete clean-tree/source/fixture preflight.
+        fixture.mkdir()
+        for name in sorted(FIXTURE_NAMES):
+            raw = (origin / name).read_bytes()
+            need(raw_identity(raw) == imported["files"][name], "fixture changed during read")
+            create(fixture / name, raw)
+        for name, raw in raw_sources.items():
+            path = safe(name)
+            need((not path.exists()) if BEFORE[name] == "missing" else identity(path)["sha256"] == BEFORE[name],
+                 "source changed immediately before write")
+            pending = path.with_name(path.name + ".mpt-candidate-pending")
+            create(pending, raw)
+            no_links(path)
+            need((not path.exists()) if BEFORE[name] == "missing" else identity(path)["sha256"] == BEFORE[name],
+                 "source changed before atomic replacement")
+            os.replace(pending, path)
+            check(path, bundle["files"][name]["after"])
+        report["unformatted_source"] = {name: identity(safe(name)) for name in sorted(OWNED)}
+        formatter = Path("C:/Users/adyba/.rustup/toolchains/1.99.1-x86_64-pc-windows-msvc/bin/rustfmt.exe")
+        report["formatter"] = {"path": str(formatter), **identity(formatter)}
+        with (output / "format.stdout.log").open("xb") as stdout, (output / "format.stderr.log").open("xb") as stderr:
+            result = subprocess.run([str(formatter), "--edition", "2024", "--config", "skip_children=true",
+                                     *[str(safe(name)) for name in sorted(OWNED)]], cwd=ROOT,
+                                    stdout=stdout, stderr=stderr, timeout=180, check=True)
+        report["format"] = {"exit_code": result.returncode, "stdout": identity(output / "format.stdout.log"),
+                            "stderr": identity(output / "format.stderr.log")}
+        after = source_snapshot()
+        need(set(after) == set(before) | OWNED and all(after[name] == wanted for name, wanted in before.items() if name not in OWNED),
+             "unowned product source changed during admission")
+        allowed = OWNED | {"fixtures/ffi/mpt-context/" + name for name in FIXTURE_NAMES}
+        changed = names("diff", "--name-only", "HEAD") | names("ls-files", "--others", "--exclude-standard")
+        need(changed == allowed, "exact 11 owned source/fixture paths required")
+        need(inventory(origin) == inventory(fixture) == imported["files"], "fixture copy changed")
+        check(bundle_path, report["bundle"])
+        check(imported_path, report["import"])
+        check(formatter, report["formatter"])
+        check(GIT, report["git"])
+        check(Path(__file__), report["driver"])
+        need(git("rev-parse", "HEAD").decode().strip() == args.revision and
+             git("branch", "--show-current").decode().strip() == BRANCH, "revision moved during admission")
+        git("-c", "core.whitespace=cr-at-eol", "diff", "--check", "HEAD")
+        git("add", "--", *sorted(allowed))
+        need(names("diff", "--cached", "--name-only") == allowed, "unexpected staged source/fixture paths")
+        need(source_snapshot() == after and inventory(origin) == inventory(fixture) == imported["files"],
+             "product source/fixture changed after staging")
+        report.update(status="passed", files={name: identity(safe(name)) for name in sorted(allowed)},
+                      source_before=before, source_after=after,
+                      worktree_status=git("status", "--porcelain=v1", "--untracked-files=all").decode())
+    except BaseException as error:
+        report.update(status="failed", error=repr(error), traceback=traceback.format_exc())
+    save()
+    print(json.dumps({"status": report["status"], "receipt": str(receipt), "error": report.get("error")}), flush=True)
+    return 0 if report["status"] == "passed" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

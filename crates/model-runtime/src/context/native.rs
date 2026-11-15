@@ -284,6 +284,7 @@ impl NativeContext {
             return Err(Error::InvalidConfig("invalid native context limits".into()));
         }
         let model_view = NativeModel::new(model.as_ref())?;
+        model_view.validate_reservation(options.microbatch_tokens, options.maximum_sequences)?;
         let rounded = options
             .context_tokens
             .checked_add(255)
@@ -791,6 +792,16 @@ impl NativeContext {
         self.pending_copies.clear();
         let model = NativeModel::new(self.model.as_ref())?;
         let config = model.config();
+        if !config.rotary {
+            // MPT shifts cache positions but has no rotary key update. Learned
+            // position embeddings already incorporated in keys stay unchanged.
+            for stream in &mut self.streams {
+                for cell in &mut stream.cells {
+                    cell.shift = 0;
+                }
+            }
+            return Ok(());
+        }
         let head_dim = config.head_dim;
         let theta_scale = config.rope_base.powf(-2.0 / head_dim as f32);
         for stream in &mut self.streams {

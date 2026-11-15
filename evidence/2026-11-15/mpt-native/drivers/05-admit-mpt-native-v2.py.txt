@@ -1,0 +1,186 @@
+"""Admit the one stale MPT integration assertion correction after retained v1.
+
+Only the already reviewed inference test is changed. Original expectation bytes,
+runtime implementation, the failed qualification and all old helpers stay fixed.
+"""
+from pathlib import Path
+import argparse
+import base64
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import traceback
+import types
+
+sys.dont_write_bytecode = True
+HERE = Path(__file__).absolute().parent
+ROOT = Path("C:/Users/adyba/rust-llama-worktrees/mpt-native-20261115")
+REVISION = "3285ca4ab4b2a258fcc85bd74162d0a34c5305f4"
+ADMIT_SHA = "ba7a2db6ed5a78fdc9df2ce778d6d5625fa5480dcd9e2a340710892725ca36a0"
+QUALIFIER_SHA = "db1d1d0a7fdb480cb9673a5b03da1c211fcfbdc33a4d5d94d9340cd2f22c8db2"
+PRIOR_PIN = {"bytes": 161639, "sha256": "4471d17ee7dd1489bffb3772fdbc3eff2798e321f493b0e2611596e1a5a2e96f"}
+FAILED_PIN = {"bytes": 14111, "sha256": "186e8a52847abe979208775491f4cae59eb0daa0ca5529c9aba3471ac004317a"}
+FAILURE_LOG_PIN = {"bytes": 716, "sha256": "6b52d97b15c8e558e53daf3bc2e9baa58d3c589c664e72d6208a06e37023b505"}
+BUNDLE_PIN = {"bytes": 49207, "sha256": "cbbc7961c7e710263cf0962bb72a8fd72a1d88c28aa84da60990417b79413638"}
+TEST = "crates/inference/tests/mpt.rs"
+TEST_BEFORE = {"bytes": 36489, "sha256": "520ae1374cad977728befaaba9073d391d98f04edfbfbdf7ba4adc8cf8826eee"}
+TEST_AFTER = {"bytes": 36509, "sha256": "4f10db813eb51e6865a28dbb0e69bfc98dfd97e6c15b43ede29e734c516076f9"}
+
+
+def need(value, message):
+    if not value:
+        raise RuntimeError(message)
+
+
+def raw_identity(raw):
+    return {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+
+
+def module(path, digest, name):
+    for part in (path, *path.parents):
+        need(not part.is_symlink() and not getattr(part, "is_junction", lambda: False)(), "linked helper")
+    raw = path.read_bytes()
+    need(raw_identity(raw)["sha256"] == digest and len(raw) < 1024 ** 2, "reviewed helper changed")
+    result = types.ModuleType(name)
+    result.__file__ = str(path)
+    sys.modules[name] = result
+    exec(compile(raw, str(path), "exec", dont_inherit=True), result.__dict__)
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--tag", required=True)
+    args = parser.parse_args()
+    need(os.name == "nt" and not sys.flags.optimize and re.fullmatch("[a-z0-9][a-z0-9_-]{0,47}", args.tag),
+         "native unoptimized Windows and safe fresh tag required")
+    A = module(HERE / "admit-mpt-native-v1.py", ADMIT_SHA, "mpt_first_source_admission")
+    Q = module(HERE / "qualify-mpt-native-v1.py", QUALIFIER_SHA, "mpt_failed_source_guard")
+    C, S = Q.support()
+    need(A.ROOT == Q.ROOT == ROOT and A.HERE == Q.HERE == HERE, "isolated helper location differs")
+    output = HERE / args.tag
+    A.no_links(output)
+    output.mkdir(exist_ok=False)
+    report = {"schema": 2, "status": "running", "base": A.BASE, "revision": REVISION,
+              "branch": A.BRANCH, "driver": A.identity(Path(__file__).absolute()),
+              "compiler_or_native_execution": False, "changed_scope": [TEST],
+              "numeric_expectations_changed": False, "runtime_source_changed": False}
+    receipt, previous = output / "receipt.json", None
+
+    def save():
+        nonlocal previous
+        A.no_links(receipt)
+        if previous is None:
+            need(not receipt.exists(), "fresh revision receipt required")
+        else:
+            A.check(receipt, previous)
+        pending = output / "receipt.pending.json"
+        A.create(pending, A.encoded(report))
+        os.replace(pending, receipt)
+        previous = A.identity(receipt)
+
+    save()
+    try:
+        original_receipt = HERE / "source-admission-v1/receipt.json"
+        prior = Q.checked_json(original_receipt, PRIOR_PIN)
+        failed_path = HERE / "qualification-v1/report.json"
+        failed = Q.checked_json(failed_path, FAILED_PIN)
+        failure_log = HERE / "qualification-v1/msvc/debug-mpt-inference-tests.stderr.log"
+        A.check(failure_log, FAILURE_LOG_PIN)
+        need(prior["status"] == "passed" and prior["revision"] == REVISION and prior["branch"] == A.BRANCH
+             and prior["driver"]["sha256"] == ADMIT_SHA and
+             failed["status"] == "failed" and failed["driver"]["sha256"] == QUALIFIER_SHA and
+             failed["error"] == "RuntimeError('native MPT qualification incomplete: msvc')" and
+             set(failed["profiles"]) == {"msvc"}, "exact retained first qualification required")
+        completion = failed["profiles"]["msvc"]
+        need(completion["status"] == "failed" and completion["exit_code"] == 1
+             and completion["cleanup_ok"] is True and completion["timed_out"] is False,
+             "failed qualifier has not cleanly released owned processes")
+        manifest_path = HERE / "qualification-v1/source-manifest.json"
+        A.check(manifest_path, failed["source_manifest"])
+        Q.verify(S, manifest_path, exact_status=True)
+        Q.fixtures()
+        need(S.baseline(ROOT) == failed["original_before"], "original source/dependencies changed after failed attempt")
+        need(A.git("rev-parse", "HEAD").decode().strip() == REVISION and
+             A.git("branch", "--show-current").decode().strip() == A.BRANCH and
+             A.git("status", "--porcelain=v1", "--untracked-files=all").decode() == prior["worktree_status"] and
+             not A.git("diff", "--name-only").strip() and not A.git("ls-files", "-u").strip(),
+             "existing admitted source state changed")
+        need(len(prior["files"]) == 11, "first admission exact scope differs")
+        for name, wanted in prior["files"].items():
+            A.check(A.safe(name), wanted)
+        before = A.source_snapshot()
+        need(before == prior["source_after"], "unowned source or prior admitted source changed")
+        path = A.safe(TEST)
+        A.check(path, TEST_BEFORE)
+        bundle_path = HERE / "mpt-inference-test-fix-v2.json"
+        bundle = Q.checked_json(bundle_path, BUNDLE_PIN)
+        need(bundle["schema"] == 1 and bundle["revision"] == REVISION and bundle["path"] == TEST and
+             bundle["before"] == TEST_BEFORE and bundle["after"] == TEST_AFTER, "reviewed test correction differs")
+        raw = base64.b64decode(bundle["base64"], validate=True)
+        need(raw_identity(raw) == TEST_AFTER, "reviewed test correction bytes differ")
+        raw.decode("utf8")
+        fixed = {str(original_receipt): PRIOR_PIN, str(failed_path): FAILED_PIN,
+                 str(failure_log): FAILURE_LOG_PIN, str(manifest_path): failed["source_manifest"],
+                 str(bundle_path): BUNDLE_PIN, str(HERE / "admit-mpt-native-v1.py"): prior["driver"],
+                 str(HERE / "qualify-mpt-native-v1.py"): failed["driver"],
+                 str(Path(__file__).absolute()): report["driver"]}
+        report["previous_admission"] = {"path": str(original_receipt), **PRIOR_PIN}
+        report["retained_failure"] = {"path": str(failed_path), **FAILED_PIN}
+        report["fix_bundle"] = {"path": str(bundle_path), **BUNDLE_PIN}
+        report["retained_inputs"] = fixed
+        report["git"] = prior["git"]
+        A.check(A.GIT, prior["git"])
+        pending = path.with_name(path.name + ".mpt-v2-pending")
+        A.create(pending, raw)
+        A.check(path, TEST_BEFORE)
+        os.replace(pending, path)
+        A.check(path, TEST_AFTER)
+        formatter = Path(prior["formatter"]["path"])
+        A.check(formatter, prior["formatter"])
+        with (output / "format.stdout.log").open("xb") as stdout, (output / "format.stderr.log").open("xb") as stderr:
+            result = subprocess.run([str(formatter), "--edition", "2024", "--config", "skip_children=true", str(path)],
+                                    cwd=ROOT, stdout=stdout, stderr=stderr, timeout=180, check=True)
+        report["formatter"] = prior["formatter"]
+        report["format"] = {"exit_code": result.returncode,
+                            "stdout": A.identity(output / "format.stdout.log"),
+                            "stderr": A.identity(output / "format.stderr.log")}
+        after = A.source_snapshot()
+        need(set(after) == set(before) and all(after[name] == wanted for name, wanted in before.items() if name != TEST),
+             "source correction changed other product files")
+        for name, wanted in prior["files"].items():
+            A.check(A.safe(name), wanted)
+        files = {**prior["files"], TEST: A.identity(path)}
+        allowed = set(files)
+        need(len(allowed) == 12 and A.names("diff", "--name-only", "HEAD") | A.names("ls-files", "--others", "--exclude-standard") == allowed,
+             "exact twelve-path candidate delta required")
+        A.git("-c", "core.whitespace=cr-at-eol", "diff", "--check", "HEAD")
+        A.git("add", "--", TEST)
+        need(A.names("diff", "--cached", "--name-only") == allowed and
+             not A.git("diff", "--name-only").strip(), "exact corrected source staging required")
+        need(A.source_snapshot() == after, "source changed after corrected staging")
+        for name, wanted in files.items():
+            A.check(A.safe(name), wanted)
+        for value, wanted in fixed.items():
+            A.check(Path(value), wanted)
+        Q.fixtures()
+        need(S.baseline(ROOT) == failed["original_before"], "frozen original baseline changed during source correction")
+        A.check(formatter, prior["formatter"])
+        A.check(A.GIT, prior["git"])
+        need(A.git("rev-parse", "HEAD").decode().strip() == REVISION and
+             A.git("branch", "--show-current").decode().strip() == A.BRANCH, "isolated revision moved")
+        report.update(status="passed", files=files, source_before=before, source_after=after,
+                      worktree_status=A.git("status", "--porcelain=v1", "--untracked-files=all").decode())
+    except BaseException as error:
+        report.update(status="failed", error=repr(error), traceback=traceback.format_exc())
+    save()
+    print(json.dumps({"status": report["status"], "receipt": str(receipt), "error": report.get("error")}), flush=True)
+    return 0 if report["status"] == "passed" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+

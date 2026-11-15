@@ -1,0 +1,142 @@
+{
+  "schema": 1,
+  "name": "invalid-token-f32-tied",
+  "default_parameters": {
+    "n_ctx": 512,
+    "n_batch": 2048,
+    "n_ubatch": 512,
+    "n_seq_max": 1,
+    "threads": 4,
+    "threads_batch": 4,
+    "type_k": 1,
+    "type_v": 1,
+    "flash": -1,
+    "unified": false,
+    "embeddings": false
+  },
+  "requested_parameters": {
+    "n_ctx": 512,
+    "n_batch": 64,
+    "n_ubatch": 1,
+    "n_seq_max": 4,
+    "threads": 1,
+    "threads_batch": 1,
+    "type_k": 0,
+    "type_v": 0,
+    "flash": 0,
+    "unified": true,
+    "embeddings": false
+  },
+  "created": true,
+  "steps": [
+    {
+      "op": "decode",
+      "code": 0,
+      "output_indices": [
+        0
+      ],
+      "logits_file": "step-0.logits.f32le",
+      "logit_words": 512,
+      "positions": [
+        [
+          0,
+          0
+        ],
+        [
+          -1,
+          -1
+        ],
+        [
+          -1,
+          -1
+        ],
+        [
+          -1,
+          -1
+        ]
+      ],
+      "state_file": "step-0.state.bin",
+      "state_bytes": 1115
+    },
+    {
+      "op": "decode",
+      "code": -1,
+      "output_indices": [
+        0
+      ],
+      "positions": [
+        [
+          0,
+          0
+        ],
+        [
+          -1,
+          -1
+        ],
+        [
+          -1,
+          -1
+        ],
+        [
+          -1,
+          -1
+        ]
+      ],
+      "state_file": "step-1.state.bin",
+      "state_bytes": 1115
+    },
+    {
+      "op": "decode",
+      "code": 0,
+      "output_indices": [
+        0
+      ],
+      "logits_file": "step-2.logits.f32le",
+      "logit_words": 512,
+      "positions": [
+        [
+          0,
+          1
+        ],
+        [
+          -1,
+          -1
+        ],
+        [
+          -1,
+          -1
+        ],
+        [
+          -1,
+          -1
+        ]
+      ],
+      "state_file": "step-2.state.bin",
+      "state_bytes": 2151
+    }
+  ],
+  "vocabulary": 512,
+  "embedding": 64,
+  "model": {
+    "rope_type": -1,
+    "n_swa": 0,
+    "layers": 2,
+    "heads": 4,
+    "kv_heads": 4,
+    "size": 394496,
+    "parameters": 98624,
+    "description": "mpt ?B all F32"
+  },
+  "actual": {
+    "n_ctx": 512,
+    "n_ctx_seq": 512,
+    "n_batch": 64,
+    "n_ubatch": 1,
+    "threads": 1,
+    "threads_batch": 1
+  },
+  "trace_enabled": false,
+  "trace_failed": false,
+  "trace_error": "",
+  "nodes": []
+}

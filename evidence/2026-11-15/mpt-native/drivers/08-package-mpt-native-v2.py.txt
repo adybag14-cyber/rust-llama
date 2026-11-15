@@ -1,0 +1,469 @@
+"""Publish data-only MPT native evidence after both exact qualifications pass.
+
+No compiler, test executable, original library, or candidate library is executed.
+The pinned qualifier's pure host audit revalidates all compiled test censuses,
+all four binary identities/exports, every original comparison and retained file.
+"""
+from pathlib import Path, PurePosixPath
+import argparse
+import collections
+import datetime
+import hashlib
+import json
+import os
+import re
+import shutil
+import stat
+import sys
+import traceback
+import types
+
+sys.dont_write_bytecode = True
+HERE = Path(__file__).absolute().parent
+ROOT = Path("C:/Users/adyba/rust-llama-worktrees/mpt-native-20261115")
+QUALIFIER = HERE / "qualify-mpt-native-v2.py"
+QUALIFIER_SHA = "c3b522a986614c02246cc268989f31439feffe1998c4e622a05f455dd4bfa8e1"
+IMPORTER_SHA = "9e4e628d18d03db1d507828b3ce08b477b8eb05f0fda2f6582a6cb6123f9af13"
+ADMISSION_SHA = "ae8fd842bdbd3b14598004786ae31eb3d35529faae5ed6983f93ad35552f9918"
+FIRST_ADMISSION_SHA = "ba7a2db6ed5a78fdc9df2ce778d6d5625fa5480dcd9e2a340710892725ca36a0"
+FIRST_QUALIFIER_SHA = "db1d1d0a7fdb480cb9673a5b03da1c211fcfbdc33a4d5d94d9340cd2f22c8db2"
+FIX_BUNDLE_SHA = "cbbc7961c7e710263cf0962bb72a8fd72a1d88c28aa84da60990417b79413638"
+BUNDLE_SHA = "b5dbe678e4ca09ffe1dee3148be4342d1c26b4aa818831ddf46d7dcb2048e38d"
+TOTALS = {"profiles": 2, "builds": 4, "native_requests": 760, "exact_replays": 616, "checked_boundaries": 144}
+MAX_METADATA_BYTES = 384 * 1024 ** 2
+MAX_CAPTURE_BYTES = 1024 * 1024 ** 2
+
+
+def need(value, message):
+    if not value:
+        raise RuntimeError(message)
+
+
+def utc():
+    return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
+def no_links(path):
+    path = Path(path)
+    need(path.is_absolute(), "absolute owned path required")
+    for part in (path, *path.parents):
+        need(not part.is_symlink() and not getattr(part, "is_junction", lambda: False)(),
+             "linked path rejected: " + str(part))
+
+
+def identity(path):
+    path = Path(path)
+    no_links(path)
+    need(stat.S_ISREG(path.lstat().st_mode), "regular file required: " + str(path))
+    digest, length = hashlib.sha256(), 0
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+            length += len(block)
+    return {"bytes": length, "sha256": digest.hexdigest()}
+
+
+def pin(value):
+    return {key: value[key] for key in ("bytes", "sha256")}
+
+
+def raw_identity(raw):
+    return {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+
+
+def check(path, wanted):
+    need(identity(path) == pin(wanted), "bound bytes changed: " + str(path))
+
+
+def read(path, wanted=None):
+    actual = identity(path)
+    if wanted is not None:
+        need(actual == pin(wanted), "pinned document changed: " + str(path))
+    need(actual["bytes"] <= 64 * 1024 ** 2, "bounded metadata document required")
+    raw = Path(path).read_bytes()
+    need(raw_identity(raw) == actual, "document changed during read")
+    return raw, actual
+
+
+def json_read(path, wanted=None):
+    raw, actual = read(path, wanted)
+    return json.loads(raw), actual
+
+
+def encoded(value):
+    return (json.dumps(value, indent=2, sort_keys=True) + "\n").encode("utf8")
+
+
+def safe(root, relative):
+    need(isinstance(relative, str) and relative and "\\" not in relative and ":" not in relative
+         and not relative.startswith("/") and all(x not in ("", ".", "..") for x in relative.split("/"))
+         and all(ord(c) >= 32 for c in relative), "safe relative evidence name required")
+    path = root.joinpath(*PurePosixPath(relative).parts)
+    no_links(path)
+    return path
+
+
+def inventory(folder):
+    no_links(folder)
+    need(folder.is_dir(), "existing evidence directory required")
+    result = {}
+    for current, directories, files in os.walk(folder, followlinks=False):
+        for name in directories:
+            no_links(Path(current) / name)
+        for name in files:
+            path = Path(current) / name
+            result[path.relative_to(folder).as_posix()] = identity(path)
+    need(len(result) <= 100000 and sum(v["bytes"] for v in result.values()) <= MAX_CAPTURE_BYTES,
+         "bounded retained capture inventory required")
+    return dict(sorted(result.items()))
+
+
+def create(path, raw):
+    no_links(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    no_links(path)
+    with path.open("xb") as stream:
+        stream.write(raw)
+    check(path, raw_identity(raw))
+
+
+def module(path, digest, name):
+    raw, actual = read(path)
+    need(actual["sha256"] == digest and len(raw) < 1024 ** 2, "reviewed helper changed")
+    result = types.ModuleType(name)
+    result.__file__ = str(path)
+    sys.modules[name] = result
+    exec(compile(raw, str(path), "exec", dont_inherit=True), result.__dict__)
+    return result
+
+
+def record(path, report, previous):
+    no_links(path)
+    if previous is None:
+        need(not path.exists(), "fresh external packaging receipt required")
+    else:
+        check(path, previous)
+    pending = path.with_name(path.name + ".pending")
+    raw = encoded(report)
+    create(pending, raw)
+    os.replace(pending, path)
+    check(path, raw_identity(raw))
+    return raw_identity(raw)
+
+
+def package(args, own_pin):
+    Q = module(QUALIFIER, QUALIFIER_SHA, "mpt_qualified_evidence_guard")
+    C, S = Q.support()
+    need(Q.ROOT == ROOT and Q.HERE == HERE, "reviewed qualifier location differs")
+    accepted = HERE / args.qualification
+    no_links(accepted)
+    host_path = accepted / "report.json"
+    host_pin = identity(host_path)
+    need(host_pin["sha256"] == args.qualification_sha256, "terminal host report changed")
+    host, _ = json_read(host_path, host_pin)
+    need(host["status"] == "passed" and host["counts"] == TOTALS
+         and host["original_before"] == host["original_after"]
+         and set(host["profiles"]) == {"msvc", "gnu"} and host["driver"] == identity(QUALIFIER),
+         "complete exact MPT qualification required")
+    manifest_path = accepted / "source-manifest.json"
+    manifest, manifest_pin = json_read(manifest_path, host["source_manifest"])
+    need(manifest["revision"] == args.revision and set(manifest["targets"]) == {"msvc", "gnu"},
+         "exact qualified dependency revision required")
+    Q.verify(S, manifest_path, exact_status=True)
+    reference = Q.fixtures()
+    need(reference["contract"]["corpus_version"] == 2 and
+         len(reference["models"]) == 63 and len(reference["cases"]) == 190,
+         "frozen independent original corpus required")
+    need(S.baseline(ROOT) == host["original_after"], "original source/dependency baseline changed")
+
+    fixed = {
+        str(Path(__file__).absolute()): own_pin,
+        str(QUALIFIER): identity(QUALIFIER),
+        str(HERE / "admit-mpt-native-v2.py"): identity(HERE / "admit-mpt-native-v2.py"),
+        str(HERE / "admit-mpt-native-v1.py"): identity(HERE / "admit-mpt-native-v1.py"),
+        str(HERE / "qualify-mpt-native-v1.py"): identity(HERE / "qualify-mpt-native-v1.py"),
+        str(HERE / "mpt-inference-test-fix-v2.json"): identity(HERE / "mpt-inference-test-fix-v2.json"),
+        str(HERE / "import-mpt-native-reference-v1.py"): identity(HERE / "import-mpt-native-reference-v1.py"),
+        str(HERE / "mpt-candidate-source-v1.json"): identity(HERE / "mpt-candidate-source-v1.json"),
+        str(host_path): host_pin,
+        str(manifest_path): manifest_pin,
+    }
+    need(fixed[str(HERE / "admit-mpt-native-v2.py")]["sha256"] == ADMISSION_SHA and
+         fixed[str(HERE / "admit-mpt-native-v1.py")]["sha256"] == FIRST_ADMISSION_SHA and
+         fixed[str(HERE / "qualify-mpt-native-v1.py")]["sha256"] == FIRST_QUALIFIER_SHA and
+         fixed[str(HERE / "mpt-inference-test-fix-v2.json")]["sha256"] == FIX_BUNDLE_SHA and
+         fixed[str(HERE / "import-mpt-native-reference-v1.py")]["sha256"] == IMPORTER_SHA and
+         fixed[str(HERE / "mpt-candidate-source-v1.json")]["sha256"] == BUNDLE_SHA,
+         "reviewed preparation helpers or source bundle changed")
+    admission, admission_pin = json_read(Path(manifest["admission"]["path"]), manifest["admission"])
+    need(admission["status"] == "passed" and admission["revision"] == args.revision and
+         admission["driver"]["sha256"] == ADMISSION_SHA and
+         admission["changed_scope"] == ["crates/inference/tests/mpt.rs"] and
+         admission["numeric_expectations_changed"] is False and admission["runtime_source_changed"] is False,
+         "reviewed test-only correction admission required")
+    fixed[str(Path(manifest["admission"]["path"]))] = admission_pin
+    for path, wanted in admission["retained_inputs"].items():
+        check(Path(path), wanted)
+        fixed[str(Path(path))] = pin(wanted)
+    for path, wanted in manifest["drivers"].items():
+        check(S.host_path(path), wanted)
+        fixed[str(S.host_path(path))] = pin(wanted)
+    for path, wanted in host["capture_pins"].items():
+        check(S.host_path(path), wanted)
+        fixed[str(S.host_path(path))] = pin(wanted)
+    for relative, wanted in reference["contract"]["previous_attempt"]["files"].items():
+        path = safe(HERE, relative)
+        check(path, wanted)
+        fixed[str(path)] = pin(wanted)
+    oracle_base = S.host_path(reference["contract"]["oracle_base"])
+    for relative, wanted in reference["contract"]["oracle_files"].items():
+        path = safe(oracle_base, relative)
+        check(path, wanted)
+        fixed[str(path)] = pin(wanted)
+
+    tests, binaries, libraries, audits = {}, {}, {}, {}
+    for profile in ("msvc", "gnu"):
+        completion = host["profiles"][profile]
+        need(completion["status"] == "passed" and completion["exit_code"] == 0
+             and completion["cleanup_ok"] is True and completion["timed_out"] is False,
+             "terminal profile cleanup required")
+        audit = Q.audit_native(C, S, profile, accepted / profile, manifest_path, args.revision,
+                               reference, manifest["targets"][profile])
+        need(all(completion[key] == audit[key] for key in audit), "rederived host audit differs")
+        audits[profile] = audit
+        native, _ = json_read(accepted / profile / "report.json", completion["report"])
+        tests[profile] = native["test_counts"]
+        need(all(value["failed"] == 0 for value in tests[profile].values()), "failed selected test suite")
+        for mode, value in native["libraries"].items():
+            need(mode in ("debug", "release"), "qualified build mode required")
+            path = S.host_path(value["path"])
+            check(path, value)
+            libraries[profile + "-" + mode] = value
+            fixed[str(path)] = pin(value)
+        for name, value in native["test_binaries"].items():
+            path = S.host_path(value["path"])
+            check(path, value)
+            binaries[profile + "-" + name] = value
+            fixed[str(path)] = pin(value)
+        for path, wanted in native["toolchain"].items():
+            check(S.host_path(path), wanted)
+            fixed[str(S.host_path(path))] = pin(wanted)
+    need(len(libraries) == 4 and len(binaries) == 12, "four libraries and twelve exact suite executables required")
+    need(len({(v["path"], v["sha256"]) for v in libraries.values()}) == 4, "distinct qualified library artifacts required")
+
+    captured = [("original-v1", HERE / "original-v1"), ("original-v2", HERE / "original-v2"),
+                ("qualification", accepted), ("admission", Path(manifest["admission"]["path"]).parent),
+                ("prior-admission/source-admission-v1", HERE / "source-admission-v1")]
+    for path in sorted(HERE.glob("qualification-v*")):
+        if path.is_dir() and path != accepted and (path / "report.json").is_file():
+            previous, previous_pin = json_read(path / "report.json")
+            need(previous["status"] == "failed", "other qualification attempt is still live")
+            captured.append(("prior-attempts/" + path.name, path))
+            fixed[str(path / "report.json")] = previous_pin
+    inventories, pairs = {}, []
+    for label, folder in captured:
+        current = inventory(folder)
+        inventories[label] = current
+        for relative, wanted in current.items():
+            if Path(relative).suffix.lower() in (".json", ".log", ".txt"):
+                source = safe(folder, relative)
+                pairs.append((source, label + "/" + relative, wanted))
+    for relative in ("corpus-v2/contract.json", "corpus-v2/request-index.json", "imported-fixture-v1/receipt.json"):
+        path = safe(HERE, relative)
+        pairs.append((path, "preparation/" + relative, identity(path)))
+    for name in ("mpt-candidate-source-v1.json", "mpt-inference-test-fix-v2.json"):
+        path = HERE / name
+        pairs.append((path, "preparation/" + name + ".txt", fixed[str(path)]))
+    import_manifest = HERE / "imported-fixture-v1/fixture/fixture-manifest.tsv"
+    pairs.append((import_manifest, "preparation/original-fixture-manifest.tsv.txt", identity(import_manifest)))
+
+    # Preserve exact reviewed source as inert text. Each helper is parsed only
+    # from its pinned raw buffer; no cached Python module is imported.
+    helpers = {str(QUALIFIER), str(Q.CAPTURE),
+               str(C.GUARD), str(C.LAUNCHER), str(Q.PARSER), str(Q.EXPORT_READER),
+               str(HERE / "admit-mpt-native-v1.py"), str(HERE / "admit-mpt-native-v2.py"),
+               str(HERE / "qualify-mpt-native-v1.py"), str(HERE / "import-mpt-native-reference-v1.py"),
+               str(Path(__file__).absolute())}
+    helpers |= set(reference["contract"]["drivers"])
+    helpers.add(str(oracle_base / "oracle.cpp"))
+    for number, value in enumerate(sorted(helpers)):
+        path = S.host_path(value)
+        wanted = identity(path)
+        if str(path) in fixed:
+            need(wanted == fixed[str(path)], "qualified helper changed")
+        fixed[str(path)] = wanted
+        pairs.append((path, "drivers/" + str(number).zfill(2) + "-" + path.name + ".txt", wanted))
+    pair_names = [name for _, name, _ in pairs]
+    need(len(pair_names) == len(set(pair_names)) == len({name.casefold() for name in pair_names}),
+         "unique case-insensitive evidence names required")
+    need(sum(wanted["bytes"] for _, _, wanted in pairs) <= MAX_METADATA_BYTES,
+         "bounded data-only metadata publication required")
+    source_before = Q.selected(S)
+    status_before = Q.git(S, "status", "--porcelain=v1", "--untracked-files=all").decode()
+    need(status_before == manifest["status"], "qualified source status changed before publication")
+    destination = ROOT / "evidence/2026-11-15/mpt-native"
+    staging = destination.with_name(destination.name + "." + args.tag + ".staging")
+    no_links(destination)
+    no_links(staging)
+    need(not destination.exists() and not staging.exists(), "create-only evidence publication required")
+    staging.mkdir(parents=True, exist_ok=False)
+    no_links(staging)
+    published = []
+    for source, relative, wanted in pairs:
+        target = safe(staging, relative)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        no_links(target)
+        check(source, wanted)
+        with source.open("rb") as original, target.open("xb") as copied:
+            shutil.copyfileobj(original, copied, 1024 * 1024)
+        check(target, wanted)
+        published.append({"path": relative, "source": str(source), **pin(wanted)})
+
+    totals = collections.Counter()
+    for profile in tests.values():
+        for counts in profile.values():
+            totals.update({key: counts[key] for key in ("passed", "failed", "ignored")})
+    summary = {
+        "schema": 1, "status": "passed", "kind": "MPT native exact qualification evidence",
+        "revision": args.revision, "source_manifest": manifest_pin, "host_report": host_pin,
+        "original_host": host["capture_pins"][str(HERE / "original-v2/report.json")],
+        "counts": TOTALS, "test_counts": tests, "test_execution_totals": dict(totals),
+        "rederived_profile_audits": audits, "libraries": libraries, "test_binaries": binaries,
+        "packager": own_pin, "frozen_reference_sha256": Q.REFERENCE_SHA,
+        "retained_capture_inventories": inventories, "retained_files": fixed, "files": published,
+        "scope": {
+            "original_requests_per_profile": 190, "exact_replay_per_library": 154,
+            "checked_model_per_library": 15, "checked_context_per_library": 21,
+            "exports_per_library": 310, "new_exports": 0, "pretrained_c_qualification": False,
+            "decoded_c_weight_cap_bytes": 2 * 1024 ** 3, "temporary_cap_bytes": 32 * 1024 ** 2,
+            "nonflash_workers": 1, "mpt_model_save_supported": False,
+        },
+    }
+    readme = """# MPT native C context qualification
+
+The original MSVC and GNU libraries independently captured 190 requests over 63
+small structural MPT models before the Rust component was admitted. Their
+outcomes remain separate: 135 executed, 25 executed with a decode error, five
+model rejections, 22 source assertions and three other source process failures
+per platform. Source process failures are observations; they are not converted
+into claims that the model format is invalid.
+
+Four Rust libraries (MSVC/GNU, debug/release) each repeat 154 complete original
+requests and 36 explicit checked boundaries. The complete native census is 760
+requests: 616 exact replays and 144 checked boundaries. Each library compares
+7,569 output files / 56,020,195 bytes, including 1,217,024 logit words and 36,020
+embedding words, with its same-platform original reference. Full state,
+snapshot and session bytes are included in these comparisons.
+
+The 154 replay requests comprise 48 baseline lifecycles, 97 physical cache and
+storage cases, and nine cancellation/invalid-token cases. The 36 checked
+boundaries comprise 15 model cases, 18 Q/K normalization reservation cases,
+one nonflash worker case and two evaluation-callback cases. Six selected Rust
+tests cover those groups and preservation of an existing destination for the
+unsupported MPT model saver. Complete FFI, MPT high-level integration and model
+runtime suites run in both build modes, with strict compiled test censuses and
+Clippy. The exact selected execution totals are recorded in manifest.json.
+
+The admitted C weight cap remains 2 GiB and temporary vectors remain capped at
+32 MiB. Nonflash execution remains one worker; Q/K-normalized MPT reserves one
+microbatch token and one sequence. No C exports are added: the isolated base plus
+this component retains 310 exports. This structural fixture does not qualify
+pretrained MPT C inference. The first failed original capture is retained: its
+Q/K-normalized baseline reserved four sequences and hit the frozen reshape
+assertion. The version2 corpus fixes that baseline and separately captures all
+18 reservation boundaries, without changing or deleting the version1 evidence.
+The first Rust qualification is also retained as failed: its existing high-level
+integration test still expected three source-valid MPT contexts to be rejected.
+The reviewed test-only correction now requires successful construction. It does
+not change runtime implementation, original expectation bytes, or any later
+checkpoint, cancellation, and embedding assertions. Both admission receipts and
+the exact correction source bundle remain included in this evidence.
+
+Every copied JSON/log/text receipt is preserved byte-for-byte with its original
+path, length and SHA-256. Reviewed helpers and the unchanged native caller are
+included as inert .txt source copies. The complete candidate and original output
+inventories are pinned in manifest.json. Expected output bytes are deduplicated
+in fixtures/ffi/mpt-context/data-msvc.bin and data-gnu.bin; raw native output files
+remain in C:/Users/adyba/rust-llama-reference/mpt-native-20261115. Packaging
+revalidates all exact comparisons and hashes the actual four DLL/SO artifacts;
+it does not compile or execute a library, caller or test.
+"""
+    # No passed summary is written until every copied, retained and qualified
+    # input has been rebound after the data-only publication.
+    need(inventory(staging) == {entry["path"]: pin(entry) for entry in published},
+         "published data-only inventory changed")
+    for label, folder in captured:
+        need(inventory(folder) == inventories[label], "retained capture changed during publication")
+    for source, _, wanted in pairs:
+        check(source, wanted)
+    for path, wanted in fixed.items():
+        check(Path(path), wanted)
+    need(Q.selected(S) == source_before, "qualified source changed during publication")
+    expected_status = manifest["status"].splitlines() + [
+        "?? " + (staging.relative_to(ROOT) / entry["path"]).as_posix() for entry in published
+    ]
+    need(sorted(Q.git(S, "status", "--porcelain=v1", "--untracked-files=all").decode().splitlines()) ==
+         sorted(expected_status), "unowned worktree change during evidence publication")
+    Q.verify(S, manifest_path)
+    Q.fixtures()
+    need(S.baseline(ROOT) == host["original_after"], "frozen source/dependency baseline changed after publication")
+    check(QUALIFIER, fixed[str(QUALIFIER)])
+    check(Path(__file__).absolute(), own_pin)
+    check(host_path, host_pin)
+    check(manifest_path, manifest_pin)
+    manifest_raw, readme_raw = encoded(summary), readme.encode("utf8")
+    create(staging / "manifest.json", manifest_raw)
+    create(staging / "README.md", readme_raw)
+    expected_publication = {entry["path"]: pin(entry) for entry in published}
+    expected_publication.update({"manifest.json": raw_identity(manifest_raw), "README.md": raw_identity(readme_raw)})
+    final_inventory = inventory(staging)
+    need(final_inventory == expected_publication, "final staging bytes differ from fixed evidence identities")
+    no_links(destination)
+    need(not destination.exists(), "create-only publication destination appeared")
+    staging.rename(destination)
+    need(inventory(destination) == expected_publication, "published evidence differs after rename")
+    Q.verify(S, manifest_path)
+    need(Q.selected(S) == source_before, "qualified source changed after publication")
+    for path, wanted in fixed.items():
+        check(Path(path), wanted)
+    return {"evidence": str(destination), "manifest": final_inventory["manifest.json"],
+            "files": final_inventory, "members": len(final_inventory),
+            "bytes": sum(v["bytes"] for v in final_inventory.values()),
+            "counts": TOTALS, "test_execution_totals": dict(totals),
+            "libraries": libraries, "source_manifest": manifest_pin,
+            "all_source_and_proof_guards_passed": True}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--qualification", required=True)
+    parser.add_argument("--qualification-sha256", required=True)
+    parser.add_argument("--revision", required=True)
+    parser.add_argument("--tag", required=True)
+    args = parser.parse_args()
+    need(os.name == "nt" and not sys.flags.optimize, "native unoptimized Windows packaging required")
+    need(all(re.fullmatch("[a-z0-9][a-z0-9_-]{0,47}", name) for name in (args.qualification, args.tag))
+         and re.fullmatch("[0-9a-f]{64}", args.qualification_sha256)
+         and re.fullmatch("[0-9a-f]{40}", args.revision), "exact identity and safe fresh tags required")
+    output = HERE / args.tag
+    no_links(output)
+    output.mkdir(exist_ok=False)
+    own_pin = identity(Path(__file__).absolute())
+    report = {"schema": 1, "status": "running", "started_utc": utc(), "driver": own_pin,
+              "qualification": args.qualification, "qualification_sha256": args.qualification_sha256,
+              "revision": args.revision, "compiler_or_native_execution": False}
+    receipt = output / "report.json"
+    previous = record(receipt, report, None)
+    try:
+        report.update(package(args, own_pin), status="passed")
+    except BaseException as error:
+        report.update(status="failed", error=repr(error), traceback=traceback.format_exc())
+    report["finished_utc"] = utc()
+    record(receipt, report, previous)
+    print(json.dumps({key: report.get(key) for key in ("status", "evidence", "members", "bytes", "error")}), flush=True)
+    return 0 if report["status"] == "passed" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
