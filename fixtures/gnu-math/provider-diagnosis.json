@@ -1,0 +1,2938 @@
+{
+  "schema": 1,
+  "status": "observed",
+  "scope": "isolated provider diagnosis, not a new product qualification",
+  "stages": [
+    {
+      "name": "old-binaries-before",
+      "argv": [
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/usr/bin/python3",
+        "-B",
+        "-c",
+        "import pathlib,hashlib,json,sys\nif sys.flags.optimize: raise RuntimeError(\"GNU diagnosis requires unoptimized Python\")\npins={'/home/tdamre/rust-llama-tokenize-night-target/debug/deps/gemma-8b98837166d37a24': '05e2627ab74ec7973217eb5bba654a8c9ae4af617860d11b113f80591b7c07d8', '/home/tdamre/rust-llama-tokenize-night-target/release/deps/gemma-4a8451c4dad705a9': '6be11369fe381a3309e2b610425b1a91a419ffbf1825ccb3611db17f70636cbd', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-build-gnu/gemma-inference-oracle': '042ce73ccc1f4f8c57216793576dced3ce25ad0a69b81a0bf9df727feec193bd', '/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0': '9b1e5f5ab3fb33912903f035e0fbe018d18a2a78b20b56bce8100ba51b4b15b9', '/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0.29.0': '868d7c7020ac5e26210d83c469c8daf195d9612d3f005cdf7ccdf8870648024c', '/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-cpu.so.0.29.0': '669c886fd7045bb8a4adcd7ff0c7e177f378e20db8b86edfefcfb9433697321b', '/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml.so.0.29.0': 'e8ac2a97b67ad49f7bf22fdb572ac32bb40deab941ac0c09174f9b5f987321cd', '/lib/x86_64-linux-gnu/libm.so.6': '3dd5511ae94785c9f921429b0f2b2f7aabb461b6f0e6de6dfdbef15f24bdfee6', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/tiny-inputs-v2/gemma2-f32.gguf': '380a655e0bf8ce51d57e6e92c4ff1310076152eda1ee7905fae0cbaebd9b2892', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-gnu-v2/gemma2-f32.request.json': '19f4b241361b52ee09150452f0a22a6239553ff55366800caf5551e26f113cbc', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-gnu-v2/gemma2-f32.json': 'a5c5cafecec20db0558503323b072129ddacddd6a8996e1abd18a031754e3787', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-inputs/gemma2-padding-3.gguf': '474d2988da24aa32c1aee07c3a0a85f0ba40fe24d733fe431c79c9d6a05bad95', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-native-gnu/gemma2-padding-3.request.json': '7aa82fa4a1c3bd15f9a641c876245dbb6bffb827db2021320ad204236520eac2', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-native-gnu/gemma2-padding-3.json': 'abf35f6d0bb246ebf86df7213f738eace06aa64dd76d24b42c1471acc8b3f05c'}; rows=[]\nfor name,digest in pins.items():\n p=pathlib.Path(name); raw=p.read_bytes(); assert hashlib.sha256(raw).hexdigest()==digest,(name,\"changed\"); rows.append({\"path\":name,\"resolved\":str(p.resolve()),\"bytes\":len(raw),\"sha256\":digest})\nprint(json.dumps(rows))"
+      ],
+      "controller_argv": [
+        "C:\\Windows\\System32\\wsl.exe",
+        "-d",
+        "Ubuntu",
+        "-u",
+        "tdamre",
+        "--exec",
+        "/usr/bin/python3",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration/launch-final-matrix-v1.py",
+        "--guest-run",
+        "--receipt",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/old-binaries-before.guest.json",
+        "--token",
+        "b160b903c8304e09826025430e63072c",
+        "--timeout",
+        "45",
+        "--cwd",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115",
+        "--",
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/usr/bin/python3",
+        "-B",
+        "-c",
+        "import pathlib,hashlib,json,sys\nif sys.flags.optimize: raise RuntimeError(\"GNU diagnosis requires unoptimized Python\")\npins={'/home/tdamre/rust-llama-tokenize-night-target/debug/deps/gemma-8b98837166d37a24': '05e2627ab74ec7973217eb5bba654a8c9ae4af617860d11b113f80591b7c07d8', '/home/tdamre/rust-llama-tokenize-night-target/release/deps/gemma-4a8451c4dad705a9': '6be11369fe381a3309e2b610425b1a91a419ffbf1825ccb3611db17f70636cbd', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-build-gnu/gemma-inference-oracle': '042ce73ccc1f4f8c57216793576dced3ce25ad0a69b81a0bf9df727feec193bd', '/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0': '9b1e5f5ab3fb33912903f035e0fbe018d18a2a78b20b56bce8100ba51b4b15b9', '/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0.29.0': '868d7c7020ac5e26210d83c469c8daf195d9612d3f005cdf7ccdf8870648024c', '/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-cpu.so.0.29.0': '669c886fd7045bb8a4adcd7ff0c7e177f378e20db8b86edfefcfb9433697321b', '/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml.so.0.29.0': 'e8ac2a97b67ad49f7bf22fdb572ac32bb40deab941ac0c09174f9b5f987321cd', '/lib/x86_64-linux-gnu/libm.so.6': '3dd5511ae94785c9f921429b0f2b2f7aabb461b6f0e6de6dfdbef15f24bdfee6', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/tiny-inputs-v2/gemma2-f32.gguf': '380a655e0bf8ce51d57e6e92c4ff1310076152eda1ee7905fae0cbaebd9b2892', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-gnu-v2/gemma2-f32.request.json': '19f4b241361b52ee09150452f0a22a6239553ff55366800caf5551e26f113cbc', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-gnu-v2/gemma2-f32.json': 'a5c5cafecec20db0558503323b072129ddacddd6a8996e1abd18a031754e3787', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-inputs/gemma2-padding-3.gguf': '474d2988da24aa32c1aee07c3a0a85f0ba40fe24d733fe431c79c9d6a05bad95', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-native-gnu/gemma2-padding-3.request.json': '7aa82fa4a1c3bd15f9a641c876245dbb6bffb827db2021320ad204236520eac2', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-native-gnu/gemma2-padding-3.json': 'abf35f6d0bb246ebf86df7213f738eace06aa64dd76d24b42c1471acc8b3f05c'}; rows=[]\nfor name,digest in pins.items():\n p=pathlib.Path(name); raw=p.read_bytes(); assert hashlib.sha256(raw).hexdigest()==digest,(name,\"changed\"); rows.append({\"path\":name,\"resolved\":str(p.resolve()),\"bytes\":len(raw),\"sha256\":digest})\nprint(json.dumps(rows))"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "guest_receipt_sha256": "174be50ae23d0a60d9c74aa8007afb9627122eac6ab1a005597c206d85c47306",
+      "guest": {
+        "status": "passed",
+        "token": "b160b903c8304e09826025430e63072c",
+        "argv": [
+          "/usr/bin/env",
+          "-u",
+          "LD_LIBRARY_PATH",
+          "-u",
+          "LD_PRELOAD",
+          "-u",
+          "LD_AUDIT",
+          "-u",
+          "GLIBC_TUNABLES",
+          "/usr/bin/python3",
+          "-B",
+          "-c",
+          "import pathlib,hashlib,json,sys\nif sys.flags.optimize: raise RuntimeError(\"GNU diagnosis requires unoptimized Python\")\npins={'/home/tdamre/rust-llama-tokenize-night-target/debug/deps/gemma-8b98837166d37a24': '05e2627ab74ec7973217eb5bba654a8c9ae4af617860d11b113f80591b7c07d8', '/home/tdamre/rust-llama-tokenize-night-target/release/deps/gemma-4a8451c4dad705a9': '6be11369fe381a3309e2b610425b1a91a419ffbf1825ccb3611db17f70636cbd', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-build-gnu/gemma-inference-oracle': '042ce73ccc1f4f8c57216793576dced3ce25ad0a69b81a0bf9df727feec193bd', '/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0': '9b1e5f5ab3fb33912903f035e0fbe018d18a2a78b20b56bce8100ba51b4b15b9', '/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0.29.0': '868d7c7020ac5e26210d83c469c8daf195d9612d3f005cdf7ccdf8870648024c', '/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-cpu.so.0.29.0': '669c886fd7045bb8a4adcd7ff0c7e177f378e20db8b86edfefcfb9433697321b', '/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml.so.0.29.0': 'e8ac2a97b67ad49f7bf22fdb572ac32bb40deab941ac0c09174f9b5f987321cd', '/lib/x86_64-linux-gnu/libm.so.6': '3dd5511ae94785c9f921429b0f2b2f7aabb461b6f0e6de6dfdbef15f24bdfee6', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/tiny-inputs-v2/gemma2-f32.gguf': '380a655e0bf8ce51d57e6e92c4ff1310076152eda1ee7905fae0cbaebd9b2892', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-gnu-v2/gemma2-f32.request.json': '19f4b241361b52ee09150452f0a22a6239553ff55366800caf5551e26f113cbc', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-gnu-v2/gemma2-f32.json': 'a5c5cafecec20db0558503323b072129ddacddd6a8996e1abd18a031754e3787', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-inputs/gemma2-padding-3.gguf': '474d2988da24aa32c1aee07c3a0a85f0ba40fe24d733fe431c79c9d6a05bad95', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-native-gnu/gemma2-padding-3.request.json': '7aa82fa4a1c3bd15f9a641c876245dbb6bffb827db2021320ad204236520eac2', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-native-gnu/gemma2-padding-3.json': 'abf35f6d0bb246ebf86df7213f738eace06aa64dd76d24b42c1471acc8b3f05c'}; rows=[]\nfor name,digest in pins.items():\n p=pathlib.Path(name); raw=p.read_bytes(); assert hashlib.sha256(raw).hexdigest()==digest,(name,\"changed\"); rows.append({\"path\":name,\"resolved\":str(p.resolve()),\"bytes\":len(raw),\"sha256\":digest})\nprint(json.dumps(rows))"
+        ],
+        "timed_out": false,
+        "cancelled": false,
+        "cleanup_ok": true,
+        "exit_code": 0,
+        "cleanup": {
+          "group": 204785,
+          "signals": [
+            "SIGKILL"
+          ],
+          "remaining_live_members": [],
+          "ok": true
+        },
+        "seconds": 0.357
+      },
+      "seconds": 0.518,
+      "status": "passed"
+    },
+    {
+      "name": "download",
+      "argv": [
+        "curl.exe",
+        "--ipv4",
+        "--fail",
+        "--location",
+        "--connect-timeout",
+        "15",
+        "--max-time",
+        "90",
+        "--output",
+        "C:\\Users\\adyba\\rust-llama-reference\\gnu-math-20261115\\diagnosis-v1\\libc6_2.43-2ubuntu2.7_amd64.deb",
+        "https://archive.ubuntu.com/ubuntu/pool/main/g/glibc/libc6_2.43-2ubuntu2.7_amd64.deb"
+      ],
+      "controller_argv": [
+        "curl.exe",
+        "--ipv4",
+        "--fail",
+        "--location",
+        "--connect-timeout",
+        "15",
+        "--max-time",
+        "90",
+        "--output",
+        "C:\\Users\\adyba\\rust-llama-reference\\gnu-math-20261115\\diagnosis-v1\\libc6_2.43-2ubuntu2.7_amd64.deb",
+        "https://archive.ubuntu.com/ubuntu/pool/main/g/glibc/libc6_2.43-2ubuntu2.7_amd64.deb"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "seconds": 0.403,
+      "status": "passed"
+    },
+    {
+      "name": "runtime-permissions",
+      "argv": [
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/usr/bin/python3",
+        "-B",
+        "-c",
+        "import pathlib; p=pathlib.Path('/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime'); [(x.chmod(0o755)) for x in p.iterdir()]"
+      ],
+      "controller_argv": [
+        "C:\\Windows\\System32\\wsl.exe",
+        "-d",
+        "Ubuntu",
+        "-u",
+        "tdamre",
+        "--exec",
+        "/usr/bin/python3",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration/launch-final-matrix-v1.py",
+        "--guest-run",
+        "--receipt",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/runtime-permissions.guest.json",
+        "--token",
+        "9482077cb35f4ab68e5f5459c51093ff",
+        "--timeout",
+        "45",
+        "--cwd",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115",
+        "--",
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/usr/bin/python3",
+        "-B",
+        "-c",
+        "import pathlib; p=pathlib.Path('/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime'); [(x.chmod(0o755)) for x in p.iterdir()]"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "guest_receipt_sha256": "246e0c3ebb57ebb6db59b7213c9b7130a635a99c2681592cf012e1f4088e8fed",
+      "guest": {
+        "status": "passed",
+        "token": "9482077cb35f4ab68e5f5459c51093ff",
+        "argv": [
+          "/usr/bin/env",
+          "-u",
+          "LD_LIBRARY_PATH",
+          "-u",
+          "LD_PRELOAD",
+          "-u",
+          "LD_AUDIT",
+          "-u",
+          "GLIBC_TUNABLES",
+          "/usr/bin/python3",
+          "-B",
+          "-c",
+          "import pathlib; p=pathlib.Path('/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime'); [(x.chmod(0o755)) for x in p.iterdir()]"
+        ],
+        "timed_out": false,
+        "cancelled": false,
+        "cleanup_ok": true,
+        "exit_code": 0,
+        "cleanup": {
+          "group": 204789,
+          "signals": [
+            "SIGKILL"
+          ],
+          "remaining_live_members": [],
+          "ok": true
+        },
+        "seconds": 0.057
+      },
+      "seconds": 0.223,
+      "status": "passed"
+    },
+    {
+      "name": "new-loader-version",
+      "argv": [
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--version"
+      ],
+      "controller_argv": [
+        "C:\\Windows\\System32\\wsl.exe",
+        "-d",
+        "Ubuntu",
+        "-u",
+        "tdamre",
+        "--exec",
+        "/usr/bin/python3",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration/launch-final-matrix-v1.py",
+        "--guest-run",
+        "--receipt",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-loader-version.guest.json",
+        "--token",
+        "ee31e47fb6e14ee29d2cdd967414cae1",
+        "--timeout",
+        "120",
+        "--cwd",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115",
+        "--",
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--version"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "guest_receipt_sha256": "d08a228fe76f38f1c61cf951813f57e0906d589866dbaff62f871ab00bb689e2",
+      "guest": {
+        "status": "passed",
+        "token": "ee31e47fb6e14ee29d2cdd967414cae1",
+        "argv": [
+          "/usr/bin/env",
+          "-u",
+          "LD_LIBRARY_PATH",
+          "-u",
+          "LD_PRELOAD",
+          "-u",
+          "LD_AUDIT",
+          "-u",
+          "GLIBC_TUNABLES",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+          "--version"
+        ],
+        "timed_out": false,
+        "cancelled": false,
+        "cleanup_ok": true,
+        "exit_code": 0,
+        "cleanup": {
+          "group": 204793,
+          "signals": [
+            "SIGKILL"
+          ],
+          "remaining_live_members": [],
+          "ok": true
+        },
+        "seconds": 0.057
+      },
+      "seconds": 0.228,
+      "status": "passed"
+    },
+    {
+      "name": "build-legacy-shim",
+      "argv": [
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/usr/bin/cc",
+        "-std=c11",
+        "-O2",
+        "-shared",
+        "-fPIC",
+        "-fno-builtin",
+        "-ffp-contract=off",
+        "-fno-fast-math",
+        "-mno-fma",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/legacy-source/s_tanhf.c",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/legacy-source/s_expm1f.c",
+        "-lm",
+        "-o",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/libfrozen-tanh.so"
+      ],
+      "controller_argv": [
+        "C:\\Windows\\System32\\wsl.exe",
+        "-d",
+        "Ubuntu",
+        "-u",
+        "tdamre",
+        "--exec",
+        "/usr/bin/python3",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration/launch-final-matrix-v1.py",
+        "--guest-run",
+        "--receipt",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/build-legacy-shim.guest.json",
+        "--token",
+        "1f71408ab76c450ba20cb8255a9d9fe0",
+        "--timeout",
+        "120",
+        "--cwd",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115",
+        "--",
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/usr/bin/cc",
+        "-std=c11",
+        "-O2",
+        "-shared",
+        "-fPIC",
+        "-fno-builtin",
+        "-ffp-contract=off",
+        "-fno-fast-math",
+        "-mno-fma",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/legacy-source/s_tanhf.c",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/legacy-source/s_expm1f.c",
+        "-lm",
+        "-o",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/libfrozen-tanh.so"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "guest_receipt_sha256": "6186fa428979d057f4f578db005300874a21fbb2d88c190b7ba9314d50fee9ca",
+      "guest": {
+        "status": "passed",
+        "token": "1f71408ab76c450ba20cb8255a9d9fe0",
+        "argv": [
+          "/usr/bin/env",
+          "-u",
+          "LD_LIBRARY_PATH",
+          "-u",
+          "LD_PRELOAD",
+          "-u",
+          "LD_AUDIT",
+          "-u",
+          "GLIBC_TUNABLES",
+          "/usr/bin/cc",
+          "-std=c11",
+          "-O2",
+          "-shared",
+          "-fPIC",
+          "-fno-builtin",
+          "-ffp-contract=off",
+          "-fno-fast-math",
+          "-mno-fma",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/legacy-source/s_tanhf.c",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/legacy-source/s_expm1f.c",
+          "-lm",
+          "-o",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/libfrozen-tanh.so"
+        ],
+        "timed_out": false,
+        "cancelled": false,
+        "cleanup_ok": true,
+        "exit_code": 0,
+        "cleanup": {
+          "group": 204797,
+          "signals": [
+            "SIGKILL"
+          ],
+          "remaining_live_members": [],
+          "ok": true
+        },
+        "seconds": 0.659
+      },
+      "seconds": 0.815,
+      "status": "passed"
+    },
+    {
+      "name": "build-platform-probe",
+      "argv": [
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/usr/bin/cc",
+        "-std=c11",
+        "-O2",
+        "-fno-builtin",
+        "-ffp-contract=off",
+        "-fno-fast-math",
+        "-mno-fma",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/provider-probe.c",
+        "-lm",
+        "-ldl",
+        "-o",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/provider-probe"
+      ],
+      "controller_argv": [
+        "C:\\Windows\\System32\\wsl.exe",
+        "-d",
+        "Ubuntu",
+        "-u",
+        "tdamre",
+        "--exec",
+        "/usr/bin/python3",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration/launch-final-matrix-v1.py",
+        "--guest-run",
+        "--receipt",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/build-platform-probe.guest.json",
+        "--token",
+        "9249fb031f5f4c29ae753b2c24347e8e",
+        "--timeout",
+        "120",
+        "--cwd",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115",
+        "--",
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/usr/bin/cc",
+        "-std=c11",
+        "-O2",
+        "-fno-builtin",
+        "-ffp-contract=off",
+        "-fno-fast-math",
+        "-mno-fma",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/provider-probe.c",
+        "-lm",
+        "-ldl",
+        "-o",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/provider-probe"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "guest_receipt_sha256": "510cd32f27a8eea3ae6821a2b53608ada21530dd96947f99f752e12d553a33ea",
+      "guest": {
+        "status": "passed",
+        "token": "9249fb031f5f4c29ae753b2c24347e8e",
+        "argv": [
+          "/usr/bin/env",
+          "-u",
+          "LD_LIBRARY_PATH",
+          "-u",
+          "LD_PRELOAD",
+          "-u",
+          "LD_AUDIT",
+          "-u",
+          "GLIBC_TUNABLES",
+          "/usr/bin/cc",
+          "-std=c11",
+          "-O2",
+          "-fno-builtin",
+          "-ffp-contract=off",
+          "-fno-fast-math",
+          "-mno-fma",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/provider-probe.c",
+          "-lm",
+          "-ldl",
+          "-o",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/provider-probe"
+        ],
+        "timed_out": false,
+        "cancelled": false,
+        "cleanup_ok": true,
+        "exit_code": 0,
+        "cleanup": {
+          "group": 204808,
+          "signals": [
+            "SIGKILL"
+          ],
+          "remaining_live_members": [],
+          "ok": true
+        },
+        "seconds": 0.609
+      },
+      "seconds": 0.782,
+      "status": "passed"
+    },
+    {
+      "name": "old-probe",
+      "argv": [
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/provider-probe",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/inputs.u32le.bin",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/old-values.u32le.bin"
+      ],
+      "controller_argv": [
+        "C:\\Windows\\System32\\wsl.exe",
+        "-d",
+        "Ubuntu",
+        "-u",
+        "tdamre",
+        "--exec",
+        "/usr/bin/python3",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration/launch-final-matrix-v1.py",
+        "--guest-run",
+        "--receipt",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/old-probe.guest.json",
+        "--token",
+        "f449489bc49b4aa9a076b9bdb20b6e0c",
+        "--timeout",
+        "120",
+        "--cwd",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115",
+        "--",
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/provider-probe",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/inputs.u32le.bin",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/old-values.u32le.bin"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "guest_receipt_sha256": "60a9019a645536256fd4d376862b5dc1de0208b675ddd1c447effbabe04d0454",
+      "guest": {
+        "status": "passed",
+        "token": "f449489bc49b4aa9a076b9bdb20b6e0c",
+        "argv": [
+          "/usr/bin/env",
+          "-u",
+          "LD_LIBRARY_PATH",
+          "-u",
+          "LD_PRELOAD",
+          "-u",
+          "LD_AUDIT",
+          "-u",
+          "GLIBC_TUNABLES",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/provider-probe",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/inputs.u32le.bin",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/old-values.u32le.bin"
+        ],
+        "timed_out": false,
+        "cancelled": false,
+        "cleanup_ok": true,
+        "exit_code": 0,
+        "cleanup": {
+          "group": 204816,
+          "signals": [
+            "SIGKILL"
+          ],
+          "remaining_live_members": [],
+          "ok": true
+        },
+        "seconds": 0.107
+      },
+      "seconds": 0.285,
+      "status": "passed"
+    },
+    {
+      "name": "old-provider-identity",
+      "argv": [
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/usr/bin/python3",
+        "-B",
+        "-c",
+        "import pathlib,json,hashlib; actual={'rows': 165496, 'record_bytes': 12, 'rounding': 'nearest-even', 'flush_to_zero': False, 'tanh_provider': '/lib/x86_64-linux-gnu/libm.so.6', 'expm1_provider': '/lib/x86_64-linux-gnu/libm.so.6'}; expected={'tanh_provider': '/lib/x86_64-linux-gnu/libm.so.6', 'expm1_provider': '/lib/x86_64-linux-gnu/libm.so.6'}; rows={}\nfor kind,want in expected.items():\n p=pathlib.Path(actual[kind]).resolve(strict=True); assert p==pathlib.Path(want).resolve(strict=True),(kind,str(p),want); rows[kind]={\"path\":str(p),\"bytes\":p.stat().st_size,\"sha256\":hashlib.sha256(p.read_bytes()).hexdigest()}\nprint(json.dumps(rows))"
+      ],
+      "controller_argv": [
+        "C:\\Windows\\System32\\wsl.exe",
+        "-d",
+        "Ubuntu",
+        "-u",
+        "tdamre",
+        "--exec",
+        "/usr/bin/python3",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration/launch-final-matrix-v1.py",
+        "--guest-run",
+        "--receipt",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/old-provider-identity.guest.json",
+        "--token",
+        "662bef722a2443aaa6b6dd0ad5073dfc",
+        "--timeout",
+        "45",
+        "--cwd",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115",
+        "--",
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/usr/bin/python3",
+        "-B",
+        "-c",
+        "import pathlib,json,hashlib; actual={'rows': 165496, 'record_bytes': 12, 'rounding': 'nearest-even', 'flush_to_zero': False, 'tanh_provider': '/lib/x86_64-linux-gnu/libm.so.6', 'expm1_provider': '/lib/x86_64-linux-gnu/libm.so.6'}; expected={'tanh_provider': '/lib/x86_64-linux-gnu/libm.so.6', 'expm1_provider': '/lib/x86_64-linux-gnu/libm.so.6'}; rows={}\nfor kind,want in expected.items():\n p=pathlib.Path(actual[kind]).resolve(strict=True); assert p==pathlib.Path(want).resolve(strict=True),(kind,str(p),want); rows[kind]={\"path\":str(p),\"bytes\":p.stat().st_size,\"sha256\":hashlib.sha256(p.read_bytes()).hexdigest()}\nprint(json.dumps(rows))"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "guest_receipt_sha256": "8213fb67f686c4c47b47c3c456e602d15a15433a2b0ade7a9c218963b92370e8",
+      "guest": {
+        "status": "passed",
+        "token": "662bef722a2443aaa6b6dd0ad5073dfc",
+        "argv": [
+          "/usr/bin/env",
+          "-u",
+          "LD_LIBRARY_PATH",
+          "-u",
+          "LD_PRELOAD",
+          "-u",
+          "LD_AUDIT",
+          "-u",
+          "GLIBC_TUNABLES",
+          "/usr/bin/python3",
+          "-B",
+          "-c",
+          "import pathlib,json,hashlib; actual={'rows': 165496, 'record_bytes': 12, 'rounding': 'nearest-even', 'flush_to_zero': False, 'tanh_provider': '/lib/x86_64-linux-gnu/libm.so.6', 'expm1_provider': '/lib/x86_64-linux-gnu/libm.so.6'}; expected={'tanh_provider': '/lib/x86_64-linux-gnu/libm.so.6', 'expm1_provider': '/lib/x86_64-linux-gnu/libm.so.6'}; rows={}\nfor kind,want in expected.items():\n p=pathlib.Path(actual[kind]).resolve(strict=True); assert p==pathlib.Path(want).resolve(strict=True),(kind,str(p),want); rows[kind]={\"path\":str(p),\"bytes\":p.stat().st_size,\"sha256\":hashlib.sha256(p.read_bytes()).hexdigest()}\nprint(json.dumps(rows))"
+        ],
+        "timed_out": false,
+        "cancelled": false,
+        "cleanup_ok": true,
+        "exit_code": 0,
+        "cleanup": {
+          "group": 204820,
+          "signals": [
+            "SIGKILL"
+          ],
+          "remaining_live_members": [],
+          "ok": true
+        },
+        "seconds": 0.057
+      },
+      "seconds": 0.232,
+      "status": "passed"
+    },
+    {
+      "name": "old-debug-gemma",
+      "argv": [
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/home/tdamre/rust-llama-tokenize-night-target/debug/deps/gemma-8b98837166d37a24",
+        "original_gemma_graphs_swa_softcaps_storage_gqa_biases_and_embeddings",
+        "gemma_compact_weights_preserve_frozen_outputs_fingerprints_and_cross_storage_state",
+        "gemma_swa_and_physical_padding_after_position_256_match_original",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "controller_argv": [
+        "C:\\Windows\\System32\\wsl.exe",
+        "-d",
+        "Ubuntu",
+        "-u",
+        "tdamre",
+        "--exec",
+        "/usr/bin/python3",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration/launch-final-matrix-v1.py",
+        "--guest-run",
+        "--receipt",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/old-debug-gemma.guest.json",
+        "--token",
+        "6386cddfe11d4d66807bd9c15cadebb0",
+        "--timeout",
+        "180",
+        "--cwd",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115",
+        "--",
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/home/tdamre/rust-llama-tokenize-night-target/debug/deps/gemma-8b98837166d37a24",
+        "original_gemma_graphs_swa_softcaps_storage_gqa_biases_and_embeddings",
+        "gemma_compact_weights_preserve_frozen_outputs_fingerprints_and_cross_storage_state",
+        "gemma_swa_and_physical_padding_after_position_256_match_original",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "guest_receipt_sha256": "3a31ca2a49c32c4606eab8646e98e3b7646ff66ed0a6b12816b1024103147e5e",
+      "guest": {
+        "status": "passed",
+        "token": "6386cddfe11d4d66807bd9c15cadebb0",
+        "argv": [
+          "/usr/bin/env",
+          "-u",
+          "LD_LIBRARY_PATH",
+          "-u",
+          "LD_PRELOAD",
+          "-u",
+          "LD_AUDIT",
+          "-u",
+          "GLIBC_TUNABLES",
+          "/home/tdamre/rust-llama-tokenize-night-target/debug/deps/gemma-8b98837166d37a24",
+          "original_gemma_graphs_swa_softcaps_storage_gqa_biases_and_embeddings",
+          "gemma_compact_weights_preserve_frozen_outputs_fingerprints_and_cross_storage_state",
+          "gemma_swa_and_physical_padding_after_position_256_match_original",
+          "--nocapture",
+          "--test-threads=1"
+        ],
+        "timed_out": false,
+        "cancelled": false,
+        "cleanup_ok": true,
+        "exit_code": 0,
+        "cleanup": {
+          "group": 204824,
+          "signals": [
+            "SIGKILL"
+          ],
+          "remaining_live_members": [],
+          "ok": true
+        },
+        "seconds": 29.176
+      },
+      "seconds": 29.348,
+      "status": "passed"
+    },
+    {
+      "name": "old-release-gemma",
+      "argv": [
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/home/tdamre/rust-llama-tokenize-night-target/release/deps/gemma-4a8451c4dad705a9",
+        "original_gemma_graphs_swa_softcaps_storage_gqa_biases_and_embeddings",
+        "gemma_compact_weights_preserve_frozen_outputs_fingerprints_and_cross_storage_state",
+        "gemma_swa_and_physical_padding_after_position_256_match_original",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "controller_argv": [
+        "C:\\Windows\\System32\\wsl.exe",
+        "-d",
+        "Ubuntu",
+        "-u",
+        "tdamre",
+        "--exec",
+        "/usr/bin/python3",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration/launch-final-matrix-v1.py",
+        "--guest-run",
+        "--receipt",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/old-release-gemma.guest.json",
+        "--token",
+        "24518d64d686466faa5be30b2576a4cf",
+        "--timeout",
+        "180",
+        "--cwd",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115",
+        "--",
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/home/tdamre/rust-llama-tokenize-night-target/release/deps/gemma-4a8451c4dad705a9",
+        "original_gemma_graphs_swa_softcaps_storage_gqa_biases_and_embeddings",
+        "gemma_compact_weights_preserve_frozen_outputs_fingerprints_and_cross_storage_state",
+        "gemma_swa_and_physical_padding_after_position_256_match_original",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "guest_receipt_sha256": "8f9fef24a285a338e8ad48ce0d5aeec8b7b350f31d8bf9c74dd03f53b430f7e0",
+      "guest": {
+        "status": "passed",
+        "token": "24518d64d686466faa5be30b2576a4cf",
+        "argv": [
+          "/usr/bin/env",
+          "-u",
+          "LD_LIBRARY_PATH",
+          "-u",
+          "LD_PRELOAD",
+          "-u",
+          "LD_AUDIT",
+          "-u",
+          "GLIBC_TUNABLES",
+          "/home/tdamre/rust-llama-tokenize-night-target/release/deps/gemma-4a8451c4dad705a9",
+          "original_gemma_graphs_swa_softcaps_storage_gqa_biases_and_embeddings",
+          "gemma_compact_weights_preserve_frozen_outputs_fingerprints_and_cross_storage_state",
+          "gemma_swa_and_physical_padding_after_position_256_match_original",
+          "--nocapture",
+          "--test-threads=1"
+        ],
+        "timed_out": false,
+        "cancelled": false,
+        "cleanup_ok": true,
+        "exit_code": 0,
+        "cleanup": {
+          "group": 204840,
+          "signals": [
+            "SIGKILL"
+          ],
+          "remaining_live_members": [],
+          "ok": true
+        },
+        "seconds": 2.463
+      },
+      "seconds": 2.645,
+      "status": "passed"
+    },
+    {
+      "name": "old-gemma2-f32",
+      "argv": [
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-build-gnu/gemma-inference-oracle",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/tiny-inputs-v2/gemma2-f32.gguf",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-gnu-v2/gemma2-f32.request.json",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/old-gemma2-f32.json"
+      ],
+      "controller_argv": [
+        "C:\\Windows\\System32\\wsl.exe",
+        "-d",
+        "Ubuntu",
+        "-u",
+        "tdamre",
+        "--exec",
+        "/usr/bin/python3",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration/launch-final-matrix-v1.py",
+        "--guest-run",
+        "--receipt",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/old-gemma2-f32.guest.json",
+        "--token",
+        "536c5ddbfb01456c9dc424e72c2f4899",
+        "--timeout",
+        "90",
+        "--cwd",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115",
+        "--",
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-build-gnu/gemma-inference-oracle",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/tiny-inputs-v2/gemma2-f32.gguf",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-gnu-v2/gemma2-f32.request.json",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/old-gemma2-f32.json"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "guest_receipt_sha256": "93b40c961e4fb589cb7759df06e33813f37a753ff9363f0df2bd8e3e6503f210",
+      "guest": {
+        "status": "passed",
+        "token": "536c5ddbfb01456c9dc424e72c2f4899",
+        "argv": [
+          "/usr/bin/env",
+          "-u",
+          "LD_LIBRARY_PATH",
+          "-u",
+          "LD_PRELOAD",
+          "-u",
+          "LD_AUDIT",
+          "-u",
+          "GLIBC_TUNABLES",
+          "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-build-gnu/gemma-inference-oracle",
+          "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/tiny-inputs-v2/gemma2-f32.gguf",
+          "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-gnu-v2/gemma2-f32.request.json",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/old-gemma2-f32.json"
+        ],
+        "timed_out": false,
+        "cancelled": false,
+        "cleanup_ok": true,
+        "exit_code": 0,
+        "cleanup": {
+          "group": 204848,
+          "signals": [
+            "SIGKILL"
+          ],
+          "remaining_live_members": [],
+          "ok": true
+        },
+        "seconds": 0.157
+      },
+      "seconds": 0.331,
+      "status": "passed"
+    },
+    {
+      "name": "old-gemma2-padding-3",
+      "argv": [
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-build-gnu/gemma-inference-oracle",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-inputs/gemma2-padding-3.gguf",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-native-gnu/gemma2-padding-3.request.json",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/old-gemma2-padding-3.json"
+      ],
+      "controller_argv": [
+        "C:\\Windows\\System32\\wsl.exe",
+        "-d",
+        "Ubuntu",
+        "-u",
+        "tdamre",
+        "--exec",
+        "/usr/bin/python3",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration/launch-final-matrix-v1.py",
+        "--guest-run",
+        "--receipt",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/old-gemma2-padding-3.guest.json",
+        "--token",
+        "cb354a6783fe45b58206338d725931a7",
+        "--timeout",
+        "90",
+        "--cwd",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115",
+        "--",
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-build-gnu/gemma-inference-oracle",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-inputs/gemma2-padding-3.gguf",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-native-gnu/gemma2-padding-3.request.json",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/old-gemma2-padding-3.json"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "guest_receipt_sha256": "47d7372b90f578b3f2d94e09051a98c0cd35072ff2b5c9f2dbd6e30980262bf2",
+      "guest": {
+        "status": "passed",
+        "token": "cb354a6783fe45b58206338d725931a7",
+        "argv": [
+          "/usr/bin/env",
+          "-u",
+          "LD_LIBRARY_PATH",
+          "-u",
+          "LD_PRELOAD",
+          "-u",
+          "LD_AUDIT",
+          "-u",
+          "GLIBC_TUNABLES",
+          "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-build-gnu/gemma-inference-oracle",
+          "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-inputs/gemma2-padding-3.gguf",
+          "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-native-gnu/gemma2-padding-3.request.json",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/old-gemma2-padding-3.json"
+        ],
+        "timed_out": false,
+        "cancelled": false,
+        "cleanup_ok": true,
+        "exit_code": 0,
+        "cleanup": {
+          "group": 204882,
+          "signals": [
+            "SIGKILL"
+          ],
+          "remaining_live_members": [],
+          "ok": true
+        },
+        "seconds": 0.157
+      },
+      "seconds": 0.331,
+      "status": "passed"
+    },
+    {
+      "name": "new-probe",
+      "argv": [
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime:/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/provider-probe",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/inputs.u32le.bin",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-values.u32le.bin"
+      ],
+      "controller_argv": [
+        "C:\\Windows\\System32\\wsl.exe",
+        "-d",
+        "Ubuntu",
+        "-u",
+        "tdamre",
+        "--exec",
+        "/usr/bin/python3",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration/launch-final-matrix-v1.py",
+        "--guest-run",
+        "--receipt",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-probe.guest.json",
+        "--token",
+        "f6282d5a25f64eaba5707cf650d0b465",
+        "--timeout",
+        "120",
+        "--cwd",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115",
+        "--",
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime:/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/provider-probe",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/inputs.u32le.bin",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-values.u32le.bin"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "guest_receipt_sha256": "46a420fbc1de492ac539a4faeacdec02a9a0560e1cef967c9d1892bfd1a85551",
+      "guest": {
+        "status": "passed",
+        "token": "f6282d5a25f64eaba5707cf650d0b465",
+        "argv": [
+          "/usr/bin/env",
+          "-u",
+          "LD_LIBRARY_PATH",
+          "-u",
+          "LD_PRELOAD",
+          "-u",
+          "LD_AUDIT",
+          "-u",
+          "GLIBC_TUNABLES",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+          "--library-path",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime:/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/provider-probe",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/inputs.u32le.bin",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-values.u32le.bin"
+        ],
+        "timed_out": false,
+        "cancelled": false,
+        "cleanup_ok": true,
+        "exit_code": 0,
+        "cleanup": {
+          "group": 204910,
+          "signals": [
+            "SIGKILL"
+          ],
+          "remaining_live_members": [],
+          "ok": true
+        },
+        "seconds": 0.107
+      },
+      "seconds": 0.283,
+      "status": "passed"
+    },
+    {
+      "name": "new-provider-identity",
+      "argv": [
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/usr/bin/python3",
+        "-B",
+        "-c",
+        "import pathlib,json,hashlib; actual={'rows': 165496, 'record_bytes': 12, 'rounding': 'nearest-even', 'flush_to_zero': False, 'tanh_provider': '/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6', 'expm1_provider': '/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6'}; expected={'tanh_provider': '/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6', 'expm1_provider': '/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6'}; rows={}\nfor kind,want in expected.items():\n p=pathlib.Path(actual[kind]).resolve(strict=True); assert p==pathlib.Path(want).resolve(strict=True),(kind,str(p),want); rows[kind]={\"path\":str(p),\"bytes\":p.stat().st_size,\"sha256\":hashlib.sha256(p.read_bytes()).hexdigest()}\nprint(json.dumps(rows))"
+      ],
+      "controller_argv": [
+        "C:\\Windows\\System32\\wsl.exe",
+        "-d",
+        "Ubuntu",
+        "-u",
+        "tdamre",
+        "--exec",
+        "/usr/bin/python3",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration/launch-final-matrix-v1.py",
+        "--guest-run",
+        "--receipt",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-provider-identity.guest.json",
+        "--token",
+        "bc82d111a19e4ae8aa94a2dfc0ba6070",
+        "--timeout",
+        "45",
+        "--cwd",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115",
+        "--",
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/usr/bin/python3",
+        "-B",
+        "-c",
+        "import pathlib,json,hashlib; actual={'rows': 165496, 'record_bytes': 12, 'rounding': 'nearest-even', 'flush_to_zero': False, 'tanh_provider': '/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6', 'expm1_provider': '/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6'}; expected={'tanh_provider': '/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6', 'expm1_provider': '/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6'}; rows={}\nfor kind,want in expected.items():\n p=pathlib.Path(actual[kind]).resolve(strict=True); assert p==pathlib.Path(want).resolve(strict=True),(kind,str(p),want); rows[kind]={\"path\":str(p),\"bytes\":p.stat().st_size,\"sha256\":hashlib.sha256(p.read_bytes()).hexdigest()}\nprint(json.dumps(rows))"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "guest_receipt_sha256": "b8fadd58db8bb11dbb9dee2562c1422632c03e688a3206c579bf1af57094a4a1",
+      "guest": {
+        "status": "passed",
+        "token": "bc82d111a19e4ae8aa94a2dfc0ba6070",
+        "argv": [
+          "/usr/bin/env",
+          "-u",
+          "LD_LIBRARY_PATH",
+          "-u",
+          "LD_PRELOAD",
+          "-u",
+          "LD_AUDIT",
+          "-u",
+          "GLIBC_TUNABLES",
+          "/usr/bin/python3",
+          "-B",
+          "-c",
+          "import pathlib,json,hashlib; actual={'rows': 165496, 'record_bytes': 12, 'rounding': 'nearest-even', 'flush_to_zero': False, 'tanh_provider': '/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6', 'expm1_provider': '/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6'}; expected={'tanh_provider': '/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6', 'expm1_provider': '/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6'}; rows={}\nfor kind,want in expected.items():\n p=pathlib.Path(actual[kind]).resolve(strict=True); assert p==pathlib.Path(want).resolve(strict=True),(kind,str(p),want); rows[kind]={\"path\":str(p),\"bytes\":p.stat().st_size,\"sha256\":hashlib.sha256(p.read_bytes()).hexdigest()}\nprint(json.dumps(rows))"
+        ],
+        "timed_out": false,
+        "cancelled": false,
+        "cleanup_ok": true,
+        "exit_code": 0,
+        "cleanup": {
+          "group": 204914,
+          "signals": [
+            "SIGKILL"
+          ],
+          "remaining_live_members": [],
+          "ok": true
+        },
+        "seconds": 0.107
+      },
+      "seconds": 0.288,
+      "status": "passed"
+    },
+    {
+      "name": "new-debug-gemma",
+      "argv": [
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime:/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+        "/home/tdamre/rust-llama-tokenize-night-target/debug/deps/gemma-8b98837166d37a24",
+        "original_gemma_graphs_swa_softcaps_storage_gqa_biases_and_embeddings",
+        "gemma_compact_weights_preserve_frozen_outputs_fingerprints_and_cross_storage_state",
+        "gemma_swa_and_physical_padding_after_position_256_match_original",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "controller_argv": [
+        "C:\\Windows\\System32\\wsl.exe",
+        "-d",
+        "Ubuntu",
+        "-u",
+        "tdamre",
+        "--exec",
+        "/usr/bin/python3",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration/launch-final-matrix-v1.py",
+        "--guest-run",
+        "--receipt",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-debug-gemma.guest.json",
+        "--token",
+        "5ae35384adb640159477f56d042df522",
+        "--timeout",
+        "180",
+        "--cwd",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115",
+        "--",
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime:/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+        "/home/tdamre/rust-llama-tokenize-night-target/debug/deps/gemma-8b98837166d37a24",
+        "original_gemma_graphs_swa_softcaps_storage_gqa_biases_and_embeddings",
+        "gemma_compact_weights_preserve_frozen_outputs_fingerprints_and_cross_storage_state",
+        "gemma_swa_and_physical_padding_after_position_256_match_original",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 1,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "guest_receipt_sha256": "d047c8a7016203c14b00ece44d9ea7b87140ea34b397a6d70e591cbab4e74dc2",
+      "guest": {
+        "status": "failed",
+        "token": "5ae35384adb640159477f56d042df522",
+        "argv": [
+          "/usr/bin/env",
+          "-u",
+          "LD_LIBRARY_PATH",
+          "-u",
+          "LD_PRELOAD",
+          "-u",
+          "LD_AUDIT",
+          "-u",
+          "GLIBC_TUNABLES",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+          "--library-path",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime:/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+          "/home/tdamre/rust-llama-tokenize-night-target/debug/deps/gemma-8b98837166d37a24",
+          "original_gemma_graphs_swa_softcaps_storage_gqa_biases_and_embeddings",
+          "gemma_compact_weights_preserve_frozen_outputs_fingerprints_and_cross_storage_state",
+          "gemma_swa_and_physical_padding_after_position_256_match_original",
+          "--nocapture",
+          "--test-threads=1"
+        ],
+        "timed_out": false,
+        "cancelled": false,
+        "cleanup_ok": true,
+        "exit_code": 101,
+        "cleanup": {
+          "group": 204919,
+          "signals": [
+            "SIGKILL"
+          ],
+          "remaining_live_members": [],
+          "ok": true
+        },
+        "seconds": 15.544
+      },
+      "seconds": 15.723,
+      "status": "failed"
+    },
+    {
+      "name": "new-release-gemma",
+      "argv": [
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime:/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+        "/home/tdamre/rust-llama-tokenize-night-target/release/deps/gemma-4a8451c4dad705a9",
+        "original_gemma_graphs_swa_softcaps_storage_gqa_biases_and_embeddings",
+        "gemma_compact_weights_preserve_frozen_outputs_fingerprints_and_cross_storage_state",
+        "gemma_swa_and_physical_padding_after_position_256_match_original",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "controller_argv": [
+        "C:\\Windows\\System32\\wsl.exe",
+        "-d",
+        "Ubuntu",
+        "-u",
+        "tdamre",
+        "--exec",
+        "/usr/bin/python3",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration/launch-final-matrix-v1.py",
+        "--guest-run",
+        "--receipt",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-release-gemma.guest.json",
+        "--token",
+        "e69eb7fd46494891954f947c5bae0c13",
+        "--timeout",
+        "180",
+        "--cwd",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115",
+        "--",
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime:/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+        "/home/tdamre/rust-llama-tokenize-night-target/release/deps/gemma-4a8451c4dad705a9",
+        "original_gemma_graphs_swa_softcaps_storage_gqa_biases_and_embeddings",
+        "gemma_compact_weights_preserve_frozen_outputs_fingerprints_and_cross_storage_state",
+        "gemma_swa_and_physical_padding_after_position_256_match_original",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 1,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "guest_receipt_sha256": "4dfeafaca9f689ee0a3ebed8c54774ab19dacf03b76c74e6bff548416e12f1fc",
+      "guest": {
+        "status": "failed",
+        "token": "e69eb7fd46494891954f947c5bae0c13",
+        "argv": [
+          "/usr/bin/env",
+          "-u",
+          "LD_LIBRARY_PATH",
+          "-u",
+          "LD_PRELOAD",
+          "-u",
+          "LD_AUDIT",
+          "-u",
+          "GLIBC_TUNABLES",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+          "--library-path",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime:/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+          "/home/tdamre/rust-llama-tokenize-night-target/release/deps/gemma-4a8451c4dad705a9",
+          "original_gemma_graphs_swa_softcaps_storage_gqa_biases_and_embeddings",
+          "gemma_compact_weights_preserve_frozen_outputs_fingerprints_and_cross_storage_state",
+          "gemma_swa_and_physical_padding_after_position_256_match_original",
+          "--nocapture",
+          "--test-threads=1"
+        ],
+        "timed_out": false,
+        "cancelled": false,
+        "cleanup_ok": true,
+        "exit_code": 101,
+        "cleanup": {
+          "group": 204936,
+          "signals": [
+            "SIGKILL"
+          ],
+          "remaining_live_members": [],
+          "ok": true
+        },
+        "seconds": 1.56
+      },
+      "seconds": 1.728,
+      "status": "failed"
+    },
+    {
+      "name": "new-gemma2-f32",
+      "argv": [
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime:/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-build-gnu/gemma-inference-oracle",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/tiny-inputs-v2/gemma2-f32.gguf",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-gnu-v2/gemma2-f32.request.json",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-gemma2-f32.json"
+      ],
+      "controller_argv": [
+        "C:\\Windows\\System32\\wsl.exe",
+        "-d",
+        "Ubuntu",
+        "-u",
+        "tdamre",
+        "--exec",
+        "/usr/bin/python3",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration/launch-final-matrix-v1.py",
+        "--guest-run",
+        "--receipt",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-gemma2-f32.guest.json",
+        "--token",
+        "db760ea5b60a4015a8dffcf8998143ad",
+        "--timeout",
+        "90",
+        "--cwd",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115",
+        "--",
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime:/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-build-gnu/gemma-inference-oracle",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/tiny-inputs-v2/gemma2-f32.gguf",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-gnu-v2/gemma2-f32.request.json",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-gemma2-f32.json"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "guest_receipt_sha256": "84413253432c190cf3abfaac75b353475bcab03a8ddcbac2253dfe926927106d",
+      "guest": {
+        "status": "passed",
+        "token": "db760ea5b60a4015a8dffcf8998143ad",
+        "argv": [
+          "/usr/bin/env",
+          "-u",
+          "LD_LIBRARY_PATH",
+          "-u",
+          "LD_PRELOAD",
+          "-u",
+          "LD_AUDIT",
+          "-u",
+          "GLIBC_TUNABLES",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+          "--library-path",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime:/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+          "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-build-gnu/gemma-inference-oracle",
+          "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/tiny-inputs-v2/gemma2-f32.gguf",
+          "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-gnu-v2/gemma2-f32.request.json",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-gemma2-f32.json"
+        ],
+        "timed_out": false,
+        "cancelled": false,
+        "cleanup_ok": true,
+        "exit_code": 0,
+        "cleanup": {
+          "group": 204943,
+          "signals": [
+            "SIGKILL"
+          ],
+          "remaining_live_members": [],
+          "ok": true
+        },
+        "seconds": 0.157
+      },
+      "seconds": 0.34,
+      "status": "passed"
+    },
+    {
+      "name": "new-gemma2-padding-3",
+      "argv": [
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime:/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-build-gnu/gemma-inference-oracle",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-inputs/gemma2-padding-3.gguf",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-native-gnu/gemma2-padding-3.request.json",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-gemma2-padding-3.json"
+      ],
+      "controller_argv": [
+        "C:\\Windows\\System32\\wsl.exe",
+        "-d",
+        "Ubuntu",
+        "-u",
+        "tdamre",
+        "--exec",
+        "/usr/bin/python3",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration/launch-final-matrix-v1.py",
+        "--guest-run",
+        "--receipt",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-gemma2-padding-3.guest.json",
+        "--token",
+        "e3dc592571b949e6bd7818549d8be0d1",
+        "--timeout",
+        "90",
+        "--cwd",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115",
+        "--",
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime:/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-build-gnu/gemma-inference-oracle",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-inputs/gemma2-padding-3.gguf",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-native-gnu/gemma2-padding-3.request.json",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-gemma2-padding-3.json"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "guest_receipt_sha256": "f930289add15464776a41256e8e5c699bbef4be8cefc2dafe169a5e8fbe9f2c7",
+      "guest": {
+        "status": "passed",
+        "token": "e3dc592571b949e6bd7818549d8be0d1",
+        "argv": [
+          "/usr/bin/env",
+          "-u",
+          "LD_LIBRARY_PATH",
+          "-u",
+          "LD_PRELOAD",
+          "-u",
+          "LD_AUDIT",
+          "-u",
+          "GLIBC_TUNABLES",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+          "--library-path",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime:/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+          "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-build-gnu/gemma-inference-oracle",
+          "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-inputs/gemma2-padding-3.gguf",
+          "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-native-gnu/gemma2-padding-3.request.json",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-gemma2-padding-3.json"
+        ],
+        "timed_out": false,
+        "cancelled": false,
+        "cleanup_ok": true,
+        "exit_code": 0,
+        "cleanup": {
+          "group": 204977,
+          "signals": [
+            "SIGKILL"
+          ],
+          "remaining_live_members": [],
+          "ok": true
+        },
+        "seconds": 0.207
+      },
+      "seconds": 0.392,
+      "status": "passed"
+    },
+    {
+      "name": "new-legacy-tanh-probe",
+      "argv": [
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime:/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+        "--preload",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/libfrozen-tanh.so",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/provider-probe",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/inputs.u32le.bin",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-legacy-tanh-values.u32le.bin"
+      ],
+      "controller_argv": [
+        "C:\\Windows\\System32\\wsl.exe",
+        "-d",
+        "Ubuntu",
+        "-u",
+        "tdamre",
+        "--exec",
+        "/usr/bin/python3",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration/launch-final-matrix-v1.py",
+        "--guest-run",
+        "--receipt",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-legacy-tanh-probe.guest.json",
+        "--token",
+        "1919cc1faec24a658cb859b357759c41",
+        "--timeout",
+        "120",
+        "--cwd",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115",
+        "--",
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime:/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+        "--preload",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/libfrozen-tanh.so",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/provider-probe",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/inputs.u32le.bin",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-legacy-tanh-values.u32le.bin"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "guest_receipt_sha256": "d2450e08af349aa8ddae7fc47e87baed8cf07d9fe634d883bb4333df0a0f522f",
+      "guest": {
+        "status": "passed",
+        "token": "1919cc1faec24a658cb859b357759c41",
+        "argv": [
+          "/usr/bin/env",
+          "-u",
+          "LD_LIBRARY_PATH",
+          "-u",
+          "LD_PRELOAD",
+          "-u",
+          "LD_AUDIT",
+          "-u",
+          "GLIBC_TUNABLES",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+          "--library-path",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime:/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+          "--preload",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/libfrozen-tanh.so",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/provider-probe",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/inputs.u32le.bin",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-legacy-tanh-values.u32le.bin"
+        ],
+        "timed_out": false,
+        "cancelled": false,
+        "cleanup_ok": true,
+        "exit_code": 0,
+        "cleanup": {
+          "group": 205005,
+          "signals": [
+            "SIGKILL"
+          ],
+          "remaining_live_members": [],
+          "ok": true
+        },
+        "seconds": 0.158
+      },
+      "seconds": 0.336,
+      "status": "passed"
+    },
+    {
+      "name": "new-legacy-tanh-provider-identity",
+      "argv": [
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/usr/bin/python3",
+        "-B",
+        "-c",
+        "import pathlib,json,hashlib; actual={'rows': 165496, 'record_bytes': 12, 'rounding': 'nearest-even', 'flush_to_zero': False, 'tanh_provider': '/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/libfrozen-tanh.so', 'expm1_provider': '/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6'}; expected={'tanh_provider': '/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/libfrozen-tanh.so', 'expm1_provider': '/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6'}; rows={}\nfor kind,want in expected.items():\n p=pathlib.Path(actual[kind]).resolve(strict=True); assert p==pathlib.Path(want).resolve(strict=True),(kind,str(p),want); rows[kind]={\"path\":str(p),\"bytes\":p.stat().st_size,\"sha256\":hashlib.sha256(p.read_bytes()).hexdigest()}\nprint(json.dumps(rows))"
+      ],
+      "controller_argv": [
+        "C:\\Windows\\System32\\wsl.exe",
+        "-d",
+        "Ubuntu",
+        "-u",
+        "tdamre",
+        "--exec",
+        "/usr/bin/python3",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration/launch-final-matrix-v1.py",
+        "--guest-run",
+        "--receipt",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-legacy-tanh-provider-identity.guest.json",
+        "--token",
+        "0ef6ea79653445249fbc9a9f46034dff",
+        "--timeout",
+        "45",
+        "--cwd",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115",
+        "--",
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/usr/bin/python3",
+        "-B",
+        "-c",
+        "import pathlib,json,hashlib; actual={'rows': 165496, 'record_bytes': 12, 'rounding': 'nearest-even', 'flush_to_zero': False, 'tanh_provider': '/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/libfrozen-tanh.so', 'expm1_provider': '/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6'}; expected={'tanh_provider': '/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/libfrozen-tanh.so', 'expm1_provider': '/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6'}; rows={}\nfor kind,want in expected.items():\n p=pathlib.Path(actual[kind]).resolve(strict=True); assert p==pathlib.Path(want).resolve(strict=True),(kind,str(p),want); rows[kind]={\"path\":str(p),\"bytes\":p.stat().st_size,\"sha256\":hashlib.sha256(p.read_bytes()).hexdigest()}\nprint(json.dumps(rows))"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "guest_receipt_sha256": "d0aceb936fb03df569237300ceb6e896965c7c38ec4557d254f73334c3c56be4",
+      "guest": {
+        "status": "passed",
+        "token": "0ef6ea79653445249fbc9a9f46034dff",
+        "argv": [
+          "/usr/bin/env",
+          "-u",
+          "LD_LIBRARY_PATH",
+          "-u",
+          "LD_PRELOAD",
+          "-u",
+          "LD_AUDIT",
+          "-u",
+          "GLIBC_TUNABLES",
+          "/usr/bin/python3",
+          "-B",
+          "-c",
+          "import pathlib,json,hashlib; actual={'rows': 165496, 'record_bytes': 12, 'rounding': 'nearest-even', 'flush_to_zero': False, 'tanh_provider': '/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/libfrozen-tanh.so', 'expm1_provider': '/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6'}; expected={'tanh_provider': '/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/libfrozen-tanh.so', 'expm1_provider': '/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6'}; rows={}\nfor kind,want in expected.items():\n p=pathlib.Path(actual[kind]).resolve(strict=True); assert p==pathlib.Path(want).resolve(strict=True),(kind,str(p),want); rows[kind]={\"path\":str(p),\"bytes\":p.stat().st_size,\"sha256\":hashlib.sha256(p.read_bytes()).hexdigest()}\nprint(json.dumps(rows))"
+        ],
+        "timed_out": false,
+        "cancelled": false,
+        "cleanup_ok": true,
+        "exit_code": 0,
+        "cleanup": {
+          "group": 205009,
+          "signals": [
+            "SIGKILL"
+          ],
+          "remaining_live_members": [],
+          "ok": true
+        },
+        "seconds": 0.057
+      },
+      "seconds": 0.237,
+      "status": "passed"
+    },
+    {
+      "name": "new-legacy-tanh-debug-gemma",
+      "argv": [
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime:/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+        "--preload",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/libfrozen-tanh.so",
+        "/home/tdamre/rust-llama-tokenize-night-target/debug/deps/gemma-8b98837166d37a24",
+        "original_gemma_graphs_swa_softcaps_storage_gqa_biases_and_embeddings",
+        "gemma_compact_weights_preserve_frozen_outputs_fingerprints_and_cross_storage_state",
+        "gemma_swa_and_physical_padding_after_position_256_match_original",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "controller_argv": [
+        "C:\\Windows\\System32\\wsl.exe",
+        "-d",
+        "Ubuntu",
+        "-u",
+        "tdamre",
+        "--exec",
+        "/usr/bin/python3",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration/launch-final-matrix-v1.py",
+        "--guest-run",
+        "--receipt",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-legacy-tanh-debug-gemma.guest.json",
+        "--token",
+        "ed63c40cc3404e67999c50bbc5a7baaf",
+        "--timeout",
+        "180",
+        "--cwd",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115",
+        "--",
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime:/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+        "--preload",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/libfrozen-tanh.so",
+        "/home/tdamre/rust-llama-tokenize-night-target/debug/deps/gemma-8b98837166d37a24",
+        "original_gemma_graphs_swa_softcaps_storage_gqa_biases_and_embeddings",
+        "gemma_compact_weights_preserve_frozen_outputs_fingerprints_and_cross_storage_state",
+        "gemma_swa_and_physical_padding_after_position_256_match_original",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "guest_receipt_sha256": "fd8df10fa7ae2551a33be540b0db9ad049cc6ee33c7b3d097ed34ceff18c8b22",
+      "guest": {
+        "status": "passed",
+        "token": "ed63c40cc3404e67999c50bbc5a7baaf",
+        "argv": [
+          "/usr/bin/env",
+          "-u",
+          "LD_LIBRARY_PATH",
+          "-u",
+          "LD_PRELOAD",
+          "-u",
+          "LD_AUDIT",
+          "-u",
+          "GLIBC_TUNABLES",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+          "--library-path",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime:/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+          "--preload",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/libfrozen-tanh.so",
+          "/home/tdamre/rust-llama-tokenize-night-target/debug/deps/gemma-8b98837166d37a24",
+          "original_gemma_graphs_swa_softcaps_storage_gqa_biases_and_embeddings",
+          "gemma_compact_weights_preserve_frozen_outputs_fingerprints_and_cross_storage_state",
+          "gemma_swa_and_physical_padding_after_position_256_match_original",
+          "--nocapture",
+          "--test-threads=1"
+        ],
+        "timed_out": false,
+        "cancelled": false,
+        "cleanup_ok": true,
+        "exit_code": 0,
+        "cleanup": {
+          "group": 205013,
+          "signals": [
+            "SIGKILL"
+          ],
+          "remaining_live_members": [],
+          "ok": true
+        },
+        "seconds": 29.779
+      },
+      "seconds": 29.958,
+      "status": "passed"
+    },
+    {
+      "name": "new-legacy-tanh-release-gemma",
+      "argv": [
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime:/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+        "--preload",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/libfrozen-tanh.so",
+        "/home/tdamre/rust-llama-tokenize-night-target/release/deps/gemma-4a8451c4dad705a9",
+        "original_gemma_graphs_swa_softcaps_storage_gqa_biases_and_embeddings",
+        "gemma_compact_weights_preserve_frozen_outputs_fingerprints_and_cross_storage_state",
+        "gemma_swa_and_physical_padding_after_position_256_match_original",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "controller_argv": [
+        "C:\\Windows\\System32\\wsl.exe",
+        "-d",
+        "Ubuntu",
+        "-u",
+        "tdamre",
+        "--exec",
+        "/usr/bin/python3",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration/launch-final-matrix-v1.py",
+        "--guest-run",
+        "--receipt",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-legacy-tanh-release-gemma.guest.json",
+        "--token",
+        "717f5bdedb4b4dc89d942c72741d5bec",
+        "--timeout",
+        "180",
+        "--cwd",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115",
+        "--",
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime:/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+        "--preload",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/libfrozen-tanh.so",
+        "/home/tdamre/rust-llama-tokenize-night-target/release/deps/gemma-4a8451c4dad705a9",
+        "original_gemma_graphs_swa_softcaps_storage_gqa_biases_and_embeddings",
+        "gemma_compact_weights_preserve_frozen_outputs_fingerprints_and_cross_storage_state",
+        "gemma_swa_and_physical_padding_after_position_256_match_original",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "guest_receipt_sha256": "3b9056e844908c888b90ddc3424ad2c161a1c5ba0ba52481f555e65473edde43",
+      "guest": {
+        "status": "passed",
+        "token": "717f5bdedb4b4dc89d942c72741d5bec",
+        "argv": [
+          "/usr/bin/env",
+          "-u",
+          "LD_LIBRARY_PATH",
+          "-u",
+          "LD_PRELOAD",
+          "-u",
+          "LD_AUDIT",
+          "-u",
+          "GLIBC_TUNABLES",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+          "--library-path",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime:/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+          "--preload",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/libfrozen-tanh.so",
+          "/home/tdamre/rust-llama-tokenize-night-target/release/deps/gemma-4a8451c4dad705a9",
+          "original_gemma_graphs_swa_softcaps_storage_gqa_biases_and_embeddings",
+          "gemma_compact_weights_preserve_frozen_outputs_fingerprints_and_cross_storage_state",
+          "gemma_swa_and_physical_padding_after_position_256_match_original",
+          "--nocapture",
+          "--test-threads=1"
+        ],
+        "timed_out": false,
+        "cancelled": false,
+        "cleanup_ok": true,
+        "exit_code": 0,
+        "cleanup": {
+          "group": 205028,
+          "signals": [
+            "SIGKILL"
+          ],
+          "remaining_live_members": [],
+          "ok": true
+        },
+        "seconds": 2.412
+      },
+      "seconds": 2.572,
+      "status": "passed"
+    },
+    {
+      "name": "new-legacy-tanh-gemma2-f32",
+      "argv": [
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime:/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+        "--preload",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/libfrozen-tanh.so",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-build-gnu/gemma-inference-oracle",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/tiny-inputs-v2/gemma2-f32.gguf",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-gnu-v2/gemma2-f32.request.json",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-legacy-tanh-gemma2-f32.json"
+      ],
+      "controller_argv": [
+        "C:\\Windows\\System32\\wsl.exe",
+        "-d",
+        "Ubuntu",
+        "-u",
+        "tdamre",
+        "--exec",
+        "/usr/bin/python3",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration/launch-final-matrix-v1.py",
+        "--guest-run",
+        "--receipt",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-legacy-tanh-gemma2-f32.guest.json",
+        "--token",
+        "d64b1da328e2474cb5031c22a41f16db",
+        "--timeout",
+        "90",
+        "--cwd",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115",
+        "--",
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime:/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+        "--preload",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/libfrozen-tanh.so",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-build-gnu/gemma-inference-oracle",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/tiny-inputs-v2/gemma2-f32.gguf",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-gnu-v2/gemma2-f32.request.json",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-legacy-tanh-gemma2-f32.json"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "guest_receipt_sha256": "023d894b318d301f550fc7c25e3b275e982d1497821e2b7c86df91d1df282b0e",
+      "guest": {
+        "status": "passed",
+        "token": "d64b1da328e2474cb5031c22a41f16db",
+        "argv": [
+          "/usr/bin/env",
+          "-u",
+          "LD_LIBRARY_PATH",
+          "-u",
+          "LD_PRELOAD",
+          "-u",
+          "LD_AUDIT",
+          "-u",
+          "GLIBC_TUNABLES",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+          "--library-path",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime:/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+          "--preload",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/libfrozen-tanh.so",
+          "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-build-gnu/gemma-inference-oracle",
+          "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/tiny-inputs-v2/gemma2-f32.gguf",
+          "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-gnu-v2/gemma2-f32.request.json",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-legacy-tanh-gemma2-f32.json"
+        ],
+        "timed_out": false,
+        "cancelled": false,
+        "cleanup_ok": true,
+        "exit_code": 0,
+        "cleanup": {
+          "group": 205036,
+          "signals": [
+            "SIGKILL"
+          ],
+          "remaining_live_members": [],
+          "ok": true
+        },
+        "seconds": 0.158
+      },
+      "seconds": 0.333,
+      "status": "passed"
+    },
+    {
+      "name": "new-legacy-tanh-gemma2-padding-3",
+      "argv": [
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime:/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+        "--preload",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/libfrozen-tanh.so",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-build-gnu/gemma-inference-oracle",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-inputs/gemma2-padding-3.gguf",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-native-gnu/gemma2-padding-3.request.json",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-legacy-tanh-gemma2-padding-3.json"
+      ],
+      "controller_argv": [
+        "C:\\Windows\\System32\\wsl.exe",
+        "-d",
+        "Ubuntu",
+        "-u",
+        "tdamre",
+        "--exec",
+        "/usr/bin/python3",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration/launch-final-matrix-v1.py",
+        "--guest-run",
+        "--receipt",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-legacy-tanh-gemma2-padding-3.guest.json",
+        "--token",
+        "4384be8ca753457cb48272e0b2c595cb",
+        "--timeout",
+        "90",
+        "--cwd",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115",
+        "--",
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime:/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+        "--preload",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/libfrozen-tanh.so",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-build-gnu/gemma-inference-oracle",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-inputs/gemma2-padding-3.gguf",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-native-gnu/gemma2-padding-3.request.json",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-legacy-tanh-gemma2-padding-3.json"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "guest_receipt_sha256": "171ad72d50ae44bff1a0e4045f3127d5a1e76516480936f6906e55cf6f915828",
+      "guest": {
+        "status": "passed",
+        "token": "4384be8ca753457cb48272e0b2c595cb",
+        "argv": [
+          "/usr/bin/env",
+          "-u",
+          "LD_LIBRARY_PATH",
+          "-u",
+          "LD_PRELOAD",
+          "-u",
+          "LD_AUDIT",
+          "-u",
+          "GLIBC_TUNABLES",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+          "--library-path",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime:/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin",
+          "--preload",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/libfrozen-tanh.so",
+          "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-build-gnu/gemma-inference-oracle",
+          "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-inputs/gemma2-padding-3.gguf",
+          "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-native-gnu/gemma2-padding-3.request.json",
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/new-legacy-tanh-gemma2-padding-3.json"
+        ],
+        "timed_out": false,
+        "cancelled": false,
+        "cleanup_ok": true,
+        "exit_code": 0,
+        "cleanup": {
+          "group": 205070,
+          "signals": [
+            "SIGKILL"
+          ],
+          "remaining_live_members": [],
+          "ok": true
+        },
+        "seconds": 0.207
+      },
+      "seconds": 0.384,
+      "status": "passed"
+    },
+    {
+      "name": "old-binaries-after",
+      "argv": [
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/usr/bin/python3",
+        "-B",
+        "-c",
+        "import pathlib,hashlib,json,sys\nif sys.flags.optimize: raise RuntimeError(\"GNU diagnosis requires unoptimized Python\")\npins={'/home/tdamre/rust-llama-tokenize-night-target/debug/deps/gemma-8b98837166d37a24': '05e2627ab74ec7973217eb5bba654a8c9ae4af617860d11b113f80591b7c07d8', '/home/tdamre/rust-llama-tokenize-night-target/release/deps/gemma-4a8451c4dad705a9': '6be11369fe381a3309e2b610425b1a91a419ffbf1825ccb3611db17f70636cbd', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-build-gnu/gemma-inference-oracle': '042ce73ccc1f4f8c57216793576dced3ce25ad0a69b81a0bf9df727feec193bd', '/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0': '9b1e5f5ab3fb33912903f035e0fbe018d18a2a78b20b56bce8100ba51b4b15b9', '/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0.29.0': '868d7c7020ac5e26210d83c469c8daf195d9612d3f005cdf7ccdf8870648024c', '/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-cpu.so.0.29.0': '669c886fd7045bb8a4adcd7ff0c7e177f378e20db8b86edfefcfb9433697321b', '/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml.so.0.29.0': 'e8ac2a97b67ad49f7bf22fdb572ac32bb40deab941ac0c09174f9b5f987321cd', '/lib/x86_64-linux-gnu/libm.so.6': '3dd5511ae94785c9f921429b0f2b2f7aabb461b6f0e6de6dfdbef15f24bdfee6', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/tiny-inputs-v2/gemma2-f32.gguf': '380a655e0bf8ce51d57e6e92c4ff1310076152eda1ee7905fae0cbaebd9b2892', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-gnu-v2/gemma2-f32.request.json': '19f4b241361b52ee09150452f0a22a6239553ff55366800caf5551e26f113cbc', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-gnu-v2/gemma2-f32.json': 'a5c5cafecec20db0558503323b072129ddacddd6a8996e1abd18a031754e3787', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-inputs/gemma2-padding-3.gguf': '474d2988da24aa32c1aee07c3a0a85f0ba40fe24d733fe431c79c9d6a05bad95', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-native-gnu/gemma2-padding-3.request.json': '7aa82fa4a1c3bd15f9a641c876245dbb6bffb827db2021320ad204236520eac2', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-native-gnu/gemma2-padding-3.json': 'abf35f6d0bb246ebf86df7213f738eace06aa64dd76d24b42c1471acc8b3f05c'}; rows=[]\nfor name,digest in pins.items():\n p=pathlib.Path(name); raw=p.read_bytes(); assert hashlib.sha256(raw).hexdigest()==digest,(name,\"changed\"); rows.append({\"path\":name,\"resolved\":str(p.resolve()),\"bytes\":len(raw),\"sha256\":digest})\nprint(json.dumps(rows))"
+      ],
+      "controller_argv": [
+        "C:\\Windows\\System32\\wsl.exe",
+        "-d",
+        "Ubuntu",
+        "-u",
+        "tdamre",
+        "--exec",
+        "/usr/bin/python3",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration/launch-final-matrix-v1.py",
+        "--guest-run",
+        "--receipt",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/old-binaries-after.guest.json",
+        "--token",
+        "25cc7f00791940e3967913db76ab0488",
+        "--timeout",
+        "45",
+        "--cwd",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115",
+        "--",
+        "/usr/bin/env",
+        "-u",
+        "LD_LIBRARY_PATH",
+        "-u",
+        "LD_PRELOAD",
+        "-u",
+        "LD_AUDIT",
+        "-u",
+        "GLIBC_TUNABLES",
+        "/usr/bin/python3",
+        "-B",
+        "-c",
+        "import pathlib,hashlib,json,sys\nif sys.flags.optimize: raise RuntimeError(\"GNU diagnosis requires unoptimized Python\")\npins={'/home/tdamre/rust-llama-tokenize-night-target/debug/deps/gemma-8b98837166d37a24': '05e2627ab74ec7973217eb5bba654a8c9ae4af617860d11b113f80591b7c07d8', '/home/tdamre/rust-llama-tokenize-night-target/release/deps/gemma-4a8451c4dad705a9': '6be11369fe381a3309e2b610425b1a91a419ffbf1825ccb3611db17f70636cbd', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-build-gnu/gemma-inference-oracle': '042ce73ccc1f4f8c57216793576dced3ce25ad0a69b81a0bf9df727feec193bd', '/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0': '9b1e5f5ab3fb33912903f035e0fbe018d18a2a78b20b56bce8100ba51b4b15b9', '/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0.29.0': '868d7c7020ac5e26210d83c469c8daf195d9612d3f005cdf7ccdf8870648024c', '/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-cpu.so.0.29.0': '669c886fd7045bb8a4adcd7ff0c7e177f378e20db8b86edfefcfb9433697321b', '/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml.so.0.29.0': 'e8ac2a97b67ad49f7bf22fdb572ac32bb40deab941ac0c09174f9b5f987321cd', '/lib/x86_64-linux-gnu/libm.so.6': '3dd5511ae94785c9f921429b0f2b2f7aabb461b6f0e6de6dfdbef15f24bdfee6', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/tiny-inputs-v2/gemma2-f32.gguf': '380a655e0bf8ce51d57e6e92c4ff1310076152eda1ee7905fae0cbaebd9b2892', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-gnu-v2/gemma2-f32.request.json': '19f4b241361b52ee09150452f0a22a6239553ff55366800caf5551e26f113cbc', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-gnu-v2/gemma2-f32.json': 'a5c5cafecec20db0558503323b072129ddacddd6a8996e1abd18a031754e3787', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-inputs/gemma2-padding-3.gguf': '474d2988da24aa32c1aee07c3a0a85f0ba40fe24d733fe431c79c9d6a05bad95', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-native-gnu/gemma2-padding-3.request.json': '7aa82fa4a1c3bd15f9a641c876245dbb6bffb827db2021320ad204236520eac2', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-native-gnu/gemma2-padding-3.json': 'abf35f6d0bb246ebf86df7213f738eace06aa64dd76d24b42c1471acc8b3f05c'}; rows=[]\nfor name,digest in pins.items():\n p=pathlib.Path(name); raw=p.read_bytes(); assert hashlib.sha256(raw).hexdigest()==digest,(name,\"changed\"); rows.append({\"path\":name,\"resolved\":str(p.resolve()),\"bytes\":len(raw),\"sha256\":digest})\nprint(json.dumps(rows))"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "guest_receipt_sha256": "ff4e9bd389b3f574ed2664df93cd1432eb6e48c687bfb1515319b5f228524d63",
+      "guest": {
+        "status": "passed",
+        "token": "25cc7f00791940e3967913db76ab0488",
+        "argv": [
+          "/usr/bin/env",
+          "-u",
+          "LD_LIBRARY_PATH",
+          "-u",
+          "LD_PRELOAD",
+          "-u",
+          "LD_AUDIT",
+          "-u",
+          "GLIBC_TUNABLES",
+          "/usr/bin/python3",
+          "-B",
+          "-c",
+          "import pathlib,hashlib,json,sys\nif sys.flags.optimize: raise RuntimeError(\"GNU diagnosis requires unoptimized Python\")\npins={'/home/tdamre/rust-llama-tokenize-night-target/debug/deps/gemma-8b98837166d37a24': '05e2627ab74ec7973217eb5bba654a8c9ae4af617860d11b113f80591b7c07d8', '/home/tdamre/rust-llama-tokenize-night-target/release/deps/gemma-4a8451c4dad705a9': '6be11369fe381a3309e2b610425b1a91a419ffbf1825ccb3611db17f70636cbd', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-build-gnu/gemma-inference-oracle': '042ce73ccc1f4f8c57216793576dced3ce25ad0a69b81a0bf9df727feec193bd', '/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0': '9b1e5f5ab3fb33912903f035e0fbe018d18a2a78b20b56bce8100ba51b4b15b9', '/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0.29.0': '868d7c7020ac5e26210d83c469c8daf195d9612d3f005cdf7ccdf8870648024c', '/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-cpu.so.0.29.0': '669c886fd7045bb8a4adcd7ff0c7e177f378e20db8b86edfefcfb9433697321b', '/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml.so.0.29.0': 'e8ac2a97b67ad49f7bf22fdb572ac32bb40deab941ac0c09174f9b5f987321cd', '/lib/x86_64-linux-gnu/libm.so.6': '3dd5511ae94785c9f921429b0f2b2f7aabb461b6f0e6de6dfdbef15f24bdfee6', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/tiny-inputs-v2/gemma2-f32.gguf': '380a655e0bf8ce51d57e6e92c4ff1310076152eda1ee7905fae0cbaebd9b2892', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-gnu-v2/gemma2-f32.request.json': '19f4b241361b52ee09150452f0a22a6239553ff55366800caf5551e26f113cbc', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-gnu-v2/gemma2-f32.json': 'a5c5cafecec20db0558503323b072129ddacddd6a8996e1abd18a031754e3787', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-inputs/gemma2-padding-3.gguf': '474d2988da24aa32c1aee07c3a0a85f0ba40fe24d733fe431c79c9d6a05bad95', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-native-gnu/gemma2-padding-3.request.json': '7aa82fa4a1c3bd15f9a641c876245dbb6bffb827db2021320ad204236520eac2', '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-native-gnu/gemma2-padding-3.json': 'abf35f6d0bb246ebf86df7213f738eace06aa64dd76d24b42c1471acc8b3f05c'}; rows=[]\nfor name,digest in pins.items():\n p=pathlib.Path(name); raw=p.read_bytes(); assert hashlib.sha256(raw).hexdigest()==digest,(name,\"changed\"); rows.append({\"path\":name,\"resolved\":str(p.resolve()),\"bytes\":len(raw),\"sha256\":digest})\nprint(json.dumps(rows))"
+        ],
+        "timed_out": false,
+        "cancelled": false,
+        "cleanup_ok": true,
+        "exit_code": 0,
+        "cleanup": {
+          "group": 205098,
+          "signals": [
+            "SIGKILL"
+          ],
+          "remaining_live_members": [],
+          "ok": true
+        },
+        "seconds": 0.257
+      },
+      "seconds": 0.436,
+      "status": "passed"
+    }
+  ],
+  "inputs_manifest": {
+    "bytes": 869,
+    "sha256": "978d64abf67119aae98b7bd3e52fe612fcb89e7a4eff285e55c662654791c550"
+  },
+  "inputs": {
+    "schema": 1,
+    "purpose": "Controlled diagnosis with original binaries; raw system libm expected values precede any Rust math changes.",
+    "glibc_source_commit": "f94f6d8a3572840d3ba42ab9ace3ea522c99c0c2",
+    "glibc_source_license": "Sun Microsystems 1993 permission notice retained verbatim in both sources.",
+    "files": {
+      "replay-libm-v1.py": {
+        "bytes": 20562,
+        "sha256": "8835991b5e700cdb6b6bf4d097c5cb95875766a04cf0676606c1700d7d87ff82"
+      },
+      "provider-probe.c": {
+        "bytes": 1945,
+        "sha256": "76791c8259623f0d9ded879486f4f78b739a2d7853cd80dae4435df7af47a1b5"
+      },
+      "s_tanhf.c": {
+        "bytes": 1580,
+        "sha256": "dacb3c557d21589bc77cf644f4bf08c16d46ded64564757573f9a10d0e6809a3"
+      },
+      "s_expm1f.c": {
+        "bytes": 3656,
+        "sha256": "b3b864ad6abee543d6661a3f976ee108ed8538ea975b253de7e636082521e6fb"
+      }
+    }
+  },
+  "source_before": {
+    "C:\\Users\\adyba\\rust-llama-worktrees\\integration-night-20261114": {
+      "head": "f136a26ac296f20938a5321fc2b3d7949862ceaf",
+      "status": " M README.md\n M crates/llama-conformance/src/package.rs\n M docs/PORT_STATUS.md\n M release/gates.tsv\n?? evidence/2026-11-15/merged-native-acceptance/\n"
+    },
+    "C:\\Users\\adyba\\rust-llama-worktrees\\gnu-math-20261115": {
+      "head": "74cc3335747f5780daa9b4fa9134422e2131a572",
+      "status": ""
+    }
+  },
+  "private_runtime": {
+    "ld-linux-x86-64.so.2": {
+      "archive_path": "./usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+      "bytes": 254864,
+      "sha256": "c0b20d6e1ced12abfe0b1ef2b5b68017950beaaea3df69eb6949d73e0ecf7b40"
+    },
+    "libc.so.6": {
+      "archive_path": "./usr/lib/x86_64-linux-gnu/libc.so.6",
+      "bytes": 2190608,
+      "sha256": "9941dc28e68bc5fd788d9cd024c69e68c791d63799e7538a97b6040dd9f50fb6"
+    },
+    "libm.so.6": {
+      "archive_path": "./usr/lib/x86_64-linux-gnu/libm.so.6",
+      "bytes": 1198376,
+      "sha256": "37b9e6c977b2a0b02a110d93eb8f01b643c9848653f18bd51682c5279ac88f54"
+    }
+  },
+  "probe_inputs": {
+    "rows": 165496,
+    "stage_counts": {
+      "all_f16_patterns": 65536,
+      "with_exponent_bands": 69980
+    },
+    "seed": "713a2f5d",
+    "bytes": 661984,
+    "sha256": "6a5d3e75cb4904e1f30390d8248c93e2eacbb94b93a87bbfbcdc1b27d3520506"
+  },
+  "generated_before": {
+    "libc6_2.43-2ubuntu2.7_amd64.deb": {
+      "bytes": 2104256,
+      "sha256": "be83aefc14597fba683031a520f303950a7338b95d74decbe625faa51c49933e"
+    },
+    "private-runtime\\ld-linux-x86-64.so.2": {
+      "bytes": 254864,
+      "sha256": "c0b20d6e1ced12abfe0b1ef2b5b68017950beaaea3df69eb6949d73e0ecf7b40"
+    },
+    "private-runtime\\libc.so.6": {
+      "bytes": 2190608,
+      "sha256": "9941dc28e68bc5fd788d9cd024c69e68c791d63799e7538a97b6040dd9f50fb6"
+    },
+    "private-runtime\\libm.so.6": {
+      "bytes": 1198376,
+      "sha256": "37b9e6c977b2a0b02a110d93eb8f01b643c9848653f18bd51682c5279ac88f54"
+    },
+    "legacy-source\\s_expm1f.c": {
+      "bytes": 4061,
+      "sha256": "1e67d25b1d44e6621b4891bd239c2a3e2cea8776b2d7dcf3b3637774464891ce"
+    },
+    "legacy-source\\s_tanhf.c": {
+      "bytes": 2034,
+      "sha256": "b3fb5eb8219f8a0f45a2ba8b049075d49c71616a9abe6868e95e8734ed48447a"
+    },
+    "libfrozen-tanh.so": {
+      "bytes": 15712,
+      "sha256": "b847d0ce664bd5f0cab8c1b75a351047dd1634321147bd413041afe2ae602cb5"
+    },
+    "provider-probe": {
+      "bytes": 16664,
+      "sha256": "8351bd53fa9df236809b9ffe7577308355470eeb411f9281b92317dc3e1c1ef8"
+    },
+    "inputs.u32le.bin": {
+      "bytes": 661984,
+      "sha256": "6a5d3e75cb4904e1f30390d8248c93e2eacbb94b93a87bbfbcdc1b27d3520506"
+    }
+  },
+  "profiles": {
+    "old": {
+      "rust_tests": [
+        {
+          "mode": "debug",
+          "exit_code": 0,
+          "summary": [
+            "ok",
+            "3",
+            "0",
+            "0",
+            "0",
+            "6"
+          ]
+        },
+        {
+          "mode": "release",
+          "exit_code": 0,
+          "summary": [
+            "ok",
+            "3",
+            "0",
+            "0",
+            "0",
+            "6"
+          ]
+        }
+      ],
+      "original_models": {
+        "gemma2-f32": {
+          "capture": {
+            "bytes": 429246,
+            "sha256": "a5c5cafecec20db0558503323b072129ddacddd6a8996e1abd18a031754e3787"
+          },
+          "against_frozen": {
+            "f32_numeric_values": 22057,
+            "f32_numeric_differences": 0,
+            "other_differences": 0,
+            "examples": [],
+            "scope": "Every JSON numeric token, including integer-looking values and signed zero, decoded through Decimal and compared as F32 bits; counts include metadata and token IDs."
+          }
+        },
+        "gemma2-padding-3": {
+          "capture": {
+            "bytes": 3074986,
+            "sha256": "abf35f6d0bb246ebf86df7213f738eace06aa64dd76d24b42c1471acc8b3f05c"
+          },
+          "against_frozen": {
+            "f32_numeric_values": 154624,
+            "f32_numeric_differences": 0,
+            "other_differences": 0,
+            "examples": [],
+            "scope": "Every JSON numeric token, including integer-looking values and signed zero, decoded through Decimal and compared as F32 bits; counts include metadata and token IDs."
+          }
+        }
+      },
+      "probe": {
+        "bytes": 1985952,
+        "sha256": "c086516f45047cae12e18e48108a4ae1231bd63e492d2198d327c76d94f7142c"
+      },
+      "providers": {
+        "tanh_provider": {
+          "path": "/usr/lib/x86_64-linux-gnu/libm.so.6",
+          "bytes": 940560,
+          "sha256": "3dd5511ae94785c9f921429b0f2b2f7aabb461b6f0e6de6dfdbef15f24bdfee6"
+        },
+        "expm1_provider": {
+          "path": "/usr/lib/x86_64-linux-gnu/libm.so.6",
+          "bytes": 940560,
+          "sha256": "3dd5511ae94785c9f921429b0f2b2f7aabb461b6f0e6de6dfdbef15f24bdfee6"
+        }
+      }
+    },
+    "new": {
+      "rust_tests": [
+        {
+          "mode": "debug",
+          "exit_code": 101,
+          "summary": [
+            "FAILED",
+            "0",
+            "3",
+            "0",
+            "0",
+            "6"
+          ]
+        },
+        {
+          "mode": "release",
+          "exit_code": 101,
+          "summary": [
+            "FAILED",
+            "0",
+            "3",
+            "0",
+            "0",
+            "6"
+          ]
+        }
+      ],
+      "original_models": {
+        "gemma2-f32": {
+          "capture": {
+            "bytes": 429047,
+            "sha256": "de12da69aeafbdc7bd71e35ae60f39d5aba84bb33de5c5f4e65429406ac3d8eb"
+          },
+          "against_frozen": {
+            "f32_numeric_values": 22057,
+            "f32_numeric_differences": 13082,
+            "other_differences": 0,
+            "examples": [
+              {
+                "path": "/cases/0/prompt_logits/0/1",
+                "expected_bits": 1077840614,
+                "actual_bits": 1077840615
+              },
+              {
+                "path": "/cases/0/prompt_logits/0/3",
+                "expected_bits": 3217438740,
+                "actual_bits": 3217438741
+              },
+              {
+                "path": "/cases/0/prompt_logits/0/6",
+                "expected_bits": 1044267976,
+                "actual_bits": 1044267977
+              },
+              {
+                "path": "/cases/0/prompt_logits/0/7",
+                "expected_bits": 3217126975,
+                "actual_bits": 3217126976
+              },
+              {
+                "path": "/cases/0/prompt_logits/0/9",
+                "expected_bits": 1064017515,
+                "actual_bits": 1064017514
+              },
+              {
+                "path": "/cases/0/prompt_logits/0/14",
+                "expected_bits": 1077571001,
+                "actual_bits": 1077571000
+              },
+              {
+                "path": "/cases/0/prompt_logits/0/18",
+                "expected_bits": 1063412953,
+                "actual_bits": 1063412952
+              },
+              {
+                "path": "/cases/0/prompt_logits/0/21",
+                "expected_bits": 3215582102,
+                "actual_bits": 3215582101
+              },
+              {
+                "path": "/cases/0/prompt_logits/0/23",
+                "expected_bits": 1077908002,
+                "actual_bits": 1077908001
+              },
+              {
+                "path": "/cases/0/prompt_logits/0/25",
+                "expected_bits": 3217302980,
+                "actual_bits": 3217302981
+              },
+              {
+                "path": "/cases/0/prompt_logits/0/27",
+                "expected_bits": 1077828593,
+                "actual_bits": 1077828592
+              },
+              {
+                "path": "/cases/0/prompt_logits/0/30",
+                "expected_bits": 3215554021,
+                "actual_bits": 3215554020
+              }
+            ],
+            "scope": "Every JSON numeric token, including integer-looking values and signed zero, decoded through Decimal and compared as F32 bits; counts include metadata and token IDs."
+          }
+        },
+        "gemma2-padding-3": {
+          "capture": {
+            "bytes": 3074997,
+            "sha256": "685efe2fec5f30bb3fd89e7e561d1f6bb5f4549ba9f2b0432503a521cdcca378"
+          },
+          "against_frozen": {
+            "f32_numeric_values": 154624,
+            "f32_numeric_differences": 141937,
+            "other_differences": 0,
+            "examples": [
+              {
+                "path": "/cases/0/prompt_logits/0/1",
+                "expected_bits": 1053387685,
+                "actual_bits": 1053387686
+              },
+              {
+                "path": "/cases/0/prompt_logits/0/5",
+                "expected_bits": 1039564441,
+                "actual_bits": 1039564443
+              },
+              {
+                "path": "/cases/0/prompt_logits/0/6",
+                "expected_bits": 3200695284,
+                "actual_bits": 3200695285
+              },
+              {
+                "path": "/cases/0/prompt_logits/0/7",
+                "expected_bits": 3185295849,
+                "actual_bits": 3185295848
+              },
+              {
+                "path": "/cases/0/prompt_logits/0/8",
+                "expected_bits": 1032439347,
+                "actual_bits": 1032439348
+              },
+              {
+                "path": "/cases/0/prompt_logits/0/10",
+                "expected_bits": 1030371678,
+                "actual_bits": 1030371677
+              },
+              {
+                "path": "/cases/0/prompt_logits/0/14",
+                "expected_bits": 1053165061,
+                "actual_bits": 1053165062
+              },
+              {
+                "path": "/cases/0/prompt_logits/0/15",
+                "expected_bits": 3181289805,
+                "actual_bits": 3181289804
+              },
+              {
+                "path": "/cases/0/prompt_logits/0/19",
+                "expected_bits": 3200917909,
+                "actual_bits": 3200917908
+              },
+              {
+                "path": "/cases/0/prompt_logits/0/20",
+                "expected_bits": 3186186483,
+                "actual_bits": 3186186484
+              },
+              {
+                "path": "/cases/0/prompt_logits/0/30",
+                "expected_bits": 3179952021,
+                "actual_bits": 3179952022
+              },
+              {
+                "path": "/cases/0/prompt_logits/0/39",
+                "expected_bits": 3155579146,
+                "actual_bits": 3155579147
+              }
+            ],
+            "scope": "Every JSON numeric token, including integer-looking values and signed zero, decoded through Decimal and compared as F32 bits; counts include metadata and token IDs."
+          }
+        }
+      },
+      "probe": {
+        "bytes": 1985952,
+        "sha256": "0f8903a67b95bc50921977ae70a1f1dd5aef1727a12a8ce0ef7e0fb9d29d4dd4"
+      },
+      "providers": {
+        "tanh_provider": {
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6",
+          "bytes": 1198376,
+          "sha256": "37b9e6c977b2a0b02a110d93eb8f01b643c9848653f18bd51682c5279ac88f54"
+        },
+        "expm1_provider": {
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6",
+          "bytes": 1198376,
+          "sha256": "37b9e6c977b2a0b02a110d93eb8f01b643c9848653f18bd51682c5279ac88f54"
+        }
+      }
+    },
+    "new-legacy-tanh": {
+      "rust_tests": [
+        {
+          "mode": "debug",
+          "exit_code": 0,
+          "summary": [
+            "ok",
+            "3",
+            "0",
+            "0",
+            "0",
+            "6"
+          ]
+        },
+        {
+          "mode": "release",
+          "exit_code": 0,
+          "summary": [
+            "ok",
+            "3",
+            "0",
+            "0",
+            "0",
+            "6"
+          ]
+        }
+      ],
+      "original_models": {
+        "gemma2-f32": {
+          "capture": {
+            "bytes": 429246,
+            "sha256": "a5c5cafecec20db0558503323b072129ddacddd6a8996e1abd18a031754e3787"
+          },
+          "against_frozen": {
+            "f32_numeric_values": 22057,
+            "f32_numeric_differences": 0,
+            "other_differences": 0,
+            "examples": [],
+            "scope": "Every JSON numeric token, including integer-looking values and signed zero, decoded through Decimal and compared as F32 bits; counts include metadata and token IDs."
+          }
+        },
+        "gemma2-padding-3": {
+          "capture": {
+            "bytes": 3074986,
+            "sha256": "abf35f6d0bb246ebf86df7213f738eace06aa64dd76d24b42c1471acc8b3f05c"
+          },
+          "against_frozen": {
+            "f32_numeric_values": 154624,
+            "f32_numeric_differences": 0,
+            "other_differences": 0,
+            "examples": [],
+            "scope": "Every JSON numeric token, including integer-looking values and signed zero, decoded through Decimal and compared as F32 bits; counts include metadata and token IDs."
+          }
+        }
+      },
+      "probe": {
+        "bytes": 1985952,
+        "sha256": "9d41d10730a7ee5ab35e2f85cbedd7f6dfd66ae5fba6b190b1e2f101eaf08b8a"
+      },
+      "providers": {
+        "tanh_provider": {
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/libfrozen-tanh.so",
+          "bytes": 15712,
+          "sha256": "b847d0ce664bd5f0cab8c1b75a351047dd1634321147bd413041afe2ae602cb5"
+        },
+        "expm1_provider": {
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6",
+          "bytes": 1198376,
+          "sha256": "37b9e6c977b2a0b02a110d93eb8f01b643c9848653f18bd51682c5279ac88f54"
+        }
+      }
+    }
+  },
+  "probe_comparisons": {
+    "new": {
+      "input_differences": 0,
+      "tanh_differences": 10837,
+      "expm1_differences": 5954,
+      "tanh_examples": [
+        {
+          "input": 884998144,
+          "old_tanh": 884998145,
+          "actual_tanh": 884998144
+        },
+        {
+          "input": 899678208,
+          "old_tanh": 899678209,
+          "actual_tanh": 899678208
+        },
+        {
+          "input": 903872512,
+          "old_tanh": 903872513,
+          "actual_tanh": 903872512
+        },
+        {
+          "input": 915406848,
+          "old_tanh": 915406849,
+          "actual_tanh": 915406848
+        },
+        {
+          "input": 917504000,
+          "old_tanh": 917504001,
+          "actual_tanh": 917504000
+        },
+        {
+          "input": 919601152,
+          "old_tanh": 919601153,
+          "actual_tanh": 919601152
+        },
+        {
+          "input": 921698304,
+          "old_tanh": 921698305,
+          "actual_tanh": 921698304
+        },
+        {
+          "input": 931659776,
+          "old_tanh": 931659777,
+          "actual_tanh": 931659776
+        },
+        {
+          "input": 932708352,
+          "old_tanh": 932708353,
+          "actual_tanh": 932708352
+        },
+        {
+          "input": 933756928,
+          "old_tanh": 933756929,
+          "actual_tanh": 933756928
+        },
+        {
+          "input": 934805504,
+          "old_tanh": 934805505,
+          "actual_tanh": 934805504
+        },
+        {
+          "input": 935297024,
+          "old_tanh": 935297025,
+          "actual_tanh": 935297024
+        }
+      ]
+    },
+    "new-legacy-tanh": {
+      "input_differences": 0,
+      "tanh_differences": 0,
+      "expm1_differences": 5954,
+      "tanh_examples": []
+    }
+  },
+  "generated_after": {
+    "libc6_2.43-2ubuntu2.7_amd64.deb": {
+      "bytes": 2104256,
+      "sha256": "be83aefc14597fba683031a520f303950a7338b95d74decbe625faa51c49933e"
+    },
+    "private-runtime\\ld-linux-x86-64.so.2": {
+      "bytes": 254864,
+      "sha256": "c0b20d6e1ced12abfe0b1ef2b5b68017950beaaea3df69eb6949d73e0ecf7b40"
+    },
+    "private-runtime\\libc.so.6": {
+      "bytes": 2190608,
+      "sha256": "9941dc28e68bc5fd788d9cd024c69e68c791d63799e7538a97b6040dd9f50fb6"
+    },
+    "private-runtime\\libm.so.6": {
+      "bytes": 1198376,
+      "sha256": "37b9e6c977b2a0b02a110d93eb8f01b643c9848653f18bd51682c5279ac88f54"
+    },
+    "legacy-source\\s_expm1f.c": {
+      "bytes": 4061,
+      "sha256": "1e67d25b1d44e6621b4891bd239c2a3e2cea8776b2d7dcf3b3637774464891ce"
+    },
+    "legacy-source\\s_tanhf.c": {
+      "bytes": 2034,
+      "sha256": "b3fb5eb8219f8a0f45a2ba8b049075d49c71616a9abe6868e95e8734ed48447a"
+    },
+    "libfrozen-tanh.so": {
+      "bytes": 15712,
+      "sha256": "b847d0ce664bd5f0cab8c1b75a351047dd1634321147bd413041afe2ae602cb5"
+    },
+    "provider-probe": {
+      "bytes": 16664,
+      "sha256": "8351bd53fa9df236809b9ffe7577308355470eeb411f9281b92317dc3e1c1ef8"
+    },
+    "inputs.u32le.bin": {
+      "bytes": 661984,
+      "sha256": "6a5d3e75cb4904e1f30390d8248c93e2eacbb94b93a87bbfbcdc1b27d3520506"
+    }
+  },
+  "source_after": {
+    "C:\\Users\\adyba\\rust-llama-worktrees\\integration-night-20261114": {
+      "head": "f136a26ac296f20938a5321fc2b3d7949862ceaf",
+      "status": " M README.md\n M crates/llama-conformance/src/package.rs\n M docs/PORT_STATUS.md\n M release/gates.tsv\n?? evidence/2026-11-15/merged-native-acceptance/\n"
+    },
+    "C:\\Users\\adyba\\rust-llama-worktrees\\gnu-math-20261115": {
+      "head": "74cc3335747f5780daa9b4fa9134422e2131a572",
+      "status": ""
+    }
+  }
+}

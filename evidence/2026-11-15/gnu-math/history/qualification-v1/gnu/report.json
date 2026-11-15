@@ -1,0 +1,3953 @@
+{
+  "schema": 1,
+  "status": "failed",
+  "profile": "gnu",
+  "revision": "74cc3335747f5780daa9b4fa9134422e2131a572",
+  "binding_sha256": "fe15e90f22f0d6a400d4d6e01290f6b2751b0620ab108525cf834a2a95e40868",
+  "driver": {
+    "bytes": 27088,
+    "sha256": "bde8077a10fc6e569723b2963fdd87877598decf085da129eb648cbe8272f54e"
+  },
+  "steps": [
+    {
+      "name": "cargo-version",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "--version"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.03,
+      "memory_before": {
+        "available_guest": 59792113664
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/cargo-version/stdout.log",
+        "bytes": 36,
+        "sha256": "c35608815f43d0b8788a9b826fad2bb17384f49fb328dc4fe64da9db5f5ef4d6"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/cargo-version/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59792113664
+      }
+    },
+    {
+      "name": "rustc-version",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/rustc",
+        "-vV"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.131,
+      "memory_before": {
+        "available_guest": 59792113664
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/rustc-version/stdout.log",
+        "bytes": 196,
+        "sha256": "f22d5e4e9ced367e774ce5bc140d9e6b1235c1882fec80d011044851f3ae6369"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/rustc-version/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59788873728
+      }
+    },
+    {
+      "name": "fmt-check",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "fmt",
+        "--all",
+        "--",
+        "--check"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 8.698,
+      "memory_before": {
+        "available_guest": 59788873728
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/fmt-check/stdout.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/fmt-check/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59794092032
+      }
+    },
+    {
+      "name": "debug-build-llama-quant",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-quant",
+        "--lib",
+        "--test",
+        "reference",
+        "--test",
+        "cpu_math_scalar",
+        "--no-run",
+        "--message-format=json"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 3.536,
+      "memory_before": {
+        "available_guest": 59794092032
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-build-llama-quant/stdout.log",
+        "bytes": 4286,
+        "sha256": "942911a6e7035d7c3db6666e580aa72060aa6d0047205c64311a7ff51d8cdf51"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-build-llama-quant/stderr.log",
+        "bytes": 301,
+        "sha256": "6db3475dabfea1f20420dd04d0acc2d95f266cb16eb90b15e0bc33fa7853b1a7"
+      },
+      "memory_after": {
+        "available_guest": 59803758592
+      }
+    },
+    {
+      "name": "debug-build-llama-model-runtime",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-model-runtime",
+        "--test",
+        "numerical_reference",
+        "--test",
+        "runtime",
+        "--test",
+        "native_rows_graphs",
+        "--test",
+        "native_rows_native",
+        "--test",
+        "native_rows_variance",
+        "--no-run",
+        "--message-format=json"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 4.34,
+      "memory_before": {
+        "available_guest": 59803758592
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-build-llama-model-runtime/stdout.log",
+        "bytes": 8035,
+        "sha256": "b77b56752e628e563a5e91ce0d996780b1bb600ebdda4904538a5e3fbccce913"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-build-llama-model-runtime/stderr.log",
+        "bytes": 319,
+        "sha256": "1398b829a66b6c1da5f4169f73bb1a6021e2bba253db97c343b2805bbb6d7eca"
+      },
+      "memory_after": {
+        "available_guest": 59803029504
+      }
+    },
+    {
+      "name": "debug-build-llama-tensor",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-tensor",
+        "--test",
+        "reference",
+        "--test",
+        "extended",
+        "--test",
+        "row_policy",
+        "--test",
+        "vision_loss",
+        "--no-run",
+        "--message-format=json"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 3.035,
+      "memory_before": {
+        "available_guest": 59803029504
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-build-llama-tensor/stdout.log",
+        "bytes": 6876,
+        "sha256": "e92726429ba637915830e6efd705534e5a61bf1d732adac6129076040e01e37d"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-build-llama-tensor/stderr.log",
+        "bytes": 180,
+        "sha256": "3246ef7085c3f320356b97e0e3f00c9a20d41cba882c34b78d3aaeaac9705360"
+      },
+      "memory_after": {
+        "available_guest": 59792601088
+      }
+    },
+    {
+      "name": "debug-build-llama-inference",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-inference",
+        "--test",
+        "gemma",
+        "--test",
+        "bert_defaults",
+        "--no-run",
+        "--message-format=json"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 6.895,
+      "memory_before": {
+        "available_guest": 59792601088
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-build-llama-inference/stdout.log",
+        "bytes": 9550,
+        "sha256": "3839c9da139108fc2f1838d6dbffa524d580b751e65e4d0e292bb65d1178a75f"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-build-llama-inference/stderr.log",
+        "bytes": 749,
+        "sha256": "af42f30fc6a66c5b6b23af3b3763cdfb20bad9073f55df660df72cb816700240"
+      },
+      "memory_after": {
+        "available_guest": 59809472512
+      }
+    },
+    {
+      "name": "debug-all-list-quant_lib",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/llama_quant-d8c3f1df6bcc5bc2",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.017,
+      "memory_before": {
+        "available_guest": 59809472512
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-all-list-quant_lib/stdout.log",
+        "bytes": 1358,
+        "sha256": "1fce1967497731a5a0a532f5eccc46dac8dde07a9a23e3ce89a11a781992199d"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-all-list-quant_lib/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59809472512
+      }
+    },
+    {
+      "name": "debug-ignored-list-quant_lib",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/llama_quant-d8c3f1df6bcc5bc2",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.017,
+      "memory_before": {
+        "available_guest": 59809480704
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-ignored-list-quant_lib/stdout.log",
+        "bytes": 22,
+        "sha256": "414c144fa67f1df75f7b14a69af5641637772e81c4c3fa0a171e3228adbb922e"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-ignored-list-quant_lib/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59808985088
+      }
+    },
+    {
+      "name": "debug-selected-list-quant_lib",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/llama_quant-d8c3f1df6bcc5bc2",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.017,
+      "memory_before": {
+        "available_guest": 59808985088
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-selected-list-quant_lib/stdout.log",
+        "bytes": 1358,
+        "sha256": "1fce1967497731a5a0a532f5eccc46dac8dde07a9a23e3ce89a11a781992199d"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-selected-list-quant_lib/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59808985088
+      }
+    },
+    {
+      "name": "debug-native-test-quant_lib",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/llama_quant-d8c3f1df6bcc5bc2",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.077,
+      "memory_before": {
+        "available_guest": 59808727040
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-native-test-quant_lib/stdout.log",
+        "bytes": 1643,
+        "sha256": "454a4d8e18b2735aca9240960c3145838c558c9e740415f202316aca5745dd48"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-native-test-quant_lib/stderr.log",
+        "bytes": 426,
+        "sha256": "3cb9185d4004916bab91ff7f418cc8b6394bcbcb56274936f015bcf3c4dd03c2"
+      },
+      "memory_after": {
+        "available_guest": 59807805440
+      },
+      "test_counts": {
+        "passed": 14,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "flash_attention::rows_tests::logical_row_columns_disable_split_and_are_distinct_from_physical_cache_rows",
+        "flash_attention::rows_tests::row_map_shapes_and_positive_indices_are_checked_atomically",
+        "flash_attention::rows_tests::row_map_storage_preserves_signed_values_and_checks_full_spans",
+        "flash_attention::rows_tests::selected_row_work_budget_charges_the_complete_map_validation",
+        "flash_attention::tests::actual_workers_and_serial_partitions_are_distinguished_and_failures_join",
+        "flash_attention::tests::allocation_and_work_preflights_are_atomic_and_categories_do_not_overlap",
+        "flash_attention::tests::checked_views_preserve_offsets_and_raw_bits_and_reject_invalid_extents",
+        "flash_attention::tests::huge_borrowed_broadcast_geometry_cannot_bypass_work_or_overflow_checks",
+        "flash_attention::tests::persistent_workers_preserve_flash_results_and_recover_after_failure",
+        "flash_attention::tests::plan_rejects_unsupported_geometry_and_parameters_before_execution",
+        "flash_attention::tests::selected_tiled_row_charges_packed_scratch_for_every_idle_worker",
+        "gnu_math::reference::internal_expm1_matches_independently_captured_glibc_235_words",
+        "gnu_math::reference::tanh_matches_independently_captured_glibc_235_words",
+        "iq_sort::tests::equal_value_order_matches_original_iq1_native_sort"
+      ],
+      "provider": "native",
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/llama_quant-d8c3f1df6bcc5bc2",
+        "bytes": 11545288,
+        "sha256": "6be96970a081e787a94bde001d14c51c20b6cb5d610bf3ac1254c84b2c558016"
+      }
+    },
+    {
+      "name": "debug-glibc243-linked-quant_lib",
+      "argv": [
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime",
+        "--list",
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/llama_quant-d8c3f1df6bcc5bc2"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.032,
+      "memory_before": {
+        "available_guest": 59807805440
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-linked-quant_lib/stdout.log",
+        "bytes": 538,
+        "sha256": "810623b3201100305c0457eed52b3f4bd85eccbb1b6f14f80d07f894114955c1"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-linked-quant_lib/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59807059968
+      },
+      "resolved_libraries": {
+        "libc.so.6": [
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libc.so.6"
+        ],
+        "libm.so.6": [
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6"
+        ]
+      },
+      "runtime": {
+        "ld-linux-x86-64.so.2": {
+          "bytes": 254864,
+          "sha256": "c0b20d6e1ced12abfe0b1ef2b5b68017950beaaea3df69eb6949d73e0ecf7b40"
+        },
+        "libc.so.6": {
+          "bytes": 2190608,
+          "sha256": "9941dc28e68bc5fd788d9cd024c69e68c791d63799e7538a97b6040dd9f50fb6"
+        },
+        "libm.so.6": {
+          "bytes": 1198376,
+          "sha256": "37b9e6c977b2a0b02a110d93eb8f01b643c9848653f18bd51682c5279ac88f54"
+        }
+      }
+    },
+    {
+      "name": "debug-glibc243-test-quant_lib",
+      "argv": [
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime",
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/llama_quant-d8c3f1df6bcc5bc2",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.08,
+      "memory_before": {
+        "available_guest": 59804930048
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-test-quant_lib/stdout.log",
+        "bytes": 1643,
+        "sha256": "298e09f5787146faf1f7a969b5965aa66373169db414c497d0181f7ee8a8e825"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-test-quant_lib/stderr.log",
+        "bytes": 426,
+        "sha256": "da1bf0f0b19bb7e2d85adf7c304873a8d142b7016f443f99c9a283ed7c40a4b5"
+      },
+      "memory_after": {
+        "available_guest": 59801698304
+      },
+      "test_counts": {
+        "passed": 14,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "flash_attention::rows_tests::logical_row_columns_disable_split_and_are_distinct_from_physical_cache_rows",
+        "flash_attention::rows_tests::row_map_shapes_and_positive_indices_are_checked_atomically",
+        "flash_attention::rows_tests::row_map_storage_preserves_signed_values_and_checks_full_spans",
+        "flash_attention::rows_tests::selected_row_work_budget_charges_the_complete_map_validation",
+        "flash_attention::tests::actual_workers_and_serial_partitions_are_distinguished_and_failures_join",
+        "flash_attention::tests::allocation_and_work_preflights_are_atomic_and_categories_do_not_overlap",
+        "flash_attention::tests::checked_views_preserve_offsets_and_raw_bits_and_reject_invalid_extents",
+        "flash_attention::tests::huge_borrowed_broadcast_geometry_cannot_bypass_work_or_overflow_checks",
+        "flash_attention::tests::persistent_workers_preserve_flash_results_and_recover_after_failure",
+        "flash_attention::tests::plan_rejects_unsupported_geometry_and_parameters_before_execution",
+        "flash_attention::tests::selected_tiled_row_charges_packed_scratch_for_every_idle_worker",
+        "gnu_math::reference::internal_expm1_matches_independently_captured_glibc_235_words",
+        "gnu_math::reference::tanh_matches_independently_captured_glibc_235_words",
+        "iq_sort::tests::equal_value_order_matches_original_iq1_native_sort"
+      ],
+      "provider": "glibc243",
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/llama_quant-d8c3f1df6bcc5bc2",
+        "bytes": 11545288,
+        "sha256": "6be96970a081e787a94bde001d14c51c20b6cb5d610bf3ac1254c84b2c558016"
+      }
+    },
+    {
+      "name": "debug-all-list-quant_reference",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/reference-7d3eb9f9e59ffe35",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.018,
+      "memory_before": {
+        "available_guest": 59801698304
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-all-list-quant_reference/stdout.log",
+        "bytes": 455,
+        "sha256": "9db558f497749c62deefe6f91ef57665ec562857b16356ecb84bc5207bd932be"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-all-list-quant_reference/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59801440256
+      }
+    },
+    {
+      "name": "debug-ignored-list-quant_reference",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/reference-7d3eb9f9e59ffe35",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.017,
+      "memory_before": {
+        "available_guest": 59801440256
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-ignored-list-quant_reference/stdout.log",
+        "bytes": 22,
+        "sha256": "414c144fa67f1df75f7b14a69af5641637772e81c4c3fa0a171e3228adbb922e"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-ignored-list-quant_reference/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59801440256
+      }
+    },
+    {
+      "name": "debug-selected-list-quant_reference",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/reference-7d3eb9f9e59ffe35",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.017,
+      "memory_before": {
+        "available_guest": 59801440256
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-selected-list-quant_reference/stdout.log",
+        "bytes": 455,
+        "sha256": "9db558f497749c62deefe6f91ef57665ec562857b16356ecb84bc5207bd932be"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-selected-list-quant_reference/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59801440256
+      }
+    },
+    {
+      "name": "debug-native-test-quant_reference",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/reference-7d3eb9f9e59ffe35",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.047,
+      "memory_before": {
+        "available_guest": 59801440256
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-native-test-quant_reference/stdout.log",
+        "bytes": 593,
+        "sha256": "dc2b0f2bbf964d0faef6545e0894040d3af07b0cc3c6d9f0a6e7c9ba076e3597"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-native-test-quant_reference/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59801440256
+      },
+      "test_counts": {
+        "passed": 8,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "all_active_decoders_match_independent_frozen_c_reference",
+        "bf16_and_fp8_edge_cases_are_ieee_correct",
+        "half_ieee_boundaries_and_ties_are_explicit",
+        "malformed_rows_are_rejected_before_output_is_changed",
+        "multiblock_decode_does_not_interleave_or_bleed_rows",
+        "numeric_ids_preserve_every_reserved_hole",
+        "quantizer_fails_clearly_without_mutating_the_destination",
+        "reference_encoders_match_frozen_c_bytes"
+      ],
+      "provider": "native",
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/reference-7d3eb9f9e59ffe35",
+        "bytes": 11962176,
+        "sha256": "b4cb747f7bb21a9b063286b5c59ede52f9b41c9bb93297ca22cb34f8ff519c8b"
+      }
+    },
+    {
+      "name": "debug-glibc243-linked-quant_reference",
+      "argv": [
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime",
+        "--list",
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/reference-7d3eb9f9e59ffe35"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.032,
+      "memory_before": {
+        "available_guest": 59799891968
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-linked-quant_reference/stdout.log",
+        "bytes": 538,
+        "sha256": "43e5e9fdb718011d6a64457c08e4fe7632849dff13908a729be173fc69d073ac"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-linked-quant_reference/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59799375872
+      },
+      "resolved_libraries": {
+        "libc.so.6": [
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libc.so.6"
+        ],
+        "libm.so.6": [
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6"
+        ]
+      },
+      "runtime": {
+        "ld-linux-x86-64.so.2": {
+          "bytes": 254864,
+          "sha256": "c0b20d6e1ced12abfe0b1ef2b5b68017950beaaea3df69eb6949d73e0ecf7b40"
+        },
+        "libc.so.6": {
+          "bytes": 2190608,
+          "sha256": "9941dc28e68bc5fd788d9cd024c69e68c791d63799e7538a97b6040dd9f50fb6"
+        },
+        "libm.so.6": {
+          "bytes": 1198376,
+          "sha256": "37b9e6c977b2a0b02a110d93eb8f01b643c9848653f18bd51682c5279ac88f54"
+        }
+      }
+    },
+    {
+      "name": "debug-glibc243-test-quant_reference",
+      "argv": [
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime",
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/reference-7d3eb9f9e59ffe35",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.079,
+      "memory_before": {
+        "available_guest": 59797762048
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-test-quant_reference/stdout.log",
+        "bytes": 593,
+        "sha256": "dc2b0f2bbf964d0faef6545e0894040d3af07b0cc3c6d9f0a6e7c9ba076e3597"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-test-quant_reference/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59795247104
+      },
+      "test_counts": {
+        "passed": 8,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "all_active_decoders_match_independent_frozen_c_reference",
+        "bf16_and_fp8_edge_cases_are_ieee_correct",
+        "half_ieee_boundaries_and_ties_are_explicit",
+        "malformed_rows_are_rejected_before_output_is_changed",
+        "multiblock_decode_does_not_interleave_or_bleed_rows",
+        "numeric_ids_preserve_every_reserved_hole",
+        "quantizer_fails_clearly_without_mutating_the_destination",
+        "reference_encoders_match_frozen_c_bytes"
+      ],
+      "provider": "glibc243",
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/reference-7d3eb9f9e59ffe35",
+        "bytes": 11962176,
+        "sha256": "b4cb747f7bb21a9b063286b5c59ede52f9b41c9bb93297ca22cb34f8ff519c8b"
+      }
+    },
+    {
+      "name": "debug-all-list-cpu_math_scalar",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/cpu_math_scalar-3c2aeab4931e31e2",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.018,
+      "memory_before": {
+        "available_guest": 59795247104
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-all-list-cpu_math_scalar/stdout.log",
+        "bytes": 92,
+        "sha256": "4fb2e2722e58d7261ded68c3d6fdb704d8d7fb53132e6c683885e8398ea162c4"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-all-list-cpu_math_scalar/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59795247104
+      }
+    },
+    {
+      "name": "debug-ignored-list-cpu_math_scalar",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/cpu_math_scalar-3c2aeab4931e31e2",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.015,
+      "memory_before": {
+        "available_guest": 59795247104
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-ignored-list-cpu_math_scalar/stdout.log",
+        "bytes": 22,
+        "sha256": "414c144fa67f1df75f7b14a69af5641637772e81c4c3fa0a171e3228adbb922e"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-ignored-list-cpu_math_scalar/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59795247104
+      }
+    },
+    {
+      "name": "debug-selected-list-cpu_math_scalar",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/cpu_math_scalar-3c2aeab4931e31e2",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.017,
+      "memory_before": {
+        "available_guest": 59795247104
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-selected-list-cpu_math_scalar/stdout.log",
+        "bytes": 92,
+        "sha256": "4fb2e2722e58d7261ded68c3d6fdb704d8d7fb53132e6c683885e8398ea162c4"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-selected-list-cpu_math_scalar/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59795001344
+      }
+    },
+    {
+      "name": "debug-native-test-cpu_math_scalar",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/cpu_math_scalar-3c2aeab4931e31e2",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.047,
+      "memory_before": {
+        "available_guest": 59795001344
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-native-test-cpu_math_scalar/stdout.log",
+        "bytes": 252,
+        "sha256": "f9aafdefccd6c1bc6a69787e736dedfcc392251600ffa01e0cc5de7b9f73369b"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-native-test-cpu_math_scalar/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59792936960
+      },
+      "test_counts": {
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "scalar_quick_gelu_matches_original_inline_function_on_this_host"
+      ],
+      "provider": "native",
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/cpu_math_scalar-3c2aeab4931e31e2",
+        "bytes": 13620264,
+        "sha256": "38e52824d8bbbdaf5ec83ff5e63d5dd755b322b6ab65cdf62d547ae460a4e941"
+      }
+    },
+    {
+      "name": "debug-glibc243-linked-cpu_math_scalar",
+      "argv": [
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime",
+        "--list",
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/cpu_math_scalar-3c2aeab4931e31e2"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.031,
+      "memory_before": {
+        "available_guest": 59792936960
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-linked-cpu_math_scalar/stdout.log",
+        "bytes": 538,
+        "sha256": "409723c52ca8386f1b24854dcfe18adf5a14b967791fe5c3b89ee6f1f3d09aaa"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-linked-cpu_math_scalar/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59792936960
+      },
+      "resolved_libraries": {
+        "libc.so.6": [
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libc.so.6"
+        ],
+        "libm.so.6": [
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6"
+        ]
+      },
+      "runtime": {
+        "ld-linux-x86-64.so.2": {
+          "bytes": 254864,
+          "sha256": "c0b20d6e1ced12abfe0b1ef2b5b68017950beaaea3df69eb6949d73e0ecf7b40"
+        },
+        "libc.so.6": {
+          "bytes": 2190608,
+          "sha256": "9941dc28e68bc5fd788d9cd024c69e68c791d63799e7538a97b6040dd9f50fb6"
+        },
+        "libm.so.6": {
+          "bytes": 1198376,
+          "sha256": "37b9e6c977b2a0b02a110d93eb8f01b643c9848653f18bd51682c5279ac88f54"
+        }
+      }
+    },
+    {
+      "name": "debug-glibc243-test-cpu_math_scalar",
+      "argv": [
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime",
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/cpu_math_scalar-3c2aeab4931e31e2",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.08,
+      "memory_before": {
+        "available_guest": 59792936960
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-test-cpu_math_scalar/stdout.log",
+        "bytes": 252,
+        "sha256": "f9aafdefccd6c1bc6a69787e736dedfcc392251600ffa01e0cc5de7b9f73369b"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-test-cpu_math_scalar/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59792678912
+      },
+      "test_counts": {
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "scalar_quick_gelu_matches_original_inline_function_on_this_host"
+      ],
+      "provider": "glibc243",
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/cpu_math_scalar-3c2aeab4931e31e2",
+        "bytes": 13620264,
+        "sha256": "38e52824d8bbbdaf5ec83ff5e63d5dd755b322b6ab65cdf62d547ae460a4e941"
+      }
+    },
+    {
+      "name": "debug-all-list-model_reference",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/numerical_reference-661226fc7cb543ae",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.02,
+      "memory_before": {
+        "available_guest": 59792678912
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-all-list-model_reference/stdout.log",
+        "bytes": 199,
+        "sha256": "92b75261ebbb0d0886d769ed50e543c8b2aed8bd2699aac142eac1385261e477"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-all-list-model_reference/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59792678912
+      }
+    },
+    {
+      "name": "debug-ignored-list-model_reference",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/numerical_reference-661226fc7cb543ae",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.016,
+      "memory_before": {
+        "available_guest": 59792678912
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-ignored-list-model_reference/stdout.log",
+        "bytes": 22,
+        "sha256": "414c144fa67f1df75f7b14a69af5641637772e81c4c3fa0a171e3228adbb922e"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-ignored-list-model_reference/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59792678912
+      }
+    },
+    {
+      "name": "debug-selected-list-model_reference",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/numerical_reference-661226fc7cb543ae",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.017,
+      "memory_before": {
+        "available_guest": 59792678912
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-selected-list-model_reference/stdout.log",
+        "bytes": 199,
+        "sha256": "92b75261ebbb0d0886d769ed50e543c8b2aed8bd2699aac142eac1385261e477"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-selected-list-model_reference/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59792678912
+      }
+    },
+    {
+      "name": "debug-native-test-model_reference",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/numerical_reference-661226fc7cb543ae",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.022,
+      "memory_before": {
+        "available_guest": 59792678912
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-native-test-model_reference/stdout.log",
+        "bytes": 307,
+        "sha256": "58e1033fec1ab34b62545bd147f74fe6c515914d7eb6532bac86b30ce37a6f8e"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-native-test-model_reference/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59792678912
+      },
+      "test_counts": {
+        "passed": 3,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "bert_outputs_match_frozen_ggml_including_half_precision_gelu_table",
+        "llama_outputs_match_frozen_ggml_graph",
+        "mamba_outputs_match_frozen_ggml_scan_and_convolution"
+      ],
+      "provider": "native",
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/numerical_reference-661226fc7cb543ae",
+        "bytes": 17234032,
+        "sha256": "7625d37efb78c6c658bc24d3b72df91bc68a6bfd4d5901631ad072ac7bbb590b"
+      }
+    },
+    {
+      "name": "debug-glibc243-linked-model_reference",
+      "argv": [
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime",
+        "--list",
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/numerical_reference-661226fc7cb543ae"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.032,
+      "memory_before": {
+        "available_guest": 59792678912
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-linked-model_reference/stdout.log",
+        "bytes": 538,
+        "sha256": "028046c623ab1a6e09ec81848ba532df5450c05b716300b323804be879737379"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-linked-model_reference/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59792162816
+      },
+      "resolved_libraries": {
+        "libc.so.6": [
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libc.so.6"
+        ],
+        "libm.so.6": [
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6"
+        ]
+      },
+      "runtime": {
+        "ld-linux-x86-64.so.2": {
+          "bytes": 254864,
+          "sha256": "c0b20d6e1ced12abfe0b1ef2b5b68017950beaaea3df69eb6949d73e0ecf7b40"
+        },
+        "libc.so.6": {
+          "bytes": 2190608,
+          "sha256": "9941dc28e68bc5fd788d9cd024c69e68c791d63799e7538a97b6040dd9f50fb6"
+        },
+        "libm.so.6": {
+          "bytes": 1198376,
+          "sha256": "37b9e6c977b2a0b02a110d93eb8f01b643c9848653f18bd51682c5279ac88f54"
+        }
+      }
+    },
+    {
+      "name": "debug-glibc243-test-model_reference",
+      "argv": [
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime",
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/numerical_reference-661226fc7cb543ae",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.048,
+      "memory_before": {
+        "available_guest": 59792162816
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-test-model_reference/stdout.log",
+        "bytes": 307,
+        "sha256": "58e1033fec1ab34b62545bd147f74fe6c515914d7eb6532bac86b30ce37a6f8e"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-test-model_reference/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59789840384
+      },
+      "test_counts": {
+        "passed": 3,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "bert_outputs_match_frozen_ggml_including_half_precision_gelu_table",
+        "llama_outputs_match_frozen_ggml_graph",
+        "mamba_outputs_match_frozen_ggml_scan_and_convolution"
+      ],
+      "provider": "glibc243",
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/numerical_reference-661226fc7cb543ae",
+        "bytes": 17234032,
+        "sha256": "7625d37efb78c6c658bc24d3b72df91bc68a6bfd4d5901631ad072ac7bbb590b"
+      }
+    },
+    {
+      "name": "debug-all-list-model_runtime",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/runtime-637fad68b511e999",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.023,
+      "memory_before": {
+        "available_guest": 59789840384
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-all-list-model_runtime/stdout.log",
+        "bytes": 1839,
+        "sha256": "940d00bb2c6116df59c7e728f43d1730add6dcd089b937ef5b6e4e45899b694b"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-all-list-model_runtime/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59789840384
+      }
+    },
+    {
+      "name": "debug-ignored-list-model_runtime",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/runtime-637fad68b511e999",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.018,
+      "memory_before": {
+        "available_guest": 59789582336
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-ignored-list-model_runtime/stdout.log",
+        "bytes": 22,
+        "sha256": "414c144fa67f1df75f7b14a69af5641637772e81c4c3fa0a171e3228adbb922e"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-ignored-list-model_runtime/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59789582336
+      }
+    },
+    {
+      "name": "debug-selected-list-model_runtime",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/runtime-637fad68b511e999",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.021,
+      "memory_before": {
+        "available_guest": 59789582336
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-selected-list-model_runtime/stdout.log",
+        "bytes": 1839,
+        "sha256": "940d00bb2c6116df59c7e728f43d1730add6dcd089b937ef5b6e4e45899b694b"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-selected-list-model_runtime/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59789582336
+      }
+    },
+    {
+      "name": "debug-native-test-model_runtime",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/runtime-637fad68b511e999",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.078,
+      "memory_before": {
+        "available_guest": 59789582336
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-native-test-model_runtime/stdout.log",
+        "bytes": 2104,
+        "sha256": "780aeb825a7943f49823a4469a852ca877fac5e89b3338434c6b29db895e4496"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-native-test-model_runtime/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59794960384
+      },
+      "test_counts": {
+        "passed": 29,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "bad_adapters_leave_configuration_and_state_unchanged",
+        "batching_and_microbatch_boundaries_preserve_decode",
+        "bert_is_bidirectional_and_pooling_preserves_token_results",
+        "bert_mean_pooling_preserves_large_finite_values_without_sum_overflow",
+        "cancellation_inside_layer_and_before_commit_is_atomic",
+        "checked_state_decoder_rejects_forged_shapes_counts_and_nonfinite",
+        "context_limit_failure_preserves_prior_state",
+        "copied_prefix_diverges_without_mutating_original_sequence",
+        "exact_registry_ids_names_and_explicit_unsupported_models",
+        "interleaved_sequences_remain_independent",
+        "invalid_positions_sequence_ids_and_capacity_do_not_commit",
+        "kv_suffix_truncation_matches_recomputed_prefix",
+        "late_failure_rolls_back_every_sequence_and_prior_microbatch",
+        "lora_rank_scaling_and_composition_have_independent_expected_delta",
+        "malformed_model_shapes_and_norms_fail_before_execution",
+        "mamba_dimensions_are_checked_before_state_arithmetic",
+        "mamba_optional_dt_b_c_norm_and_one_tap_convolution_execute",
+        "matrix_shape_nonfinite_and_overflow_are_rejected",
+        "noncanonical_adapter_layer_names_are_rejected_instead_of_silently_ignored",
+        "numeric_overflow_is_an_error_and_cannot_poison_cache",
+        "public_config_dimension_helpers_reject_zero_invalid_and_overflowing_shapes",
+        "recurrent_rejection_uses_checkpoint_and_rejects_fake_inverse",
+        "requested_outputs_are_selected_without_dropping_state_updates",
+        "smoke_demo_is_real_execution_with_reproducible_state",
+        "state_rejects_different_model_weights_or_adapters",
+        "state_roundtrip_resumes_both_attention_and_recurrence",
+        "supplied_embeddings_match_tokens_and_validate_shape",
+        "truncated_or_corrupted_state_never_mutates_context",
+        "valid_control_vector_resets_cache_and_changes_model_output"
+      ],
+      "provider": "native",
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/runtime-637fad68b511e999",
+        "bytes": 18574240,
+        "sha256": "5264fd9c7194751038d99b65de2dec0b347a0a75da6a55d74f6f8e0fb95069a5"
+      }
+    },
+    {
+      "name": "debug-glibc243-linked-model_runtime",
+      "argv": [
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime",
+        "--list",
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/runtime-637fad68b511e999"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.033,
+      "memory_before": {
+        "available_guest": 59794960384
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-linked-model_runtime/stdout.log",
+        "bytes": 538,
+        "sha256": "977bb236cc0176f98a92170323e9f8a616ed17b00f610f8bd45a7645ad7be79a"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-linked-model_runtime/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59794112512
+      },
+      "resolved_libraries": {
+        "libc.so.6": [
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libc.so.6"
+        ],
+        "libm.so.6": [
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6"
+        ]
+      },
+      "runtime": {
+        "ld-linux-x86-64.so.2": {
+          "bytes": 254864,
+          "sha256": "c0b20d6e1ced12abfe0b1ef2b5b68017950beaaea3df69eb6949d73e0ecf7b40"
+        },
+        "libc.so.6": {
+          "bytes": 2190608,
+          "sha256": "9941dc28e68bc5fd788d9cd024c69e68c791d63799e7538a97b6040dd9f50fb6"
+        },
+        "libm.so.6": {
+          "bytes": 1198376,
+          "sha256": "37b9e6c977b2a0b02a110d93eb8f01b643c9848653f18bd51682c5279ac88f54"
+        }
+      }
+    },
+    {
+      "name": "debug-glibc243-test-model_runtime",
+      "argv": [
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime",
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/runtime-637fad68b511e999",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.132,
+      "memory_before": {
+        "available_guest": 59794112512
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-test-model_runtime/stdout.log",
+        "bytes": 2104,
+        "sha256": "1a6f9b77813560a09a996298047ae4571b600012bb5009f74e5d89196dd35a78"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-test-model_runtime/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59794456576
+      },
+      "test_counts": {
+        "passed": 29,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "bad_adapters_leave_configuration_and_state_unchanged",
+        "batching_and_microbatch_boundaries_preserve_decode",
+        "bert_is_bidirectional_and_pooling_preserves_token_results",
+        "bert_mean_pooling_preserves_large_finite_values_without_sum_overflow",
+        "cancellation_inside_layer_and_before_commit_is_atomic",
+        "checked_state_decoder_rejects_forged_shapes_counts_and_nonfinite",
+        "context_limit_failure_preserves_prior_state",
+        "copied_prefix_diverges_without_mutating_original_sequence",
+        "exact_registry_ids_names_and_explicit_unsupported_models",
+        "interleaved_sequences_remain_independent",
+        "invalid_positions_sequence_ids_and_capacity_do_not_commit",
+        "kv_suffix_truncation_matches_recomputed_prefix",
+        "late_failure_rolls_back_every_sequence_and_prior_microbatch",
+        "lora_rank_scaling_and_composition_have_independent_expected_delta",
+        "malformed_model_shapes_and_norms_fail_before_execution",
+        "mamba_dimensions_are_checked_before_state_arithmetic",
+        "mamba_optional_dt_b_c_norm_and_one_tap_convolution_execute",
+        "matrix_shape_nonfinite_and_overflow_are_rejected",
+        "noncanonical_adapter_layer_names_are_rejected_instead_of_silently_ignored",
+        "numeric_overflow_is_an_error_and_cannot_poison_cache",
+        "public_config_dimension_helpers_reject_zero_invalid_and_overflowing_shapes",
+        "recurrent_rejection_uses_checkpoint_and_rejects_fake_inverse",
+        "requested_outputs_are_selected_without_dropping_state_updates",
+        "smoke_demo_is_real_execution_with_reproducible_state",
+        "state_rejects_different_model_weights_or_adapters",
+        "state_roundtrip_resumes_both_attention_and_recurrence",
+        "supplied_embeddings_match_tokens_and_validate_shape",
+        "truncated_or_corrupted_state_never_mutates_context",
+        "valid_control_vector_resets_cache_and_changes_model_output"
+      ],
+      "provider": "glibc243",
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/runtime-637fad68b511e999",
+        "bytes": 18574240,
+        "sha256": "5264fd9c7194751038d99b65de2dec0b347a0a75da6a55d74f6f8e0fb95069a5"
+      }
+    },
+    {
+      "name": "debug-all-list-native_rows_graphs",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_graphs-9eacf80dc1a711c7",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.018,
+      "memory_before": {
+        "available_guest": 59794456576
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-all-list-native_rows_graphs/stdout.log",
+        "bytes": 103,
+        "sha256": "4583fe9bb71a263227023d9fe9bef0885a55e773d41a26c5d88830d81739dff9"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-all-list-native_rows_graphs/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59794640896
+      }
+    },
+    {
+      "name": "debug-ignored-list-native_rows_graphs",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_graphs-9eacf80dc1a711c7",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.015,
+      "memory_before": {
+        "available_guest": 59794640896
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-ignored-list-native_rows_graphs/stdout.log",
+        "bytes": 22,
+        "sha256": "414c144fa67f1df75f7b14a69af5641637772e81c4c3fa0a171e3228adbb922e"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-ignored-list-native_rows_graphs/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59794640896
+      }
+    },
+    {
+      "name": "debug-selected-list-native_rows_graphs",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_graphs-9eacf80dc1a711c7",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.018,
+      "memory_before": {
+        "available_guest": 59794640896
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-selected-list-native_rows_graphs/stdout.log",
+        "bytes": 103,
+        "sha256": "4583fe9bb71a263227023d9fe9bef0885a55e773d41a26c5d88830d81739dff9"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-selected-list-native_rows_graphs/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59794640896
+      }
+    },
+    {
+      "name": "debug-native-test-native_rows_graphs",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_graphs-9eacf80dc1a711c7",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.046,
+      "memory_before": {
+        "available_guest": 59794640896
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-native-test-native_rows_graphs/stdout.log",
+        "bytes": 268,
+        "sha256": "d1564c50ee6139b7b59000d6de31d71192eae4681ba00ec947daaef6a8be01bf"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-native-test-native_rows_graphs/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59794640896
+      },
+      "test_counts": {
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "actual_original_graphs_preserve_row_boundaries_scaling_and_platform_policy"
+      ],
+      "provider": "native",
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_graphs-9eacf80dc1a711c7",
+        "bytes": 16138096,
+        "sha256": "49a0617f727d932b077f5b0d95e16ef92d6b20494a0087fc3d0a58bb05ba30c8"
+      }
+    },
+    {
+      "name": "debug-glibc243-linked-native_rows_graphs",
+      "argv": [
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime",
+        "--list",
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_graphs-9eacf80dc1a711c7"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.032,
+      "memory_before": {
+        "available_guest": 59794640896
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-linked-native_rows_graphs/stdout.log",
+        "bytes": 538,
+        "sha256": "6f6a877bf378b5d71b7e837a2495a83347384f67804630e4c156b2d3124a9414"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-linked-native_rows_graphs/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59794640896
+      },
+      "resolved_libraries": {
+        "libc.so.6": [
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libc.so.6"
+        ],
+        "libm.so.6": [
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6"
+        ]
+      },
+      "runtime": {
+        "ld-linux-x86-64.so.2": {
+          "bytes": 254864,
+          "sha256": "c0b20d6e1ced12abfe0b1ef2b5b68017950beaaea3df69eb6949d73e0ecf7b40"
+        },
+        "libc.so.6": {
+          "bytes": 2190608,
+          "sha256": "9941dc28e68bc5fd788d9cd024c69e68c791d63799e7538a97b6040dd9f50fb6"
+        },
+        "libm.so.6": {
+          "bytes": 1198376,
+          "sha256": "37b9e6c977b2a0b02a110d93eb8f01b643c9848653f18bd51682c5279ac88f54"
+        }
+      }
+    },
+    {
+      "name": "debug-glibc243-test-native_rows_graphs",
+      "argv": [
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime",
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_graphs-9eacf80dc1a711c7",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.082,
+      "memory_before": {
+        "available_guest": 59794640896
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-test-native_rows_graphs/stdout.log",
+        "bytes": 268,
+        "sha256": "f63838d3c569b155e466ce952e5a71c0c56dacff14eb909d80155412d20244e4"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-test-native_rows_graphs/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59793092608
+      },
+      "test_counts": {
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "actual_original_graphs_preserve_row_boundaries_scaling_and_platform_policy"
+      ],
+      "provider": "glibc243",
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_graphs-9eacf80dc1a711c7",
+        "bytes": 16138096,
+        "sha256": "49a0617f727d932b077f5b0d95e16ef92d6b20494a0087fc3d0a58bb05ba30c8"
+      }
+    },
+    {
+      "name": "debug-all-list-native_rows_native",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_native-6976655bac6beb07",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.018,
+      "memory_before": {
+        "available_guest": 59793092608
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-all-list-native_rows_native/stdout.log",
+        "bytes": 151,
+        "sha256": "ddf700939aee560ce5f9dfdf6d49e371d7224571aa63e4648452a5532d84776b"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-all-list-native_rows_native/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59793092608
+      }
+    },
+    {
+      "name": "debug-ignored-list-native_rows_native",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_native-6976655bac6beb07",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.016,
+      "memory_before": {
+        "available_guest": 59793092608
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-ignored-list-native_rows_native/stdout.log",
+        "bytes": 22,
+        "sha256": "414c144fa67f1df75f7b14a69af5641637772e81c4c3fa0a171e3228adbb922e"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-ignored-list-native_rows_native/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59792900096
+      }
+    },
+    {
+      "name": "debug-selected-list-native_rows_native",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_native-6976655bac6beb07",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.021,
+      "memory_before": {
+        "available_guest": 59792900096
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-selected-list-native_rows_native/stdout.log",
+        "bytes": 151,
+        "sha256": "ddf700939aee560ce5f9dfdf6d49e371d7224571aa63e4648452a5532d84776b"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-selected-list-native_rows_native/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59792900096
+      }
+    },
+    {
+      "name": "debug-native-test-native_rows_native",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_native-6976655bac6beb07",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.23,
+      "memory_before": {
+        "available_guest": 59792900096
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-native-test-native_rows_native/stdout.log",
+        "bytes": 394,
+        "sha256": "3ce992fb73b2c909c8231a6be8cbc4de77191919ab9dff57cedc2794feb381c7"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-native-test-native_rows_native/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59792580608
+      },
+      "test_counts": {
+        "passed": 2,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "explicit_sse2_prefix_matches_original_bits_on_either_host",
+        "independent_original_sse2_routines_match_every_output_bit"
+      ],
+      "provider": "native",
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_native-6976655bac6beb07",
+        "bytes": 19900952,
+        "sha256": "c03e8e424b9c4f393b353480782ed5abddfe877466618344ed454ecd1c926305"
+      }
+    },
+    {
+      "name": "debug-glibc243-linked-native_rows_native",
+      "argv": [
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime",
+        "--list",
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_native-6976655bac6beb07"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.033,
+      "memory_before": {
+        "available_guest": 59792580608
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-linked-native_rows_native/stdout.log",
+        "bytes": 538,
+        "sha256": "e525089208e41c0709aad84a86cd0dffc94adcb25b79c79ed66ae091e442a989"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-linked-native_rows_native/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59792580608
+      },
+      "resolved_libraries": {
+        "libc.so.6": [
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libc.so.6"
+        ],
+        "libm.so.6": [
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6"
+        ]
+      },
+      "runtime": {
+        "ld-linux-x86-64.so.2": {
+          "bytes": 254864,
+          "sha256": "c0b20d6e1ced12abfe0b1ef2b5b68017950beaaea3df69eb6949d73e0ecf7b40"
+        },
+        "libc.so.6": {
+          "bytes": 2190608,
+          "sha256": "9941dc28e68bc5fd788d9cd024c69e68c791d63799e7538a97b6040dd9f50fb6"
+        },
+        "libm.so.6": {
+          "bytes": 1198376,
+          "sha256": "37b9e6c977b2a0b02a110d93eb8f01b643c9848653f18bd51682c5279ac88f54"
+        }
+      }
+    },
+    {
+      "name": "debug-glibc243-test-native_rows_native",
+      "argv": [
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime",
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_native-6976655bac6beb07",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.231,
+      "memory_before": {
+        "available_guest": 59792580608
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-test-native_rows_native/stdout.log",
+        "bytes": 394,
+        "sha256": "3ce992fb73b2c909c8231a6be8cbc4de77191919ab9dff57cedc2794feb381c7"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-test-native_rows_native/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59791659008
+      },
+      "test_counts": {
+        "passed": 2,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "explicit_sse2_prefix_matches_original_bits_on_either_host",
+        "independent_original_sse2_routines_match_every_output_bit"
+      ],
+      "provider": "glibc243",
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_native-6976655bac6beb07",
+        "bytes": 19900952,
+        "sha256": "c03e8e424b9c4f393b353480782ed5abddfe877466618344ed454ecd1c926305"
+      }
+    },
+    {
+      "name": "debug-all-list-native_rows_variance",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_variance-5185c0ff4bcf19c5",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.02,
+      "memory_before": {
+        "available_guest": 59791659008
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-all-list-native_rows_variance/stdout.log",
+        "bytes": 164,
+        "sha256": "135e71bd3720892ffee48db104b925eb0498c02a1cfe62e3de1655fd53d3c9c1"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-all-list-native_rows_variance/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59791659008
+      }
+    },
+    {
+      "name": "debug-ignored-list-native_rows_variance",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_variance-5185c0ff4bcf19c5",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.019,
+      "memory_before": {
+        "available_guest": 59791659008
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-ignored-list-native_rows_variance/stdout.log",
+        "bytes": 22,
+        "sha256": "414c144fa67f1df75f7b14a69af5641637772e81c4c3fa0a171e3228adbb922e"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-ignored-list-native_rows_variance/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59791659008
+      }
+    },
+    {
+      "name": "debug-selected-list-native_rows_variance",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_variance-5185c0ff4bcf19c5",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.018,
+      "memory_before": {
+        "available_guest": 59791659008
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-selected-list-native_rows_variance/stdout.log",
+        "bytes": 164,
+        "sha256": "135e71bd3720892ffee48db104b925eb0498c02a1cfe62e3de1655fd53d3c9c1"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-selected-list-native_rows_variance/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59791659008
+      }
+    },
+    {
+      "name": "debug-native-test-native_rows_variance",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_variance-5185c0ff4bcf19c5",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.079,
+      "memory_before": {
+        "available_guest": 59791659008
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-native-test-native_rows_variance/stdout.log",
+        "bytes": 412,
+        "sha256": "751ebd1a9ae557dabbd8cc1dcf209f0e052cd2a4118b19e37830a6762254b641"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-native-test-native_rows_variance/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59791818752
+      },
+      "test_counts": {
+        "passed": 2,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "actual_original_norm_graphs_match_native_policy_and_rounding",
+        "original_scalar_and_sse2_centered_variance_match_all_primitive_bits"
+      ],
+      "provider": "native",
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_variance-5185c0ff4bcf19c5",
+        "bytes": 19802072,
+        "sha256": "4355beccd72d35062bd57e2d00883adef93daa97ee43b4164a8f7f88e4e9e50e"
+      }
+    },
+    {
+      "name": "debug-glibc243-linked-native_rows_variance",
+      "argv": [
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime",
+        "--list",
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_variance-5185c0ff4bcf19c5"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.023,
+      "memory_before": {
+        "available_guest": 59791818752
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-linked-native_rows_variance/stdout.log",
+        "bytes": 406,
+        "sha256": "0eb2e5a3e1005cb35f72317aadf401af3b94268c076c161cfc99c610631d5b36"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-linked-native_rows_variance/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59791818752
+      },
+      "resolved_libraries": {
+        "libc.so.6": [
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libc.so.6"
+        ],
+        "libm.so.6": []
+      },
+      "runtime": {
+        "ld-linux-x86-64.so.2": {
+          "bytes": 254864,
+          "sha256": "c0b20d6e1ced12abfe0b1ef2b5b68017950beaaea3df69eb6949d73e0ecf7b40"
+        },
+        "libc.so.6": {
+          "bytes": 2190608,
+          "sha256": "9941dc28e68bc5fd788d9cd024c69e68c791d63799e7538a97b6040dd9f50fb6"
+        },
+        "libm.so.6": {
+          "bytes": 1198376,
+          "sha256": "37b9e6c977b2a0b02a110d93eb8f01b643c9848653f18bd51682c5279ac88f54"
+        }
+      }
+    },
+    {
+      "name": "debug-glibc243-test-native_rows_variance",
+      "argv": [
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime",
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_variance-5185c0ff4bcf19c5",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.131,
+      "memory_before": {
+        "available_guest": 59791818752
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-test-native_rows_variance/stdout.log",
+        "bytes": 412,
+        "sha256": "751ebd1a9ae557dabbd8cc1dcf209f0e052cd2a4118b19e37830a6762254b641"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-test-native_rows_variance/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59790462976
+      },
+      "test_counts": {
+        "passed": 2,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "actual_original_norm_graphs_match_native_policy_and_rounding",
+        "original_scalar_and_sse2_centered_variance_match_all_primitive_bits"
+      ],
+      "provider": "glibc243",
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_variance-5185c0ff4bcf19c5",
+        "bytes": 19802072,
+        "sha256": "4355beccd72d35062bd57e2d00883adef93daa97ee43b4164a8f7f88e4e9e50e"
+      }
+    },
+    {
+      "name": "debug-all-list-tensor_reference",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/reference-0c2151b95e529ab5",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.018,
+      "memory_before": {
+        "available_guest": 59790462976
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-all-list-tensor_reference/stdout.log",
+        "bytes": 491,
+        "sha256": "a0e563c3be0f81240437e633e4339e0c79f62a0d3911f6fb902aaedbc7de729c"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-all-list-tensor_reference/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59790462976
+      }
+    },
+    {
+      "name": "debug-ignored-list-tensor_reference",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/reference-0c2151b95e529ab5",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.019,
+      "memory_before": {
+        "available_guest": 59790462976
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-ignored-list-tensor_reference/stdout.log",
+        "bytes": 22,
+        "sha256": "414c144fa67f1df75f7b14a69af5641637772e81c4c3fa0a171e3228adbb922e"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-ignored-list-tensor_reference/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59790462976
+      }
+    },
+    {
+      "name": "debug-selected-list-tensor_reference",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/reference-0c2151b95e529ab5",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.017,
+      "memory_before": {
+        "available_guest": 59790462976
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-selected-list-tensor_reference/stdout.log",
+        "bytes": 491,
+        "sha256": "a0e563c3be0f81240437e633e4339e0c79f62a0d3911f6fb902aaedbc7de729c"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-selected-list-tensor_reference/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59790462976
+      }
+    },
+    {
+      "name": "debug-native-test-tensor_reference",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/reference-0c2151b95e529ab5",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.03,
+      "memory_before": {
+        "available_guest": 59790462976
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-native-test-tensor_reference/stdout.log",
+        "bytes": 629,
+        "sha256": "1963bb99a9d911add6a1f436dd5a0bc9bbb8f280e2965720452376bcf716848f"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-native-test-tensor_reference/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59792945152
+      },
+      "test_counts": {
+        "passed": 8,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "cancellation_and_unrelated_branches_do_not_change_inputs",
+        "checked_layouts_reject_overflow_invalid_blocks_and_bounds",
+        "cpu_dag_matches_65_frozen_ggml_graph_cases",
+        "full_registries_are_exact_but_pending_ops_are_not_execution_claims",
+        "invalid_shapes_types_indices_and_softmax_are_errors",
+        "node_ids_are_bound_to_their_graph",
+        "quantized_views_use_block_strides_and_preserve_bytes",
+        "views_keep_storage_alive_and_do_not_alias_output_writes"
+      ],
+      "provider": "native",
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/reference-0c2151b95e529ab5",
+        "bytes": 14443784,
+        "sha256": "5c0f3bd3729ab892dbcbdf1ea1f6b439886f7d079a90d9fa128232d29b7dcc27"
+      }
+    },
+    {
+      "name": "debug-glibc243-linked-tensor_reference",
+      "argv": [
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime",
+        "--list",
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/reference-0c2151b95e529ab5"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.032,
+      "memory_before": {
+        "available_guest": 59792945152
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-linked-tensor_reference/stdout.log",
+        "bytes": 538,
+        "sha256": "93b03e1f070d6b8aaa4b9522da853dd235981ecd46e24fd7327b46b2e7b71689"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-linked-tensor_reference/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59792945152
+      },
+      "resolved_libraries": {
+        "libc.so.6": [
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libc.so.6"
+        ],
+        "libm.so.6": [
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6"
+        ]
+      },
+      "runtime": {
+        "ld-linux-x86-64.so.2": {
+          "bytes": 254864,
+          "sha256": "c0b20d6e1ced12abfe0b1ef2b5b68017950beaaea3df69eb6949d73e0ecf7b40"
+        },
+        "libc.so.6": {
+          "bytes": 2190608,
+          "sha256": "9941dc28e68bc5fd788d9cd024c69e68c791d63799e7538a97b6040dd9f50fb6"
+        },
+        "libm.so.6": {
+          "bytes": 1198376,
+          "sha256": "37b9e6c977b2a0b02a110d93eb8f01b643c9848653f18bd51682c5279ac88f54"
+        }
+      }
+    },
+    {
+      "name": "debug-glibc243-test-tensor_reference",
+      "argv": [
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime",
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/reference-0c2151b95e529ab5",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.048,
+      "memory_before": {
+        "available_guest": 59792945152
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-test-tensor_reference/stdout.log",
+        "bytes": 629,
+        "sha256": "1963bb99a9d911add6a1f436dd5a0bc9bbb8f280e2965720452376bcf716848f"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-test-tensor_reference/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59792261120
+      },
+      "test_counts": {
+        "passed": 8,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "cancellation_and_unrelated_branches_do_not_change_inputs",
+        "checked_layouts_reject_overflow_invalid_blocks_and_bounds",
+        "cpu_dag_matches_65_frozen_ggml_graph_cases",
+        "full_registries_are_exact_but_pending_ops_are_not_execution_claims",
+        "invalid_shapes_types_indices_and_softmax_are_errors",
+        "node_ids_are_bound_to_their_graph",
+        "quantized_views_use_block_strides_and_preserve_bytes",
+        "views_keep_storage_alive_and_do_not_alias_output_writes"
+      ],
+      "provider": "glibc243",
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/reference-0c2151b95e529ab5",
+        "bytes": 14443784,
+        "sha256": "5c0f3bd3729ab892dbcbdf1ea1f6b439886f7d079a90d9fa128232d29b7dcc27"
+      }
+    },
+    {
+      "name": "debug-all-list-tensor_extended",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/extended-afa1896a8f087cb8",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.017,
+      "memory_before": {
+        "available_guest": 59791880192
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-all-list-tensor_extended/stdout.log",
+        "bytes": 370,
+        "sha256": "15785efbcc72770a1b1b480a51cdfc69c605b301f402b91a2b5dead64578e467"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-all-list-tensor_extended/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59791880192
+      }
+    },
+    {
+      "name": "debug-ignored-list-tensor_extended",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/extended-afa1896a8f087cb8",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.019,
+      "memory_before": {
+        "available_guest": 59791880192
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-ignored-list-tensor_extended/stdout.log",
+        "bytes": 22,
+        "sha256": "414c144fa67f1df75f7b14a69af5641637772e81c4c3fa0a171e3228adbb922e"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-ignored-list-tensor_extended/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59791880192
+      }
+    },
+    {
+      "name": "debug-selected-list-tensor_extended",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/extended-afa1896a8f087cb8",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.017,
+      "memory_before": {
+        "available_guest": 59791880192
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-selected-list-tensor_extended/stdout.log",
+        "bytes": 370,
+        "sha256": "15785efbcc72770a1b1b480a51cdfc69c605b301f402b91a2b5dead64578e467"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-selected-list-tensor_extended/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59791880192
+      }
+    },
+    {
+      "name": "debug-native-test-tensor_extended",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/extended-afa1896a8f087cb8",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.328,
+      "memory_before": {
+        "available_guest": 59791880192
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-native-test-tensor_extended/stdout.log",
+        "bytes": 761,
+        "sha256": "5c9710fddf1e1a5991ff07f4ae9064d4bc2f9f09fa4f1e5820528bf6e48fef86"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-native-test-tensor_extended/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59791106048
+      },
+      "test_counts": {
+        "passed": 5,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "checked_extension_parameters_and_native_undefined_addresses_are_errors",
+        "empty_and_extreme_descriptors_do_not_bypass_checked_arithmetic",
+        "extended_cpu_graphs_match_independent_native_outputs",
+        "packed_rhs_matmul_is_not_requantized_and_scalar_nonfinite_is_preserved",
+        "views_zero_input_nodes_and_i64_storage_obey_graph_contract"
+      ],
+      "provider": "native",
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/extended-afa1896a8f087cb8",
+        "bytes": 18065848,
+        "sha256": "9754ac82b9fdddc595d4565b3941393a7416dd1d1f97f08595babb98faf2368b"
+      }
+    },
+    {
+      "name": "debug-glibc243-linked-tensor_extended",
+      "argv": [
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime",
+        "--list",
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/extended-afa1896a8f087cb8"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.032,
+      "memory_before": {
+        "available_guest": 59791106048
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-linked-tensor_extended/stdout.log",
+        "bytes": 538,
+        "sha256": "00f51e2a17261482b2f49de3b3e9909912685388ade99860b0c35c986d81d579"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-linked-tensor_extended/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59790618624
+      },
+      "resolved_libraries": {
+        "libc.so.6": [
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libc.so.6"
+        ],
+        "libm.so.6": [
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6"
+        ]
+      },
+      "runtime": {
+        "ld-linux-x86-64.so.2": {
+          "bytes": 254864,
+          "sha256": "c0b20d6e1ced12abfe0b1ef2b5b68017950beaaea3df69eb6949d73e0ecf7b40"
+        },
+        "libc.so.6": {
+          "bytes": 2190608,
+          "sha256": "9941dc28e68bc5fd788d9cd024c69e68c791d63799e7538a97b6040dd9f50fb6"
+        },
+        "libm.so.6": {
+          "bytes": 1198376,
+          "sha256": "37b9e6c977b2a0b02a110d93eb8f01b643c9848653f18bd51682c5279ac88f54"
+        }
+      }
+    },
+    {
+      "name": "debug-glibc243-test-tensor_extended",
+      "argv": [
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime",
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/extended-afa1896a8f087cb8",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.33,
+      "memory_before": {
+        "available_guest": 59790618624
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-test-tensor_extended/stdout.log",
+        "bytes": 761,
+        "sha256": "83f79a2cd0bc8f5a1afad39bc5ae786447f3977821b1f63ae6dba827901fb172"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-test-tensor_extended/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59790618624
+      },
+      "test_counts": {
+        "passed": 5,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "checked_extension_parameters_and_native_undefined_addresses_are_errors",
+        "empty_and_extreme_descriptors_do_not_bypass_checked_arithmetic",
+        "extended_cpu_graphs_match_independent_native_outputs",
+        "packed_rhs_matmul_is_not_requantized_and_scalar_nonfinite_is_preserved",
+        "views_zero_input_nodes_and_i64_storage_obey_graph_contract"
+      ],
+      "provider": "glibc243",
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/extended-afa1896a8f087cb8",
+        "bytes": 18065848,
+        "sha256": "9754ac82b9fdddc595d4565b3941393a7416dd1d1f97f08595babb98faf2368b"
+      }
+    },
+    {
+      "name": "debug-all-list-tensor_row_policy",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/row_policy-171a1c4954521eba",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.019,
+      "memory_before": {
+        "available_guest": 59790618624
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-all-list-tensor_row_policy/stdout.log",
+        "bytes": 304,
+        "sha256": "5452f37d2a005124e0f99ff577ee3898e5932d4fed65cd298c3834c0f80b6be7"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-all-list-tensor_row_policy/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59790630912
+      }
+    },
+    {
+      "name": "debug-ignored-list-tensor_row_policy",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/row_policy-171a1c4954521eba",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.019,
+      "memory_before": {
+        "available_guest": 59790737408
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-ignored-list-tensor_row_policy/stdout.log",
+        "bytes": 22,
+        "sha256": "414c144fa67f1df75f7b14a69af5641637772e81c4c3fa0a171e3228adbb922e"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-ignored-list-tensor_row_policy/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59790258176
+      }
+    },
+    {
+      "name": "debug-selected-list-tensor_row_policy",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/row_policy-171a1c4954521eba",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.019,
+      "memory_before": {
+        "available_guest": 59790258176
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-selected-list-tensor_row_policy/stdout.log",
+        "bytes": 304,
+        "sha256": "5452f37d2a005124e0f99ff577ee3898e5932d4fed65cd298c3834c0f80b6be7"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-selected-list-tensor_row_policy/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59790258176
+      }
+    },
+    {
+      "name": "debug-native-test-tensor_row_policy",
+      "argv": [
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/row_policy-171a1c4954521eba",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.428,
+      "memory_before": {
+        "available_guest": 59790258176
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-native-test-tensor_row_policy/stdout.log",
+        "bytes": 730,
+        "sha256": "0996b54d872b6de352df25e3a0ec42ed2c8808e034a7f9f4dd3c6ef48162123d"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-native-test-tensor_row_policy/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59788713984
+      },
+      "test_counts": {
+        "passed": 4,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "explicit_sse2_quick_prefix_matches_native_gnu_on_both_hosts",
+        "native_tensor_row_policies_and_system_erf_match_original_graph_bytes",
+        "odd_packed_glu_preserves_source_flooring_and_vector_row_boundaries",
+        "row_policy_errors_are_checked_and_input_storage_is_unchanged"
+      ],
+      "provider": "native",
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/row_policy-171a1c4954521eba",
+        "bytes": 22249040,
+        "sha256": "2fdfc648aa1125d469e9621c2912e123151f46555cf942c1cd3c605111ca7aa3"
+      }
+    },
+    {
+      "name": "debug-glibc243-linked-tensor_row_policy",
+      "argv": [
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime",
+        "--list",
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/row_policy-171a1c4954521eba"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "passed",
+      "seconds": 0.033,
+      "memory_before": {
+        "available_guest": 59788713984
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-linked-tensor_row_policy/stdout.log",
+        "bytes": 538,
+        "sha256": "c7f407b5929a5510dcff2a7150e400dd91ab07598c2f3c922b262a7eaf899e6e"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-linked-tensor_row_policy/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "memory_after": {
+        "available_guest": 59788713984
+      },
+      "resolved_libraries": {
+        "libc.so.6": [
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libc.so.6"
+        ],
+        "libm.so.6": [
+          "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6"
+        ]
+      },
+      "runtime": {
+        "ld-linux-x86-64.so.2": {
+          "bytes": 254864,
+          "sha256": "c0b20d6e1ced12abfe0b1ef2b5b68017950beaaea3df69eb6949d73e0ecf7b40"
+        },
+        "libc.so.6": {
+          "bytes": 2190608,
+          "sha256": "9941dc28e68bc5fd788d9cd024c69e68c791d63799e7538a97b6040dd9f50fb6"
+        },
+        "libm.so.6": {
+          "bytes": 1198376,
+          "sha256": "37b9e6c977b2a0b02a110d93eb8f01b643c9848653f18bd51682c5279ac88f54"
+        }
+      }
+    },
+    {
+      "name": "debug-glibc243-test-tensor_row_policy",
+      "argv": [
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2",
+        "--library-path",
+        "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime",
+        "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/row_policy-171a1c4954521eba",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 101,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "outer private GNU group",
+      "status": "failed",
+      "seconds": 0.431,
+      "memory_before": {
+        "available_guest": 59788713984
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-test-tensor_row_policy/stdout.log",
+        "bytes": 837,
+        "sha256": "0caae19abb3f86618fc3d8df09ce81ec64a02f9a95e10f8b7b89b227f076585f"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v1/gnu/stages/debug-glibc243-test-tensor_row_policy/stderr.log",
+        "bytes": 727,
+        "sha256": "5c9cfd51608ecd653339d5c2858a2b161535ed303ab816f4066424024560678c"
+      },
+      "memory_after": {
+        "available_guest": 59788349440
+      }
+    }
+  ],
+  "test_binaries": {
+    "debug/quant_lib": {
+      "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/llama_quant-d8c3f1df6bcc5bc2",
+      "bytes": 11545288,
+      "sha256": "6be96970a081e787a94bde001d14c51c20b6cb5d610bf3ac1254c84b2c558016",
+      "cargo_artifact": {
+        "reason": "compiler-artifact",
+        "package_id": "path+file:///mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/quant#llama-quant@0.1.0",
+        "manifest_path": "/mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/quant/Cargo.toml",
+        "target": {
+          "kind": [
+            "lib"
+          ],
+          "crate_types": [
+            "lib"
+          ],
+          "name": "llama_quant",
+          "src_path": "/mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/quant/src/lib.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": true,
+          "test": true
+        },
+        "profile": {
+          "opt_level": "0",
+          "debuginfo": 2,
+          "debug_assertions": true,
+          "overflow_checks": true,
+          "test": true
+        },
+        "features": [],
+        "filenames": [
+          "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/llama_quant-d8c3f1df6bcc5bc2"
+        ],
+        "executable": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/llama_quant-d8c3f1df6bcc5bc2",
+        "fresh": false
+      },
+      "source": "crates/quant/src/lib.rs",
+      "source_identity": {
+        "bytes": 14218,
+        "sha256": "95305f92744a771d0758bc681f4a46a6546cce2eee91af91e1ecfe487e01e58b"
+      },
+      "build_stage": "debug-build-llama-quant"
+    },
+    "debug/quant_reference": {
+      "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/reference-7d3eb9f9e59ffe35",
+      "bytes": 11962176,
+      "sha256": "b4cb747f7bb21a9b063286b5c59ede52f9b41c9bb93297ca22cb34f8ff519c8b",
+      "cargo_artifact": {
+        "reason": "compiler-artifact",
+        "package_id": "path+file:///mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/quant#llama-quant@0.1.0",
+        "manifest_path": "/mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/quant/Cargo.toml",
+        "target": {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "reference",
+          "src_path": "/mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/quant/tests/reference.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        "profile": {
+          "opt_level": "0",
+          "debuginfo": 2,
+          "debug_assertions": true,
+          "overflow_checks": true,
+          "test": true
+        },
+        "features": [],
+        "filenames": [
+          "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/reference-7d3eb9f9e59ffe35"
+        ],
+        "executable": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/reference-7d3eb9f9e59ffe35",
+        "fresh": false
+      },
+      "source": "crates/quant/tests/reference.rs",
+      "source_identity": {
+        "bytes": 6645,
+        "sha256": "1a17cd5ddf9531c98f5670b81c94935ef01b5f2672bb93fad13e103b50709814"
+      },
+      "build_stage": "debug-build-llama-quant"
+    },
+    "debug/cpu_math_scalar": {
+      "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/cpu_math_scalar-3c2aeab4931e31e2",
+      "bytes": 13620264,
+      "sha256": "38e52824d8bbbdaf5ec83ff5e63d5dd755b322b6ab65cdf62d547ae460a4e941",
+      "cargo_artifact": {
+        "reason": "compiler-artifact",
+        "package_id": "path+file:///mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/quant#llama-quant@0.1.0",
+        "manifest_path": "/mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/quant/Cargo.toml",
+        "target": {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "cpu_math_scalar",
+          "src_path": "/mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/quant/tests/cpu_math_scalar.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        "profile": {
+          "opt_level": "0",
+          "debuginfo": 2,
+          "debug_assertions": true,
+          "overflow_checks": true,
+          "test": true
+        },
+        "features": [],
+        "filenames": [
+          "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/cpu_math_scalar-3c2aeab4931e31e2"
+        ],
+        "executable": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/cpu_math_scalar-3c2aeab4931e31e2",
+        "fresh": false
+      },
+      "source": "crates/quant/tests/cpu_math_scalar.rs",
+      "source_identity": {
+        "bytes": 1875,
+        "sha256": "80a17eb6837b022063036067a099cf81d7a92068f8a5f9daa054faeeaf7d3b09"
+      },
+      "build_stage": "debug-build-llama-quant"
+    },
+    "debug/model_reference": {
+      "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/numerical_reference-661226fc7cb543ae",
+      "bytes": 17234032,
+      "sha256": "7625d37efb78c6c658bc24d3b72df91bc68a6bfd4d5901631ad072ac7bbb590b",
+      "cargo_artifact": {
+        "reason": "compiler-artifact",
+        "package_id": "path+file:///mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/model-runtime#llama-model-runtime@0.1.0",
+        "manifest_path": "/mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/model-runtime/Cargo.toml",
+        "target": {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "numerical_reference",
+          "src_path": "/mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/model-runtime/tests/numerical_reference.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        "profile": {
+          "opt_level": "0",
+          "debuginfo": 2,
+          "debug_assertions": true,
+          "overflow_checks": true,
+          "test": true
+        },
+        "features": [],
+        "filenames": [
+          "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/numerical_reference-661226fc7cb543ae"
+        ],
+        "executable": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/numerical_reference-661226fc7cb543ae",
+        "fresh": false
+      },
+      "source": "crates/model-runtime/tests/numerical_reference.rs",
+      "source_identity": {
+        "bytes": 2391,
+        "sha256": "1cbf5db254317e5b7afd3ba19a3b969c18df0e4322a9145f34abc65a19405d32"
+      },
+      "build_stage": "debug-build-llama-model-runtime"
+    },
+    "debug/model_runtime": {
+      "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/runtime-637fad68b511e999",
+      "bytes": 18574240,
+      "sha256": "5264fd9c7194751038d99b65de2dec0b347a0a75da6a55d74f6f8e0fb95069a5",
+      "cargo_artifact": {
+        "reason": "compiler-artifact",
+        "package_id": "path+file:///mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/model-runtime#llama-model-runtime@0.1.0",
+        "manifest_path": "/mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/model-runtime/Cargo.toml",
+        "target": {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "runtime",
+          "src_path": "/mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/model-runtime/tests/runtime.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        "profile": {
+          "opt_level": "0",
+          "debuginfo": 2,
+          "debug_assertions": true,
+          "overflow_checks": true,
+          "test": true
+        },
+        "features": [],
+        "filenames": [
+          "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/runtime-637fad68b511e999"
+        ],
+        "executable": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/runtime-637fad68b511e999",
+        "fresh": false
+      },
+      "source": "crates/model-runtime/tests/runtime.rs",
+      "source_identity": {
+        "bytes": 24496,
+        "sha256": "c0963925f3520af3f9682128be4572638c690702625c7d54e20a86258c30fb3f"
+      },
+      "build_stage": "debug-build-llama-model-runtime"
+    },
+    "debug/native_rows_graphs": {
+      "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_graphs-9eacf80dc1a711c7",
+      "bytes": 16138096,
+      "sha256": "49a0617f727d932b077f5b0d95e16ef92d6b20494a0087fc3d0a58bb05ba30c8",
+      "cargo_artifact": {
+        "reason": "compiler-artifact",
+        "package_id": "path+file:///mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/model-runtime#llama-model-runtime@0.1.0",
+        "manifest_path": "/mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/model-runtime/Cargo.toml",
+        "target": {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "native_rows_graphs",
+          "src_path": "/mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/model-runtime/tests/native_rows_graphs.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        "profile": {
+          "opt_level": "0",
+          "debuginfo": 2,
+          "debug_assertions": true,
+          "overflow_checks": true,
+          "test": true
+        },
+        "features": [],
+        "filenames": [
+          "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_graphs-9eacf80dc1a711c7"
+        ],
+        "executable": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_graphs-9eacf80dc1a711c7",
+        "fresh": false
+      },
+      "source": "crates/model-runtime/tests/native_rows_graphs.rs",
+      "source_identity": {
+        "bytes": 4413,
+        "sha256": "9b147da9d7b039125923c8b26be5e130b8465d04974257ee37e52a36f1722433"
+      },
+      "build_stage": "debug-build-llama-model-runtime"
+    },
+    "debug/native_rows_native": {
+      "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_native-6976655bac6beb07",
+      "bytes": 19900952,
+      "sha256": "c03e8e424b9c4f393b353480782ed5abddfe877466618344ed454ecd1c926305",
+      "cargo_artifact": {
+        "reason": "compiler-artifact",
+        "package_id": "path+file:///mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/model-runtime#llama-model-runtime@0.1.0",
+        "manifest_path": "/mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/model-runtime/Cargo.toml",
+        "target": {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "native_rows_native",
+          "src_path": "/mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/model-runtime/tests/native_rows_native.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        "profile": {
+          "opt_level": "0",
+          "debuginfo": 2,
+          "debug_assertions": true,
+          "overflow_checks": true,
+          "test": true
+        },
+        "features": [],
+        "filenames": [
+          "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_native-6976655bac6beb07"
+        ],
+        "executable": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_native-6976655bac6beb07",
+        "fresh": false
+      },
+      "source": "crates/model-runtime/tests/native_rows_native.rs",
+      "source_identity": {
+        "bytes": 4603,
+        "sha256": "22468ee5029f43816e9c9c9f266d4d9f71f855340ddd7c8197736858330092b9"
+      },
+      "build_stage": "debug-build-llama-model-runtime"
+    },
+    "debug/native_rows_variance": {
+      "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_variance-5185c0ff4bcf19c5",
+      "bytes": 19802072,
+      "sha256": "4355beccd72d35062bd57e2d00883adef93daa97ee43b4164a8f7f88e4e9e50e",
+      "cargo_artifact": {
+        "reason": "compiler-artifact",
+        "package_id": "path+file:///mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/model-runtime#llama-model-runtime@0.1.0",
+        "manifest_path": "/mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/model-runtime/Cargo.toml",
+        "target": {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "native_rows_variance",
+          "src_path": "/mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/model-runtime/tests/native_rows_variance.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        "profile": {
+          "opt_level": "0",
+          "debuginfo": 2,
+          "debug_assertions": true,
+          "overflow_checks": true,
+          "test": true
+        },
+        "features": [],
+        "filenames": [
+          "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_variance-5185c0ff4bcf19c5"
+        ],
+        "executable": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/native_rows_variance-5185c0ff4bcf19c5",
+        "fresh": false
+      },
+      "source": "crates/model-runtime/tests/native_rows_variance.rs",
+      "source_identity": {
+        "bytes": 6523,
+        "sha256": "e2da0dec649cd72a11e68d342dff0315213b1681ca96f7622ce0273da405c195"
+      },
+      "build_stage": "debug-build-llama-model-runtime"
+    },
+    "debug/tensor_reference": {
+      "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/reference-0c2151b95e529ab5",
+      "bytes": 14443784,
+      "sha256": "5c0f3bd3729ab892dbcbdf1ea1f6b439886f7d079a90d9fa128232d29b7dcc27",
+      "cargo_artifact": {
+        "reason": "compiler-artifact",
+        "package_id": "path+file:///mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/tensor#llama-tensor@0.1.0",
+        "manifest_path": "/mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/tensor/Cargo.toml",
+        "target": {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "reference",
+          "src_path": "/mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/tensor/tests/reference.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        "profile": {
+          "opt_level": "0",
+          "debuginfo": 2,
+          "debug_assertions": true,
+          "overflow_checks": true,
+          "test": true
+        },
+        "features": [],
+        "filenames": [
+          "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/reference-0c2151b95e529ab5"
+        ],
+        "executable": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/reference-0c2151b95e529ab5",
+        "fresh": false
+      },
+      "source": "crates/tensor/tests/reference.rs",
+      "source_identity": {
+        "bytes": 10897,
+        "sha256": "4e273d0047b94f7408afd5d05db4abc04f62875497edb72fb4194afac1c28a26"
+      },
+      "build_stage": "debug-build-llama-tensor"
+    },
+    "debug/tensor_extended": {
+      "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/extended-afa1896a8f087cb8",
+      "bytes": 18065848,
+      "sha256": "9754ac82b9fdddc595d4565b3941393a7416dd1d1f97f08595babb98faf2368b",
+      "cargo_artifact": {
+        "reason": "compiler-artifact",
+        "package_id": "path+file:///mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/tensor#llama-tensor@0.1.0",
+        "manifest_path": "/mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/tensor/Cargo.toml",
+        "target": {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "extended",
+          "src_path": "/mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/tensor/tests/extended.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        "profile": {
+          "opt_level": "0",
+          "debuginfo": 2,
+          "debug_assertions": true,
+          "overflow_checks": true,
+          "test": true
+        },
+        "features": [],
+        "filenames": [
+          "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/extended-afa1896a8f087cb8"
+        ],
+        "executable": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/extended-afa1896a8f087cb8",
+        "fresh": false
+      },
+      "source": "crates/tensor/tests/extended.rs",
+      "source_identity": {
+        "bytes": 17024,
+        "sha256": "9cf619cd0cc41fd3718c5fc22c8a674fcc482a8740b4e29c1d6c3b9ae3246b43"
+      },
+      "build_stage": "debug-build-llama-tensor"
+    },
+    "debug/tensor_row_policy": {
+      "path": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/row_policy-171a1c4954521eba",
+      "bytes": 22249040,
+      "sha256": "2fdfc648aa1125d469e9621c2912e123151f46555cf942c1cd3c605111ca7aa3",
+      "cargo_artifact": {
+        "reason": "compiler-artifact",
+        "package_id": "path+file:///mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/tensor#llama-tensor@0.1.0",
+        "manifest_path": "/mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/tensor/Cargo.toml",
+        "target": {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "row_policy",
+          "src_path": "/mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115/crates/tensor/tests/row_policy.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        "profile": {
+          "opt_level": "0",
+          "debuginfo": 2,
+          "debug_assertions": true,
+          "overflow_checks": true,
+          "test": true
+        },
+        "features": [],
+        "filenames": [
+          "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/row_policy-171a1c4954521eba"
+        ],
+        "executable": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target/debug/deps/row_policy-171a1c4954521eba",
+        "fresh": false
+      },
+      "source": "crates/tensor/tests/row_policy.rs",
+      "source_identity": {
+        "bytes": 10740,
+        "sha256": "e7d0530a77e53d0358945aaf1ed44b1aed28ab030890633426008cc83b64342e"
+      },
+      "build_stage": "debug-build-llama-tensor"
+    }
+  },
+  "compiled_test_census": {
+    "debug/quant_lib": {
+      "all_names": [
+        "flash_attention::rows_tests::logical_row_columns_disable_split_and_are_distinct_from_physical_cache_rows",
+        "flash_attention::rows_tests::row_map_shapes_and_positive_indices_are_checked_atomically",
+        "flash_attention::rows_tests::row_map_storage_preserves_signed_values_and_checks_full_spans",
+        "flash_attention::rows_tests::selected_row_work_budget_charges_the_complete_map_validation",
+        "flash_attention::tests::actual_workers_and_serial_partitions_are_distinguished_and_failures_join",
+        "flash_attention::tests::allocation_and_work_preflights_are_atomic_and_categories_do_not_overlap",
+        "flash_attention::tests::checked_views_preserve_offsets_and_raw_bits_and_reject_invalid_extents",
+        "flash_attention::tests::huge_borrowed_broadcast_geometry_cannot_bypass_work_or_overflow_checks",
+        "flash_attention::tests::persistent_workers_preserve_flash_results_and_recover_after_failure",
+        "flash_attention::tests::plan_rejects_unsupported_geometry_and_parameters_before_execution",
+        "flash_attention::tests::selected_tiled_row_charges_packed_scratch_for_every_idle_worker",
+        "gnu_math::reference::internal_expm1_matches_independently_captured_glibc_235_words",
+        "gnu_math::reference::tanh_matches_independently_captured_glibc_235_words",
+        "iq_sort::tests::equal_value_order_matches_original_iq1_native_sort"
+      ],
+      "scoped_names": [
+        "flash_attention::rows_tests::logical_row_columns_disable_split_and_are_distinct_from_physical_cache_rows",
+        "flash_attention::rows_tests::row_map_shapes_and_positive_indices_are_checked_atomically",
+        "flash_attention::rows_tests::row_map_storage_preserves_signed_values_and_checks_full_spans",
+        "flash_attention::rows_tests::selected_row_work_budget_charges_the_complete_map_validation",
+        "flash_attention::tests::actual_workers_and_serial_partitions_are_distinguished_and_failures_join",
+        "flash_attention::tests::allocation_and_work_preflights_are_atomic_and_categories_do_not_overlap",
+        "flash_attention::tests::checked_views_preserve_offsets_and_raw_bits_and_reject_invalid_extents",
+        "flash_attention::tests::huge_borrowed_broadcast_geometry_cannot_bypass_work_or_overflow_checks",
+        "flash_attention::tests::persistent_workers_preserve_flash_results_and_recover_after_failure",
+        "flash_attention::tests::plan_rejects_unsupported_geometry_and_parameters_before_execution",
+        "flash_attention::tests::selected_tiled_row_charges_packed_scratch_for_every_idle_worker",
+        "gnu_math::reference::internal_expm1_matches_independently_captured_glibc_235_words",
+        "gnu_math::reference::tanh_matches_independently_captured_glibc_235_words",
+        "iq_sort::tests::equal_value_order_matches_original_iq1_native_sort"
+      ],
+      "ignored_prerequisite_names": [],
+      "active_names": [
+        "flash_attention::rows_tests::logical_row_columns_disable_split_and_are_distinct_from_physical_cache_rows",
+        "flash_attention::rows_tests::row_map_shapes_and_positive_indices_are_checked_atomically",
+        "flash_attention::rows_tests::row_map_storage_preserves_signed_values_and_checks_full_spans",
+        "flash_attention::rows_tests::selected_row_work_budget_charges_the_complete_map_validation",
+        "flash_attention::tests::actual_workers_and_serial_partitions_are_distinguished_and_failures_join",
+        "flash_attention::tests::allocation_and_work_preflights_are_atomic_and_categories_do_not_overlap",
+        "flash_attention::tests::checked_views_preserve_offsets_and_raw_bits_and_reject_invalid_extents",
+        "flash_attention::tests::huge_borrowed_broadcast_geometry_cannot_bypass_work_or_overflow_checks",
+        "flash_attention::tests::persistent_workers_preserve_flash_results_and_recover_after_failure",
+        "flash_attention::tests::plan_rejects_unsupported_geometry_and_parameters_before_execution",
+        "flash_attention::tests::selected_tiled_row_charges_packed_scratch_for_every_idle_worker",
+        "gnu_math::reference::internal_expm1_matches_independently_captured_glibc_235_words",
+        "gnu_math::reference::tanh_matches_independently_captured_glibc_235_words",
+        "iq_sort::tests::equal_value_order_matches_original_iq1_native_sort"
+      ],
+      "intentionally_filtered_names": [],
+      "expected_filtered": 0
+    },
+    "debug/quant_reference": {
+      "all_names": [
+        "all_active_decoders_match_independent_frozen_c_reference",
+        "bf16_and_fp8_edge_cases_are_ieee_correct",
+        "half_ieee_boundaries_and_ties_are_explicit",
+        "malformed_rows_are_rejected_before_output_is_changed",
+        "multiblock_decode_does_not_interleave_or_bleed_rows",
+        "numeric_ids_preserve_every_reserved_hole",
+        "quantizer_fails_clearly_without_mutating_the_destination",
+        "reference_encoders_match_frozen_c_bytes"
+      ],
+      "scoped_names": [
+        "all_active_decoders_match_independent_frozen_c_reference",
+        "bf16_and_fp8_edge_cases_are_ieee_correct",
+        "half_ieee_boundaries_and_ties_are_explicit",
+        "malformed_rows_are_rejected_before_output_is_changed",
+        "multiblock_decode_does_not_interleave_or_bleed_rows",
+        "numeric_ids_preserve_every_reserved_hole",
+        "quantizer_fails_clearly_without_mutating_the_destination",
+        "reference_encoders_match_frozen_c_bytes"
+      ],
+      "ignored_prerequisite_names": [],
+      "active_names": [
+        "all_active_decoders_match_independent_frozen_c_reference",
+        "bf16_and_fp8_edge_cases_are_ieee_correct",
+        "half_ieee_boundaries_and_ties_are_explicit",
+        "malformed_rows_are_rejected_before_output_is_changed",
+        "multiblock_decode_does_not_interleave_or_bleed_rows",
+        "numeric_ids_preserve_every_reserved_hole",
+        "quantizer_fails_clearly_without_mutating_the_destination",
+        "reference_encoders_match_frozen_c_bytes"
+      ],
+      "intentionally_filtered_names": [],
+      "expected_filtered": 0
+    },
+    "debug/cpu_math_scalar": {
+      "all_names": [
+        "scalar_quick_gelu_matches_original_inline_function_on_this_host"
+      ],
+      "scoped_names": [
+        "scalar_quick_gelu_matches_original_inline_function_on_this_host"
+      ],
+      "ignored_prerequisite_names": [],
+      "active_names": [
+        "scalar_quick_gelu_matches_original_inline_function_on_this_host"
+      ],
+      "intentionally_filtered_names": [],
+      "expected_filtered": 0
+    },
+    "debug/model_reference": {
+      "all_names": [
+        "bert_outputs_match_frozen_ggml_including_half_precision_gelu_table",
+        "llama_outputs_match_frozen_ggml_graph",
+        "mamba_outputs_match_frozen_ggml_scan_and_convolution"
+      ],
+      "scoped_names": [
+        "bert_outputs_match_frozen_ggml_including_half_precision_gelu_table",
+        "llama_outputs_match_frozen_ggml_graph",
+        "mamba_outputs_match_frozen_ggml_scan_and_convolution"
+      ],
+      "ignored_prerequisite_names": [],
+      "active_names": [
+        "bert_outputs_match_frozen_ggml_including_half_precision_gelu_table",
+        "llama_outputs_match_frozen_ggml_graph",
+        "mamba_outputs_match_frozen_ggml_scan_and_convolution"
+      ],
+      "intentionally_filtered_names": [],
+      "expected_filtered": 0
+    },
+    "debug/model_runtime": {
+      "all_names": [
+        "bad_adapters_leave_configuration_and_state_unchanged",
+        "batching_and_microbatch_boundaries_preserve_decode",
+        "bert_is_bidirectional_and_pooling_preserves_token_results",
+        "bert_mean_pooling_preserves_large_finite_values_without_sum_overflow",
+        "cancellation_inside_layer_and_before_commit_is_atomic",
+        "checked_state_decoder_rejects_forged_shapes_counts_and_nonfinite",
+        "context_limit_failure_preserves_prior_state",
+        "copied_prefix_diverges_without_mutating_original_sequence",
+        "exact_registry_ids_names_and_explicit_unsupported_models",
+        "interleaved_sequences_remain_independent",
+        "invalid_positions_sequence_ids_and_capacity_do_not_commit",
+        "kv_suffix_truncation_matches_recomputed_prefix",
+        "late_failure_rolls_back_every_sequence_and_prior_microbatch",
+        "lora_rank_scaling_and_composition_have_independent_expected_delta",
+        "malformed_model_shapes_and_norms_fail_before_execution",
+        "mamba_dimensions_are_checked_before_state_arithmetic",
+        "mamba_optional_dt_b_c_norm_and_one_tap_convolution_execute",
+        "matrix_shape_nonfinite_and_overflow_are_rejected",
+        "noncanonical_adapter_layer_names_are_rejected_instead_of_silently_ignored",
+        "numeric_overflow_is_an_error_and_cannot_poison_cache",
+        "public_config_dimension_helpers_reject_zero_invalid_and_overflowing_shapes",
+        "recurrent_rejection_uses_checkpoint_and_rejects_fake_inverse",
+        "requested_outputs_are_selected_without_dropping_state_updates",
+        "smoke_demo_is_real_execution_with_reproducible_state",
+        "state_rejects_different_model_weights_or_adapters",
+        "state_roundtrip_resumes_both_attention_and_recurrence",
+        "supplied_embeddings_match_tokens_and_validate_shape",
+        "truncated_or_corrupted_state_never_mutates_context",
+        "valid_control_vector_resets_cache_and_changes_model_output"
+      ],
+      "scoped_names": [
+        "bad_adapters_leave_configuration_and_state_unchanged",
+        "batching_and_microbatch_boundaries_preserve_decode",
+        "bert_is_bidirectional_and_pooling_preserves_token_results",
+        "bert_mean_pooling_preserves_large_finite_values_without_sum_overflow",
+        "cancellation_inside_layer_and_before_commit_is_atomic",
+        "checked_state_decoder_rejects_forged_shapes_counts_and_nonfinite",
+        "context_limit_failure_preserves_prior_state",
+        "copied_prefix_diverges_without_mutating_original_sequence",
+        "exact_registry_ids_names_and_explicit_unsupported_models",
+        "interleaved_sequences_remain_independent",
+        "invalid_positions_sequence_ids_and_capacity_do_not_commit",
+        "kv_suffix_truncation_matches_recomputed_prefix",
+        "late_failure_rolls_back_every_sequence_and_prior_microbatch",
+        "lora_rank_scaling_and_composition_have_independent_expected_delta",
+        "malformed_model_shapes_and_norms_fail_before_execution",
+        "mamba_dimensions_are_checked_before_state_arithmetic",
+        "mamba_optional_dt_b_c_norm_and_one_tap_convolution_execute",
+        "matrix_shape_nonfinite_and_overflow_are_rejected",
+        "noncanonical_adapter_layer_names_are_rejected_instead_of_silently_ignored",
+        "numeric_overflow_is_an_error_and_cannot_poison_cache",
+        "public_config_dimension_helpers_reject_zero_invalid_and_overflowing_shapes",
+        "recurrent_rejection_uses_checkpoint_and_rejects_fake_inverse",
+        "requested_outputs_are_selected_without_dropping_state_updates",
+        "smoke_demo_is_real_execution_with_reproducible_state",
+        "state_rejects_different_model_weights_or_adapters",
+        "state_roundtrip_resumes_both_attention_and_recurrence",
+        "supplied_embeddings_match_tokens_and_validate_shape",
+        "truncated_or_corrupted_state_never_mutates_context",
+        "valid_control_vector_resets_cache_and_changes_model_output"
+      ],
+      "ignored_prerequisite_names": [],
+      "active_names": [
+        "bad_adapters_leave_configuration_and_state_unchanged",
+        "batching_and_microbatch_boundaries_preserve_decode",
+        "bert_is_bidirectional_and_pooling_preserves_token_results",
+        "bert_mean_pooling_preserves_large_finite_values_without_sum_overflow",
+        "cancellation_inside_layer_and_before_commit_is_atomic",
+        "checked_state_decoder_rejects_forged_shapes_counts_and_nonfinite",
+        "context_limit_failure_preserves_prior_state",
+        "copied_prefix_diverges_without_mutating_original_sequence",
+        "exact_registry_ids_names_and_explicit_unsupported_models",
+        "interleaved_sequences_remain_independent",
+        "invalid_positions_sequence_ids_and_capacity_do_not_commit",
+        "kv_suffix_truncation_matches_recomputed_prefix",
+        "late_failure_rolls_back_every_sequence_and_prior_microbatch",
+        "lora_rank_scaling_and_composition_have_independent_expected_delta",
+        "malformed_model_shapes_and_norms_fail_before_execution",
+        "mamba_dimensions_are_checked_before_state_arithmetic",
+        "mamba_optional_dt_b_c_norm_and_one_tap_convolution_execute",
+        "matrix_shape_nonfinite_and_overflow_are_rejected",
+        "noncanonical_adapter_layer_names_are_rejected_instead_of_silently_ignored",
+        "numeric_overflow_is_an_error_and_cannot_poison_cache",
+        "public_config_dimension_helpers_reject_zero_invalid_and_overflowing_shapes",
+        "recurrent_rejection_uses_checkpoint_and_rejects_fake_inverse",
+        "requested_outputs_are_selected_without_dropping_state_updates",
+        "smoke_demo_is_real_execution_with_reproducible_state",
+        "state_rejects_different_model_weights_or_adapters",
+        "state_roundtrip_resumes_both_attention_and_recurrence",
+        "supplied_embeddings_match_tokens_and_validate_shape",
+        "truncated_or_corrupted_state_never_mutates_context",
+        "valid_control_vector_resets_cache_and_changes_model_output"
+      ],
+      "intentionally_filtered_names": [],
+      "expected_filtered": 0
+    },
+    "debug/native_rows_graphs": {
+      "all_names": [
+        "actual_original_graphs_preserve_row_boundaries_scaling_and_platform_policy"
+      ],
+      "scoped_names": [
+        "actual_original_graphs_preserve_row_boundaries_scaling_and_platform_policy"
+      ],
+      "ignored_prerequisite_names": [],
+      "active_names": [
+        "actual_original_graphs_preserve_row_boundaries_scaling_and_platform_policy"
+      ],
+      "intentionally_filtered_names": [],
+      "expected_filtered": 0
+    },
+    "debug/native_rows_native": {
+      "all_names": [
+        "explicit_sse2_prefix_matches_original_bits_on_either_host",
+        "independent_original_sse2_routines_match_every_output_bit"
+      ],
+      "scoped_names": [
+        "explicit_sse2_prefix_matches_original_bits_on_either_host",
+        "independent_original_sse2_routines_match_every_output_bit"
+      ],
+      "ignored_prerequisite_names": [],
+      "active_names": [
+        "explicit_sse2_prefix_matches_original_bits_on_either_host",
+        "independent_original_sse2_routines_match_every_output_bit"
+      ],
+      "intentionally_filtered_names": [],
+      "expected_filtered": 0
+    },
+    "debug/native_rows_variance": {
+      "all_names": [
+        "actual_original_norm_graphs_match_native_policy_and_rounding",
+        "original_scalar_and_sse2_centered_variance_match_all_primitive_bits"
+      ],
+      "scoped_names": [
+        "actual_original_norm_graphs_match_native_policy_and_rounding",
+        "original_scalar_and_sse2_centered_variance_match_all_primitive_bits"
+      ],
+      "ignored_prerequisite_names": [],
+      "active_names": [
+        "actual_original_norm_graphs_match_native_policy_and_rounding",
+        "original_scalar_and_sse2_centered_variance_match_all_primitive_bits"
+      ],
+      "intentionally_filtered_names": [],
+      "expected_filtered": 0
+    },
+    "debug/tensor_reference": {
+      "all_names": [
+        "cancellation_and_unrelated_branches_do_not_change_inputs",
+        "checked_layouts_reject_overflow_invalid_blocks_and_bounds",
+        "cpu_dag_matches_65_frozen_ggml_graph_cases",
+        "full_registries_are_exact_but_pending_ops_are_not_execution_claims",
+        "invalid_shapes_types_indices_and_softmax_are_errors",
+        "node_ids_are_bound_to_their_graph",
+        "quantized_views_use_block_strides_and_preserve_bytes",
+        "views_keep_storage_alive_and_do_not_alias_output_writes"
+      ],
+      "scoped_names": [
+        "cancellation_and_unrelated_branches_do_not_change_inputs",
+        "checked_layouts_reject_overflow_invalid_blocks_and_bounds",
+        "cpu_dag_matches_65_frozen_ggml_graph_cases",
+        "full_registries_are_exact_but_pending_ops_are_not_execution_claims",
+        "invalid_shapes_types_indices_and_softmax_are_errors",
+        "node_ids_are_bound_to_their_graph",
+        "quantized_views_use_block_strides_and_preserve_bytes",
+        "views_keep_storage_alive_and_do_not_alias_output_writes"
+      ],
+      "ignored_prerequisite_names": [],
+      "active_names": [
+        "cancellation_and_unrelated_branches_do_not_change_inputs",
+        "checked_layouts_reject_overflow_invalid_blocks_and_bounds",
+        "cpu_dag_matches_65_frozen_ggml_graph_cases",
+        "full_registries_are_exact_but_pending_ops_are_not_execution_claims",
+        "invalid_shapes_types_indices_and_softmax_are_errors",
+        "node_ids_are_bound_to_their_graph",
+        "quantized_views_use_block_strides_and_preserve_bytes",
+        "views_keep_storage_alive_and_do_not_alias_output_writes"
+      ],
+      "intentionally_filtered_names": [],
+      "expected_filtered": 0
+    },
+    "debug/tensor_extended": {
+      "all_names": [
+        "checked_extension_parameters_and_native_undefined_addresses_are_errors",
+        "empty_and_extreme_descriptors_do_not_bypass_checked_arithmetic",
+        "extended_cpu_graphs_match_independent_native_outputs",
+        "packed_rhs_matmul_is_not_requantized_and_scalar_nonfinite_is_preserved",
+        "views_zero_input_nodes_and_i64_storage_obey_graph_contract"
+      ],
+      "scoped_names": [
+        "checked_extension_parameters_and_native_undefined_addresses_are_errors",
+        "empty_and_extreme_descriptors_do_not_bypass_checked_arithmetic",
+        "extended_cpu_graphs_match_independent_native_outputs",
+        "packed_rhs_matmul_is_not_requantized_and_scalar_nonfinite_is_preserved",
+        "views_zero_input_nodes_and_i64_storage_obey_graph_contract"
+      ],
+      "ignored_prerequisite_names": [],
+      "active_names": [
+        "checked_extension_parameters_and_native_undefined_addresses_are_errors",
+        "empty_and_extreme_descriptors_do_not_bypass_checked_arithmetic",
+        "extended_cpu_graphs_match_independent_native_outputs",
+        "packed_rhs_matmul_is_not_requantized_and_scalar_nonfinite_is_preserved",
+        "views_zero_input_nodes_and_i64_storage_obey_graph_contract"
+      ],
+      "intentionally_filtered_names": [],
+      "expected_filtered": 0
+    },
+    "debug/tensor_row_policy": {
+      "all_names": [
+        "explicit_sse2_quick_prefix_matches_native_gnu_on_both_hosts",
+        "native_tensor_row_policies_and_system_erf_match_original_graph_bytes",
+        "odd_packed_glu_preserves_source_flooring_and_vector_row_boundaries",
+        "row_policy_errors_are_checked_and_input_storage_is_unchanged"
+      ],
+      "scoped_names": [
+        "explicit_sse2_quick_prefix_matches_native_gnu_on_both_hosts",
+        "native_tensor_row_policies_and_system_erf_match_original_graph_bytes",
+        "odd_packed_glu_preserves_source_flooring_and_vector_row_boundaries",
+        "row_policy_errors_are_checked_and_input_storage_is_unchanged"
+      ],
+      "ignored_prerequisite_names": [],
+      "active_names": [
+        "explicit_sse2_quick_prefix_matches_native_gnu_on_both_hosts",
+        "native_tensor_row_policies_and_system_erf_match_original_graph_bytes",
+        "odd_packed_glu_preserves_source_flooring_and_vector_row_boundaries",
+        "row_policy_errors_are_checked_and_input_storage_is_unchanged"
+      ],
+      "intentionally_filtered_names": [],
+      "expected_filtered": 0
+    }
+  },
+  "metrics": {},
+  "no_preload_or_shim": true,
+  "scope": "Frozen tanh/private expm1; unchanged ordinary Gemma, tensor and model-runtime references; trained BERT existing tolerance.",
+  "source_before": {
+    "files": 1950,
+    "bytes": 1640800371,
+    "all_bound_bytes_match": true
+  },
+  "ignored_declarations": {
+    "gemma": {
+      "source": "crates/inference/tests/gemma.rs",
+      "sha256": "432761c9d987969b1f775fad56623c36b27f28ae8ad0b3537110ada2ef2c8638",
+      "tests": {
+        "pretrained_gemma2_2b_it_q4_k_m_matches_original_native_profile": "requires pinned public Gemma2-2B-it Q4_K_M via LLAMA_TEST_GEMMA2_MODEL",
+        "pretrained_gemma_2b_q4_k_m_matches_original_native_profile": "requires pinned public Gemma-2B Q4_K_M via LLAMA_TEST_GEMMA_MODEL"
+      }
+    },
+    "bert_reference": {
+      "source": "crates/inference/tests/bert_reference.rs",
+      "sha256": "e9126626bcd344092212cc29bfb0e820ed5ef4670b19efe4aba676806e4eb5e2",
+      "tests": {
+        "big_endian_bert_preserves_the_same_native_model_outputs": "requires hash-pinned big-endian BERT model; set LLAMA_TEST_BERT_BE_MODEL and run --release --ignored --nocapture",
+        "trained_bert_full_sequence_and_all_pooling_modes": "requires hash-pinned external BERT model; set LLAMA_TEST_BERT_MODEL and run --release --ignored --nocapture"
+      }
+    }
+  },
+  "original_before": {
+    "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/old-values.u32le.bin": {
+      "bytes": 1985952,
+      "sha256": "c086516f45047cae12e18e48108a4ae1231bd63e492d2198d327c76d94f7142c"
+    },
+    "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/report.json": {
+      "bytes": 125363,
+      "sha256": "be4105b02e7ae2e63f14a9cd4213605b1210459f3046ce64ed87c7e0e2995759"
+    },
+    "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/ld-linux-x86-64.so.2": {
+      "bytes": 254864,
+      "sha256": "c0b20d6e1ced12abfe0b1ef2b5b68017950beaaea3df69eb6949d73e0ecf7b40"
+    },
+    "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libc.so.6": {
+      "bytes": 2190608,
+      "sha256": "9941dc28e68bc5fd788d9cd024c69e68c791d63799e7538a97b6040dd9f50fb6"
+    },
+    "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6": {
+      "bytes": 1198376,
+      "sha256": "37b9e6c977b2a0b02a110d93eb8f01b643c9848653f18bd51682c5279ac88f54"
+    },
+    "/mnt/c/Users/adyba/rust-llama-reference/models/bert-bge-small-f16.gguf": {
+      "bytes": 67308128,
+      "sha256": "f0b2fef971e8366438bfd2d9aefea1b0115919389448806d290237f638bae999"
+    },
+    "/mnt/c/Users/adyba/rust-llama-reference/models/bert-bge-small-f16-big-endian.gguf": {
+      "bytes": 67308128,
+      "sha256": "0e68255af91c707227f4840603bcbd0555054b921f757d79efdb2652ae8bb952"
+    },
+    "/home/tdamre/rust-llama-tokenize-night-target/debug/deps/gemma-8b98837166d37a24": {
+      "bytes": 40377104,
+      "sha256": "05e2627ab74ec7973217eb5bba654a8c9ae4af617860d11b113f80591b7c07d8"
+    },
+    "/home/tdamre/rust-llama-tokenize-night-target/release/deps/gemma-4a8451c4dad705a9": {
+      "bytes": 3583904,
+      "sha256": "6be11369fe381a3309e2b610425b1a91a419ffbf1825ccb3611db17f70636cbd"
+    },
+    "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-build-gnu/gemma-inference-oracle": {
+      "bytes": 270720,
+      "sha256": "042ce73ccc1f4f8c57216793576dced3ce25ad0a69b81a0bf9df727feec193bd"
+    },
+    "/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0": {
+      "bytes": 5499792,
+      "sha256": "9b1e5f5ab3fb33912903f035e0fbe018d18a2a78b20b56bce8100ba51b4b15b9"
+    },
+    "/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0.29.0": {
+      "bytes": 937384,
+      "sha256": "868d7c7020ac5e26210d83c469c8daf195d9612d3f005cdf7ccdf8870648024c"
+    },
+    "/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-cpu.so.0.29.0": {
+      "bytes": 976464,
+      "sha256": "669c886fd7045bb8a4adcd7ff0c7e177f378e20db8b86edfefcfb9433697321b"
+    },
+    "/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml.so.0.29.0": {
+      "bytes": 55584,
+      "sha256": "e8ac2a97b67ad49f7bf22fdb572ac32bb40deab941ac0c09174f9b5f987321cd"
+    },
+    "/usr/lib/x86_64-linux-gnu/libm.so.6": {
+      "bytes": 940560,
+      "sha256": "3dd5511ae94785c9f921429b0f2b2f7aabb461b6f0e6de6dfdbef15f24bdfee6"
+    },
+    "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/tiny-inputs-v2/gemma2-f32.gguf": {
+      "bytes": 475840,
+      "sha256": "380a655e0bf8ce51d57e6e92c4ff1310076152eda1ee7905fae0cbaebd9b2892"
+    },
+    "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-gnu-v2/gemma2-f32.request.json": {
+      "bytes": 6535,
+      "sha256": "19f4b241361b52ee09150452f0a22a6239553ff55366800caf5551e26f113cbc"
+    },
+    "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/native-gnu-v2/gemma2-f32.json": {
+      "bytes": 429246,
+      "sha256": "a5c5cafecec20db0558503323b072129ddacddd6a8996e1abd18a031754e3787"
+    },
+    "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-inputs/gemma2-padding-3.gguf": {
+      "bytes": 64768,
+      "sha256": "474d2988da24aa32c1aee07c3a0a85f0ba40fe24d733fe431c79c9d6a05bad95"
+    },
+    "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-native-gnu/gemma2-padding-3.request.json": {
+      "bytes": 86222,
+      "sha256": "7aa82fa4a1c3bd15f9a641c876245dbb6bffb827db2021320ad204236520eac2"
+    },
+    "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime/padding-native-gnu/gemma2-padding-3.json": {
+      "bytes": 3074986,
+      "sha256": "abf35f6d0bb246ebf86df7213f738eace06aa64dd76d24b42c1471acc8b3f05c"
+    }
+  },
+  "toolchain": {
+    "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo": {
+      "bytes": 36148320,
+      "sha256": "a670e02cfa39ac2e53f77a2d911ca1fc9e2c479b0603ec956625be1daf24e3af"
+    },
+    "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/rustc": {
+      "bytes": 648536,
+      "sha256": "b53b780f77f952062f8ca8a3b70aef2390b1e45ad91939be94afdc9543026853"
+    }
+  },
+  "environment": {
+    "CARGO_TARGET_DIR": "/home/tdamre/rust-llama-gnu-math-qualification-v1-target",
+    "CARGO_BUILD_JOBS": "1",
+    "RUST_TEST_THREADS": "1",
+    "LLAMA_TEST_BERT_MODEL": "/mnt/c/Users/adyba/rust-llama-reference/models/bert-bge-small-f16.gguf",
+    "LLAMA_TEST_BERT_BE_MODEL": "/mnt/c/Users/adyba/rust-llama-reference/models/bert-bge-small-f16-big-endian.gguf",
+    "CARGO_HOME": "/home/tdamre/rust-llama-hf-converter-cargo-home",
+    "RUSTC": "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/rustc"
+  },
+  "cargo_version": "cargo 1.99.1 (5f94df478 2026-08-27)",
+  "rustc_version": "rustc 1.99.1 (58cf8f9c3 2026-10-13)\nbinary: rustc\ncommit-hash: 58cf8f9c35b355199727627d07ae34a4e2846d67\ncommit-date: 2026-10-13\nhost: x86_64-unknown-linux-gnu\nrelease: 1.99.1\nLLVM version: 23.1.1",
+  "error": "ValueError('native stage failed: debug-glibc243-test-tensor_row_policy')",
+  "traceback": "Traceback (most recent call last):\n  File \"/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualify-math-platform-v1.py\", line 381, in main\n    result, error, record = run(mode + '-' + provider + '-test-' + name,\n  File \"/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualify-math-platform-v1.py\", line 327, in run\n    need(record['status'] == 'passed' and record['exit_code'] == 0 and record.get('cleanup_ok') is True and\n  File \"/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualify-math-platform-v1.py\", line 65, in need\n    raise ValueError(message)\nValueError: native stage failed: debug-glibc243-test-tensor_row_policy\n",
+  "elapsed_seconds": 68.393
+}

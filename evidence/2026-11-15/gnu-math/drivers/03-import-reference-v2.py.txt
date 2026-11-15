@@ -1,0 +1,196 @@
+"""Freeze independently captured libm data in the isolated Rust worktree."""
+import hashlib
+import json
+import os
+import subprocess
+from pathlib import Path
+import shutil
+import sys
+
+BASE = Path(__file__).resolve().parent
+ROOT = Path(r'C:\Users\adyba\rust-llama-worktrees\gnu-math-20261115')
+DIAGNOSIS = BASE / 'diagnosis-v1'
+PINS = {
+    'old-values.u32le.bin': (1985952, 'c086516f45047cae12e18e48108a4ae1231bd63e492d2198d327c76d94f7142c'),
+    'report.json': (125363, 'be4105b02e7ae2e63f14a9cd4213605b1210459f3046ce64ed87c7e0e2995759'),
+}
+NOTICE = '''Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+
+Developed at SunPro, a Sun Microsystems, Inc. business.
+Permission to use, copy, modify, and distribute this
+software is freely granted, provided that this notice
+is preserved.
+'''
+README = '''# Frozen GNU tanh profile
+
+The original GNU CPU profile was measured with glibc 2.35. A hosted Ubuntu
+26.04 runner reproduced three Gemma failures when Rust inherited its newer
+system tanhf. With the same existing Rust executables and original C++ caller,
+an isolated glibc 2.43 runtime reproduced the exact CI failure words in both
+debug and release. An external legacy-tanh shim restored all six Rust test
+executions and both complete original Gemma2 JSON files to their frozen bytes.
+The experiment changed no existing model, input, expected output or tolerance.
+
+`glibc-2.35-reference.u32le.bin` is the unchanged independent system-libm
+capture made before the Rust arithmetic was written. Each 12-byte record is
+three little-endian U32 words: input F32 bits, tanhf output bits, expm1f output
+bits. There are 165,496 distinct inputs, including every F16 encoding promoted
+to F32, exponent/mantissa boundaries, dense finite values, branch neighborhoods
+and deterministic raw-bit samples. Signed zeros, subnormals, infinities and NaN
+payloads are retained. The probe uses nearest-even and disables FTZ/DAZ.
+
+The maintained Rust implementation reproduces the measured tanh calculation
+and its private expm1 helper. It intentionally preserves the frozen result,
+which can differ in the last bit from newer correctly rounded implementations.
+The environment contract does not include errno or floating exception flags.
+Other native targets retain their existing platform tanh path. This corpus
+does not claim exhaustive coverage of all 2^32 inputs or all other libm calls.
+
+The two `.c.txt` library files are inert licensed provenance from glibc commit
+f94f6d8a3572840d3ba42ab9ace3ea522c99c0c2. The probe and Python driver are also
+inert provenance. No C code, external helper, preload or downloaded library is
+part of the Rust product build or runtime. The complete original/private library
+identities, ownership receipts, compiler commands, source guards and comparison
+results are in `provider-diagnosis.json`. Executables and private system libraries
+remain in the external reference workspace.
+'''
+
+SOURCE_PINS = {
+    'crates/quant/src/gnu_math.rs': '4fd387b373dc509c8482f8e193b87a512c55ca2f595ed1afb89bb2799dbe9875',
+    'crates/quant/src/cpu_math.rs': 'c108789d48544fb2daa39e91e434276a7ae91ef5dc74fee642f1ddc4d3bdd743',
+    'crates/quant/src/lib.rs': '95305f92744a771d0758bc681f4a46a6546cce2eee91af91e1ecfe487e01e58b',
+    'crates/model-runtime/src/gemma.rs': '8d1cc648c896d8938c9cc8a4ca9f7b24d3ae06f921108d0aa7f8d0aac08a8ee3',
+    'crates/model-runtime/src/math.rs': '0fc35e8cba4257c7242a0577c9e9d6d1bfb789b410df7a4fed3cdb1294fad289',
+    'crates/model-runtime/src/bert.rs': '08a7dfbc7105bc2ff099ee69d79361951db1a405cf09422b71084a3c6c02eb1a',
+    'crates/tensor/src/cpu.rs': '0fe97efba5a21a0bf8998a1127a2915728fa4c67814b634ac9a74bb4a19f1eb6',
+    'crates/tensor/src/cpu_extra.rs': '2884b9a3dc43473cb046f20874e6c7ba405368e2419830058b88929a45aa7133',
+}
+BASE_REVISION = '74cc3335747f5780daa9b4fa9134422e2131a572'
+sys.dont_write_bytecode = True
+
+def require(value, message):
+    if not value:
+        raise ValueError(message)
+
+def no_links(path):
+    require(path.is_absolute(), 'absolute path required')
+    for part in (path, *path.parents):
+        require(not part.is_symlink() and not part.is_junction(), 'linked source/publication path rejected')
+
+def identity(path):
+    no_links(path)
+    require(path.is_file(), 'regular file required: ' + str(path))
+    digest = hashlib.sha256()
+    size = 0
+    with path.open('rb') as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b''):
+            digest.update(block)
+            size += len(block)
+    return {'bytes': size, 'sha256': digest.hexdigest()}
+
+def read_json(path, expected=None):
+    before = identity(path)
+    if expected is not None:
+        require(before == expected, 'bound JSON changed')
+    require(before['bytes'] <= 16 * 1024 ** 2, 'bounded JSON required')
+    raw = path.read_bytes()
+    require({'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()} == before, 'JSON changed while reading')
+    return json.loads(raw)
+
+def checkout():
+    no_links(ROOT)
+    git = Path('C:/Program Files/Git/cmd/git.EXE')
+    require(identity(git)['sha256'] == '3cbd024d9d11ef08bd6a0cb5a973613c50825b4952bc6006f3f4222f436091e5', 'qualified Git changed')
+    def command(*args):
+        return subprocess.check_output([str(git), '--no-optional-locks', '-C', str(ROOT), *args],
+                                       stderr=subprocess.PIPE, timeout=30)
+    require(command('rev-parse', 'HEAD').decode().strip() == BASE_REVISION, 'source base changed')
+    require(command('branch', '--show-current').decode().strip() == 'work/gnu-math-20261115', 'wrong source branch')
+    require(not command('ls-files', '-u'), 'unmerged source index')
+    changed = set(filter(None, (command('diff', '--name-only', 'HEAD', '-z') +
+                               command('ls-files', '--others', '--exclude-standard', '-z')).decode().split('\0')))
+    require(all(name in SOURCE_PINS or name.startswith('fixtures/gnu-math/') for name in changed),
+            'unowned change before fixture import')
+    return {name: identity(ROOT / name) for name in SOURCE_PINS}
+
+def write_new(path, text):
+    no_links(path)
+    with path.open('x', encoding='utf8', newline='\n') as stream:
+        stream.write(text)
+
+def main():
+    require(os.name == 'nt' and not sys.flags.optimize, 'native unoptimized Windows import required')
+    target = ROOT / 'fixtures/gnu-math'
+    stage = BASE / 'fixture-stage-v2'
+    receipt_path = BASE / 'fixture-import-v2.json'
+    for path in (BASE, ROOT, target, stage, receipt_path):
+        no_links(path)
+    require(not target.exists() and not stage.exists() and not receipt_path.exists(), 'fresh create-only import required')
+    driver = identity(Path(__file__).resolve())
+    source_before = checkout()
+    require(all(source_before[name]['sha256'] == sha for name, sha in SOURCE_PINS.items()), 'handed-off source changed before import')
+    for name, (size, digest) in PINS.items():
+        require(identity(DIAGNOSIS / name) == {'bytes': size, 'sha256': digest}, 'independent diagnosis changed')
+    report = read_json(DIAGNOSIS / 'report.json', {'bytes': PINS['report.json'][0], 'sha256': PINS['report.json'][1]})
+    require(report['status'] == 'observed' and report['generated_before'] == report['generated_after']
+            and report['source_before'] == report['source_after'], 'independent diagnosis drift')
+    require(report['probe_inputs']['rows'] == 165496 and
+            report['probe_comparisons']['new-legacy-tanh']['tanh_differences'] == 0, 'frozen primitive diagnosis differs')
+    for profile, code in [('old', 0), ('new', 101), ('new-legacy-tanh', 0)]:
+        tests = report['profiles'][profile]['rust_tests']
+        require(len(tests) == 2 and all(t['exit_code'] == code for t in tests), 'fixed old/new/shim diagnosis differs')
+    inputs_path = BASE / 'inputs-v1.json'
+    require(identity(inputs_path)['sha256'] == '978d64abf67119aae98b7bd3e52fe612fcb89e7a4eff285e55c662654791c550', 'capture-input contract changed')
+    input_contract = {'bytes': 869, 'sha256': '978d64abf67119aae98b7bd3e52fe612fcb89e7a4eff285e55c662654791c550'}
+    inputs = read_json(inputs_path, input_contract)
+    for name, pin in inputs['files'].items():
+        require(identity(BASE / name) == pin, 'pinned diagnosis input changed: ' + name)
+    copies = {
+        DIAGNOSIS / 'old-values.u32le.bin': 'glibc-2.35-reference.u32le.bin',
+        DIAGNOSIS / 'report.json': 'provider-diagnosis.json',
+        BASE / 's_tanhf.c': 's_tanhf.c.txt',
+        BASE / 's_expm1f.c': 's_expm1f.c.txt',
+        BASE / 'provider-probe.c': 'provider-probe.c.txt',
+        BASE / 'replay-libm-v1.py': 'replay-libm-v1.py.txt',
+        inputs_path: 'capture-inputs.json',
+    }
+    expected = {str(DIAGNOSIS / name): {'bytes': size, 'sha256': digest} for name, (size, digest) in PINS.items()}
+    expected.update({str(BASE / name): pin for name, pin in inputs['files'].items()})
+    expected[str(inputs_path)] = input_contract
+    before = {str(source): identity(source) for source in copies}
+    require(all(before[str(source)] == expected[str(source)] for source in copies), 'exact independent copy identity differs')
+    stage.mkdir()
+    for source, name in copies.items():
+        no_links(stage / name)
+        with source.open('rb') as src, (stage / name).open('xb') as dst:
+            shutil.copyfileobj(src, dst)
+        require(identity(source) == identity(stage / name) == before[str(source)], 'copied original bytes changed')
+    write_new(stage / 'LICENSE.Sun.txt', NOTICE)
+    write_new(stage / 'README.md', README)
+    manifest = ['path\tbytes\tsha256\tpurpose']
+    for path in sorted(stage.iterdir()):
+        pin = identity(path)
+        manifest.append('fixtures/gnu-math/' + path.name + '\t' + str(pin['bytes']) + '\t' + pin['sha256'] + '\tIndependent GNU math reference or inert provenance and license')
+    write_new(stage / 'fixture-manifest.tsv', '\n'.join(manifest) + '\n')
+    staged = {path.name: identity(path) for path in sorted(stage.iterdir())}
+    require(set(staged) == set(copies.values()) | {'LICENSE.Sun.txt', 'README.md', 'fixture-manifest.tsv'}, 'staged inventory differs')
+    require(source_before == checkout(), 'handed-off source changed during import')
+    require(all(identity(Path(source)) == pin == expected[source] for source, pin in before.items()), 'original sources changed during import')
+    require(identity(Path(__file__).resolve()) == driver, 'import driver changed')
+    for path in (target, stage):
+        no_links(path)
+    require(not target.exists() and {path.name: identity(path) for path in stage.iterdir()} == staged,
+            'create-only publication or staged bytes changed')
+    stage.rename(target)
+    no_links(target)
+    require({path.name: identity(path) for path in target.iterdir()} == staged, 'published fixture bytes differ')
+    receipt = {'schema': 1, 'status': 'passed', 'target': str(target), 'files': staged,
+               'driver': driver, 'base': BASE_REVISION, 'source_before': source_before,
+               'source_after': checkout(), 'original_files': before,
+               'numeric_expectations_changed': False, 'product_or_reference_executions': 0}
+    require(receipt['source_after'] == source_before, 'source changed at publication')
+    write_new(receipt_path, json.dumps(receipt, indent=2, sort_keys=True) + '\n')
+    print(json.dumps(receipt), flush=True)
+
+if __name__ == '__main__':
+    main()

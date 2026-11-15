@@ -1,0 +1,263 @@
+
+/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/diagnosis-v1/private-runtime/libm.so.6:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+00000000000a0e40 <f32subf64x@@GLIBC_2.28+0x8120>:
+   a0e40:	f3 0f 1e fa          	endbr64 
+   a0e44:	c5 f9 7e c2          	vmovd  %xmm0,%edx
+   a0e48:	89 d0                	mov    %edx,%eax
+   a0e4a:	c1 e8 14             	shr    $0x14,%eax
+   a0e4d:	25 ff 07 00 00       	and    $0x7ff,%eax
+   a0e52:	3d 2a 04 00 00       	cmp    $0x42a,%eax
+   a0e57:	77 7f                	ja     a0ed8 <f32subf64x@@GLIBC_2.28+0x81b8>
+   a0e59:	c5 fb 10 0d 5f 26 05 	vmovsd 0x5265f(%rip),%xmm1        # f34c0 <f32subf64x@@GLIBC_2.28+0x5a7a0>
+   a0e60:	00 
+   a0e61:	c5 fb 10 1d 77 26 05 	vmovsd 0x52677(%rip),%xmm3        # f34e0 <f32subf64x@@GLIBC_2.28+0x5a7c0>
+   a0e68:	00 
+   a0e69:	c5 fa 5a c0          	vcvtss2sd %xmm0,%xmm0,%xmm0
+   a0e6d:	48 8d 15 2c 25 05 00 	lea    0x5252c(%rip),%rdx        # f33a0 <f32subf64x@@GLIBC_2.28+0x5a680>
+   a0e74:	c5 fb 10 25 94 ad 01 	vmovsd 0x1ad94(%rip),%xmm4        # bbc10 <f32subf64x@@GLIBC_2.28+0x22ef0>
+   a0e7b:	00 
+   a0e7c:	c5 f9 28 d1          	vmovapd %xmm1,%xmm2
+   a0e80:	c4 e2 e1 99 d0       	vfmadd132sd %xmm0,%xmm3,%xmm2
+   a0e85:	c4 e1 f9 7e d0       	vmovq  %xmm2,%rax
+   a0e8a:	c5 eb 5c d3          	vsubsd %xmm3,%xmm2,%xmm2
+   a0e8e:	48 89 c1             	mov    %rax,%rcx
+   a0e91:	48 c1 e0 2f          	shl    $0x2f,%rax
+   a0e95:	83 e1 1f             	and    $0x1f,%ecx
+   a0e98:	c4 e2 e9 9b c8       	vfmsub132sd %xmm0,%xmm2,%xmm1
+   a0e9d:	c5 fb 10 05 23 26 05 	vmovsd 0x52623(%rip),%xmm0        # f34c8 <f32subf64x@@GLIBC_2.28+0x5a7a8>
+   a0ea4:	00 
+   a0ea5:	48 03 04 ca          	add    (%rdx,%rcx,8),%rax
+   a0ea9:	c4 e2 f1 a9 05 1e 26 	vfmadd213sd 0x5261e(%rip),%xmm1,%xmm0        # f34d0 <f32subf64x@@GLIBC_2.28+0x5a7b0>
+   a0eb0:	05 00 
+   a0eb2:	c4 e1 f9 6e e8       	vmovq  %rax,%xmm5
+   a0eb7:	c5 f3 59 d1          	vmulsd %xmm1,%xmm1,%xmm2
+   a0ebb:	c4 e2 d9 99 0d 14 26 	vfmadd132sd 0x52614(%rip),%xmm4,%xmm1        # f34d8 <f32subf64x@@GLIBC_2.28+0x5a7b8>
+   a0ec2:	05 00 
+   a0ec4:	c4 e2 f1 99 c2       	vfmadd132sd %xmm2,%xmm1,%xmm0
+   a0ec9:	c5 fb 59 c5          	vmulsd %xmm5,%xmm0,%xmm0
+   a0ecd:	c5 fb 5a c0          	vcvtsd2ss %xmm0,%xmm0,%xmm0
+   a0ed1:	c3                   	ret    
+   a0ed2:	66 0f 1f 44 00 00    	nopw   0x0(%rax,%rax,1)
+   a0ed8:	81 fa 00 00 80 ff    	cmp    $0xff800000,%edx
+   a0ede:	74 58                	je     a0f38 <f32subf64x@@GLIBC_2.28+0x8218>
+   a0ee0:	3d f7 07 00 00       	cmp    $0x7f7,%eax
+   a0ee5:	77 49                	ja     a0f30 <f32subf64x@@GLIBC_2.28+0x8210>
+   a0ee7:	c5 f8 2f 05 69 13 01 	vcomiss 0x11369(%rip),%xmm0        # b2258 <f32subf64x@@GLIBC_2.28+0x19538>
+   a0eee:	00 
+   a0eef:	77 2f                	ja     a0f20 <f32subf64x@@GLIBC_2.28+0x8200>
+   a0ef1:	c5 fa 10 0d 63 13 01 	vmovss 0x11363(%rip),%xmm1        # b225c <f32subf64x@@GLIBC_2.28+0x1953c>
+   a0ef8:	00 
+   a0ef9:	c5 f8 2f c8          	vcomiss %xmm0,%xmm1
+   a0efd:	77 3e                	ja     a0f3d <f32subf64x@@GLIBC_2.28+0x821d>
+   a0eff:	c5 fa 10 0d 59 13 01 	vmovss 0x11359(%rip),%xmm1        # b2260 <f32subf64x@@GLIBC_2.28+0x19540>
+   a0f06:	00 
+   a0f07:	c5 f8 2f c8          	vcomiss %xmm0,%xmm1
+   a0f0b:	0f 86 48 ff ff ff    	jbe    a0e59 <f32subf64x@@GLIBC_2.28+0x8139>
+   a0f11:	31 ff                	xor    %edi,%edi
+   a0f13:	e9 78 3f ff ff       	jmp    94e90 <__iscanonicall@@GLIBC_2.25+0x2700>
+   a0f18:	0f 1f 84 00 00 00 00 	nopl   0x0(%rax,%rax,1)
+   a0f1f:	00 
+   a0f20:	31 ff                	xor    %edi,%edi
+   a0f22:	e9 79 3f ff ff       	jmp    94ea0 <__iscanonicall@@GLIBC_2.25+0x2710>
+   a0f27:	66 0f 1f 84 00 00 00 	nopw   0x0(%rax,%rax,1)
+   a0f2e:	00 00 
+   a0f30:	c5 fa 58 c0          	vaddss %xmm0,%xmm0,%xmm0
+   a0f34:	c3                   	ret    
+   a0f35:	0f 1f 00             	nopl   (%rax)
+   a0f38:	c5 f8 57 c0          	vxorps %xmm0,%xmm0,%xmm0
+   a0f3c:	c3                   	ret    
+   a0f3d:	31 ff                	xor    %edi,%edi
+   a0f3f:	e9 3c 3f ff ff       	jmp    94e80 <__iscanonicall@@GLIBC_2.25+0x26f0>
+   a0f44:	66 2e 0f 1f 84 00 00 	cs nopw 0x0(%rax,%rax,1)
+   a0f4b:	00 00 00 
+   a0f4e:	66 90                	xchg   %ax,%ax
+   a0f50:	f3 0f 1e fa          	endbr64 
+   a0f54:	48 ba 00 00 00 00 00 	movabs $0xc012000000000000,%rdx
+   a0f5b:	00 12 c0 
+   a0f5e:	c4 e1 f9 7e c0       	vmovq  %xmm0,%rax
+   a0f63:	48 b9 ff ff ff ff ff 	movabs $0x308ffffffffff,%rcx
+   a0f6a:	08 03 00 
+   a0f6d:	48 01 c2             	add    %rax,%rdx
+   a0f70:	48 39 d1             	cmp    %rdx,%rcx
+   a0f73:	0f 83 ef 00 00 00    	jae    a1068 <f32subf64x@@GLIBC_2.28+0x8348>
+   a0f79:	48 89 c2             	mov    %rax,%rdx
+   a0f7c:	48 c1 ea 30          	shr    $0x30,%rdx
+   a0f80:	8d 4a f0             	lea    -0x10(%rdx),%ecx
+   a0f83:	81 f9 df 7f 00 00    	cmp    $0x7fdf,%ecx
+   a0f89:	0f 87 c1 01 00 00    	ja     a1150 <f32subf64x@@GLIBC_2.28+0x8430>
+   a0f8f:	48 b9 00 00 00 00 00 	movabs $0xc01a000000000000,%rcx
+   a0f96:	00 1a c0 
+   a0f99:	48 8d 3d 40 62 04 00 	lea    0x46240(%rip),%rdi        # e71e0 <f32subf64x@@GLIBC_2.28+0x4e4c0>
+   a0fa0:	c5 e0 57 db          	vxorps %xmm3,%xmm3,%xmm3
+   a0fa4:	48 be 00 00 00 00 00 	movabs $0xfff0000000000000,%rsi
+   a0fab:	00 f0 ff 
+   a0fae:	48 01 c1             	add    %rax,%rcx
+   a0fb1:	48 89 ca             	mov    %rcx,%rdx
+   a0fb4:	48 21 ce             	and    %rcx,%rsi
+   a0fb7:	48 c1 f9 34          	sar    $0x34,%rcx
+   a0fbb:	48 c1 ea 2d          	shr    $0x2d,%rdx
+   a0fbf:	48 29 f0             	sub    %rsi,%rax
+   a0fc2:	c5 e3 2a d9          	vcvtsi2sd %ecx,%xmm3,%xmm3
+   a0fc6:	c5 e3 59 15 12 62 04 	vmulsd 0x46212(%rip),%xmm3,%xmm2        # e71e0 <f32subf64x@@GLIBC_2.28+0x4e4c0>
+   a0fcd:	00 
+   a0fce:	83 e2 7f             	and    $0x7f,%edx
+   a0fd1:	c4 e1 f9 6e f8       	vmovq  %rax,%xmm7
+   a0fd6:	48 8d b2 88 00 00 00 	lea    0x88(%rdx),%rsi
+   a0fdd:	48 83 c2 08          	add    $0x8,%rdx
+   a0fe1:	48 c1 e6 04          	shl    $0x4,%rsi
+   a0fe5:	48 c1 e2 04          	shl    $0x4,%rdx
+   a0fe9:	48 8d 04 17          	lea    (%rdi,%rdx,1),%rax
+   a0fed:	c5 e3 59 1d f3 61 04 	vmulsd 0x461f3(%rip),%xmm3,%xmm3        # e71e8 <f32subf64x@@GLIBC_2.28+0x4e4c8>
+   a0ff4:	00 
+   a0ff5:	48 01 fe             	add    %rdi,%rsi
+   a0ff8:	c5 c3 5c 4e 10       	vsubsd 0x10(%rsi),%xmm7,%xmm1
+   a0ffd:	c5 f3 5c 4e 18       	vsubsd 0x18(%rsi),%xmm1,%xmm1
+   a1002:	c5 f3 59 48 10       	vmulsd 0x10(%rax),%xmm1,%xmm1
+   a1007:	c5 eb 58 50 18       	vaddsd 0x18(%rax),%xmm2,%xmm2
+   a100c:	c5 f3 59 05 fc 61 04 	vmulsd 0x461fc(%rip),%xmm1,%xmm0        # e7210 <f32subf64x@@GLIBC_2.28+0x4e4f0>
+   a1013:	00 
+   a1014:	c5 fb 58 05 ec 61 04 	vaddsd 0x461ec(%rip),%xmm0,%xmm0        # e7208 <f32subf64x@@GLIBC_2.28+0x4e4e8>
+   a101b:	00 
+   a101c:	c5 f3 59 35 dc 61 04 	vmulsd 0x461dc(%rip),%xmm1,%xmm6        # e7200 <f32subf64x@@GLIBC_2.28+0x4e4e0>
+   a1023:	00 
+   a1024:	c5 cb 58 35 cc 61 04 	vaddsd 0x461cc(%rip),%xmm6,%xmm6        # e71f8 <f32subf64x@@GLIBC_2.28+0x4e4d8>
+   a102b:	00 
+   a102c:	c5 f3 59 e1          	vmulsd %xmm1,%xmm1,%xmm4
+   a1030:	c5 f3 58 ea          	vaddsd %xmm2,%xmm1,%xmm5
+   a1034:	c5 eb 5c d5          	vsubsd %xmm5,%xmm2,%xmm2
+   a1038:	c5 fb 59 c4          	vmulsd %xmm4,%xmm0,%xmm0
+   a103c:	c5 eb 58 d1          	vaddsd %xmm1,%xmm2,%xmm2
+   a1040:	c5 eb 58 d3          	vaddsd %xmm3,%xmm2,%xmm2
+   a1044:	c5 fb 58 c6          	vaddsd %xmm6,%xmm0,%xmm0
+   a1048:	c5 f3 59 f4          	vmulsd %xmm4,%xmm1,%xmm6
+   a104c:	c5 db 59 25 9c 61 04 	vmulsd 0x4619c(%rip),%xmm4,%xmm4        # e71f0 <f32subf64x@@GLIBC_2.28+0x4e4d0>
+   a1053:	00 
+   a1054:	c5 fb 59 c6          	vmulsd %xmm6,%xmm0,%xmm0
+   a1058:	c5 eb 58 d4          	vaddsd %xmm4,%xmm2,%xmm2
+   a105c:	c5 fb 58 c2          	vaddsd %xmm2,%xmm0,%xmm0
+   a1060:	c5 fb 58 c5          	vaddsd %xmm5,%xmm0,%xmm0
+   a1064:	c3                   	ret    
+   a1065:	0f 1f 00             	nopl   (%rax)
+   a1068:	48 ba 00 00 00 00 00 	movabs $0x3ff0000000000000,%rdx
+   a106f:	00 f0 3f 
+   a1072:	48 39 d0             	cmp    %rdx,%rax
+   a1075:	0f 84 1d 01 00 00    	je     a1198 <f32subf64x@@GLIBC_2.28+0x8478>
+   a107b:	c5 fb 5c 05 8d ab 01 	vsubsd 0x1ab8d(%rip),%xmm0,%xmm0        # bbc10 <f32subf64x@@GLIBC_2.28+0x22ef0>
+   a1082:	00 
+   a1083:	c5 fb 59 0d cd 61 04 	vmulsd 0x461cd(%rip),%xmm0,%xmm1        # e7258 <f32subf64x@@GLIBC_2.28+0x4e538>
+   a108a:	00 
+   a108b:	c5 f3 58 0d bd 61 04 	vaddsd 0x461bd(%rip),%xmm1,%xmm1        # e7250 <f32subf64x@@GLIBC_2.28+0x4e530>
+   a1092:	00 
+   a1093:	c5 fb 10 35 7d 61 04 	vmovsd 0x4617d(%rip),%xmm6        # e7218 <f32subf64x@@GLIBC_2.28+0x4e4f8>
+   a109a:	00 
+   a109b:	c5 fb 59 d0          	vmulsd %xmm0,%xmm0,%xmm2
+   a109f:	c5 eb 59 1d b9 61 04 	vmulsd 0x461b9(%rip),%xmm2,%xmm3        # e7260 <f32subf64x@@GLIBC_2.28+0x4e540>
+   a10a6:	00 
+   a10a7:	c5 eb 59 2d 99 61 04 	vmulsd 0x46199(%rip),%xmm2,%xmm5        # e7248 <f32subf64x@@GLIBC_2.28+0x4e528>
+   a10ae:	00 
+   a10af:	c5 fb 59 e2          	vmulsd %xmm2,%xmm0,%xmm4
+   a10b3:	c5 f3 58 cb          	vaddsd %xmm3,%xmm1,%xmm1
+   a10b7:	c5 db 59 1d a9 61 04 	vmulsd 0x461a9(%rip),%xmm4,%xmm3        # e7268 <f32subf64x@@GLIBC_2.28+0x4e548>
+   a10be:	00 
+   a10bf:	c5 eb 59 15 69 61 04 	vmulsd 0x46169(%rip),%xmm2,%xmm2        # e7230 <f32subf64x@@GLIBC_2.28+0x4e510>
+   a10c6:	00 
+   a10c7:	c5 f3 58 cb          	vaddsd %xmm3,%xmm1,%xmm1
+   a10cb:	c5 fb 59 1d 6d 61 04 	vmulsd 0x4616d(%rip),%xmm0,%xmm3        # e7240 <f32subf64x@@GLIBC_2.28+0x4e520>
+   a10d2:	00 
+   a10d3:	c5 e3 58 1d 5d 61 04 	vaddsd 0x4615d(%rip),%xmm3,%xmm3        # e7238 <f32subf64x@@GLIBC_2.28+0x4e518>
+   a10da:	00 
+   a10db:	c5 f3 59 cc          	vmulsd %xmm4,%xmm1,%xmm1
+   a10df:	c5 e3 58 dd          	vaddsd %xmm5,%xmm3,%xmm3
+   a10e3:	c5 f3 58 cb          	vaddsd %xmm3,%xmm1,%xmm1
+   a10e7:	c5 fb 59 1d 39 61 04 	vmulsd 0x46139(%rip),%xmm0,%xmm3        # e7228 <f32subf64x@@GLIBC_2.28+0x4e508>
+   a10ee:	00 
+   a10ef:	c5 e3 58 1d 29 61 04 	vaddsd 0x46129(%rip),%xmm3,%xmm3        # e7220 <f32subf64x@@GLIBC_2.28+0x4e500>
+   a10f6:	00 
+   a10f7:	c5 f3 59 cc          	vmulsd %xmm4,%xmm1,%xmm1
+   a10fb:	c5 e3 58 d2          	vaddsd %xmm2,%xmm3,%xmm2
+   a10ff:	c5 f3 58 ca          	vaddsd %xmm2,%xmm1,%xmm1
+   a1103:	c5 fb 59 15 3d af 01 	vmulsd 0x1af3d(%rip),%xmm0,%xmm2        # bc048 <f32subf64x@@GLIBC_2.28+0x23328>
+   a110a:	00 
+   a110b:	c5 f3 59 cc          	vmulsd %xmm4,%xmm1,%xmm1
+   a110f:	c5 fb 58 da          	vaddsd %xmm2,%xmm0,%xmm3
+   a1113:	c5 e3 5c da          	vsubsd %xmm2,%xmm3,%xmm3
+   a1117:	c5 e3 59 d3          	vmulsd %xmm3,%xmm3,%xmm2
+   a111b:	c5 eb 59 d6          	vmulsd %xmm6,%xmm2,%xmm2
+   a111f:	c5 fb 58 ea          	vaddsd %xmm2,%xmm0,%xmm5
+   a1123:	c5 fb 5c e5          	vsubsd %xmm5,%xmm0,%xmm4
+   a1127:	c5 db 58 e2          	vaddsd %xmm2,%xmm4,%xmm4
+   a112b:	c5 fb 5c d3          	vsubsd %xmm3,%xmm0,%xmm2
+   a112f:	c5 fb 58 c3          	vaddsd %xmm3,%xmm0,%xmm0
+   a1133:	c5 eb 59 d6          	vmulsd %xmm6,%xmm2,%xmm2
+   a1137:	c5 eb 59 c0          	vmulsd %xmm0,%xmm2,%xmm0
+   a113b:	c5 fb 58 c4          	vaddsd %xmm4,%xmm0,%xmm0
+   a113f:	c5 fb 58 c1          	vaddsd %xmm1,%xmm0,%xmm0
+   a1143:	c5 d3 58 c0          	vaddsd %xmm0,%xmm5,%xmm0
+   a1147:	c3                   	ret    
+   a1148:	0f 1f 84 00 00 00 00 	nopl   0x0(%rax,%rax,1)
+   a114f:	00 
+   a1150:	48 89 c7             	mov    %rax,%rdi
+   a1153:	48 01 ff             	add    %rdi,%rdi
+   a1156:	74 50                	je     a11a8 <f32subf64x@@GLIBC_2.28+0x8488>
+   a1158:	48 b9 00 00 00 00 00 	movabs $0x7ff0000000000000,%rcx
+   a115f:	00 f0 7f 
+   a1162:	48 39 c8             	cmp    %rcx,%rax
+   a1165:	74 35                	je     a119c <f32subf64x@@GLIBC_2.28+0x847c>
+   a1167:	f6 c6 80             	test   $0x80,%dh
+   a116a:	75 34                	jne    a11a0 <f32subf64x@@GLIBC_2.28+0x8480>
+   a116c:	f7 d2                	not    %edx
+   a116e:	81 e2 f0 7f 00 00    	and    $0x7ff0,%edx
+   a1174:	74 2a                	je     a11a0 <f32subf64x@@GLIBC_2.28+0x8480>
+   a1176:	c5 fb 59 05 8a aa 01 	vmulsd 0x1aa8a(%rip),%xmm0,%xmm0        # bbc08 <f32subf64x@@GLIBC_2.28+0x22ee8>
+   a117d:	00 
+   a117e:	48 b8 00 00 00 00 00 	movabs $0xfcc0000000000000,%rax
+   a1185:	00 c0 fc 
+   a1188:	c4 e1 f9 7e c7       	vmovq  %xmm0,%rdi
+   a118d:	48 01 f8             	add    %rdi,%rax
+   a1190:	e9 fa fd ff ff       	jmp    a0f8f <f32subf64x@@GLIBC_2.28+0x826f>
+   a1195:	0f 1f 00             	nopl   (%rax)
+   a1198:	c5 f9 57 c0          	vxorpd %xmm0,%xmm0,%xmm0
+   a119c:	c3                   	ret    
+   a119d:	0f 1f 00             	nopl   (%rax)
+   a11a0:	e9 2b 2f ff ff       	jmp    940d0 <__iscanonicall@@GLIBC_2.25+0x1940>
+   a11a5:	0f 1f 00             	nopl   (%rax)
+   a11a8:	bf 01 00 00 00       	mov    $0x1,%edi
+   a11ad:	e9 de 2e ff ff       	jmp    94090 <__iscanonicall@@GLIBC_2.25+0x1900>
+   a11b2:	66 2e 0f 1f 84 00 00 	cs nopw 0x0(%rax,%rax,1)
+   a11b9:	00 00 00 
+   a11bc:	0f 1f 40 00          	nopl   0x0(%rax)
+   a11c0:	f3 0f 1e fa          	endbr64 
+   a11c4:	48 ba 00 00 00 00 00 	movabs $0xc012000000000000,%rdx
+   a11cb:	00 12 c0 
+   a11ce:	c4 e1 f9 7e c0       	vmovq  %xmm0,%rax
+   a11d3:	48 b9 ff ff ff ff ff 	movabs $0x308ffffffffff,%rcx
+   a11da:	08 03 00 
+   a11dd:	48 01 c2             	add    %rax,%rdx
+   a11e0:	48 39 d1             	cmp    %rdx,%rcx
+   a11e3:	0f 83 d7 00 00 00    	jae    a12c0 <f32subf64x@@GLIBC_2.28+0x85a0>
+   a11e9:	48 89 c2             	mov    %rax,%rdx
+   a11ec:	48 c1 ea 30          	shr    $0x30,%rdx
+   a11f0:	8d 4a f0             	lea    -0x10(%rdx),%ecx
+   a11f3:	81 f9 df 7f 00 00    	cmp    $0x7fdf,%ecx
+   a11f9:	0f 87 99 01 00 00    	ja     a1398 <f32subf64x@@GLIBC_2.28+0x8678>
+   a11ff:	48 ba 00 00 00 00 00 	movabs $0xc01a000000000000,%rdx
+   a1206:	00 1a c0 
+   a1209:	48 8d 35 d0 5f 04 00 	lea    0x45fd0(%rip),%rsi        # e71e0 <f32subf64x@@GLIBC_2.28+0x4e4c0>
+   a1210:	c5 f8 57 c0          	vxorps %xmm0,%xmm0,%xmm0
+   a1214:	c5 fb 10 3d 4c ab 01 	vmovsd 0x1ab4c(%rip),%xmm7        # bbd68 <f32subf64x@@GLIBC_2.28+0x23048>
+   a121b:	00 
+   a121c:	48 01 c2             	add    %rax,%rdx
+   a121f:	c5 fb 10 15 b9 5f 04 	vmovsd 0x45fb9(%rip),%xmm2        # e71e0 <f32subf64x@@GLIBC_2.28+0x4e4c0>
+   a1226:	00 
+   a1227:	c5 fb 10 2d d1 5f 04 	vmovsd 0x45fd1(%rip),%xmm5        # e7200 <f32subf64x@@GLIBC_2.28+0x4e4e0>
+   a122e:	00 
+   a122f:	48 89 d1             	mov    %rdx,%rcx
+   a1232:	c5 fb 10 35 ce 5f 04 	vmovsd 0x45fce(%rip),%xmm6        # e7208 <f32subf64x@@GLIBC_2.28+0x4e4e8>
+   a1239:	00 
+   a123a:	48 c1 e9 2d          	shr    $0x2d,%rcx
+   a123e:	83                   	.byte 0x83
+   a123f:	e1                   	.byte 0xe1

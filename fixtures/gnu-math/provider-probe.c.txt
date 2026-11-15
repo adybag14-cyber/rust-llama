@@ -1,0 +1,53 @@
+#define _GNU_SOURCE
+#include <errno.h>
+#include <dlfcn.h>
+#include <fenv.h>
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <xmmintrin.h>
+
+static void json_string(const char *s) {
+    putchar('"');
+    for (const unsigned char *p = (const unsigned char *)s; *p; ++p) {
+        if (*p == '"' || *p == '\\') putchar('\\');
+        if (*p < 32) printf("\\u%04x", *p); else putchar(*p);
+    }
+    putchar('"');
+}
+
+/* External measurement only: call the loaded platform functions, never Rust. */
+int main(int argc, char **argv) {
+    if (argc != 3 || fesetround(FE_TONEAREST) != 0) return 2;
+    _mm_setcsr(_mm_getcsr() & ~((1u << 15) | (1u << 6)));
+    if (fegetround() != FE_TONEAREST || (_mm_getcsr() & 0xe040u)) return 3;
+    FILE *in = fopen(argv[1], "rb");
+    FILE *out = fopen(argv[2], "wb");
+    if (!in || !out) return 4;
+    float (*volatile tanh_call)(float) = tanhf;
+    float (*volatile expm1_call)(float) = expm1f;
+    Dl_info tanh_info, expm1_info;
+    if (!dladdr((void *)tanh_call, &tanh_info) || !tanh_info.dli_fname ||
+        !dladdr((void *)expm1_call, &expm1_info) || !expm1_info.dli_fname) return 7;
+    uint32_t words[3];
+    size_t count = 0;
+    while (fread(words, sizeof(uint32_t), 1, in) == 1) {
+        float x, y, z;
+        memcpy(&x, &words[0], sizeof(x));
+        y = tanh_call(x);
+        z = expm1_call(x);
+        memcpy(&words[1], &y, sizeof(y));
+        memcpy(&words[2], &z, sizeof(z));
+        if (fwrite(words, sizeof(words), 1, out) != 1) return 5;
+        ++count;
+    }
+    if (ferror(in) || fclose(in) != 0 || fflush(out) != 0 || fclose(out) != 0) return 6;
+    printf("{\"rows\":%zu,\"record_bytes\":12,\"rounding\":\"nearest-even\",\"flush_to_zero\":false,\"tanh_provider\":", count);
+    json_string(tanh_info.dli_fname);
+    printf(",\"expm1_provider\":");
+    json_string(expm1_info.dli_fname);
+    puts("}");
+    if (ferror(stdout)) return 8;
+    return 0;
+}

@@ -409,7 +409,7 @@ pub(crate) fn unary(op: UnaryOp, x: f32) -> Result<f32> {
                 0.0
             }
         }
-        TANH => x.tanh(),
+        TANH => llama_quant::cpu_math::tanh_f32(x),
         ELU => {
             if x > 0.0 {
                 x
@@ -433,7 +433,12 @@ pub(crate) fn unary(op: UnaryOp, x: f32) -> Result<f32> {
                 x
             } else {
                 let h = llama_quant::f16_to_f32(llama_quant::f32_to_f16(x));
-                let v = 0.5 * h * (1.0 + (0.797_884_6 * h * (1.0 + 0.044715 * h * h)).tanh());
+                let v = 0.5
+                    * h
+                    * (1.0
+                        + llama_quant::cpu_math::tanh_f32(
+                            0.797_884_6 * h * (1.0 + 0.044715 * h * h),
+                        ));
                 llama_quant::f16_to_f32(llama_quant::f32_to_f16(v))
             }
         }
@@ -443,13 +448,7 @@ pub(crate) fn unary(op: UnaryOp, x: f32) -> Result<f32> {
         HARDSIGMOID => hard_sigmoid(x),
         EXP => x.exp(),
         EXPM1 => x.exp() - 1.0,
-        SOFTPLUS => {
-            if x > 20.0 {
-                x
-            } else {
-                x.exp().ln_1p()
-            }
-        }
+        SOFTPLUS => llama_quant::cpu_math::softplus_f32(x),
         FLOOR => x.floor(),
         CEIL => x.ceil(),
         ROUND => x.round(),

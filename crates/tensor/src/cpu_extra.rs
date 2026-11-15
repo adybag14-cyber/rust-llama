@@ -100,7 +100,8 @@ fn typed_map(
 /// before a subsequent GLU multiplication. F32 GELU uses the source's F16 table.
 fn activation(kind: UnaryOp, x: f32, dtype: DType) -> Result<f32> {
     let value = if kind == UnaryOp::GELU && dtype != DType::F32 {
-        0.5 * x * (1.0 + (0.797_884_6 * x * (1.0 + 0.044715 * x * x)).tanh())
+        0.5 * x
+            * (1.0 + llama_quant::cpu_math::tanh_f32(0.797_884_6 * x * (1.0 + 0.044715 * x * x)))
     } else {
         crate::cpu::unary(kind, x)?
     };
@@ -1157,10 +1158,17 @@ fn glu_product(dtype: DType, activation: f32, value: f32) -> f32 {
     }
 }
 
-/// The original graph calls the standard OS C-runtime erff. Use that same
-/// independently verified boundary when available; retain the mathematical
-/// implementation on targets whose system ABI has not been exercised.
+/// Match the original graph's measured error function. GNU uses frozen Rust
+/// arithmetic; the verified Windows profile retains its OS C-runtime boundary.
+/// Other targets retain the independent mathematical implementation.
 pub(crate) fn erf_f32(x: f32) -> f32 {
+    if cfg!(all(
+        target_arch = "x86_64",
+        target_os = "linux",
+        target_env = "gnu"
+    )) {
+        return llama_quant::cpu_math::frozen_gnu_erf_f32(x);
+    }
     #[cfg(all(
         target_arch = "x86_64",
         any(

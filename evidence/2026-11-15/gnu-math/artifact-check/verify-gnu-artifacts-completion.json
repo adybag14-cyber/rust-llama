@@ -1,0 +1,68 @@
+{
+  "name": "verify-gnu-artifacts",
+  "argv": [
+    "/usr/bin/python3",
+    "-B",
+    "-c",
+    "import hashlib,json,os,stat,sys\nfrom pathlib import Path\ndef require(value,message):\n if not value: raise ValueError(message)\ndef identity(path):\n p=Path(path)\n require(p.is_absolute(),'absolute file required')\n for part in (p,*p.parents): require(not part.is_symlink(),'linked file rejected')\n require(stat.S_ISREG(p.lstat().st_mode),'regular file required')\n h=hashlib.sha256();size=0\n with p.open('rb') as f:\n  for block in iter(lambda:f.read(1048576),b''): h.update(block);size+=len(block)\n return {'bytes':size,'sha256':h.hexdigest()}\nrequire(not sys.flags.optimize and os.environ.get('RUST_LLAMA_ACCEPTANCE_GROUP') and os.getpid()==os.getpgrp(),'owned GNU group required')\npath=Path(sys.argv[1]);raw=path.read_bytes()\nrequire(hashlib.sha256(raw).hexdigest()==sys.argv[2],'native report changed')\nr=json.loads(raw);require(r['status']=='passed' and r['profile']=='gnu','successful GNU report required')\nfiles={}\nfor item in r['test_binaries'].values(): files[item['path']]={k:item[k] for k in ('bytes','sha256')}\nfor name,pin in {**r['toolchain'],**r['original_after']}.items():\n require(name not in files or files[name]==pin,'conflicting file identity');files[name]=pin\nfor name,pin in files.items(): require(identity(name)==pin,'bound GNU artifact changed: '+name)\nrequire(path.read_bytes()==raw,'native report changed during verification')\nprint(json.dumps({'status':'passed','report_sha256':sys.argv[2],'files':files}),flush=True)\n",
+    "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v3/gnu/report.json",
+    "02210445b8c73c987cabaa634120d17b20365710cb88cce9bf84c4a17901438f"
+  ],
+  "controller_argv": [
+    "C:\\Windows\\System32\\wsl.exe",
+    "-d",
+    "Ubuntu",
+    "-u",
+    "tdamre",
+    "--exec",
+    "/usr/bin/python3",
+    "/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration/launch-final-matrix-v1.py",
+    "--guest-run",
+    "--receipt",
+    "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/package-qualification-v3-v2/artifact-check/verify-gnu-artifacts.guest.json",
+    "--token",
+    "441a0a4f1f2a40f58b7fcdf421e557ec",
+    "--timeout",
+    "600",
+    "--cwd",
+    "/mnt/c/Users/adyba/rust-llama-worktrees/gnu-math-20261115",
+    "--",
+    "/usr/bin/python3",
+    "-B",
+    "-c",
+    "import hashlib,json,os,stat,sys\nfrom pathlib import Path\ndef require(value,message):\n if not value: raise ValueError(message)\ndef identity(path):\n p=Path(path)\n require(p.is_absolute(),'absolute file required')\n for part in (p,*p.parents): require(not part.is_symlink(),'linked file rejected')\n require(stat.S_ISREG(p.lstat().st_mode),'regular file required')\n h=hashlib.sha256();size=0\n with p.open('rb') as f:\n  for block in iter(lambda:f.read(1048576),b''): h.update(block);size+=len(block)\n return {'bytes':size,'sha256':h.hexdigest()}\nrequire(not sys.flags.optimize and os.environ.get('RUST_LLAMA_ACCEPTANCE_GROUP') and os.getpid()==os.getpgrp(),'owned GNU group required')\npath=Path(sys.argv[1]);raw=path.read_bytes()\nrequire(hashlib.sha256(raw).hexdigest()==sys.argv[2],'native report changed')\nr=json.loads(raw);require(r['status']=='passed' and r['profile']=='gnu','successful GNU report required')\nfiles={}\nfor item in r['test_binaries'].values(): files[item['path']]={k:item[k] for k in ('bytes','sha256')}\nfor name,pin in {**r['toolchain'],**r['original_after']}.items():\n require(name not in files or files[name]==pin,'conflicting file identity');files[name]=pin\nfor name,pin in files.items(): require(identity(name)==pin,'bound GNU artifact changed: '+name)\nrequire(path.read_bytes()==raw,'native report changed during verification')\nprint(json.dumps({'status':'passed','report_sha256':sys.argv[2],'files':files}),flush=True)\n",
+    "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v3/gnu/report.json",
+    "02210445b8c73c987cabaa634120d17b20365710cb88cce9bf84c4a17901438f"
+  ],
+  "exit_code": 0,
+  "timed_out": false,
+  "cleanup_ok": true,
+  "guest_receipt_sha256": "bc63591aeda67ae32118ebfd447a7ff14fdafd1026892cb7350ee65d9ac83820",
+  "guest": {
+    "status": "passed",
+    "token": "441a0a4f1f2a40f58b7fcdf421e557ec",
+    "argv": [
+      "/usr/bin/python3",
+      "-B",
+      "-c",
+      "import hashlib,json,os,stat,sys\nfrom pathlib import Path\ndef require(value,message):\n if not value: raise ValueError(message)\ndef identity(path):\n p=Path(path)\n require(p.is_absolute(),'absolute file required')\n for part in (p,*p.parents): require(not part.is_symlink(),'linked file rejected')\n require(stat.S_ISREG(p.lstat().st_mode),'regular file required')\n h=hashlib.sha256();size=0\n with p.open('rb') as f:\n  for block in iter(lambda:f.read(1048576),b''): h.update(block);size+=len(block)\n return {'bytes':size,'sha256':h.hexdigest()}\nrequire(not sys.flags.optimize and os.environ.get('RUST_LLAMA_ACCEPTANCE_GROUP') and os.getpid()==os.getpgrp(),'owned GNU group required')\npath=Path(sys.argv[1]);raw=path.read_bytes()\nrequire(hashlib.sha256(raw).hexdigest()==sys.argv[2],'native report changed')\nr=json.loads(raw);require(r['status']=='passed' and r['profile']=='gnu','successful GNU report required')\nfiles={}\nfor item in r['test_binaries'].values(): files[item['path']]={k:item[k] for k in ('bytes','sha256')}\nfor name,pin in {**r['toolchain'],**r['original_after']}.items():\n require(name not in files or files[name]==pin,'conflicting file identity');files[name]=pin\nfor name,pin in files.items(): require(identity(name)==pin,'bound GNU artifact changed: '+name)\nrequire(path.read_bytes()==raw,'native report changed during verification')\nprint(json.dumps({'status':'passed','report_sha256':sys.argv[2],'files':files}),flush=True)\n",
+      "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/qualification-v3/gnu/report.json",
+      "02210445b8c73c987cabaa634120d17b20365710cb88cce9bf84c4a17901438f"
+    ],
+    "timed_out": false,
+    "cancelled": false,
+    "cleanup_ok": true,
+    "exit_code": 0,
+    "cleanup": {
+      "group": 222934,
+      "signals": [
+        "SIGKILL"
+      ],
+      "remaining_live_members": [],
+      "ok": true
+    },
+    "seconds": 1.915
+  },
+  "seconds": 2.126,
+  "status": "passed"
+}

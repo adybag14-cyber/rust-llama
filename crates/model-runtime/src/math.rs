@@ -464,7 +464,10 @@ pub(crate) fn gelu(x: f32) -> f32 {
         return x;
     }
     let x = round_f16(x);
-    round_f16(0.5 * x * (1.0 + (0.797_884_6 * x * (1.0 + 0.044_715 * x * x)).tanh()))
+    round_f16(
+        0.5 * x
+            * (1.0 + llama_quant::cpu_math::tanh_f32(0.797_884_6 * x * (1.0 + 0.044_715 * x * x))),
+    )
 }
 fn round_f16(x: f32) -> f32 {
     let bits = x.to_bits();

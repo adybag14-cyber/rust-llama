@@ -1,0 +1,266 @@
+"""Import a frozen original-only expanded GNU math corpus, without execution."""
+from pathlib import Path
+import hashlib
+import json
+import os
+import shutil
+import stat
+import struct
+import subprocess
+import sys
+
+BASE = Path(r'C:\Users\adyba\rust-llama-reference\gnu-math-20261115')
+ROOT = Path(r'C:\Users\adyba\rust-llama-worktrees\gnu-math-20261115')
+ORIGINAL = BASE / 'expanded-original-v1'
+TARGET = ROOT / 'fixtures/gnu-math-expanded'
+STAGE = BASE / 'expanded-fixture-stage-v1'
+RECEIPT = BASE / 'expanded-fixture-import-v1.json'
+HEAD = '74cc3335747f5780daa9b4fa9134422e2131a572'
+BRANCH = 'work/gnu-math-20261115'
+GIT = Path('C:/Program Files/Git/cmd/git.EXE')
+GIT_SHA = '3cbd024d9d11ef08bd6a0cb5a973613c50825b4952bc6006f3f4222f436091e5'
+REPORT_PIN = {'bytes': 180326, 'sha256': '3c9fbcff311c8c8fbeba43273ed1fcc94f7c3bbc12ac7d6ea3e10bdcfa0b6c9b'}
+V1_REPORT_PIN = {'bytes': 40899, 'sha256': '52ba1fe185378950a3ab8d6e2e3a86908dccbcf9a6681f1d0ea4777968c99ffc'}
+ARM = {
+    'expf.c': {'bytes': 2229, 'sha256': '1e9afdf0a3596d511191956f102e59dd92b16ed872a05ae5dda769d3dde83328'},
+    'exp2f_data.c': {'bytes': 3708, 'sha256': '8390ffabd62838a99d989e2d53ca45422398e25c7f2f1593ee77fbdcb0a77cc6'},
+    'math_config.h': {'bytes': 11560, 'sha256': 'a56b7d00bbc06bff09be4c015462ce5bf7acf6b154fed54cec2157df916c284d'},
+    'math_errf.c': {'bytes': 1550, 'sha256': 'd31c32d3cd2e008e3e4afbf7b17ed779a7858f19c674b7ceb57697aea906477a'},
+    'LICENSE': {'bytes': 1075, 'sha256': 'decaa9a8c5474b7234118bf8cc83968d6fcfff049c3e498f9674fda09be417dc'},
+}
+NOTICE = '''Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+
+Developed at SunPro, a Sun Microsystems, Inc. business.
+Permission to use, copy, modify, and distribute this
+software is freely granted, provided that this notice
+is preserved.
+'''
+README = '''# Independent expanded GNU math reference
+
+These original GNU libm captures were frozen before the expanded Rust erf,
+log1p, exponential and softplus implementation was written. The unchanged
+glibc 2.35 provider supplied every expected word. A separately extracted
+glibc 2.43 provider supplied diagnosis only. No expected value came from a
+Rust candidate, and no existing fixture or tolerance was changed.
+
+`glibc-2.35-primary.u32le.bin` has 262,459 distinct input records: all 165,496
+prior tanh inputs, exact logical inputs from fifteen existing tensor row-policy
+cases, and neighborhoods of source branch boundaries. The logical-coordinate
+reader respects strides and excludes padding. `glibc-2.35-intermediate.u32le.bin`
+has 388,118 records from the union of original old/new exp outputs and scaled
+ERF arguments. Both providers replayed that union independently, establishing
+the composed outputs without a candidate implementation.
+
+Each 32-byte record contains eight little-endian U32 words: input F32 bits,
+erff, expf, log1pf, log1pf(expf), softplus, input times F32 0x3f3504f3, and erff
+of that scaled input. Softplus returns input above 20 and otherwise uses the
+recorded composition. Signed zeros, infinities, subnormals and NaN payloads
+are retained. The probe enforces nearest-even rounding and gradual underflow.
+Neither errno nor floating exception flags is part of the arithmetic contract.
+The two files contain 650,577 records in total; this is not exhaustive F32
+coverage and does not establish portability of unrelated libm functions.
+
+The 2.43 diagnosis found 5,978 primary erff differences, 4,075 log1pf differences,
+and zero expf differences. All 2,456 primary softplus changes are attributed to
+log1pf: crossing new exp with old log1p restores every original word. The
+preserved failed first Rust qualification exposed the same thirteen softplus
+differences in the existing strided F32 random case. Its source and failure
+remain external evidence; they were not used to choose replacement outputs.
+
+Sun s_erff.c and s_log1pf.c are exact inert source provenance from glibc commit
+f94f6d8a3572840d3ba42ab9ace3ea522c99c0c2 and retain their permissive notice.
+The exponential translation uses MIT Arm optimized-routines v21.02, commit
+6798b507248ad22a289d40668848fc49b2ca5c29: the four Arm source/header files and
+complete MIT license are retained. The LGPL comparison files mentioned in the
+capture manifest remain external documentary references and are not copied
+or translated into the Rust implementation.
+
+The selected original expf address is libm offset 0x7aba0. Its preserved
+disassembly records five binary64 fused operations, separate squaring and
+scaling, and final F32 narrowing. Rust uses explicit single-rounding mul_add
+for those operations. Source equality alone did not determine contraction.
+The C probe, Python controller and library source files here are inert text;
+none is compiled or loaded by the product. Native binaries and private runtime
+libraries remain outside the repository. Full provider identities, input
+bindings, source snapshots, capture counts and owned cleanup receipts are in
+`original-provider-report.json`.
+'''
+
+
+def need(value, message):
+    if not value:
+        raise ValueError(message)
+
+
+def no_links(path):
+    path = Path(path)
+    need(path.is_absolute(), 'absolute path required')
+    for part in (path, *path.parents):
+        need(not part.is_symlink() and not getattr(part, 'is_junction', lambda: False)(), 'linked input or publication')
+
+
+def identity(path):
+    path = Path(path)
+    no_links(path)
+    need(stat.S_ISREG(path.lstat().st_mode), 'regular file required: ' + str(path))
+    digest, size = hashlib.sha256(), 0
+    with path.open('rb') as stream:
+        for block in iter(lambda: stream.read(1048576), b''):
+            digest.update(block)
+            size += len(block)
+    return {'bytes': size, 'sha256': digest.hexdigest()}
+
+
+def check(path, pin):
+    need(identity(path) == pin, 'pinned bytes changed: ' + str(path))
+    return pin
+
+
+def read_json(path, pin):
+    check(path, pin)
+    raw = path.read_bytes()
+    need({'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()} == pin, 'JSON changed during read')
+    return json.loads(raw)
+
+
+def git(*args):
+    need(identity(GIT)['sha256'] == GIT_SHA, 'qualified Git changed')
+    return subprocess.check_output([str(GIT), '--no-optional-locks', '-C', str(ROOT), *args], stderr=subprocess.PIPE, timeout=30)
+
+
+def source_guard(state, extra=()):
+    need(git('rev-parse', 'HEAD').decode().strip() == HEAD and git('branch', '--show-current').decode().strip() == BRANCH,
+         'isolated source identity changed')
+    need(not git('ls-files', '-u') and not git('diff', '--binary', '--full-index'), 'unmerged or unstaged existing source')
+    patch = git('diff', '--binary', '--full-index', 'HEAD')
+    need({'bytes': len(patch), 'sha256': hashlib.sha256(patch).hexdigest()} == state['patch'], 'staged source patch changed')
+    changed = set(filter(None, git('diff', '--name-only', 'HEAD', '-z').decode().split('\0')))
+    need(changed == set(state['changed_files']) and len(changed) == 18, 'existing source scope changed')
+    need(set(filter(None, git('ls-files', '--others', '--exclude-standard', '-z').decode().split('\0'))) == set(extra), 'untracked source scope changed')
+    for name, pin in state['changed_files'].items():
+        need(not Path(name).is_absolute() and '\\' not in name and ':' not in name and
+             all(part not in ('', '.', '..') for part in name.split('/')), 'unsafe original source path')
+        check(ROOT / name, pin)
+
+
+def write_new(path, text):
+    no_links(path)
+    raw = text.encode('utf8')
+    pin = {'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()}
+    with path.open('xb') as stream:
+        stream.write(raw)
+    return check(path, pin)
+
+
+def inventory(directory):
+    no_links(directory)
+    return {p.name: identity(p) for p in sorted(directory.iterdir())}
+
+
+def main():
+    need(os.name == 'nt' and not sys.flags.optimize, 'unoptimized native importer required')
+    for path in (BASE, ROOT, ORIGINAL, TARGET, STAGE, RECEIPT):
+        no_links(path)
+    need(not any(path.exists() for path in (TARGET, STAGE, RECEIPT)), 'fresh create-only import required')
+    own = identity(Path(__file__).absolute())
+    report = read_json(ORIGINAL / 'report.json', REPORT_PIN)
+    failed = read_json(BASE / 'qualification-v1/report.json', V1_REPORT_PIN)
+    need(failed['status'] == 'failed' and failed['error'] == "ValueError('owned stage failed: qualify-gnu')", 'first qualification history changed')
+    need(report['status'] == 'passed' and report['product_execution'] is False and report['expectations_modified'] is False,
+         'original capture is not independent and complete')
+    need(report['source_before'] == report['source_after'] and report['providers_before'] == report['providers_after'], 'original source/provider drift')
+    need(report['record_bytes'] == 32 and report['columns'] == ['input', 'erff', 'expf', 'log1pf', 'log1pf_expf', 'softplus', 'scaled_input', 'erff_scaled'], 'original layout differs')
+    need(report['input_counts'] == {'prior_frozen_words': 165496, 'with_exact_row_inputs': 244139, 'with_source_branch_neighbors': 262459}
+         and report['intermediate_rows'] == 388118, 'original complete census differs')
+    expected_stages = ['providers-before', 'compiler-version', 'build-original-provider-probe', 'primary-old',
+        'primary-old-provider-identity', 'primary-new', 'primary-new-provider-identity', 'old-selected-expf-disassembly',
+        'new-selected-expf-disassembly', 'cpu-dispatch-features', 'intermediate-old', 'intermediate-old-provider-identity',
+        'intermediate-new', 'intermediate-new-provider-identity', 'providers-after']
+    need([s['name'] for s in report['stages']] == expected_stages, 'original stage order differs')
+    need(all(s['status'] == 'passed' and s['exit_code'] == 0 and s['cleanup_ok'] and not s['timed_out'] and
+             s['guest']['exit_code'] == 0 and s['guest']['cleanup']['remaining_live_members'] == [] for s in report['stages']), 'original cleanup incomplete')
+    need(report['softplus_hybrid_attribution'] == {'new_exp_old_log1p_differences': 0, 'old_exp_new_log1p_differences': 2456}, 'original provider attribution differs')
+    state = report['source_after'][str(ROOT)]
+    need(state['head'] == HEAD and state['branch'] == BRANCH and failed['accepted_source']['patch'] == state['patch'], 'failed qualification/source binding differs')
+    source_guard(state)
+    preserved = {Path(name): pin for name, pin in report['preserved_inputs'].items()}
+    for source, pin in preserved.items():
+        check(source, pin)
+    copies = {
+        ORIGINAL / 'primary-old.u32le.bin': 'glibc-2.35-primary.u32le.bin',
+        ORIGINAL / 'intermediate-old.u32le.bin': 'glibc-2.35-intermediate.u32le.bin',
+        ORIGINAL / 'report.json': 'original-provider-report.json',
+        ORIGINAL / 'old-selected-expf-disassembly.stdout.log': 'selected-expf-disassembly.txt',
+        BASE / 'provider-expanded-v1.c': 'provider-expanded-v1.c.txt',
+        BASE / 'capture-expanded-v1.py': 'capture-expanded-v1.py.txt',
+        BASE / 'expanded-inputs-v1.json': 'capture-inputs.json',
+        BASE / 'row-policy-input-contract-v1.json': 'row-policy-input-contract.json',
+        BASE / 's_erff.c': 's_erff.c.txt',
+        BASE / 's_log1pf.c': 's_log1pf.c.txt',
+    }
+    expected = dict(preserved)
+    expected[ORIGINAL / 'report.json'] = REPORT_PIN
+    expected[ORIGINAL / 'old-selected-expf-disassembly.stdout.log'] = {'bytes': 14796, 'sha256': 'd93db2b793ceff66e4edac1bf9eaba2f0e0fdd43062bde5587fcb9bc507b93a6'}
+    for name, pin in ARM.items():
+        source = BASE / 'arm-v21.02' / name
+        expected[source] = pin
+        copies[source] = 'LICENSE.Arm-MIT.txt' if name == 'LICENSE' else 'arm-' + name + '.txt'
+    need(len(copies) == 15 and len(set(copies.values())) == 15, 'fixture copy inventory differs')
+    for source in copies:
+        check(source, expected[source])
+    for phase, rows in [('primary', 262459), ('intermediate', 388118)]:
+        capture = report['captures'][phase + '-old']
+        need(capture['raw'] == expected[ORIGINAL / (phase + '-old.u32le.bin')] and
+             capture['observation']['rows'] == rows and capture['observation']['function_offsets']['expf'] == 502688,
+             'original raw capture/dispatch binding differs')
+        raw = (ORIGINAL / (phase + '-old.u32le.bin')).read_bytes()
+        need({'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()} == capture['raw'], 'raw changed during read')
+        inputs_path = ORIGINAL / ('inputs.u32le.bin' if phase == 'primary' else 'intermediate-inputs.u32le.bin')
+        inputs = inputs_path.read_bytes()
+        need({'bytes': len(inputs), 'sha256': hashlib.sha256(inputs).hexdigest()} == preserved[inputs_path], 'input changed during read')
+        need(len(raw) == rows * 32 and len(inputs) == rows * 4 and
+             [r[0] for r in struct.iter_unpack('<8I', raw)] == [r[0] for r in struct.iter_unpack('<I', inputs)], 'original record order differs')
+    STAGE.mkdir()
+    for source, name in copies.items():
+        no_links(STAGE / name)
+        with source.open('rb') as src, (STAGE / name).open('xb') as dst:
+            shutil.copyfileobj(src, dst)
+        check(source, expected[source])
+        check(STAGE / name, expected[source])
+    generated = {'LICENSE.Sun.txt': write_new(STAGE / 'LICENSE.Sun.txt', NOTICE),
+                 'README.md': write_new(STAGE / 'README.md', README)}
+    fixed = {name: expected[source] for source, name in copies.items()}
+    lines = ['path\tbytes\tsha256\tpurpose']
+    for name, pin in sorted((fixed | generated).items()):
+        lines.append('fixtures/gnu-math-expanded/' + name + '\t' + str(pin['bytes']) + '\t' + pin['sha256'] + '\tIndependent GNU math raw capture or inert licensed provenance')
+    generated['fixture-manifest.tsv'] = write_new(STAGE / 'fixture-manifest.tsv', '\n'.join(lines) + '\n')
+    staged = inventory(STAGE)
+    need(staged == fixed | generated, 'staged inventory or reviewed generated bytes differ')
+    source_guard(state)
+    for source, pin in expected.items():
+        check(source, pin)
+    check(BASE / 'qualification-v1/report.json', V1_REPORT_PIN)
+    check(Path(__file__).absolute(), own)
+    for path in (TARGET, STAGE, RECEIPT):
+        no_links(path)
+    need(not TARGET.exists() and not RECEIPT.exists() and inventory(STAGE) == staged, 'publication changed')
+    STAGE.rename(TARGET)
+    need(inventory(TARGET) == staged, 'published bytes differ')
+    extras = ['fixtures/gnu-math-expanded/' + name for name in staged]
+    source_guard(state, extras)
+    for source, pin in expected.items():
+        check(source, pin)
+    check(Path(__file__).absolute(), own)
+    check(BASE / 'qualification-v1/report.json', V1_REPORT_PIN)
+    need(inventory(TARGET) == staged, 'published final identity differs')
+    receipt = {'schema': 1, 'status': 'passed', 'driver': own, 'base': HEAD, 'branch': BRANCH, 'target': str(TARGET),
+               'files': staged, 'original_report': REPORT_PIN, 'preserved_failed_qualification': V1_REPORT_PIN,
+               'source_before': state, 'source_after': state, 'untracked_publication': extras,
+               'original_files': {str(path): pin for path, pin in expected.items()}, 'numeric_expectations_changed': False,
+               'product_or_reference_executions': 0, 'rows': {'primary': 262459, 'intermediate': 388118}}
+    write_new(RECEIPT, json.dumps(receipt, indent=2, sort_keys=True) + '\n')
+    print(json.dumps({'status': 'passed', 'receipt': str(RECEIPT), **identity(RECEIPT), 'files': len(staged)}), flush=True)
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,339 @@
+"""External, bounded old/new-libm diagnosis. Does not modify product or expectations."""
+import argparse
+from decimal import Decimal
+import hashlib
+import io
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tarfile
+import time
+import traceback
+import types
+import uuid
+
+BASE = Path(__file__).resolve().parent
+SUPERVISOR = Path(r'C:\Users\adyba\rust-llama-reference\continue-night-20261114\integration\launch-final-matrix-v1.py')
+SUPERVISOR_SHA = 'c78d0661be1948a8642b56e7354691704a85ff3682b79327b909a2ecec47b091'
+ROOT = Path(r'C:\Users\adyba\rust-llama-worktrees\integration-night-20261114')
+MATH_ROOT = Path(r'C:\Users\adyba\rust-llama-worktrees\gnu-math-20261115')
+GNU_BASE = '/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115'
+GNU_SUPERVISOR = '/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration/launch-final-matrix-v1.py'
+GNU_ORIGINAL = '/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/gemma-runtime'
+GNU_LIBS = '/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin'
+PACKAGE_URL = 'https://archive.ubuntu.com/ubuntu/pool/main/g/glibc/libc6_2.43-2ubuntu2.7_amd64.deb'
+PACKAGE_SHA = 'be83aefc14597fba683031a520f303950a7338b95d74decbe625faa51c49933e'
+PACKAGE_BYTES = 2104256
+TESTS = [
+    'original_gemma_graphs_swa_softcaps_storage_gqa_biases_and_embeddings',
+    'gemma_compact_weights_preserve_frozen_outputs_fingerprints_and_cross_storage_state',
+    'gemma_swa_and_physical_padding_after_position_256_match_original',
+]
+BINARIES = {
+    '/home/tdamre/rust-llama-tokenize-night-target/debug/deps/gemma-8b98837166d37a24': '05e2627ab74ec7973217eb5bba654a8c9ae4af617860d11b113f80591b7c07d8',
+    '/home/tdamre/rust-llama-tokenize-night-target/release/deps/gemma-4a8451c4dad705a9': '6be11369fe381a3309e2b610425b1a91a419ffbf1825ccb3611db17f70636cbd',
+    GNU_ORIGINAL + '/native-build-gnu/gemma-inference-oracle': '042ce73ccc1f4f8c57216793576dced3ce25ad0a69b81a0bf9df727feec193bd',
+    GNU_LIBS + '/libllama.so.0.9.0': '9b1e5f5ab3fb33912903f035e0fbe018d18a2a78b20b56bce8100ba51b4b15b9',
+    GNU_LIBS + '/libggml-base.so.0.29.0': '868d7c7020ac5e26210d83c469c8daf195d9612d3f005cdf7ccdf8870648024c',
+    GNU_LIBS + '/libggml-cpu.so.0.29.0': '669c886fd7045bb8a4adcd7ff0c7e177f378e20db8b86edfefcfb9433697321b',
+    GNU_LIBS + '/libggml.so.0.29.0': 'e8ac2a97b67ad49f7bf22fdb572ac32bb40deab941ac0c09174f9b5f987321cd',
+    '/lib/x86_64-linux-gnu/libm.so.6': '3dd5511ae94785c9f921429b0f2b2f7aabb461b6f0e6de6dfdbef15f24bdfee6',
+    GNU_ORIGINAL + '/tiny-inputs-v2/gemma2-f32.gguf': '380a655e0bf8ce51d57e6e92c4ff1310076152eda1ee7905fae0cbaebd9b2892',
+    GNU_ORIGINAL + '/native-gnu-v2/gemma2-f32.request.json': '19f4b241361b52ee09150452f0a22a6239553ff55366800caf5551e26f113cbc',
+    GNU_ORIGINAL + '/native-gnu-v2/gemma2-f32.json': 'a5c5cafecec20db0558503323b072129ddacddd6a8996e1abd18a031754e3787',
+    GNU_ORIGINAL + '/padding-inputs/gemma2-padding-3.gguf': '474d2988da24aa32c1aee07c3a0a85f0ba40fe24d733fe431c79c9d6a05bad95',
+    GNU_ORIGINAL + '/padding-native-gnu/gemma2-padding-3.request.json': '7aa82fa4a1c3bd15f9a641c876245dbb6bffb827db2021320ad204236520eac2',
+    GNU_ORIGINAL + '/padding-native-gnu/gemma2-padding-3.json': 'abf35f6d0bb246ebf86df7213f738eace06aa64dd76d24b42c1471acc8b3f05c',
+}
+
+def sha(p):
+    h = hashlib.sha256()
+    with Path(p).open('rb') as f:
+        for b in iter(lambda: f.read(1048576), b''):
+            h.update(b)
+    return h.hexdigest()
+
+def identity(p):
+    return {'bytes': Path(p).stat().st_size, 'sha256': sha(p)}
+
+def write_json(p, value):
+    p.write_text(json.dumps(value, indent=2) + '\n', encoding='utf-8', newline='\n')
+
+def checked_helper():
+    raw = SUPERVISOR.read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == SUPERVISOR_SHA
+    module = types.ModuleType('checked_ownership_supervisor')
+    module.__file__ = str(SUPERVISOR)
+    exec(compile(raw, str(SUPERVISOR), 'exec'), module.__dict__)
+    return module
+
+def ar_members(raw):
+    assert raw[:8] == b'!<arch>\n'
+    at = 8
+    members = {}
+    while at < len(raw):
+        h = raw[at:at + 60]
+        assert len(h) == 60 and h[58:] == b'`\n'
+        name = h[:16].decode('ascii').strip().rstrip('/')
+        n = int(h[48:58])
+        at += 60
+        assert n >= 0 and at + n <= len(raw) and name not in members
+        members[name] = raw[at:at + n]
+        at += n
+        if at % 2:
+            assert raw[at:at + 1] == b'\n'
+            at += 1
+    assert at == len(raw) and members['debian-binary'] == b'2.0\n'
+    return members
+
+def unpack_runtime(package, output):
+    members = ar_members(package.read_bytes())
+    names = [n for n in members if n.startswith('data.tar.')]
+    assert len(names) == 1
+    required = {'libc.so.6', 'libm.so.6', 'ld-linux-x86-64.so.2'}
+    found = {}
+    with tarfile.open(fileobj=io.BytesIO(members[names[0]]), mode='r:*') as tar:
+        for member in tar:
+            name = PurePosixPath(member.name)
+            assert not name.is_absolute() and '..' not in name.parts
+            if name.name not in required or not member.isfile():
+                continue
+            assert name.name not in found and 0 < member.size < 4000000
+            raw = tar.extractfile(member).read()
+            assert len(raw) == member.size and raw[:4] == b'\x7fELF'
+            dest = output / name.name
+            with dest.open('xb') as f:
+                f.write(raw)
+            found[name.name] = {'archive_path': member.name, **identity(dest)}
+    assert set(found) == required
+    return found
+
+def make_inputs(path):
+    seen = set()
+    ordered = []
+    counts = {}
+    def add(v):
+        if v not in seen:
+            seen.add(v)
+            ordered.append(v)
+    def f32(v):
+        return struct.unpack('<I', struct.pack('<f', v))[0]
+    for h in range(65536):
+        sign = (h & 0x8000) << 16
+        e, f = (h >> 10) & 31, h & 1023
+        if e == 31:
+            bits = sign | 0x7f800000 | (f << 13)
+        elif e == 0:
+            bits = sign | f32(f * 2.0 ** -24)
+        else:
+            bits = sign | ((e + 112) << 23) | (f << 13)
+        add(bits)
+    counts['all_f16_patterns'] = len(ordered)
+    for sign in [0, 0x80000000]:
+        for exponent in range(256):
+            for fraction in [0, 1, 2, 0x1fffff, 0x3fffff, 0x400000, 0x7ffffd, 0x7ffffe, 0x7fffff]:
+                add(sign | (exponent << 23) | fraction)
+    counts['with_exponent_bands'] = len(ordered)
+    for i in range(-24 * 1024, 48 * 1024 + 1):
+        add(f32(i / 1024.0))
+    for center in [0, 0x24000000, 0x33000000, 0x3eb17218, 0x3f800000, 0x3f851592, 0x4195b844, 0x41b00000, 0x42b17180, 0x42b17218, 0x7f800000]:
+        for delta in range(-32, 33):
+            for sign in [0, 0x80000000]:
+                if 0 <= center + delta <= 0x7fffffff:
+                    add(sign | (center + delta))
+    seed = 0x713a2f5d
+    for _ in range(32768):
+        seed ^= (seed << 13) & 0xffffffff
+        seed ^= seed >> 17
+        seed ^= (seed << 5) & 0xffffffff
+        seed &= 0xffffffff
+        add(seed)
+    with path.open('xb') as f:
+        for word in ordered:
+            f.write(struct.pack('<I', word))
+    return {'rows': len(ordered), 'stage_counts': counts, 'seed': '713a2f5d', **identity(path)}
+
+def build_legacy_sources(out):
+    header = '''#include <errno.h>
+#include <math.h>
+#include <stdint.h>
+#include <string.h>
+#define GET_FLOAT_WORD(i,x) do { uint32_t word; float value=(x); memcpy(&word,&value,4); (i)=word; } while (0)
+#define SET_FLOAT_WORD(x,i) do { uint32_t word=(uint32_t)(i); memcpy(&(x),&word,4); } while (0)
+#define math_force_eval(x) do { volatile float value=(x); (void)value; } while (0)
+#define math_check_force_underflow(x) do { if (fabsf(x) < 0x1p-126f) math_force_eval((x)*(x)); } while (0)
+#define __set_errno(x) (errno=(x))
+#define libm_alias_float(a,b)
+float frozen_expm1f(float);
+'''
+    for name in ['s_tanhf.c', 's_expm1f.c']:
+        source = (BASE / name).read_text(encoding='utf-8')
+        source = re.sub(r'^#include .*\n', '', source, flags=re.MULTILINE)
+        source = source.replace('__tanhf(', 'tanhf(').replace('__expm1f(', 'frozen_expm1f(')
+        (out / name).write_text(header + source, encoding='utf-8', newline='\n')
+
+def compare_numbers(reference, actual):
+    stats = {'f32_numeric_values': 0, 'f32_numeric_differences': 0, 'other_differences': 0, 'examples': [], 'scope': 'Every JSON numeric token, including integer-looking values and signed zero, decoded through Decimal and compared as F32 bits; counts include metadata and token IDs.'}
+    def walk(a, b, path):
+        if type(a) is not type(b):
+            equal = False
+        elif isinstance(a, dict):
+            if a.keys() != b.keys():
+                raise AssertionError(('JSON key set differs', path))
+            for k in a:
+                walk(a[k], b[k], path + '/' + k)
+            return
+        elif isinstance(a, list):
+            assert len(a) == len(b), ('JSON length differs', path)
+            for i, (x, y) in enumerate(zip(a, b)):
+                walk(x, y, path + '/' + str(i))
+            return
+        elif isinstance(a, Decimal):
+            stats['f32_numeric_values'] += 1
+            equal = struct.pack('<f', float(a)) == struct.pack('<f', float(b))
+            if not equal:
+                stats['f32_numeric_differences'] += 1
+                if len(stats['examples']) < 12:
+                    stats['examples'].append({'path': path, 'expected_bits': struct.unpack('<I', struct.pack('<f', float(a)))[0], 'actual_bits': struct.unpack('<I', struct.pack('<f', float(b)))[0]})
+            return
+        else:
+            equal = a == b
+        if not equal:
+            stats['other_differences'] += 1
+    walk(reference, actual, '')
+    return stats
+
+def main():
+    if sys.flags.optimize:
+        raise RuntimeError('Diagnosis requires unoptimized Python assertions')
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--tag', required=True)
+    args = parser.parse_args()
+    assert re.fullmatch(r'[a-z0-9-]+', args.tag)
+    assert os.name == 'nt'
+    output = BASE / args.tag
+    output.mkdir(exist_ok=False)
+    report = {'schema': 1, 'status': 'failed', 'scope': 'isolated provider diagnosis, not a new product qualification', 'stages': []}
+    supervisor = checked_helper()
+    guest_output = GNU_BASE + '/' + args.tag
+    guest = {'output': guest_output, 'cwd': GNU_BASE, 'controller': GNU_SUPERVISOR}
+    def run(name, command, limit=120, expected=0, is_guest=True):
+        if is_guest:
+            command = ['/usr/bin/env', '-u', 'LD_LIBRARY_PATH', '-u', 'LD_PRELOAD', '-u', 'LD_AUDIT', '-u', 'GLIBC_TUNABLES', *command]
+        result = supervisor.run_owned(name, command, BASE, output, limit, guest if is_guest else None)
+        report['stages'].append(result)
+        assert result['cleanup_ok'] and not result['timed_out'] and 'error' not in result, result
+        actual = result['guest']['exit_code'] if is_guest else result['exit_code']
+        if expected is not None:
+            assert actual == expected, (name, actual, expected)
+        return actual
+    def python(name, source):
+        return run(name, ['/usr/bin/python3', '-B', '-c', source], 45)
+    try:
+        assert shutil.disk_usage(BASE).free >= 2 * 1024 ** 3
+        contract_path = BASE / 'inputs-v1.json'
+        contract = json.loads(contract_path.read_text(encoding='utf-8'))
+        for name, pin in contract['files'].items():
+            assert identity(BASE / name) == pin, ('driver input differs', name)
+        report['inputs_manifest'] = identity(contract_path)
+        report['inputs'] = contract
+        report['source_before'] = {str(p): {'head': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=p, text=True).strip(), 'status': subprocess.check_output(['git', 'status', '--porcelain'], cwd=p, text=True)} for p in [ROOT, MATH_ROOT]}
+        assert report['source_before'][str(MATH_ROOT)]['head'] == '74cc3335747f5780daa9b4fa9134422e2131a572'
+        assert report['source_before'][str(MATH_ROOT)]['status'] == ''
+        pin_code = 'import pathlib,hashlib,json,sys\nif sys.flags.optimize: raise RuntimeError("GNU diagnosis requires unoptimized Python")\npins=' + repr(BINARIES) + '; rows=[]\nfor name,digest in pins.items():\n p=pathlib.Path(name); raw=p.read_bytes(); assert hashlib.sha256(raw).hexdigest()==digest,(name,"changed"); rows.append({"path":name,"resolved":str(p.resolve()),"bytes":len(raw),"sha256":digest})\nprint(json.dumps(rows))'
+        python('old-binaries-before', pin_code)
+        package = output / 'libc6_2.43-2ubuntu2.7_amd64.deb'
+        run('download', ['curl.exe', '--ipv4', '--fail', '--location', '--connect-timeout', '15', '--max-time', '90', '--output', str(package), PACKAGE_URL], 100, is_guest=False)
+        assert identity(package) == {'bytes': PACKAGE_BYTES, 'sha256': PACKAGE_SHA}
+        private = output / 'private-runtime'
+        private.mkdir()
+        report['private_runtime'] = unpack_runtime(package, private)
+        lib_dir = guest_output + '/private-runtime'
+        loader = lib_dir + '/ld-linux-x86-64.so.2'
+        python('runtime-permissions', 'import pathlib; p=pathlib.Path(' + repr(lib_dir) + '); [(x.chmod(0o755)) for x in p.iterdir()]')
+        run('new-loader-version', [loader, '--version'])
+        legacy = output / 'legacy-source'
+        legacy.mkdir()
+        build_legacy_sources(legacy)
+        glegacy = guest_output + '/legacy-source'
+        shim = guest_output + '/libfrozen-tanh.so'
+        run('build-legacy-shim', ['/usr/bin/cc', '-std=c11', '-O2', '-shared', '-fPIC', '-fno-builtin', '-ffp-contract=off', '-fno-fast-math', '-mno-fma', glegacy + '/s_tanhf.c', glegacy + '/s_expm1f.c', '-lm', '-o', shim])
+        probe = guest_output + '/provider-probe'
+        run('build-platform-probe', ['/usr/bin/cc', '-std=c11', '-O2', '-fno-builtin', '-ffp-contract=off', '-fno-fast-math', '-mno-fma', GNU_BASE + '/provider-probe.c', '-lm', '-ldl', '-o', probe])
+        report['probe_inputs'] = make_inputs(output / 'inputs.u32le.bin')
+        generated = [package, *private.iterdir(), *legacy.iterdir(), output / 'libfrozen-tanh.so', output / 'provider-probe', output / 'inputs.u32le.bin']
+        report['generated_before'] = {str(p.relative_to(output)): identity(p) for p in generated}
+        input_words = (output / 'inputs.u32le.bin').read_bytes()
+        report['profiles'] = {}
+        for profile, prefix in [('old', []), ('new', [loader, '--library-path', lib_dir + ':' + GNU_LIBS]), ('new-legacy-tanh', [loader, '--library-path', lib_dir + ':' + GNU_LIBS, '--preload', shim])]:
+            data = {'rust_tests': [], 'original_models': {}}
+            report['profiles'][profile] = data
+            run(profile + '-probe', prefix + [probe, guest_output + '/inputs.u32le.bin', guest_output + '/' + profile + '-values.u32le.bin'])
+            values = output / (profile + '-values.u32le.bin')
+            assert values.stat().st_size == 12 * report['probe_inputs']['rows']
+            data['probe'] = identity(values)
+            raw_values = values.read_bytes()
+            assert all(raw_values[i * 12:i * 12 + 4] == input_words[i * 4:i * 4 + 4] for i in range(report['probe_inputs']['rows'])), ('probe input order differs', profile)
+            providers = json.loads((output / (profile + '-probe.stdout.log')).read_text())
+            assert providers['rows'] == report['probe_inputs']['rows'] and providers['record_bytes'] == 12
+            assert providers['rounding'] == 'nearest-even' and providers['flush_to_zero'] is False
+            expected_tanh = '/lib/x86_64-linux-gnu/libm.so.6' if profile == 'old' else shim if profile == 'new-legacy-tanh' else lib_dir + '/libm.so.6'
+            expected_expm1 = '/lib/x86_64-linux-gnu/libm.so.6' if profile == 'old' else lib_dir + '/libm.so.6'
+            expected_providers = {'tanh_provider': expected_tanh, 'expm1_provider': expected_expm1}
+            python(profile + '-provider-identity', 'import pathlib,json,hashlib; actual=' + repr(providers) + '; expected=' + repr(expected_providers) + '; rows={}\nfor kind,want in expected.items():\n p=pathlib.Path(actual[kind]).resolve(strict=True); assert p==pathlib.Path(want).resolve(strict=True),(kind,str(p),want); rows[kind]={"path":str(p),"bytes":p.stat().st_size,"sha256":hashlib.sha256(p.read_bytes()).hexdigest()}\nprint(json.dumps(rows))')
+            data['providers'] = json.loads((output / (profile + '-provider-identity.stdout.log')).read_text())
+            for binary in list(BINARIES)[:2]:
+                mode = 'debug' if '/debug/' in binary else 'release'
+                name = profile + '-' + mode + '-gemma'
+                code = run(name, prefix + [binary, *TESTS, '--nocapture', '--test-threads=1'], 180, expected=None)
+                log = (output / (name + '.stdout.log')).read_text(encoding='utf-8')
+                summaries = re.findall(r'test result: (ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored; (\d+) measured; (\d+) filtered out;', log)
+                assert len(summaries) == 1 and sum(map(int, summaries[0][1:3])) == 3 and int(summaries[0][3]) == 0, (name, summaries)
+                observed_names = re.findall(r'^test ([A-Za-z0-9_:]+) \.\.\.', log, re.MULTILINE)
+                assert sorted(observed_names) == sorted(TESTS), (name, observed_names)
+                assert int(summaries[0][4]) == 0 and int(summaries[0][5]) == 6
+                assert code in (0, 101), (name, code)
+                data['rust_tests'].append({'mode': mode, 'exit_code': code, 'summary': summaries[0]})
+            for name, sub, captures in [('gemma2-f32', 'tiny-inputs-v2', 'native-gnu-v2'), ('gemma2-padding-3', 'padding-inputs', 'padding-native-gnu')]:
+                reference = Path(r'C:\Users\adyba\rust-llama-reference\continue-20261114-evening\gemma-runtime') / captures / (name + '.json')
+                dest = output / (profile + '-' + name + '.json')
+                run(profile + '-' + name, prefix + [GNU_ORIGINAL + '/native-build-gnu/gemma-inference-oracle', GNU_ORIGINAL + '/' + sub + '/' + name + '.gguf', GNU_ORIGINAL + '/' + captures + '/' + name + '.request.json', guest_output + '/' + dest.name], 90)
+                data['original_models'][name] = {'capture': identity(dest), 'against_frozen': compare_numbers(json.loads(reference.read_text(), parse_int=Decimal, parse_float=Decimal), json.loads(dest.read_text(), parse_int=Decimal, parse_float=Decimal))}
+            assert report['generated_before'] == {str(p.relative_to(output)): identity(p) for p in generated}
+        base = (output / 'old-values.u32le.bin').read_bytes()
+        report['probe_comparisons'] = {}
+        for profile in ['new', 'new-legacy-tanh']:
+            raw = (output / (profile + '-values.u32le.bin')).read_bytes()
+            counts = [0, 0, 0]
+            examples = []
+            for i in range(0, len(base), 12):
+                a, b = struct.unpack_from('<III', base, i), struct.unpack_from('<III', raw, i)
+                for col in range(3):
+                    counts[col] += a[col] != b[col]
+                if a[1] != b[1] and len(examples) < 12:
+                    examples.append({'input': a[0], 'old_tanh': a[1], 'actual_tanh': b[1]})
+            assert counts[0] == 0
+            report['probe_comparisons'][profile] = {'input_differences': counts[0], 'tanh_differences': counts[1], 'expm1_differences': counts[2], 'tanh_examples': examples}
+        python('old-binaries-after', pin_code)
+        report['generated_after'] = {str(p.relative_to(output)): identity(p) for p in generated}
+        assert report['generated_before'] == report['generated_after']
+        report['source_after'] = {str(p): {'head': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=p, text=True).strip(), 'status': subprocess.check_output(['git', 'status', '--porcelain'], cwd=p, text=True)} for p in [ROOT, MATH_ROOT]}
+        assert report['source_before'] == report['source_after']
+        for name, pin in contract['files'].items():
+            assert identity(BASE / name) == pin
+        report['status'] = 'observed'
+    except BaseException as error:
+        report['error'] = repr(error)
+        report['traceback'] = traceback.format_exc()
+    finally:
+        write_json(output / 'report.json', report)
+        print(json.dumps({'status': report['status'], 'error': report.get('error'), 'report': str(output / 'report.json'), **identity(output / 'report.json')}), flush=True)
+    return 0 if report['status'] == 'observed' else 1
+
+if __name__ == '__main__':
+    raise SystemExit(main())

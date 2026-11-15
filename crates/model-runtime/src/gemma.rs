@@ -558,7 +558,7 @@ impl GemmaModel {
         if let Some(g2) = &c.second_generation {
             let inverse_cap = g2.final_soft_cap.recip();
             for x in &mut logits {
-                *x = (*x * inverse_cap).tanh() * g2.final_soft_cap;
+                *x = llama_quant::cpu_math::tanh_f32(*x * inverse_cap) * g2.final_soft_cap;
             }
         }
         math::finite(&logits, "Gemma logits")?;
@@ -665,7 +665,8 @@ fn gemma_attention(
                 .map(|(a, b)| f64::from(a * b))
                 .sum::<f64>() as f32;
             let value = if let Some(g2) = &config.second_generation {
-                (dot * g2.attention_soft_cap.recip()).tanh() * g2.attention_soft_cap
+                llama_quant::cpu_math::tanh_f32(dot * g2.attention_soft_cap.recip())
+                    * g2.attention_soft_cap
             } else {
                 dot
             };

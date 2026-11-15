@@ -15,6 +15,7 @@
 
 pub mod cpu_math;
 pub mod flash_attention;
+mod gnu_math;
 pub use llama_cpu_threadpool as threadpool;
 
 mod activation;

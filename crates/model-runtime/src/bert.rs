@@ -220,7 +220,7 @@ impl BertModel {
             pooled = matrix.multiply(&pooled)?;
             math::bias(&mut pooled, &self.classifier.dense_bias);
             for value in &mut pooled {
-                *value = value.tanh();
+                *value = llama_quant::cpu_math::tanh_f32(*value);
             }
         }
         if let Some(matrix) = &self.classifier.output {

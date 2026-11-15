@@ -1,0 +1,463 @@
+"""Publish only byte-bound successful GNU math qualification evidence and docs.
+
+No model, compiler, original caller or reference library is executed here.
+"""
+from pathlib import Path
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import types
+
+sys.dont_write_bytecode = True
+BASE = Path(r'C:\Users\adyba\rust-llama-reference\gnu-math-20261115')
+ROOT = Path(r'C:\Users\adyba\rust-llama-worktrees\gnu-math-20261115')
+HEAD = '74cc3335747f5780daa9b4fa9134422e2131a572'
+BRANCH = 'work/gnu-math-20261115'
+CONTROLLER_SHA = 'b184d634e612aa7444ac9cc304f895d6886ff03670a95170ea465ef44a2ce35f'
+PLATFORM_SHA = 'acf7abcd99753fd76b3245b1832a99fc5475f626245130de1bc7389c8170a135'
+IMPORT_SHA = '10727ec2908e41e0e8a0d528737a6be399cf866065773c22c83b44f43f6e8763'
+EVIDENCE = ROOT / 'evidence/2026-11-15/gnu-math'
+DOCUMENT = ROOT / 'docs/GNU_MATH_PROFILE.md'
+VALIDATION = ROOT / 'docs/gnu-math-validation.json'
+GIT = Path('C:/Program Files/Git/cmd/git.EXE')
+GIT_SHA = '3cbd024d9d11ef08bd6a0cb5a973613c50825b4952bc6006f3f4222f436091e5'
+
+def need(value, message):
+    if not value:
+        raise ValueError(message)
+
+def no_links(path):
+    need(path.is_absolute(), 'absolute path required')
+    for item in (path, *path.parents):
+        need(not item.is_symlink() and not item.is_junction(), 'linked path rejected: ' + str(item))
+
+def identity(path):
+    no_links(path)
+    need(path.is_file(), 'regular file required: ' + str(path))
+    h, size = hashlib.sha256(), 0
+    with path.open('rb') as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b''):
+            h.update(block)
+            size += len(block)
+    return {'bytes': size, 'sha256': h.hexdigest()}
+
+def pin(value):
+    return {key: value[key] for key in ('bytes', 'sha256')}
+
+def check(path, wanted):
+    actual = identity(path)
+    need(actual == pin(wanted), 'bound file changed: ' + str(path))
+    return actual
+
+def read(path, wanted=None):
+    before = identity(path)
+    if wanted is not None:
+        need(before == pin(wanted), 'bound input changed')
+    need(before['bytes'] <= 16 * 1024 ** 2, 'bounded evidence input required')
+    raw = path.read_bytes()
+    need({'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()} == before, 'input changed while reading')
+    return raw
+
+def module(path, name, digest):
+    raw = read(path)
+    need(hashlib.sha256(raw).hexdigest() == digest, 'pinned source helper changed')
+    result = types.ModuleType(name)
+    result.__file__ = str(path)
+    sys.modules[name] = result
+    exec(compile(raw, str(path), 'exec', dont_inherit=True), result.__dict__)
+    return result
+
+def json_bytes(document):
+    return (json.dumps(document, indent=2, sort_keys=True) + '\n').encode()
+
+def write_new(path, raw):
+    no_links(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    no_links(path)
+    with path.open('xb') as stream:
+        stream.write(raw)
+    wanted = {'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()}
+    check(path, wanted)
+    return wanted
+
+def inventory(folder):
+    no_links(folder)
+    result = {}
+    for current, folders, names in os.walk(folder, followlinks=False):
+        for name in folders:
+            no_links(Path(current) / name)
+        for name in names:
+            path = Path(current) / name
+            result[path.relative_to(folder).as_posix()] = identity(path)
+    return result
+
+def git(*args):
+    need(identity(GIT)['sha256'] == GIT_SHA, 'pinned Git changed')
+    return subprocess.check_output([str(GIT), '--no-optional-locks', '-C', str(ROOT), *args],
+                                   stderr=subprocess.PIPE, timeout=120)
+
+def checkout(expected_status):
+    need(git('rev-parse', 'HEAD').decode().strip() == HEAD and
+         git('branch', '--show-current').decode().strip() == BRANCH, 'source revision changed')
+    need(not git('ls-files', '-u'), 'unmerged source index')
+    actual = git('status', '--porcelain=v1', '-z', '--untracked-files=all')
+    need({'bytes': len(actual), 'sha256': hashlib.sha256(actual).hexdigest()} == expected_status, 'qualified working tree status changed')
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--tag', required=True)
+    ap.add_argument('--report-sha256', required=True)
+    args = ap.parse_args()
+    need(os.name == 'nt' and not sys.flags.optimize, 'native unoptimized Windows packager required')
+    need(re.fullmatch(r'[a-z0-9][a-z0-9_-]{0,49}', args.tag) and re.fullmatch(r'[a-f0-9]{64}', args.report_sha256), 'safe pinned qualification required')
+    qualified = BASE / args.tag
+    output = BASE / ('package-' + args.tag + '-v2')
+    for path in (BASE, ROOT, qualified, output, EVIDENCE, DOCUMENT, VALIDATION):
+        no_links(path)
+    need(not any(path.exists() for path in (output, EVIDENCE, DOCUMENT, VALIDATION)), 'fresh create-only evidence/document destinations required')
+    output.mkdir()
+    own = identity(Path(__file__).absolute())
+    driver = module(BASE / 'qualify-math-platform-v3.py', 'math_evidence_native', PLATFORM_SHA)
+    controller = module(BASE / 'qualify-math-v3.py', 'math_evidence_controller', CONTROLLER_SHA)
+    importer = module(BASE / 'import-reference-v2.py', 'math_evidence_importer', IMPORT_SHA)
+    helper, common, parser, diagnosis = driver.dependencies()
+    report_path = qualified / 'report.json'
+    report_raw = read(report_path)
+    need(hashlib.sha256(report_raw).hexdigest() == args.report_sha256, 'qualification report changed')
+    report = json.loads(report_raw)
+    need(report['status'] == 'passed' and report['base'] == HEAD and report['branch'] == BRANCH and report['tag'] == args.tag and
+         report['driver']['sha256'] == CONTROLLER_SHA and report['qualified_source_unchanged'] and
+         report['independent_references_unchanged'] and report['source_revision_unchanged'] and report['numeric_expectations_changed'] is False,
+         'complete unchanged-source qualification required')
+    check(BASE / 'qualify-math-v3.py', report['driver'])
+    source = json.loads(read(qualified / 'execution-inputs.json', report['execution_inputs']))
+    binding = json.loads(read(qualified / 'binding.json', report['binding']))
+    need(binding['execution_inputs'] == source and binding['base'] == HEAD, 'bound qualification inputs differ')
+    for path, digest in binding['driver_pins'].items():
+        need(identity(Path(path))['sha256'] == digest, 'bound qualification driver changed')
+    check(BASE / 'fixture-import-v2.json', report['fixture_import'])
+    import_receipt = json.loads(read(BASE / 'fixture-import-v2.json', report['fixture_import']))
+    need(import_receipt['status'] == 'passed' and import_receipt['files'] == report['fixtures'], 'original fixture receipt differs')
+    for name, wanted in import_receipt['files'].items():
+        check(ROOT / 'fixtures/gnu-math' / name, wanted)
+    check(BASE / 'expanded-fixture-import-v1.json', report['expanded_fixture_import'])
+    expanded = json.loads(read(BASE / 'expanded-fixture-import-v1.json', report['expanded_fixture_import']))
+    need(expanded['status'] == 'passed' and expanded['files'] == report['expanded_fixtures'] and
+         report['expanded_fixture_import']['sha256'] == driver.EXPANDED_IMPORT_RECEIPT['sha256'] and
+         expanded['rows'] == {'primary': 262459, 'intermediate': 388118}, 'expanded independent fixture receipt differs')
+    for name, wanted in expanded['files'].items():
+        check(ROOT / 'fixtures/gnu-math-expanded' / name, wanted)
+    need(report['source_transition']['prepared'] == controller.SOURCE_V3 and
+         report['source_transition']['baseline'] == {name: expanded['source_after']['changed_files'][name] for name in importer.SOURCE_PINS}
+         and report['inert_provenance_whitespace'] == controller.INERT_WHITESPACE,
+         'reviewed arithmetic/provenance transition differs')
+    source_before = driver.verify_source(ROOT, source)
+    original_before = driver.original_files(diagnosis, 'msvc')
+    checkout(report['accepted_source']['status'])
+    patch = git('diff', '--binary', '--full-index', 'HEAD')
+    need({'bytes': len(patch), 'sha256': hashlib.sha256(patch).hexdigest()} == report['accepted_source']['patch'], 'qualified source patch changed')
+    wanted_paths = set(importer.SOURCE_PINS) | {'fixtures/gnu-math/' + name for name in import_receipt['files']} | {'fixtures/gnu-math-expanded/' + name for name in expanded['files']}
+    need(set(report['accepted_source']['owned_paths']) == wanted_paths and len(wanted_paths) == 36, 'qualified component source scope differs')
+    expected_qualification = {
+        'report.json': {'bytes': len(report_raw), 'sha256': args.report_sha256},
+        'execution-inputs.json': pin(report['execution_inputs']),
+        'binding.json': pin(report['binding']),
+    }
+    before_format_raw = read(qualified / 'before-format-inputs.json')
+    before_format = json.loads(before_format_raw)
+    need(before_format == {**source, **report['format']['before']}, 'pre-format source snapshot differs')
+    expected_qualification['before-format-inputs.json'] = {'bytes': len(before_format_raw), 'sha256': hashlib.sha256(before_format_raw).hexdigest()}
+    for step in report['steps']:
+        need(step['status'] == 'passed' and step['exit_code'] == 0 and step['cleanup_ok'] is True and not step['timed_out'], 'controller stage incomplete')
+        for item in step['logs'].values():
+            path = Path(item['path'])
+            need(path.is_relative_to(qualified), 'controller log escaped qualification')
+            expected_qualification[path.relative_to(qualified).as_posix()] = check(path, item)
+        name = step['name'] + '-completion.json'
+        expected_qualification[name] = check(qualified / name, step['completion'])
+    profiles = {}
+    for profile in ('msvc', 'gnu'):
+        wanted = report['profiles'][profile]
+        native_path = qualified / profile / 'report.json'
+        native = json.loads(read(native_path, wanted['report']))
+        expected_qualification[profile + '/report.json'] = pin(wanted['report'])
+        need(native['status'] == 'passed' and native['driver']['sha256'] == PLATFORM_SHA and native['binding_sha256'] == report['binding']['sha256']
+             and native['source_unchanged'] and native['originals_unchanged'] and native['test_binaries_unchanged']
+             and native['no_preload_or_shim'] and native['ignored_declarations'] == driver.verify_ignored(ROOT, source), 'native qualification differs')
+        logs = {}
+        for step in native['steps']:
+            need(step['status'] == 'passed' and step['exit_code'] == 0 and step['cleanup_ok'] is True and not step['timed_out']
+                 and step['name'] not in logs, 'native stage failed or duplicated')
+            pair = []
+            for kind in ('stdout', 'stderr'):
+                path = controller.windows(step[kind]['path'])
+                need(path.is_relative_to(qualified / profile / 'stages'), 'native log escaped qualification')
+                pair.append(read(path, step[kind]).decode('utf8'))
+                expected_qualification[path.relative_to(qualified).as_posix()] = pin(step[kind])
+            logs[step['name']] = pair
+        passed = 0
+        ordinary = {}
+        for mode in ('debug', 'release'):
+            configured = driver.specs(profile, mode)
+            captures = {'native': {}, 'glibc243': {}}
+            for name, spec in configured.items():
+                key = mode + '/' + name
+                census = driver.census(parser, logs[mode + '-all-list-' + name][0], logs[mode + '-ignored-list-' + name][0],
+                                       logs[mode + '-selected-list-' + name][0], spec)
+                need(census == native['compiled_test_census'][key], 'complete compiled census changed')
+                if profile == 'msvc':
+                    check(Path(native['test_binaries'][key]['path']), native['test_binaries'][key])
+                for provider in ('native', 'glibc243') if profile == 'gnu' else ('native',):
+                    stage_name = mode + '-' + provider + '-test-' + name
+                    pair = logs[stage_name]
+                    stage = next(s for s in native['steps'] if s['name'] == stage_name)
+                    counts = parser.require_census_suite(pair[0], census, pair[1])
+                    need(counts == stage['test_counts'] and stage['test_names'] == census['active_names'], 'exact executed census changed')
+                    passed += counts['passed']
+                    captures[provider][name] = pair
+            for provider in ('native', 'glibc243') if profile == 'gnu' else ('native',):
+                key = mode + '/' + provider
+                need(driver.metrics(parser, captures[provider], profile, mode) == native['metrics'][key] == wanted['metrics'][key], 'independent numerical metrics changed')
+                ordinary[key] = sum(s['test_counts']['passed'] for s in native['steps'] if s.get('provider') == provider and s['name'].startswith(mode + '-'))
+        need(passed == native['passed_tests'] == wanted['passed_tests'], 'aggregate test executions differ')
+        profiles[profile] = {'report': wanted['report'], 'passed_tests': passed, 'counts_by_mode_provider': ordinary,
+                             'metrics': native['metrics'], 'compiled_test_census': native['compiled_test_census'],
+                             'test_binaries': native['test_binaries'], 'toolchain': native['toolchain']}
+    need(sum(p['passed_tests'] for p in profiles.values()) == report['passed_tests'], 'complete qualification count differs')
+    need({name: data['passed_tests'] for name, data in profiles.items()} == {'msvc': 190, 'gnu': 384} and report['passed_tests'] == 574, 'complete expanded test count differs')
+    # A fresh owned GNU process hashes the exact executables and original files.
+    # It does not load a product binary or native reference library.
+    verify_code = r'''import hashlib,json,os,stat,sys
+from pathlib import Path
+def require(value,message):
+ if not value: raise ValueError(message)
+def identity(path):
+ p=Path(path)
+ require(p.is_absolute(),'absolute file required')
+ for part in (p,*p.parents): require(not part.is_symlink(),'linked file rejected')
+ require(stat.S_ISREG(p.lstat().st_mode),'regular file required')
+ h=hashlib.sha256();size=0
+ with p.open('rb') as f:
+  for block in iter(lambda:f.read(1048576),b''): h.update(block);size+=len(block)
+ return {'bytes':size,'sha256':h.hexdigest()}
+require(not sys.flags.optimize and os.environ.get('RUST_LLAMA_ACCEPTANCE_GROUP') and os.getpid()==os.getpgrp(),'owned GNU group required')
+path=Path(sys.argv[1]);raw=path.read_bytes()
+require(hashlib.sha256(raw).hexdigest()==sys.argv[2],'native report changed')
+r=json.loads(raw);require(r['status']=='passed' and r['profile']=='gnu','successful GNU report required')
+files={}
+for item in r['test_binaries'].values(): files[item['path']]={k:item[k] for k in ('bytes','sha256')}
+for name,pin in {**r['toolchain'],**r['original_after']}.items():
+ require(name not in files or files[name]==pin,'conflicting file identity');files[name]=pin
+for name,pin in files.items(): require(identity(name)==pin,'bound GNU artifact changed: '+name)
+require(path.read_bytes()==raw,'native report changed during verification')
+print(json.dumps({'status':'passed','report_sha256':sys.argv[2],'files':files}),flush=True)
+'''
+    artifact_output = output / 'artifact-check'
+    artifact_output.mkdir()
+    native_report = qualified / 'gnu' / 'report.json'
+    native_digest = report['profiles']['gnu']['report']['sha256']
+    record = helper.run_owned('verify-gnu-artifacts', ['/usr/bin/python3', '-B', '-c', verify_code,
+        controller.linux(native_report), native_digest], ROOT, artifact_output, 600,
+        guest={'controller': controller.linux(driver.INTEGRATION / 'launch-final-matrix-v1.py'),
+               'cwd': controller.linux(ROOT), 'output': controller.linux(artifact_output)})
+    need(record['status'] == 'passed' and record['exit_code'] == 0 and record['cleanup_ok'] is True and
+         not record['timed_out'], 'fresh GNU artifact verification failed')
+    fresh_raw = read(artifact_output / 'verify-gnu-artifacts.stdout.log')
+    fresh = json.loads(fresh_raw)
+    native = json.loads(read(native_report, report['profiles']['gnu']['report']))
+    expected_files = {item['path']: pin(item) for item in native['test_binaries'].values()}
+    expected_files.update(native['toolchain'])
+    expected_files.update(native['original_after'])
+    need(fresh == {'status': 'passed', 'report_sha256': native_digest, 'files': expected_files},
+         'fresh GNU executable/original binding differs')
+    artifact_files = inventory(artifact_output)
+    need(artifact_files['verify-gnu-artifacts.stdout.log'] == {'bytes': len(fresh_raw), 'sha256': hashlib.sha256(fresh_raw).hexdigest()},
+         'fresh GNU verification observation changed')
+    before = inventory(qualified)
+    need(all(before.get(name) == wanted for name, wanted in expected_qualification.items()), 'qualification snapshot differs from pinned reports/logs')
+    need(all(Path(name).suffix in ('.json', '.log') for name in before), 'unexpected executable or auxiliary qualification artifact')
+    need(sum(p['bytes'] for p in before.values()) < 128 * 1024 ** 2, 'bounded qualification evidence required')
+    histories = {}
+    prior_source = {name: wanted for name, wanted in source.items() if not name.startswith('fixtures/gnu-math-expanded/')}
+    prior_source.update(report['source_transition']['baseline'])
+    for tag, error in [('qualification-v1', "ValueError('owned stage failed: qualify-gnu')"),
+                       ('qualification-v2', "ValueError('owned stage failed: strict-whitespace')")]:
+        folder = BASE / tag
+        historical_pin = driver.HISTORY_PINS[tag + '/report.json']
+        historical = json.loads(read(folder / 'report.json', historical_pin))
+        need(historical['status'] == 'failed' and historical['error'] == error and
+             historical['base'] == HEAD and historical['branch'] == BRANCH, 'preserved failed qualification differs')
+        need(all(step['cleanup_ok'] and not step['timed_out'] for step in historical['steps']), 'preserved controller cleanup incomplete')
+        for step in historical['steps']:
+            for item in step['logs'].values():
+                path = Path(item['path'])
+                need(path.is_relative_to(folder), 'historical controller log escaped')
+                check(path, item)
+            check(folder / (step['name'] + '-completion.json'), step['completion'])
+        before_raw = read(folder / 'before-format-inputs.json')
+        if tag == 'qualification-v1':
+            historical_source = json.loads(read(folder / 'execution-inputs.json', historical['execution_inputs']))
+            historical_binding = json.loads(read(folder / 'binding.json', historical['binding']))
+            need(historical_source == prior_source == historical_binding['execution_inputs'], 'failed v1 exact source reconstruction differs')
+            need(json.loads(before_raw) == {**historical_source, **historical['format']['before']}, 'failed v1 original pre-format snapshot differs')
+            for profile, expected_status in [('msvc', 'passed'), ('gnu', 'failed')]:
+                native = json.loads(read(folder / profile / 'report.json', driver.HISTORY_PINS[tag + '/' + profile + '/report.json']))
+                need(native['status'] == expected_status and native['profile'] == profile and
+                     native['binding_sha256'] == historical['binding']['sha256'], 'preserved native failure classification differs')
+                for step in native['steps']:
+                    need(step['cleanup_ok'] is True and not step['timed_out'], 'preserved native ownership incomplete')
+                    for kind in ('stdout', 'stderr'):
+                        path = controller.windows(step[kind]['path'])
+                        need(path.is_relative_to(folder / profile), 'historical native log escaped')
+                        check(path, step[kind])
+            need(historical['profiles']['msvc']['passed_tests'] == 178, 'first MSVC complete count changed')
+        else:
+            need(not historical['profiles'] and len(historical['steps']) == 11 and
+                 historical['steps'][-1]['name'] == 'strict-whitespace' and historical['steps'][-1]['exit_code'] == 2,
+                 'preparation-only provenance whitespace history differs')
+            need(json.loads(before_raw) == {**source, **historical['format']['before']}, 'failed v2 pre-format snapshot differs')
+        files = inventory(folder)
+        need(all(Path(name).suffix in ('.json', '.log') for name in files) and
+             sum(p['bytes'] for p in files.values()) < 128 * 1024 ** 2, 'bounded data-only failure evidence required')
+        histories[tag] = {'folder': folder, 'all_files': files, 'copied_files': files, 'status': 'failed', 'report': historical_pin}
+    original_folder = BASE / 'expanded-original-v1'
+    original_pin = expanded['original_report']
+    original = json.loads(read(original_folder / 'report.json', original_pin))
+    need(original['status'] == 'passed' and not original['product_execution'] and not original['expectations_modified'] and
+         original['source_before'] == original['source_after'] and original['providers_before'] == original['providers_after'],
+         'independent expanded capture history differs')
+    original_files = inventory(original_folder)
+    for name, wanted in original['preserved_inputs'].items():
+        path = Path(name)
+        if path.is_relative_to(original_folder):
+            need(original_files[path.relative_to(original_folder).as_posix()] == wanted, 'expanded original member differs')
+    copied_originals = {name: wanted for name, wanted in original_files.items() if Path(name).suffix in ('.json', '.log')}
+    need(copied_originals.get('report.json') == original_pin, 'original report omitted')
+    histories['expanded-original-v1'] = {'folder': original_folder, 'all_files': original_files,
+        'copied_files': copied_originals, 'status': 'passed-original-only', 'report': original_pin}
+    stage = output / 'evidence-stage'
+    stage.mkdir()
+    members = {}
+    for name, wanted in sorted(before.items()):
+        raw = read(qualified / name, wanted)
+        members['qualification/' + name] = write_new(stage / 'qualification' / name, raw)
+    for name, wanted in sorted(artifact_files.items()):
+        members['artifact-check/' + name] = write_new(stage / 'artifact-check' / name, read(artifact_output / name, wanted))
+    for label, history in histories.items():
+        for name, wanted in sorted(history['copied_files'].items()):
+            target = 'history/' + label + '/' + name
+            members[target] = write_new(stage / target, read(history['folder'] / name, wanted))
+    expanded_receipt_raw = read(BASE / 'expanded-fixture-import-v1.json', report['expanded_fixture_import'])
+    members['expanded-fixture-import.json'] = write_new(stage / 'expanded-fixture-import.json', expanded_receipt_raw)
+    write_pin = driver.HISTORY_PINS['expanded-source-write-v1.json']
+    members['expanded-source-write-v1.json'] = write_new(stage / 'expanded-source-write-v1.json', read(BASE / 'expanded-source-write-v1.json', write_pin))
+    original_receipt_raw = read(BASE / 'fixture-import-v2.json', report['fixture_import'])
+    members['fixture-import.json'] = write_new(stage / 'fixture-import.json', original_receipt_raw)
+    drivers = {str(path): digest for path, digest in binding['driver_pins'].items()}
+    drivers[str(Path(__file__).absolute())] = own['sha256']
+    drivers.update({str(BASE / path): wanted['sha256'] for path, wanted in driver.HISTORY_PINS.items() if path.endswith('.py')})
+    for number, (name, digest) in enumerate(sorted(drivers.items())):
+        path = Path(name)
+        raw = read(path)
+        need(hashlib.sha256(raw).hexdigest() == digest, 'executed driver source changed')
+        target = 'drivers/' + str(number).zfill(2) + '-' + path.name + '.txt'
+        members[target] = write_new(stage / target, raw)
+    readme = ('# Frozen GNU math qualification\n\n'
+              'The successful, source-bound qualification uses unchanged independently captured expected bytes.\n'
+              'Every compiled ordinary active test in the selected targets ran once per declared build/provider.\n'
+              'The two separately declared trained BERT tests ran in release with their existing tolerance.\n'
+              'Failed v1 provider diagnosis and v2 provenance-whitespace preparation remain classified as failed history.\n'
+              'Both original scalar corpora and licensed provenance remain byte-identical in their fixture directories.\n'
+              'GNU binaries were repeated through the pinned private glibc 2.43 loader without a preload shim.\n'
+              'The manifest binds every member except itself; docs/gnu-math-validation.json pins the manifest.\n'
+              'Driver .py.txt files are inert provenance. Native executables and libraries remain external.\n'
+              'This component does not close the project-wide port acceptance gates.\n').encode()
+    members['README.md'] = write_new(stage / 'README.md', readme)
+    manifest = {'schema': 1, 'kind': 'gnu-math-qualification-evidence', 'qualification': {'bytes': len(report_raw), 'sha256': args.report_sha256},
+                'base': HEAD, 'files': members, 'member_count': len(members), 'member_bytes': sum(p['bytes'] for p in members.values())}
+    manifest_pin = write_new(stage / 'manifest.json', json_bytes(manifest))
+    validation = {'schema': 1, 'status': 'passed', 'scope': report['scope'], 'qualified_base': HEAD,
+                  'source': report['accepted_source'], 'execution_inputs': report['execution_inputs'],
+                  'qualification': {'bytes': len(report_raw), 'sha256': args.report_sha256}, 'profiles': profiles,
+                  'original_capture': {'rows': 165496, 'raw_bytes': 1985952, 'sha256': 'c086516f45047cae12e18e48108a4ae1231bd63e492d2198d327c76d94f7142c'},
+                  'expanded_original_capture': {'primary_rows': 262459, 'intermediate_rows': 388118, 'record_bytes': 32,
+                      'report': expanded['original_report'], 'fixture_import': report['expanded_fixture_import']},
+                  'retained_history': {label: {'status': h['status'], 'report': h['report']} for label, h in histories.items()},
+                  'inert_provenance_whitespace': report['inert_provenance_whitespace'],
+                  'private_runtime': driver.RUNTIME, 'evidence_manifest': {'path': EVIDENCE.relative_to(ROOT).as_posix() + '/manifest.json', **manifest_pin},
+                  'passed_tests': report['passed_tests'], 'product_or_reference_executions_during_packaging': 0,
+                  'numeric_expectations_changed': False, 'whole_port_completion_claimed': False}
+    lines = ['# Frozen GNU scalar math profile', '',
+             'The original GNU numerical profile was measured with glibc 2.35. Newer glibc changed `tanhf` and caused three existing Gemma tests to differ by one or two ULPs. An independent experiment with unchanged old Rust and original C++ binaries reproduced those failures under private glibc 2.43; the experiment and original captures are preserved in `fixtures/gnu-math`.', '',
+             'The maintained Rust arithmetic reproduces the frozen tanh, error-function and log1p calculations, with private expm1 and exponential helpers. GNU tensor GELU_ERF/GEGLU_ERF and softplus now use the preserved profile. Seven existing Gemma, BERT, model-runtime GELU and tensor TANH/GELU calls share the tanh selector. The surrounding operations and existing reference expectations are unchanged; other platforms retain their previous selections.', '',
+             '## Numerical contract', '',
+             'The contract assumes nearest-even rounding and gradual underflow. Signed zeros, subnormals, infinities and quieted NaN sign/payloads are represented in the independent corpus. The helper uses safe Rust and explicit unsigned exponent-bit arithmetic. It does not promise errno or floating exception flags, exhaustive coverage of all 2^32 inputs, or a frozen implementation of every other libm function.', '',
+             'The Sun Microsystems permission notice covers the translated tanh/expm1/erf/log1p source. The private exponential follows MIT Arm optimized-routines v21.02 at commit 6798b507248ad22a289d40668848fc49b2ca5c29, with all 32 table words and five fused operation sites verified against the captured GNU dispatch. Explicit Rust `mul_add` preserves one binary64 rounding at each fused site; squaring, scaling and F32 narrowing remain separate. Both complete license notices and the exact source text are retained. The reference source/probe/controller files are inert provenance; no separately compiled or loaded reference math code or preload shim is required by the product.', '',
+             '## Observed qualification', '',
+             '| Native profile | Build and runtime | Selected tests passed |', '|---|---|---:|']
+    for profile, data in profiles.items():
+        for mode, count in data['counts_by_mode_provider'].items():
+            lines.append('| ' + profile + ' | ' + mode + ' | ' + str(count) + ' |')
+    lines.extend(['', 'Every declared primitive run matches 165,496 unchanged tanh and 165,496 unchanged private expm1 outputs, plus all six selected output columns across 650,577 expanded original records: erf, exp, log1p, log1p(exp), softplus and scaled erf. The scaled argument is also checked directly. All seven ordinary Gemma tests ran in debug and release with bit-exact numeric comparisons. The same GNU executables also ran through the pinned glibc 2.43 loader, with actual library resolution captured and no preload shim.', '',
+                  'Shared quant, model-runtime and tensor reference/extended/row-policy/vision-loss tests and strict Clippy passed on both native profiles. The separately declared two pretrained Gemma tests were not counted. Both little-endian and big-endian trained BERT tests executed in release using the existing independent corpus and existing numerical tolerance; that result is distinct from bit-exact primitive and Gemma coverage.', '',
+                  'The complete compiled all/ignored/selected test censuses, ordered executions, metrics, source snapshots, binary hashes and ownership/cleanup receipts are in `evidence/2026-11-15/gnu-math`. `docs/gnu-math-validation.json` binds this scope to the full source patch and evidence manifest. All original captures and the prior GNU 74cc executables were retained unchanged.', '',
+                  'The first qualification exposed additional provider changes in error-function and log1p paths; it remains preserved as a failure. A separate original-only capture froze 262,459 primary and 388,118 intermediate records before the expanded Rust implementation. It measured no exponential changes and attributed all 2,456 primary softplus differences to log1p. The successful rerun retains every existing tensor row expectation. A second preparation run stopped only on whitespace in two exact inert original files; those files remain unchanged and are explicitly identity-bound outside whitespace lint, while every maintained source retains strict checks.', '',
+                  'This closes the measured tanh/error-function/softplus GNU portability defects for the qualified scope. It does not establish whole-port completion, exhaustive F32 coverage or portability of unrelated libm functions.', ''])
+    document_raw = '\n'.join(lines).encode()
+    validation_raw = json_bytes(validation)
+    for path in (EVIDENCE, DOCUMENT, VALIDATION):
+        no_links(path)
+        need(not path.exists(), 'publication target appeared')
+    need(inventory(qualified) == before, 'qualification evidence changed while packaging')
+    need(all(inventory(h['folder']) == h['all_files'] for h in histories.values()), 'retained history changed while packaging')
+    need(inventory(stage) == {**members, 'manifest.json': manifest_pin}, 'staged evidence inventory changed')
+    need(driver.verify_source(ROOT, source) == source_before and driver.original_files(diagnosis, 'msvc') == original_before, 'qualified source/originals changed')
+    checkout(report['accepted_source']['status'])
+    check(Path(__file__).absolute(), own)
+    no_links(stage)
+    no_links(EVIDENCE)
+    need(inventory(stage) == {**members, 'manifest.json': manifest_pin}, 'staged evidence changed at publication')
+    EVIDENCE.parent.mkdir(parents=True, exist_ok=True)
+    no_links(EVIDENCE)
+    stage.rename(EVIDENCE)
+    no_links(EVIDENCE)
+    need(inventory(EVIDENCE) == {**members, 'manifest.json': manifest_pin}, 'published evidence differs')
+    document_pin = write_new(DOCUMENT, document_raw)
+    validation_pin = write_new(VALIDATION, validation_raw)
+    need(driver.verify_source(ROOT, source) == source_before and driver.original_files(diagnosis, 'msvc') == original_before,
+         'source or original inputs changed at publication')
+    need(inventory(EVIDENCE) == {**members, 'manifest.json': manifest_pin}, 'final published evidence inventory differs')
+    check(DOCUMENT, document_pin)
+    check(VALIDATION, validation_pin)
+    need(inventory(qualified) == before and inventory(artifact_output) == artifact_files, 'qualification/artifact evidence changed at publication')
+    need(all(inventory(h['folder']) == h['all_files'] for h in histories.values()), 'retained history changed at publication')
+    check(Path(__file__).absolute(), own)
+    for path, digest in drivers.items():
+        need(identity(Path(path))['sha256'] == digest, 'helper changed at final publication')
+    need(git('rev-parse', 'HEAD').decode().strip() == HEAD and git('branch', '--show-current').decode().strip() == BRANCH,
+         'source revision changed at publication')
+    need(not git('ls-files', '-u') and not git('diff', '--name-only', '-z'), 'unmerged or unstaged source changed at publication')
+    changed = set(filter(None, git('diff', '--cached', '--name-only', 'HEAD', '-z').decode().split('\0')))
+    need(changed == wanted_paths, 'qualified index scope changed at publication')
+    need(git('diff', '--cached', '--binary', '--full-index', 'HEAD', '--', *sorted(wanted_paths)) == patch,
+         'qualified index patch changed at publication')
+    untracked = set(filter(None, git('ls-files', '--others', '--exclude-standard', '-z').decode().split('\0')))
+    expected_new = {EVIDENCE.relative_to(ROOT).as_posix() + '/' + name for name in {*members, 'manifest.json'}}
+    expected_new |= {DOCUMENT.relative_to(ROOT).as_posix(), VALIDATION.relative_to(ROOT).as_posix()}
+    need(untracked == expected_new, 'unowned or missing publication paths')
+    result = {'schema': 1, 'status': 'passed', 'driver': own, 'base': HEAD, 'qualification_sha256': args.report_sha256,
+              'evidence': str(EVIDENCE), 'manifest': manifest_pin, 'files': {**members, 'manifest.json': manifest_pin},
+              'document': document_pin, 'validation': validation_pin, 'source_patch': report['accepted_source']['patch'],
+              'passed_tests': report['passed_tests'], 'product_or_reference_executions': 0}
+    write_new(output / 'report.json', json_bytes(result))
+    print(json.dumps({'status': 'passed', 'evidence_files': len(members) + 1, 'passed_tests': report['passed_tests'],
+                      'report': identity(output / 'report.json')}), flush=True)
+    return 0
+
+if __name__ == '__main__':
+    raise SystemExit(main())
