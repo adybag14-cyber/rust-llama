@@ -27,7 +27,7 @@ Usage: llama-tokenize -m MODEL (-p PROMPT | -f FILE | --stdin) [options]\n\n\
       --no-parse-special  Treat control token text literally\n\
   -e, --escape          Process escapes (default)\n\
       --no-escape       Preserve backslash sequences\n\
-      --log-disable     Suppress diagnostic errors\n\
+      --log-disable     Suppress runtime errors\n\
   -h, --help            Show this help\n\n\
 Input is bounded to 4 MiB; models use the checked GGUF parser limits.\n\
 LLAMA_ARG_MODEL supplies a default model; -m overrides it.\n";

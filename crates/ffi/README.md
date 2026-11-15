@@ -2,8 +2,9 @@
 
 This crate builds a cdylib, staticlib and rlib. The Windows DLL is
 `target/release/llama_ffi.dll`; the import library is `llama_ffi.dll.lib`.
-It executes the Rust GGUF loader, all nine frozen vocabulary family identifiers, CPU samplers, dense CPU Llama decoding and complete-batch BERT encoding from
-this workspace. No original llama/ggml library is linked or loaded by the product.
+It executes the Rust GGUF loader, all nine frozen vocabulary family identifiers,
+CPU samplers, dense CPU Llama/Gemma-1 decoding and complete-batch BERT encoding
+from this workspace. No original llama/ggml library is linked or loaded by the product.
 
 **This is an operational subset, not full llama.cpp ABI compatibility.**
 `COVERAGE.md` enumerates the exact frozen exports implemented and still absent.
@@ -107,6 +108,11 @@ for execution; getters retain the requested settings. THREADPOOL.md records the
 native scheduling, attachment lifetime, exact MSVC/GNU fixtures, default affinity
 and priority admission, and explicit OpenMP boundary. Throughput remains a
 separate validation requirement.
+
+`llama_numa_init` initializes the frozen process-global NUMA policy before
+model execution. [NUMA.md](NUMA.md) describes GNU topology discovery and
+graph-time affinity, caller cleanup, the Windows no-op contract, and the
+remaining mapped-loading and physical multi-node acceptance boundaries.
 
 Separate and unified caches retain independent F32/F16 key/value storage.
 Half storage preserves raw u16 payloads through copies and state/session I/O,

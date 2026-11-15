@@ -1,0 +1,43 @@
+import pathlib,subprocess,os,json,time,hashlib,sys
+sys.stdout.reconfigure(encoding='utf8',errors='backslashreplace')
+root=pathlib.Path(r'C:\Users\adyba\rust-llama-worktrees\integration-night-20261114')
+base=pathlib.Path(r'C:\Users\adyba\rust-llama-reference\continue-night-20261114\integration')
+out=base/'audit-review-v3';out.mkdir(exist_ok=False)
+env=os.environ.copy();env.update(CARGO_TARGET_DIR=str(root/'target-tokenize'),CARGO_BUILD_JOBS='1',RUST_TEST_THREADS='1')
+cargo=r'C:\Users\adyba\.cargo\bin\cargo.exe'
+fmt=subprocess.run([cargo,'fmt','--all'],cwd=root,env=env,capture_output=True,timeout=120)
+(out/'format-apply.stdout.log').write_bytes(fmt.stdout);(out/'format-apply.stderr.log').write_bytes(fmt.stderr)
+assert fmt.returncode==0,fmt.stderr.decode(errors='replace')
+head=subprocess.run(['git','rev-parse','HEAD'],cwd=root,capture_output=True,text=True,check=True).stdout.strip()
+paths=subprocess.run(['git','ls-files','-z'],cwd=root,capture_output=True,check=True).stdout.decode('utf8').split('\0')
+selected=sorted(p for p in paths if p and (p.endswith('.rs') or p.endswith('Cargo.toml') or p in ['Cargo.lock','rust-toolchain.toml','.cargo/config.toml']))
+manifest={p:hashlib.sha256((root/p).read_bytes()).hexdigest() for p in selected}
+(out/'execution-inputs.json').write_text(json.dumps(manifest,indent=2,sort_keys=True)+'\n',encoding='utf8',newline='\n')
+(out/'git-status-before.txt').write_bytes(subprocess.run(['git','status','--short'],cwd=root,capture_output=True,check=True).stdout)
+steps=[]
+commands=[
+('format',['fmt','--all','--','--check']),
+('package-units',['test','-p','llama-conformance','--lib','--offline','--locked','--','--nocapture']),
+('clippy',['clippy','-p','llama-conformance','--all-targets','--offline','--locked','--','-D','warnings']),
+('xtask-release',['build','--release','-p','xtask','--offline','--locked']),
+]
+for name,args in commands:
+ started=time.monotonic()
+ p=subprocess.run([cargo,*args],cwd=root,env=env,capture_output=True,timeout=900)
+ (out/(name+'.stdout.log')).write_bytes(p.stdout);(out/(name+'.stderr.log')).write_bytes(p.stderr)
+ record={'name':name,'argv':[cargo,*args],'exit_code':p.returncode,'seconds':round(time.monotonic()-started,3)}
+ steps.append(record);(out/'steps.json').write_text(json.dumps(steps,indent=2)+'\n')
+ print(json.dumps(record),flush=True)
+ if p.returncode:print(p.stderr.decode(errors='replace')[-6000:],flush=True);raise SystemExit(p.returncode)
+for command in ['audit','fixtures']:
+ started=time.monotonic();argv=[str(root/'target-tokenize'/'release'/'xtask.exe'),command]
+ p=subprocess.run(argv,cwd=root,env=env,capture_output=True,timeout=900)
+ (out/(command+'.stdout.log')).write_bytes(p.stdout);(out/(command+'.stderr.log')).write_bytes(p.stderr)
+ record={'name':command,'argv':argv,'exit_code':p.returncode,'seconds':round(time.monotonic()-started,3)}
+ steps.append(record);(out/'steps.json').write_text(json.dumps(steps,indent=2)+'\n')
+ print(json.dumps(record),flush=True);print(p.stdout.decode(errors='replace')[-2500:],flush=True)
+ if p.returncode:print(p.stderr.decode(errors='replace')[-6000:],flush=True);raise SystemExit(p.returncode)
+for p,sha in manifest.items():assert hashlib.sha256((root/p).read_bytes()).hexdigest()==sha,('source changed',p)
+report={'status':'passed','revision':head,'source_files':len(manifest),'source_unchanged':True,'steps':steps,'driver_sha256':hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest(),'scope':'Focused exact-byte evidence and explicit integrity-manifest audit repair, unit/strict lint checks, complete source/dependency audit and fixture integrity. No model or whole-port completion claim.'}
+(out/'report.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf8',newline='\n')
+print(json.dumps(report),flush=True)

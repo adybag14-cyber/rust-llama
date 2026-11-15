@@ -72,6 +72,8 @@ jobs:
         run: cargo run --release --offline --locked -p xtask -- prepare-pretrained-fixture pythia-14m-f16 "${{ runner.temp }}/pythia-14m-original.safetensors" "${{ runner.temp }}/pythia-14m-f16.gguf"
       # Tiny StarCoder is covered by its dedicated conversion/inference job below.
       # StarCoder2 3B remains an external high-memory acceptance requirement.
+      # Pinned MPT 1B native acceptance also uses external model files and an
+      # 8 GiB decoded-weight budget; it is excluded from this hosted cohort.
       - name: Pretrained model comparisons with verified SHA-256 inputs
         env:
           LLAMA_TEST_GPT2_MODEL: ${{ runner.temp }}/gpt2-124m-f16.gguf
@@ -84,7 +86,7 @@ jobs:
           LLAMA_TEST_QWEN3_MODEL: ${{ runner.temp }}/qwen3-0.6b-q8_0.gguf
           LLAMA_TEST_BERT_MODEL: ${{ runner.temp }}/bert-bge-small-f16.gguf
           LLAMA_TEST_BERT_BE_MODEL: ${{ runner.temp }}/bert-bge-small-f16-big-endian.gguf
-        run: cargo test --release --offline --locked -p llama-inference -p llama-server --tests -- --ignored --nocapture --skip official_bloom_560m --skip starcoder --skip pretrained_phi --skip pretrained_gemma --skip cuda_http_ --test-threads=1
+        run: cargo test --release --offline --locked -p llama-inference -p llama-server --tests -- --ignored --nocapture --skip official_bloom_560m --skip starcoder --skip pretrained_phi --skip pretrained_gemma --skip pretrained_titulm_mpt --skip cuda_http_ --test-threads=1
 
       - name: Pretrained native C encoder comparisons
         env:

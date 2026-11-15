@@ -117,6 +117,22 @@ cargo run --release --offline --locked -p rust-llama-cli --bin llama-gguf-hash -
 argument/file lookup behavior, raw Unix paths and explicit resource limits.
 The independent native corpora contain 164 Windows and 157 GNU requests.
 
+## Tokenize local input
+
+The standalone command reads the model vocabulary without loading inference
+weights:
+
+```sh
+cargo run --release --offline --locked -p rust-llama-cli --bin llama-tokenize -- \
+  -m /path/to/model.gguf -p "Hello" --ids --show-count
+```
+
+Use `-f prompt.bin` for a file or `--stdin` for standard input. The command
+supports token IDs, displayed pieces, counts, special-token controls and escape
+processing. The [tokenizer command contract](docs/TOKENIZE_CLI.md) records the
+supported local options, byte handling, Windows console behavior and resource
+limits.
+
 ## Convert a Hugging Face checkpoint
 
 The native Rust converter accepts local dense Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Gemma, Gemma2 and BERT Safetensors checkpoints. Falcon includes the frozen RW class alias; [its conversion contract](docs/FALCON_HF_CONVERSION.md) preserves the measured source configuration and QKV quirks:

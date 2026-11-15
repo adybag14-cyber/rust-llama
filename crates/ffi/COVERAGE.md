@@ -2,10 +2,10 @@
 
 The frozen header declares 255 llama C functions, and the original DLL contains
 those 255 unmangled symbols. Its 39 additional mangled C++ exports are outside
-this public C-header inventory. The Rust library implements **251**, leaves
-**4 unexported**, and adds **4 diagnostic/layout extensions**. This is symbol
+this public C-header inventory. The Rust library implements **252**, leaves
+**3 unexported**, and adds **4 diagnostic/layout extensions**. This is symbol
 coverage; accepted configurations and behavioral limits remain in README.md,
-SAMPLERS.md, STATE.md, EXECUTION.md, SPLITS.md, ENUMS.md, METADATA.md, CHAT.md, BATCH_EXT.md, PERFORMANCE.md, CONTEXT_PERFORMANCE.md, FILE_POINTER.md, ADAPTERS.md, ENCODER.md, BACKEND_SAMPLING.md, MODEL_SAVE.md and THREADPOOL.md.
+SAMPLERS.md, STATE.md, EXECUTION.md, SPLITS.md, ENUMS.md, METADATA.md, CHAT.md, BATCH_EXT.md, PERFORMANCE.md, CONTEXT_PERFORMANCE.md, FILE_POINTER.md, ADAPTERS.md, ENCODER.md, BACKEND_SAMPLING.md, MODEL_SAVE.md, THREADPOOL.md and NUMA.md.
 
 The context-performance and FILE-pointer checkpoint adds seven real exports.
 CONTEXT_PERFORMANCE.md records measured context timing, synchronization/reset
@@ -104,6 +104,14 @@ The native CPU threadpool checkpoint adds real `llama_attach_threadpool` and
 GGML pool parameter/lifecycle helpers are listed separately below. THREADPOOL.md
 records persistent worker ownership, native Windows/GNU scheduling, exact native
 MSVC/GNU context replays and the OpenMP source boundary.
+
+The NUMA checkpoint adds `llama_numa_init` and the separate GGML
+`ggml_numa_init` / `ggml_is_numa` helpers. [NUMA.md](NUMA.md) records GNU
+topology discovery, process-global initialization, graph-time worker/caller
+affinity and cleanup, together with the frozen Windows no-op contract.
+Independent policy fixtures and original-header C clients qualify the documented
+slice. Physical multi-node locality/performance and NUMA-aware mapped loading
+remain open.
 
 ## Implemented frozen exports
 
@@ -237,6 +245,7 @@ MSVC/GNU context replays and the OpenMP source boundary.
 | `llama_n_ubatch` |
 | `llama_n_vocab` |
 | `llama_new_context_with_model` |
+| `llama_numa_init` |
 | `llama_opt_param_filter_all` |
 | `llama_perf_context` |
 | `llama_perf_context_print` |
@@ -361,12 +370,14 @@ MSVC/GNU context replays and the OpenMP source boundary.
 | `llama_vocab_sep` |
 | `llama_vocab_type` |
 
-## Implemented frozen GGML threadpool helpers
+## Implemented frozen GGML CPU helpers
 
-These symbols are outside the 255-function llama C-header inventory.
+These nine symbols are outside the 255-function llama C-header inventory.
 
 | Symbol |
 |---|
+| `ggml_is_numa` |
+| `ggml_numa_init` |
 | `ggml_threadpool_free` |
 | `ggml_threadpool_new` |
 | `ggml_threadpool_params_default` |
@@ -392,7 +403,6 @@ in the original source and unexported by both original native CPU libraries.
 | Symbol |
 |---|
 | `llama_model_init_from_user` |
-| `llama_numa_init` |
 | `llama_opt_epoch` |
 | `llama_opt_init` |
 

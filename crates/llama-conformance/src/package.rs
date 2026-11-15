@@ -20,7 +20,545 @@ pub struct AuditReport {
     pub errors: Vec<String>,
     pub unsafe_mentions: Vec<String>,
 }
+
+// Exact immutable evidence archives. Every regular member was independently
+// checked against its preserved manifest; these contain only captured data and
+// logs. The review receipts live in evidence/2026-11-15/continuation-integration.
+// Unknown compressed paths remain unclassified.
+const REVIEWED_EVIDENCE_ARCHIVES: &[(&str, &str)] = &[
+    (
+        "evidence/2026-11-14/c-threadpool-scheduling/original-msvc-v2.tar.gz",
+        "6be982fff8f6344bd0f70096cc2b40bb38aaab55bda390a52a83b9fc89ac8c5d",
+    ),
+    (
+        "evidence/2026-11-14/c-threadpool-scheduling/original-gnu.tar.gz",
+        "75c4eb7180d8eb3d1f6f494cd796f564d2b3ee0f6687a6ec505372bc42fea929",
+    ),
+    (
+        "evidence/2026-11-14/c-threadpool-scheduling/rust-msvc-debug-v1.tar.gz",
+        "9855f6ffa58a70d537217fb15c90c34b56aef6c96295a6dec06652b85e988d35",
+    ),
+    (
+        "evidence/2026-11-14/c-threadpool-scheduling/rust-gnu-debug-v1.tar.gz",
+        "8e9ecf32e0c03419e52a7b2444330968df20c6479156b397d09fa6ef5ea0860c",
+    ),
+    (
+        "evidence/2026-11-14/c-threadpool-scheduling/msvc-baseline-final.tar.gz",
+        "dfe2c64b331d795d5ca53f86571e48cfdfea8a4c5da956bc44de860050f093c1",
+    ),
+    (
+        "evidence/2026-11-14/c-threadpool-scheduling/gnu-baseline-final.tar.gz",
+        "02978b85425b91a3eed8c2e8b2a29b75816a929eae2686d70dc2f56d186d63e5",
+    ),
+    (
+        "evidence/2026-11-14/c-threadpool-scheduling/msvc-scheduling-final.tar.gz",
+        "43aa1b59ea94fe0dfde9b6310396ee0a37e0c6eb861d23b8c8d3379d6fe389eb",
+    ),
+    (
+        "evidence/2026-11-14/c-threadpool-scheduling/gnu-scheduling-final.tar.gz",
+        "865a69de587e627517d4afd25fcdf5cacec7c4887726b8e051b48eb55914b03a",
+    ),
+    (
+        "evidence/2026-11-14/c-threadpool-scheduling/msvc-stdio-original.tar.gz",
+        "c11ee32f73bf90f3587091343e1da675f465c72f1e6008dce8566eb3944c3c63",
+    ),
+    (
+        "evidence/2026-11-14/c-threadpool-scheduling/gnu-stdio-original.tar.gz",
+        "7fdeec743d7796e574b8a46faa01f474bcbccf2f569cfbf40027a96fd92a5a34",
+    ),
+    (
+        "evidence/2026-11-14/c-threadpool-scheduling/msvc-stdio-final.tar.gz",
+        "208f3cac2ce3ab7eaf52b5aabede2bfac436fc9d34da9a94c633e569b91352b6",
+    ),
+    (
+        "evidence/2026-11-14/c-threadpool-scheduling/gnu-stdio-final.tar.gz",
+        "448386ac9adfb7f9419e3f8c5c5606e5f49e68a5032da10e8fcb6dda8b47b804",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-native-stdio/console-native-after-v3.tar.gz",
+        "fe1f1372ed8965c3cd1b50040b00a4d12d3f0d9a0022b7838571254842a1d368",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-native-stdio/console-native-before-v2.tar.gz",
+        "8ba4fe7c0c46f66237df465f09fc0887383a3f6aab2d6e6275af71f8d72f4df7",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-native-stdio/console-native-original-only-v3.tar.gz",
+        "9115ddcdf7ab8dda06b28702d92da57e938f26bb17ef584dd6b55632aa16f0eb",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-native-stdio/console-native-rust-test-before-v1.tar.gz",
+        "73477d9cdb0776644cf461d6805b796800b5f3795bd3f677462d71ccc7aefbc0",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-native-stdio/console-native-rust-test-before-v2.tar.gz",
+        "07be07eeb9874d019825a4a894eb690b0763ce908d4570c8a1a17352c06d0ef6",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-native-stdio/console-path-review-v1.tar.gz",
+        "cdbb51ffc2462b8be2fe292ae86fdca52dc41617f2af0334778ede2289c098fa",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-native-stdio/native-stdio-gnu-v1.tar.gz",
+        "85913ae70c783c039021560e7c86d9d1489ceaefbea7dbc3152ad20b9d2c70a3",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-native-stdio/native-stdio-msvc-v1.tar.gz",
+        "9bb462cc3e6520239785f345261b0b2e1c4bbacaadaa0c6633ce4d9c792eedf1",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-native-stdio/native-stdio-msvc-v2.tar.gz",
+        "8e7224cb1409ed91576d56a504f0ca3f0c4ab1b47b0fba468a68609170283652",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-native-stdio/native-stdio-msvc-v3.tar.gz",
+        "1e0b9428a6d4c6b51842b23d60107e4fe4769ded0e2cd9d9ad70206eca06f8df",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-native-stdio/native-stdio-msvc-v4.tar.gz",
+        "a783933461bb6c2c10dccfc9295a259c2b2150b4d6f4a156f982f888fcea7313",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-native-stdio/native-stdio-msvc-v5.tar.gz",
+        "0cafd589f8ad5d1aea6a4dbae44418a703667dc0772cbf896dd0297db00e6660",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-native-stdio/native-stdio-msvc-v6.tar.gz",
+        "1ca41677b874a09c2597a51d1ef67238ad23ba820996e9d49f4ae28aa52e1055",
+    ),
+];
+
+// Reviewed raw stdout/stderr and HTTP observations, including native ANSI bytes.
+// Hash checks bind the complete stream; the filename extension grants no role.
+const REVIEWED_NATIVE_CAPTURE_FILES: &[(&str, &str)] = &[
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-f16-completion.response.bin",
+        "42a895585323493ea89f127659eb13908f4a92a8538eefa5f4cbe673b1a30f94",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-f16-generate.stderr.bin",
+        "80f49f06298baa14920e44c60add4c7999c2336e15c9f077691850048077b9a5",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-f16-generate.stdout.bin",
+        "6eebb9de075c027566b48283ffc2b8a8b04d39adb1e6c52040010348b1d05445",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-f16-health.response.bin",
+        "a29ee2b15c494311c52521766e44af56a3ad2248e7a8ab465e5206463c13d288",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-f16-logits.stderr.bin",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-f16-logits.stdout.bin",
+        "07c0bfedf46af9c12f867644662e876cf18f356c21e657a394116f0cbbee3e4a",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-f16-openai.response.bin",
+        "8bdac9f606a5df4be00fa6eb6864710a2ce08a7aa355bdeefc3aa53a7a3c2427",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-f16-props.response.bin",
+        "a5d73adaa2de12d04fe0c47652dec507c43d71bd52b0c39db11ce303c3df820b",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-f16-stream.response.bin",
+        "80e927d876e8d9eedc6b19a088485827af631c584afa0dcd5347914149557238",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-q4-k-completion.response.bin",
+        "af0be6404ffc759cf09ccbb542a498c0018a91d3dd6859286d27ffe8478b090f",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-q4-k-generate.stderr.bin",
+        "a7b47581e9cbbea48742bfd4c9e73f7361167887cbbc3ec3e0e0837a3c3729af",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-q4-k-generate.stdout.bin",
+        "3b555af11d3058dde1e034eb21911551a34ec4b4e4695d1e7c88b7829a87e15e",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-q4-k-health.response.bin",
+        "a29ee2b15c494311c52521766e44af56a3ad2248e7a8ab465e5206463c13d288",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-q4-k-logits.stderr.bin",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-q4-k-logits.stdout.bin",
+        "ca0d5e4f3ff42e02f56dd25f8e272fa246c2eff1675884151f1d79af36955b89",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-q4-k-openai.response.bin",
+        "8c757ef30e618440cbd325f474c5dd57d10ae5285942cd6d506d7cfa3931e5b8",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-q4-k-props.response.bin",
+        "a5d73adaa2de12d04fe0c47652dec507c43d71bd52b0c39db11ce303c3df820b",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-q4-k-stream.response.bin",
+        "d690e8e99e515070e42e0b98047f8111be6636e58e22a2804b97f776c863d98e",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-f16-completion.response.bin",
+        "11af4458450e816dc8045997ef6de5ec7386d44ffefbcedd6ccc1bb48cdf8d6b",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-f16-generate.stderr.bin",
+        "129b27d38d0a35ff6f1d8cad574fd3511342968c07306fa0c675d6b2b55c973e",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-f16-generate.stdout.bin",
+        "b451d8a7cc6defde9cb05a0bdc0b13e9c01860479d86fce7db4d093e0793b349",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-f16-health.response.bin",
+        "a29ee2b15c494311c52521766e44af56a3ad2248e7a8ab465e5206463c13d288",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-f16-logits.stderr.bin",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-f16-logits.stdout.bin",
+        "aab39145e8e7bc653d78a4a421f19bc85dab8547bc83cf3fc20cf2be946c28a7",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-f16-openai.response.bin",
+        "705ec155971fd80433d033f2637d8ac2db4d45ab61f7049447927ec8534cae52",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-f16-props.response.bin",
+        "a5d73adaa2de12d04fe0c47652dec507c43d71bd52b0c39db11ce303c3df820b",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-f16-stream.response.bin",
+        "158d6f92b5c3c365b77e773e2d862eae743d205b54c162e212f9d09b5cce58f2",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-q4-k-completion.response.bin",
+        "11af4458450e816dc8045997ef6de5ec7386d44ffefbcedd6ccc1bb48cdf8d6b",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-q4-k-generate.stderr.bin",
+        "d7ad54af4e060046626209b56d0a41404a0108e19ef7acbc26f3e052a10f1976",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-q4-k-generate.stdout.bin",
+        "b451d8a7cc6defde9cb05a0bdc0b13e9c01860479d86fce7db4d093e0793b349",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-q4-k-health.response.bin",
+        "a29ee2b15c494311c52521766e44af56a3ad2248e7a8ab465e5206463c13d288",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-q4-k-logits.stderr.bin",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-q4-k-logits.stdout.bin",
+        "025ec10ec1fb8101f4eee85c342a9556da0f5a5f42d3fb8a2cfa08227185eca1",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-q4-k-openai.response.bin",
+        "3f86b4a98c9da0a83ac4013d3caa491206fed86883ae8ef7464b97067900ee6b",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-q4-k-props.response.bin",
+        "a5d73adaa2de12d04fe0c47652dec507c43d71bd52b0c39db11ce303c3df820b",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-q4-k-stream.response.bin",
+        "158d6f92b5c3c365b77e773e2d862eae743d205b54c162e212f9d09b5cce58f2",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-f16-completion.response.bin",
+        "42a895585323493ea89f127659eb13908f4a92a8538eefa5f4cbe673b1a30f94",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-f16-generate.stderr.bin",
+        "1132cd2c8845cbd0dfc953ed1716c39cf60e37f282998e3c1ad8e0ba4e582c15",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-f16-generate.stdout.bin",
+        "6eebb9de075c027566b48283ffc2b8a8b04d39adb1e6c52040010348b1d05445",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-f16-health.response.bin",
+        "a29ee2b15c494311c52521766e44af56a3ad2248e7a8ab465e5206463c13d288",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-f16-logits.stderr.bin",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-f16-logits.stdout.bin",
+        "5f1882305c896d493413b520c651587f38fc9e2a401a816fc9ef519a2ce5585f",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-f16-openai.response.bin",
+        "49b588bf85ae89aab96c500a2611a9c86b1f6f150b4fda66c6dd744112aabb03",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-f16-props.response.bin",
+        "a5d73adaa2de12d04fe0c47652dec507c43d71bd52b0c39db11ce303c3df820b",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-f16-stream.response.bin",
+        "80e927d876e8d9eedc6b19a088485827af631c584afa0dcd5347914149557238",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-q4-k-completion.response.bin",
+        "af0be6404ffc759cf09ccbb542a498c0018a91d3dd6859286d27ffe8478b090f",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-q4-k-generate.stderr.bin",
+        "f5d7deeec4a85f9e140458d97112a20eb61643a91b11bdad8b71981d66641de6",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-q4-k-generate.stdout.bin",
+        "3b555af11d3058dde1e034eb21911551a34ec4b4e4695d1e7c88b7829a87e15e",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-q4-k-health.response.bin",
+        "a29ee2b15c494311c52521766e44af56a3ad2248e7a8ab465e5206463c13d288",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-q4-k-logits.stderr.bin",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-q4-k-logits.stdout.bin",
+        "ca0d5e4f3ff42e02f56dd25f8e272fa246c2eff1675884151f1d79af36955b89",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-q4-k-openai.response.bin",
+        "432983c5cf8be1583223c9cb85360a766fa88a004652260769daeba5e8e51aca",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-q4-k-props.response.bin",
+        "a5d73adaa2de12d04fe0c47652dec507c43d71bd52b0c39db11ce303c3df820b",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-q4-k-stream.response.bin",
+        "d690e8e99e515070e42e0b98047f8111be6636e58e22a2804b97f776c863d98e",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-f16-completion.response.bin",
+        "11af4458450e816dc8045997ef6de5ec7386d44ffefbcedd6ccc1bb48cdf8d6b",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-f16-generate.stderr.bin",
+        "413204f7e97b2352ff5c2dd57a037537acfb43fbe5634b818ef1c6f98406c3f4",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-f16-generate.stdout.bin",
+        "b451d8a7cc6defde9cb05a0bdc0b13e9c01860479d86fce7db4d093e0793b349",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-f16-health.response.bin",
+        "a29ee2b15c494311c52521766e44af56a3ad2248e7a8ab465e5206463c13d288",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-f16-logits.stderr.bin",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-f16-logits.stdout.bin",
+        "7161f7e69c596afca44dad9c2107d316d4c464863bf7c6d7fd6b3efbcb9c5d7c",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-f16-openai.response.bin",
+        "944952d0e531a2066c8b5071a347cb395a22557f3035f1f5bfd2168865881e96",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-f16-props.response.bin",
+        "a5d73adaa2de12d04fe0c47652dec507c43d71bd52b0c39db11ce303c3df820b",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-f16-stream.response.bin",
+        "158d6f92b5c3c365b77e773e2d862eae743d205b54c162e212f9d09b5cce58f2",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-q4-k-completion.response.bin",
+        "11af4458450e816dc8045997ef6de5ec7386d44ffefbcedd6ccc1bb48cdf8d6b",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-q4-k-generate.stderr.bin",
+        "ba9bbe42421d1a57f23c1f5fb383347990f148c56fbb1cc2eeb07b1f516dfc9a",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-q4-k-generate.stdout.bin",
+        "b451d8a7cc6defde9cb05a0bdc0b13e9c01860479d86fce7db4d093e0793b349",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-q4-k-health.response.bin",
+        "a29ee2b15c494311c52521766e44af56a3ad2248e7a8ab465e5206463c13d288",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-q4-k-logits.stderr.bin",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-q4-k-logits.stdout.bin",
+        "f7603d2593b17a7eef8b3371d89d2b4eec8b054509e9efa5ee32d60e8a0890a7",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-q4-k-openai.response.bin",
+        "e04b2d2188a6724866143add993b442361e87496517002e41b7bc7046ec91da6",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-q4-k-props.response.bin",
+        "a5d73adaa2de12d04fe0c47652dec507c43d71bd52b0c39db11ce303c3df820b",
+    ),
+    (
+        "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-q4-k-stream.response.bin",
+        "158d6f92b5c3c365b77e773e2d862eae743d205b54c162e212f9d09b5cce58f2",
+    ),
+    (
+        "evidence/2026-11-14/gemma-pretrained/pretrained-gnu-v2-gemma-launch.stderr",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ),
+    (
+        "evidence/2026-11-14/gemma-pretrained/pretrained-gnu-v2-gemma-launch.stdout",
+        "752b2149d79c433f3c2702fd4c19e06f956825812087bb429a71d0b922e73196",
+    ),
+    (
+        "evidence/2026-11-14/gemma-pretrained/pretrained-gnu-v2-gemma2-launch.stderr",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ),
+    (
+        "evidence/2026-11-14/gemma-pretrained/pretrained-gnu-v2-gemma2-launch.stdout",
+        "fa84497a93669ea7b510f5a5845552e504cd7d2f561662148412eb1003a4d77b",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/best-fit-manifest-name.stderr.bin",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/best-fit-manifest-name.stdout.bin",
+        "efbe27aa254e14517722d350c338192ed7470f98596f9aecfc34712145cdedd6",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/best-fit-model-name.stderr.bin",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/best-fit-model-name.stdout.bin",
+        "55f5ca0d6a194bcf0faf979b31bdf62d601f68832ff3e76c7f587a2ebdc52b83",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/best-fit-option-dashes.stderr.bin",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/best-fit-option-dashes.stdout.bin",
+        "b6338023c79f551c6812cceb386f64af7a2558179d85e0bcbd65624f9cc44291",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/best-fit-option-letters.stderr.bin",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/best-fit-option-letters.stdout.bin",
+        "b6338023c79f551c6812cceb386f64af7a2558179d85e0bcbd65624f9cc44291",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/best-fit-option-underscore.stderr.bin",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/best-fit-option-underscore.stdout.bin",
+        "55f5ca0d6a194bcf0faf979b31bdf62d601f68832ff3e76c7f587a2ebdc52b83",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/help-unicode-executable.stderr.bin",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/help-unicode-executable.stdout.bin",
+        "501e707ecb438cbec239b31a33cac37d774665669a8c4fd48ec599df8bec3598",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/manifest-acute.stderr.bin",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/manifest-acute.stdout.bin",
+        "d8ef347fa238cae21cbfeb370ff466f7579b02ecba084966c304c5935373ea8c",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/manifest-euro.stderr.bin",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/manifest-euro.stdout.bin",
+        "0916fba86374cda7d4b53dfd8cd895c400eb0e222c33d2f4284557fa47cee3d1",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/missing-unicode-manifest.stderr.bin",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/missing-unicode-manifest.stdout.bin",
+        "48e23801c1aee16c79603b48de30060f20bb7b0b0d6ffc2f4ceab92a23e15e17",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/unknown-option-acute.stderr.bin",
+        "1955d34bcbcbf466eff53f2cbe1126ee74199878966c7287420fd95f31a76806",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/unknown-option-acute.stdout.bin",
+        "b6338023c79f551c6812cceb386f64af7a2558179d85e0bcbd65624f9cc44291",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/unknown-option-diaeresis.stderr.bin",
+        "0a9a10ec4ad083e50192422643d250888a24e34a9d351246b7811d099e381750",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/unknown-option-diaeresis.stdout.bin",
+        "b6338023c79f551c6812cceb386f64af7a2558179d85e0bcbd65624f9cc44291",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/unknown-option-underscore.stderr.bin",
+        "b79408515beb618c43d03242329efb197d0ad9c45328be761a13e38f16ffd856",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/unknown-option-underscore.stdout.bin",
+        "b6338023c79f551c6812cceb386f64af7a2558179d85e0bcbd65624f9cc44291",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/unknown-unicode-manifest.stderr.bin",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/unknown-unicode-manifest.stdout.bin",
+        "564e5924985acd8b1f435d6c6b3050b59f463efeaede74c953f3421ae19f8356",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/utf8-interpreted-narrow-model-path.stderr.bin",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ),
+    (
+        "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/utf8-interpreted-narrow-model-path.stdout.bin",
+        "829d870ed26694029c312a937fb7990c50cdca896d7354b941253843a01959c0",
+    ),
+];
+fn reviewed_evidence_sha256(path: &str) -> Option<&'static str> {
+    REVIEWED_EVIDENCE_ARCHIVES
+        .iter()
+        .chain(REVIEWED_NATIVE_CAPTURE_FILES)
+        .find_map(|&(name, sha256)| (name == path).then_some(sha256))
+}
+
 pub fn role(path: &str) -> Option<&'static str> {
+    if reviewed_evidence_sha256(path).is_some() {
+        return Some("hash-pinned native observations");
+    }
     if path.ends_with(".rs") {
         return Some("Rust implementation or test");
     }
@@ -50,6 +588,7 @@ pub fn role(path: &str) -> Option<&'static str> {
             | "crates/llama-behavior/LICENSE-MIT.txt"
             | "crates/llama-behavior/LICENSE-LLAMA-CPP.txt"
             | "crates/llama-behavior/LICENSE-MICROSOFT-STL.txt"
+            | "crates/cpu-threadpool/LICENSE-LLAMA-CPP.txt"
             | "crates/tensor/LICENSE-MIT.txt"
             | "crates/tensor/LICENSE-LLAMA-CPP.txt"
             | "crates/tensor/LICENSE-MICROSOFT-STL.txt"
@@ -230,6 +769,12 @@ pub fn audit(files: &[SourceFile]) -> AuditReport {
     let mut out = AuditReport::default();
     for file in files {
         out.total_bytes += file.bytes.len() as u64;
+        if let Some(expected) = reviewed_evidence_sha256(&file.path)
+            && (file.sha256 != expected || crate::digest::sha256(&file.bytes) != expected)
+        {
+            out.errors
+                .push(format!("reviewed evidence SHA-256 drift: {}", file.path));
+        }
         if file.role == "UNCLASSIFIED" {
             out.errors
                 .push(format!("unclassified non-Rust item: {}", file.path));
@@ -559,6 +1104,7 @@ mod tests {
             "crates/llama-behavior/LICENSE-MIT.txt",
             "crates/llama-behavior/LICENSE-LLAMA-CPP.txt",
             "crates/llama-behavior/LICENSE-MICROSOFT-STL.txt",
+            "crates/cpu-threadpool/LICENSE-LLAMA-CPP.txt",
             "crates/tensor/LICENSE-MIT.txt",
             "crates/tensor/LICENSE-LLAMA-CPP.txt",
             "crates/tensor/LICENSE-MICROSOFT-STL.txt",
@@ -585,6 +1131,40 @@ mod tests {
             "docs/imports/old/LICENSE.cpp",
             "crates/llama-behavior/LICENSE-UNREVIEWED.txt",
             "crates/tensor/LICENSE-UNREVIEWED.txt",
+        ] {
+            assert!(role(path).is_none(), "{path}");
+        }
+    }
+    #[test]
+    fn reviewed_evidence_is_byte_bound_and_does_not_admit_unknown_paths() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for &(path, expected) in REVIEWED_EVIDENCE_ARCHIVES
+            .iter()
+            .chain(REVIEWED_NATIVE_CAPTURE_FILES)
+        {
+            let bytes = fs::read(root.join(path)).unwrap();
+            let mut file = SourceFile {
+                path: path.into(),
+                sha256: crate::digest::sha256(&bytes),
+                bytes,
+                role: role(path).unwrap(),
+            };
+            assert_eq!(file.sha256, expected, "{path}");
+            assert!(audit(std::slice::from_ref(&file)).errors.is_empty());
+            file.bytes.push(0);
+            // Even a forged precomputed digest cannot bypass the byte check.
+            assert!(!audit(std::slice::from_ref(&file)).errors.is_empty());
+        }
+        for path in [
+            "evidence/2026-11-14/c-threadpool-scheduling/unreviewed.tar.gz",
+            "evidence/2026-11-14/c-threadpool-scheduling/original-gnu.tar.gz.extra",
+            "evidence/other/original-gnu.tar.gz",
+            "crates/runtime/original-gnu.tar.gz",
+            "evidence/2026-11-14/gguf-hash-native-stdio/unreviewed.tar.gz",
+            "evidence/2026-11-14/compact-apps/unreviewed.response.bin",
+            "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-f16-health.response.bin.extra",
+            "evidence/other/gemma-f16-health.response.bin",
+            "crates/runtime/gemma-f16-health.response.bin",
         ] {
             assert!(role(path).is_none(), "{path}");
         }
