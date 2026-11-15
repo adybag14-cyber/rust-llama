@@ -145,7 +145,10 @@ fn sentencepiece_vocab(
     let _source_special_getters = parsed.special_ids;
     let phi3 = config.family == Architecture::Phi3;
     let configured_size = config.find(&["vocab_size_per_layer_input", "vocab_size"])?;
-    let negative_size = if matches!(config.family, Architecture::Gemma | Architecture::Gemma2) {
+    let negative_size = if matches!(
+        config.family,
+        Architecture::Gemma | Architecture::Gemma2 | Architecture::Mpt
+    ) {
         configured_size
             .filter(|v| truth(v))
             .map(integer)
@@ -382,6 +385,9 @@ pub(crate) fn write(
     profile: SourceProfile,
 ) -> Result<()> {
     let mut files = Files::load(source, budget)?;
+    if config.family == Architecture::Mpt {
+        return write_mpt(&files, source, config, budget, out, limits, profile);
+    }
     let serialized_tokenizer = files.tokenizer.is_some();
     crate::bert::fill_tokenizer(source, &mut files, config, budget, limits)?;
     if files.tokenizer.is_none() && source.read_optional("tekken.json")?.is_some() {
@@ -520,5 +526,70 @@ pub(crate) fn write(
             out.boolean("tokenizer.ggml.add_bos_token", false)?;
         }
     }
+    Ok(())
+}
+
+// MPT tries the entire GPT2 vocabulary routine, including special-token
+// metadata, before falling back to SEA-LION's SentencePiece configuration.
+// Preserve fields already emitted by an unsuccessful first attempt.
+fn write_mpt(
+    files: &Files,
+    source: &mut SourceDirectory,
+    config: &Config,
+    budget: &mut JsonBudget,
+    out: &mut Metadata,
+    limits: &Limits,
+    profile: SourceProfile,
+) -> Result<()> {
+    let gpt2 = crate::hf_bpe::write(files, source, config, budget, out, limits, profile).and_then(
+        |(bound, load_merges)| {
+            special::write(
+                source,
+                config.root(),
+                files.tokenizer.as_ref(),
+                files.config.as_ref(),
+                budget,
+                out,
+                special::SpecialOptions {
+                    bound,
+                    load_merges,
+                    types: special::DEFAULT_TYPES,
+                    defaults: &[],
+                    profile,
+                },
+            )
+        },
+    );
+    match gpt2 {
+        Ok(()) => return Ok(()),
+        // A fallback must not bypass a declared resource budget.
+        Err(error @ (Error::Limit(_) | Error::Checkpoint(llama_checkpoint::Error::Limit(_)))) => {
+            return Err(error);
+        }
+        Err(_) => {}
+    }
+    let raw = source
+        .read_optional("tokenizer.model")?
+        .ok_or(Error::Invalid("MPT fallback tokenizer.model is absent"))?;
+    let size = sentencepiece_vocab(raw, files, config, out, limits, profile)?;
+    special::write(
+        source,
+        config.root(),
+        files.tokenizer.as_ref(),
+        files.config.as_ref(),
+        budget,
+        out,
+        special::SpecialOptions {
+            bound: Some(size),
+            load_merges: false,
+            types: special::DEFAULT_TYPES,
+            defaults: &[],
+            profile,
+        },
+    )?;
+    out.boolean("tokenizer.ggml.add_bos_token", false)?;
+    out.uint("tokenizer.ggml.padding_token_id", 3)?;
+    out.uint("tokenizer.ggml.eos_token_id", 1)?;
+    out.uint("tokenizer.ggml.unknown_token_id", 0)?;
     Ok(())
 }
