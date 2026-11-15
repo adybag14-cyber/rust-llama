@@ -59,3 +59,32 @@ All twenty new MPT files retain their qualified bytes. BERT's profile-aware
 label normalization, classifier tensor rewrites, WordPiece provenance and
 pipeline behavior are preserved. These static checks are separate from the
 combined workspace and pretrained conversion-to-runtime acceptance.
+
+## Latest GGUF metadata preservation
+
+The newer qualified Devbox commit
+56eaf88825b3152dce588e2f756858aadac80a0c is integrated as
+4631520c086ba6180c81ce3d978717ecdde7a6d2. Its safe metadata owner and
+45 C helpers are additive; the existing NUMA declarations and current
+252-llama/nine-GGML inventory are preserved. The combined expected export
+set contains 310 names. The original component's 307-export receipts remain
+unchanged and retain their historical source identity.
+
+gguf-metadata-capture-review.json records the independent review of all
+140 component-manifest members and all 94 additional raw process streams.
+Those streams total 57,027 bytes: 47 are empty and 47 contain ASCII output.
+The root independently rehashed the copied files against that receipt. The
+package audit admits their exact path/hash pairs, bringing the reviewed raw
+capture set to 198 files alongside the 25 reviewed archives. No arbitrary
+binary filename or extension is accepted.
+
+The first final-matrix job, job-1794706161643-b3d109b1-857, was cancelled
+while queued, before any build or test started, to include this newer work.
+Its startedAtUtc is null. A fresh combined matrix must bind the integrated
+source and include the 310-name native export check and metadata replay;
+the earlier component result is not a substitute for that acceptance.
+
+The later gguf-pin-review-v1 receipt records the exact new pin inputs,
+formatting and all 19 conformance units passing on MSVC. It preserves its
+actual before/after file hashes, raw logs and inert external driver. This is
+a focused audit regression; full merged runtime acceptance is separate.

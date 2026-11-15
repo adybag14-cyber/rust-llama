@@ -10,14 +10,17 @@ The product's maintained implementation is Rust. Frozen C/C++ reference builds, 
 
 The merged workspace has local path dependencies plus five exactly reviewed Rust registry packages for converter YAML parsing. Locked dependency acquisition precedes offline gates; the audit verifies the actual archives, extracted source, versions, features and licenses. Optional OS/driver/vendor interfaces remain named external boundaries. They do not import the original llama.cpp implementation. See `release/dependency-inventory.tsv`.
 
-## Current continuation - MPT, NUMA and standalone tokenization
+## Current continuation - MPT, NUMA, GGUF metadata and standalone tokenization
 
 The integration preserves the completed newer Devbox work through abf824e4,
-the standalone tokenizer and the native NUMA delta. The current executable
-inventory includes sixteen high-level CPU model families and 252 of 255
-frozen llama exports. Four diagnostic extensions and nine GGML CPU helpers
-are counted separately. The remaining frozen exports are
-`llama_model_init_from_user`, `llama_opt_init` and `llama_opt_epoch`.
+the standalone tokenizer, the native NUMA delta and the later GGUF metadata
+commit 56eaf888. The current executable inventory includes sixteen high-level
+CPU model families and 252 of 255 frozen llama exports. Four diagnostic
+extensions, nine GGML CPU helpers and 45 GGUF metadata helpers are counted
+separately, giving 310 names in the combined export inventory. The remaining
+frozen llama exports are `llama_model_init_from_user`, `llama_opt_init` and
+`llama_opt_epoch`. Sixteen additional GGUF reader, tensor and file-writer
+functions are absent, and broader GGML/backend and semantic scope remains.
 All twenty mandatory full-port gates remain open.
 
 * **MPT runtime:** native causal strict CPU execution supports fused QKV,
@@ -63,10 +66,25 @@ All twenty mandatory full-port gates remain open.
   one NUMA node. Physical multi-node performance and mapped-file placement
   remain open. Windows retains the frozen no-op behavior. See
   crates/ffi/NUMA.md and evidence/2026-11-14/numa.
+* **GGUF C metadata:** a bounded safe owner preserves empty contexts, all
+  admitted scalar and array value types, insertion/replacement order, native
+  aligned borrowed views, copying and exact empty-tensor GGUFv3 metadata
+  serialization. Each of four native component libraries matches the complete
+  original 110-operation corpus: 26 observations and 16 context snapshots,
+  totaling 157,854 identical bytes. Both hosts pass debug/release focused
+  tests; the accepted debug profiles also pass strict scoped Clippy.
+  This adds 45 separately counted exports. Tensor descriptors/storage,
+  file/buffer readers and file writers remain outside this metadata subset.
+  The historical component inventory contains 307 exports; integration with
+  the preserved NUMA functions expects 310. See crates/ffi/GGUF_CONTEXT.md
+  and evidence/2026-11-15/c-gguf-metadata.
 * **Integration integrity:** reviewed legacy compressed and raw evidence is
   admitted only at exact paths with hard-coded complete-byte hashes.
   All 25 archives and 823 regular members are independently checked, as
-  are 104 raw captures. The central fixture parser accepts Gemma's exact
+  are the earlier 104 raw captures. The added GGUF evidence contributes
+  94 independently reviewed exact raw streams totaling 57,027 bytes; all
+  198 raw captures have exact package-audit pins. The central fixture parser
+  accepts Gemma's exact
   three-column integrity-only schema without inventing provenance.
   The focused successful run verifies 1,359 fixture files, 1,374
   declarations and 42 manifests, with both preceding failed attempts

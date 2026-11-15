@@ -266,11 +266,14 @@ Detailed support boundaries are in the crate READMEs and [PORT_STATUS.md](docs/P
 ## Independent comparisons
 
 The 15 November continuation adds native MPT conversion and strict CPU
-generation, standalone `llama-tokenize`, and native NUMA initialization.
-The current inventory is **sixteen admitted CPU model families** and
-**252 of 255 frozen llama exports**, plus four diagnostic extensions and nine
-separately counted GGML CPU helpers. All twenty broad full-port gates remain
-open; the [current status](docs/PORT_STATUS.md) records the remaining scope.
+generation, standalone `llama-tokenize`, native NUMA initialization, and
+45 GGUF metadata functions. The current inventory is **sixteen admitted CPU
+model families** and **252 of 255 frozen llama exports**, plus four diagnostic
+extensions, nine GGML CPU helpers and 45 GGUF helpers, for **310 exports** in
+the combined inventory. Three llama functions, sixteen additional GGUF
+functions and the broader interface semantics remain open. All twenty broad
+full-port gates remain open; the [current status](docs/PORT_STATUS.md) records
+the remaining scope.
 
 MPT conversion reproduces 183 independent original outcomes per native host:
 126 exact complete files totaling 143,549,601 bytes and 57 rejections, plus
@@ -289,7 +292,10 @@ release, with 36 additional isolated Windows console cases.
 [NUMA evidence](crates/ffi/NUMA.md) covers 200 native C cases across the four
 component libraries. Physical multi-node placement and complete native
 mapped-loading behavior remain separate requirements. These component proofs
-retain their own source identities; combined-source validation is recorded in
+retain their own source identities. The [GGUF metadata contract](crates/ffi/GGUF_CONTEXT.md)
+adds empty contexts, typed values and arrays, copying and exact metadata
+serialization; each native component library reproduces all 157,854 original
+capture bytes. Combined-source validation is recorded in
 [continuation integration evidence](evidence/2026-11-15/continuation-integration/README.md).
 
 The 14 November evening checkpoint preserves the newer Devbox commit 5c40584 and adds

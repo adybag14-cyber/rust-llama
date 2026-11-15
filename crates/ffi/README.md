@@ -11,6 +11,16 @@ from this workspace. No original llama/ggml library is linked or loaded by the p
 Unavailable functions have no placeholder exports. The native reference DLL is
 used only by an external test process.
 
+The combined export inventory contains 252 frozen llama functions, four
+diagnostic extensions, nine GGML CPU helpers and 45 GGUF metadata helpers.
+[GGUF_CONTEXT.md](GGUF_CONTEXT.md) defines the separate owned metadata API:
+empty contexts, typed scalar and array values, ordered replacement/copy,
+borrowed native views and aligned GGUFv3 metadata serialization. Its four
+component libraries each reproduce 110 original operations, 26 observations
+and 16 complete snapshots in 157,854 exact bytes. Three frozen llama functions
+and sixteen additional GGUF functions remain absent; tensor descriptors,
+file/buffer loading and file writing are outside this metadata subset.
+
 ## Static enum names and mode parsing
 
 `ENUMS.md` covers the four model-file-type, flash-attention and load-mode
