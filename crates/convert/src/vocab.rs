@@ -147,7 +147,7 @@ fn sentencepiece_vocab(
     let configured_size = config.find(&["vocab_size_per_layer_input", "vocab_size"])?;
     let negative_size = if matches!(
         config.family,
-        Architecture::Gemma | Architecture::Gemma2 | Architecture::Mpt
+        Architecture::Gemma | Architecture::Gemma2 | Architecture::Mamba | Architecture::Mpt
     ) {
         configured_size
             .filter(|v| truth(v))
@@ -384,6 +384,13 @@ pub(crate) fn write(
     limits: &Limits,
     profile: SourceProfile,
 ) -> Result<()> {
+    if config.family == Architecture::Mamba
+        && source.read_optional("tokenizer.json")?.is_none()
+        && source.read_optional("tokenizer.model")?.is_none()
+    {
+        // The builtin source path ignores unrelated tokenizer sidecars.
+        return crate::mamba::builtin_vocab(config, out, limits);
+    }
     let mut files = Files::load(source, budget)?;
     if config.family == Architecture::Mpt {
         return write_mpt(&files, source, config, budget, out, limits, profile);
@@ -421,6 +428,7 @@ pub(crate) fn write(
         false
     };
     let spm = if phi3_gpt2
+        || config.family == Architecture::Mamba && files.tokenizer.is_some()
         || matches!(
             config.family,
             Architecture::Gpt2

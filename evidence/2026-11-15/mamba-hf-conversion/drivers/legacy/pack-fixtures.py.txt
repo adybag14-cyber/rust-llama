@@ -1,0 +1,82 @@
+from pathlib import Path
+import json,hashlib,shutil,struct
+HERE=Path(__file__).resolve().parent
+REPO=Path(r'C:\Users\adyba\rust-llama-worktrees\convert-mamba-20261114')
+FIX=REPO/'crates/convert/tests/fixtures/mamba-conversion'
+FIX.mkdir(parents=True,exist_ok=True)
+def digest(path):
+ raw=path.read_bytes();return {'bytes':len(raw),'sha256':hashlib.sha256(raw).hexdigest()}
+def dump(path,value):
+ path.write_text(json.dumps(value,indent=2,ensure_ascii=True)+'\n',encoding='utf8',newline='\n')
+payload=bytearray();blobs={}
+def blob(path):
+ raw=path.read_bytes();sha=hashlib.sha256(raw).hexdigest()
+ if sha not in blobs:
+  blobs[sha]={'offset':len(payload),'bytes':len(raw),'sha256':sha};payload.extend(raw)
+ else:
+  old=blobs[sha];assert payload[old['offset']:old['offset']+old['bytes']]==raw
+ return dict(blobs[sha])
+profiles={};provenance={'schema':1,'baseline_archive_sha256':'2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122','comparison_policy':{'whole_file_exact':True,'accept_reject_exact':True,'absolute':0,'relative':0},'captures':[]}
+for host in ['windows','linux']:
+ rows=[]
+ for cohort in ['original-v1','original-supplement-v1']:
+  source=HERE/cohort/host;report=json.loads((source/'report.json').read_text(encoding='utf8'))
+  for case in report['cases']:
+   assert case['input_files_unchanged']
+   row={key:case[key]for key in ['name','ftype','fuse_qkv','vocab_only','status']}
+   row['model_name']=case['options']['model_name'];row['input_files']=[];needs_vml=False
+   for item in case['input_files']:
+    path=source/'cases'/case['name']/'model'/item['path'];assert digest(path)=={key:item[key]for key in ['bytes','sha256']}
+    row['input_files'].append({'path':item['path'],**blob(path)})
+    if path.suffix=='.safetensors':
+     raw=path.read_bytes();header=json.loads(raw[8:8+struct.unpack_from('<Q',raw)[0]])
+     needs_vml|=any(name.endswith('.A_log')and value.get('dtype')!='F16'for name,value in header.items()if name!='__metadata__')
+   row['requires_f32_vml']=needs_vml and not row['vocab_only']
+   if case['status']=='accepted':
+    path=source/'cases'/case['name']/'converted.gguf';assert digest(path)==case['output'];row['output']=case['output']
+   else:
+    row['error_type']=case['error_type'];row['error']=case['error']
+   rows.append(row)
+  provenance['captures'].append({'host':host,'cohort':cohort,'report':digest(source/'report.json'),'source_files':report['source_files'],'environment':report['environment'],'capture_program':report['capture_program'],'comparison_policy':report['comparison_policy']})
+ profiles[host]=rows
+(FIX/'pipeline.bin').write_bytes(payload)
+dump(FIX/'pipeline.json',{'schema':1,'payload':digest(FIX/'pipeline.bin'),'profiles':profiles})
+for label in ['tables','aliases']:
+ paths=[HERE/'original-v1'/host/(label+'.json')for host in ['windows','linux']]
+ assert json.loads(paths[0].read_text())==json.loads(paths[1].read_text())
+ shutil.copyfile(paths[0],FIX/(label+'.json'))
+ provenance[label]={host:digest(path)for host,path in zip(['windows','linux'],paths)}
+math_reports=[json.loads((HERE/'math-v1'/host/'report.json').read_text())for host in ['windows','linux']]
+assert math_reports[0]['cases']==math_reports[1]['cases']
+assert math_reports[0]['binary']==math_reports[1]['binary']
+assert len(math_reports[0]['cases'])==7167 and math_reports[0]['source_values']==819416
+for host in ['windows','linux']:
+ assert digest(HERE/'math-v1'/host/'math.bin')==math_reports[0]['binary']
+shutil.copyfile(HERE/'math-v1/windows/math.bin',FIX/'math.bin')
+lines=[];counts={'F16':{'cases':0,'values':0},'F32':{'cases':0,'values':0}}
+for case in math_reports[0]['cases']:
+ fields=[case['name'],case['source'],case['prepared_dtype']]
+ for key in ['input','prepared','output','gguf_f32']:
+  fields.extend([str(case[key]['offset']),str(case[key]['bytes'])])
+ fields.append(','.join(map(str,case['shape'])))
+ assert all('\t'not in x and '\n'not in x for x in fields)
+ lines.append('\t'.join(fields)+'\n')
+ row=counts[case['prepared_dtype']];row['cases']+=1;row['values']+=case['prepared']['bytes']//(2 if case['prepared_dtype']=='F16'else 4)
+(FIX/'math.tsv').write_text(''.join(lines),encoding='utf8',newline='\n')
+dump(FIX/'math.json',{'schema':1,'binary':digest(FIX/'math.bin'),'index':digest(FIX/'math.tsv'),'counts':counts,'profiles':{host:{'report':digest(HERE/'math-v1'/host/'report.json'),'environment':report['environment'],'capture_program':report['capture_program'],'source_files':report['source_files']}for host,report in zip(['windows','linux'],math_reports)},'qualification':math_reports[0]['qualification'],'columns':['name','source_dtype','prepared_dtype','input_offset','input_bytes','prepared_offset','prepared_bytes','output_offset','output_bytes','gguf_f32_offset','gguf_f32_bytes','source_shape'],'name_qualification':'Historical scalar labels identify short contiguous calls; native pinned Torch routes contiguous F32 exp through MKL VML, including short lengths.'})
+provenance['builtin']={'path':'crates/convert/src/data/ggml-vocab-gpt-neox.gguf',**digest(REPO/'crates/convert/src/data/ggml-vocab-gpt-neox.gguf')}
+provenance['capture_programs']={name:digest(HERE/name)for name in ['capture-pipeline.py','capture-supplement.py','capture-math.py','run-reference.py','run-linux.py','run-small-reference.py','pack-fixtures.py']}
+provenance['reused_prelude']={'path':'hf-converter-port/capture-dense-v2.py',**digest(HERE.parents[1]/'hf-converter-port/capture-dense-v2.py')}
+provenance['excluded_architectures']=['Mamba2ForCausalLM','FalconMambaForCausalLM']
+dump(FIX/'provenance.json',provenance)
+summary={}
+for host,rows in profiles.items():
+ summary[host]={}
+ for mode in ['complete','native_without_f32_vml']:
+  subset=[r for r in rows if mode=='complete'or r['status']!='accepted'or not r['requires_f32_vml']]
+  summary[host][mode]={'cases':len(subset),'accepted':sum(r['status']=='accepted'for r in subset),'rejected':sum(r['status']=='rejected'for r in subset),'bytes':sum(r.get('output',{}).get('bytes',0)for r in subset)}
+for left,right in zip(profiles['windows'],profiles['linux']):
+ assert left['name']==right['name']and left['status']==right['status']and left.get('output')==right.get('output')
+dump(HERE/'packed-summary.json',{'pipeline':summary,'math':counts,'payload':digest(FIX/'pipeline.bin'),'blob_count':len(blobs)})
+print(json.dumps({'pipeline':summary,'math':counts,'payload_bytes':len(payload),'blobs':len(blobs)}),flush=True)
+

@@ -1,0 +1,181 @@
+from pathlib import Path
+import os,sys,json,hashlib,struct,logging,io,traceback,time,copy
+sys.dont_write_bytecode=True
+base=Path(__file__).resolve().parent
+root=base.parent/'llama.cpp-master'
+sys.path[:0]=[str(root),str(root/'gguf-py')]
+os.environ['HF_HUB_OFFLINE']='1';os.environ['TRANSFORMERS_OFFLINE']='1'
+import torch,numpy as np
+torch.set_num_threads(1);torch.set_num_interop_threads(1)
+import gguf
+from conversion.llama import LlamaModel
+from sentencepiece import sentencepiece_model_pb2 as sp_pb2
+host='windows' if os.name=='nt' else 'linux'
+out=base/'original-dense-v2'/host
+out.mkdir(parents=True,exist_ok=True)
+def sha(raw):return hashlib.sha256(raw).hexdigest()
+def make_sp():
+ p=sp_pb2.ModelProto()
+ p.trainer_spec.model_type=sp_pb2.TrainerSpec.BPE;p.trainer_spec.vocab_size=320;p.trainer_spec.byte_fallback=True
+ p.trainer_spec.unk_id=0;p.trainer_spec.bos_id=1;p.trainer_spec.eos_id=2;p.trainer_spec.pad_id=-1
+ p.normalizer_spec.name='identity';p.normalizer_spec.add_dummy_prefix=True;p.normalizer_spec.remove_extra_whitespaces=True;p.normalizer_spec.escape_whitespaces=True
+ pieces=[('<unk>',2),('<s>',3),('</s>',3),('<unused>',5),('▁',1),('a',1),('b',1),('▁a',1),('▁b',1),('é',1),('🙂',1),('xy',4)]
+ pieces += [(f'<0x{i:02X}>',6) for i in range(256)]
+ pieces += [(f'piece{i}',1) for i in range(320-len(pieces))]
+ for i,(s,t) in enumerate(pieces):
+  v=p.pieces.add();v.piece=s;v.score=-float(i)/8;v.type=t
+ return p.SerializeToString()
+SP=make_sp()
+def raw_tensor(name,shape,seed,dtype='F32'):
+ n=int(np.prod(shape));v=np.array([(((i*73+seed*29)%1021)-510)/16384 for i in range(n)],dtype=np.float32)
+ if name.endswith('norm.weight') or name.endswith('layernorm.weight'):v+=np.float32(1)
+ types={'F32':'<f4','F16':'<f2','F64':'<f8','I8':'i1','U8':'u1','I16':'<i2','U16':'<u2','I32':'<i4','U32':'<u4','I64':'<i8','U64':'<u8','BOOL':'?'}
+ if dtype=='BF16':
+  bits=v.view(np.uint32);rounded=bits+np.uint32(0x7fff)+((bits>>16)&1);data=(rounded>>16).astype('<u2').tobytes()
+ elif dtype.startswith(('I','U')) or dtype=='BOOL':
+  integer=np.array([((i+seed)%17) for i in range(n)],dtype=np.int64);data=integer.astype(types[dtype]).tobytes()
+ else:data=v.astype(types[dtype]).tobytes()
+ return {'dtype':dtype,'shape':shape,'data':data}
+def safefile(tensors):
+ header={};payload=bytearray()
+ for name,t in tensors.items():
+  start=len(payload);payload.extend(t['data']);header[name]={'dtype':t['dtype'],'shape':t['shape'],'data_offsets':[start,len(payload)]}
+ raw=json.dumps(header,ensure_ascii=False,separators=(',',':')).encode();raw+=b' '*((-len(raw))%8)
+ return struct.pack('<Q',len(raw))+raw+payload
+def base_inputs(hidden=32,ff=64,heads=2,kv=1,layers=2,dtype='F32',head_dim=None,biases=0):
+ dim=head_dim or hidden//heads
+ cfg={'architectures':['LlamaForCausalLM'],'model_type':'llama','vocab_size':320,'hidden_size':hidden,'intermediate_size':ff,'num_hidden_layers':layers,'num_attention_heads':heads,'num_key_value_heads':kv,'max_position_embeddings':128,'rms_norm_eps':1e-5,'rope_theta':10000.0,'bos_token_id':1,'eos_token_id':2,'tie_word_embeddings':False}
+ if head_dim is not None:cfg['head_dim']=head_dim
+ shapes={'model.embed_tokens.weight':[320,hidden],'model.norm.weight':[hidden],'lm_head.weight':[320,hidden]}
+ for i in range(layers):
+  prefix=f'model.layers.{i}.'
+  for suffix,shape in [('input_layernorm.weight',[hidden]),('post_attention_layernorm.weight',[hidden]),('self_attn.q_proj.weight',[heads*dim,hidden]),('self_attn.k_proj.weight',[kv*dim,hidden]),('self_attn.v_proj.weight',[kv*dim,hidden]),('self_attn.o_proj.weight',[hidden,heads*dim]),('mlp.gate_proj.weight',[ff,hidden]),('mlp.up_proj.weight',[ff,hidden]),('mlp.down_proj.weight',[hidden,ff])]:shapes[prefix+suffix]=shape
+  for bit,kind,width in [(1,'q',heads*dim),(2,'k',kv*dim),(4,'v',kv*dim)]:
+   if biases&bit:shapes[prefix+f'self_attn.{kind}_proj.bias']=[width]
+ tensors={name:raw_tensor(name,shape,i+1,dtype) for i,(name,shape) in enumerate(shapes.items())}
+ tok={'tokenizer_class':'LlamaTokenizer','add_prefix_space':True,'add_bos_token':True,'add_eos_token':False,'bos_token':'<s>','eos_token':'</s>','unk_token':'<unk>','clean_up_tokenization_spaces':False}
+ files={'config.json':(json.dumps(cfg,indent=2)+'\n').encode(),'tokenizer_config.json':(json.dumps(tok,indent=2)+'\n').encode(),'tokenizer.model':SP,'model.safetensors':safefile(tensors)}
+ return files,tensors,cfg
+def snapshot(path):
+ return [{'path':f.relative_to(path).as_posix(),'bytes':f.stat().st_size,'sha256':sha(f.read_bytes())} for f in sorted(path.rglob('*')) if f.is_file()]
+def capture(case,files,ftype='f32',fuse=False,vocab_only=False,opts=None):
+ folder=out/'cases'/case;modeldir=folder/'model';modeldir.mkdir(parents=True,exist_ok=True)
+ for name,data in files.items():
+  target=modeldir/name;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(data)
+ output=folder/'converted.gguf'
+ before=snapshot(modeldir)
+ options={'is_big_endian':False,'use_temp_file':False,'eager':False,'fuse_qkv':fuse,'model_name':'Tiny Llama Converter Fixture'}
+ if opts:options.update(opts)
+ stream=io.StringIO();handler=logging.StreamHandler(stream);logging.getLogger().addHandler(handler);logging.getLogger().setLevel(logging.DEBUG)
+ result={'name':case,'ftype':ftype,'fuse_qkv':fuse,'vocab_only':vocab_only,'input_files':before,'options':{k:str(v) if isinstance(v,Path) else v for k,v in options.items()}}
+ start=time.monotonic()
+ try:
+  enum={'f32':gguf.LlamaFileType.ALL_F32,'f16':gguf.LlamaFileType.MOSTLY_F16,'bf16':gguf.LlamaFileType.MOSTLY_BF16,'q8_0':gguf.LlamaFileType.MOSTLY_Q8_0,'tq1_0':gguf.LlamaFileType.MOSTLY_TQ1_0,'tq2_0':gguf.LlamaFileType.MOSTLY_TQ2_0,'auto':gguf.LlamaFileType.GUESSED}
+  model=LlamaModel(modeldir,enum[ftype],output,**options)
+  result['hparams']=model.hparams
+  result['filtered_tensor_order']=list(model.model_tensors)
+  if vocab_only:model.write_vocab()
+  else:model.write()
+  result['status']='accepted'
+  result['detected_file_type']=int(model.ftype)
+  raw=output.read_bytes();result['output']={'bytes':len(raw),'sha256':sha(raw)}
+  result['writer_metadata']=[{'key':k,'type':int(v.type),'value':v.value} for k,v in model.gguf_writer.kv_data[0].items()]
+  result['writer_tensors']=[{'name':k,'shape':list(v.shape),'dtype':int(v.dtype),'bytes':v.nbytes} for tensors in model.gguf_writer.tensors for k,v in tensors.items()]
+ except Exception as e:
+  result['status']='rejected';result['error_type']=type(e).__name__;result['error']=str(e);result['traceback']=traceback.format_exc()
+ finally:logging.getLogger().removeHandler(handler)
+ result['seconds']=time.monotonic()-start
+ result['input_files_unchanged']=before==snapshot(modeldir)
+ result['logs_sha256']=sha(stream.getvalue().encode())
+ (folder/'native.log').write_text(stream.getvalue(),encoding='utf-8')
+ def default(v):
+  if isinstance(v,bytes):return {'bytes_hex':v.hex()}
+  if isinstance(v,np.generic):return v.item()
+  return repr(v)
+ (folder/'case.json').write_text(json.dumps(result,ensure_ascii=True,indent=2,default=default)+'\n',encoding='utf-8')
+ print(case,result['status'],result.get('error',''),flush=True)
+ return result
+cases=[]
+def config_files(files,patch,remove=()):
+ result=dict(files);c=json.loads(files['config.json'])
+ for k in remove:c.pop(k,None)
+ c.update(patch);result['config.json']=(json.dumps(c,indent=2)+'\n').encode()
+ return result
+files,tensors,cfg=base_inputs()
+for ftype in ['f32','f16','bf16','q8_0','tq1_0','tq2_0','auto']:
+ cases.append(capture('base-'+ftype,files,ftype))
+for dtype in ['F16','BF16','F64','I8','U8','I16','U16','I32','U32','I64','U64','BOOL']:
+ f,t,c=base_inputs(dtype=dtype);cases.append(capture('source-'+dtype.lower(),f,'f32'))
+ if dtype in ('F16','BF16'):cases.append(capture('auto-'+dtype.lower(),f,'auto'))
+for dtype in ['F16','BF16']:
+ mix=dict(tensors);key='model.layers.0.self_attn.k_proj.weight';mix[key]=raw_tensor(key,tensors[key]['shape'],27,dtype)
+ f=dict(files);f['model.safetensors']=safefile(mix)
+ cases.append(capture('auto-after-f32-'+dtype.lower(),f,'auto'))
+for mask in range(8):
+ f,t,c=base_inputs(biases=mask)
+ cases.append(capture('fusion-bias-mask-'+str(mask),f,'f16',fuse=True))
+for ftype in ['f32','bf16','q8_0']:
+ f,t,c=base_inputs(biases=7);cases.append(capture('fusion-all-'+ftype,f,ftype,fuse=True))
+for ftype in ['q8_0','tq1_0','tq2_0']:
+ f,t,c=base_inputs(hidden=30,ff=60,heads=3,kv=1)
+ cases.append(capture('width-fallback-'+ftype,f,ftype))
+for ftype in ['tq1_0','tq2_0']:
+ f,t,c=base_inputs(hidden=256,ff=256,heads=4,kv=2,layers=1)
+ cases.append(capture('full-block-'+ftype,f,ftype))
+f,t,c=base_inputs(head_dim=20)
+cases.append(capture('independent-head-dim',f,'f32',fuse=True))
+# Per-file filter/rename before overwrite, with the genuine full converter.
+for prefix in ['text_model.','language_model.','text_model.language_model.']:
+ f=dict(files);f.pop('model.safetensors');key='model.layers.0.self_attn.q_proj.weight'
+ first=dict(tensors);first[key]=raw_tensor(key,tensors[key]['shape'],1)
+ f['model-00001-of-00003.safetensors']=safefile(first)
+ f['model-00002-of-00003.safetensors']=safefile({prefix+key:raw_tensor(key,tensors[key]['shape'],2)})
+ f['model-00003-of-00003.safetensors']=safefile({key:raw_tensor(key,tensors[key]['shape'],3)})
+ weightmap={name:'model-00001-of-00003.safetensors' for name in first}
+ weightmap[prefix+key]='model-00002-of-00003.safetensors'
+ # Index assignment is intentionally wrong for the original name; global-name set remains correct.
+ weightmap[key]='model-00003-of-00003.safetensors'
+ f['model.safetensors.index.json']=(json.dumps({'weight_map':weightmap},indent=2)+'\n').encode()
+ cases.append(capture('collision-'+prefix.rstrip('.').replace('.','-'),f,'f32'))
+ignored=['model.visual.layer.weight','audio.encoder.weight','model.vit.x.weight','vision_tower.x.weight','model.pre_mm_projector_norm.weight','model.image_newline','model.layers.0.self_attn.rotary_emb.inv_freq','model.layers.0.attention.masked_bias','model.layers.0.attention.bias']
+tt=dict(tensors)
+for i,k in enumerate(ignored):tt[k]=raw_tensor(k,[32],100+i)
+f=dict(files);f['model.safetensors']=safefile(tt);cases.append(capture('filtered-and-skipped-tensors',f,'f32'))
+# Minimal config still picks Transformers Llama defaults before frozen metadata emission.
+minimal={k:v for k,v in cfg.items() if k in ('architectures','model_type','hidden_size','intermediate_size','num_hidden_layers','num_attention_heads','num_key_value_heads')}
+f=dict(files);f['config.json']=(json.dumps(minimal,indent=2)+'\n').encode();cases.append(capture('autoconfig-defaults',f,'f32'))
+for v in [0,280,324]:
+ cases.append(capture('vocabulary-size-'+str(v),config_files(files,{'vocab_size':v}),'f32',vocab_only=True))
+f=dict(files);tc=json.loads(f['tokenizer_config.json']);tc['added_tokens_decoder']={'319':{'content':'▁ordinary','special':False},'318':{'content':'<special>','special':True},'-1':{'content':'last-wins','special':False},'999':{'content':'out-of-range','special':True}}
+f['tokenizer_config.json']=(json.dumps(tc,ensure_ascii=False,indent=2)+'\n').encode();f['added_tokens.json']=(json.dumps({'added-user':317,'negative-last':-1,'ignored-range':1000})+'\n').encode()
+cases.append(capture('spm-added-token-precedence',f,'f32',vocab_only=True))
+f=config_files(files,{'bos_token_id':True,'eos_token_id':[2,3]})
+cases.append(capture('special-id-source-types',f,'f32',vocab_only=True))
+for patch,name in [({'is_causal':False},'noncausal-metadata'),({'use_bidirectional_attention':True},'bidirectional-metadata'),({'rope_scaling':{'type':'linear','factor':2.0}},'linear-rope-metadata'),({'rope_scaling':{'rope_type':'yarn','factor':4.0,'original_max_position_embeddings':64,'beta_fast':32.0,'beta_slow':1.0,'attention_factor':1.2}},'yarn-rope-metadata')]:
+ cases.append(capture(name,config_files(files,patch),'f32'))
+# Config wrapper accepted via original load_hparams then TextModel merging.
+f=dict(files);f['config.json']=(json.dumps({'architectures':['LlamaForCausalLM'],'model_type':'unregistered_tiny_llama','text_config':cfg},indent=2)+'\n').encode();cases.append(capture('nested-text-config-fallback',f,'f32'))
+for arch in ['LLaMAForCausalLM','LlamaModel']:
+ f=config_files(files,{'architectures':[arch]})
+ if arch=='LlamaModel':
+  renamed={name.removeprefix('model.'):value for name,value in tensors.items() if name!='lm_head.weight'}
+  f['model.safetensors']=safefile(renamed)
+ cases.append(capture('architecture-'+arch.lower(),f,'f32',fuse=True))
+f=dict(files);f['README.md']=b'---\nmodel_name: Card Name\nauthor: Fixture Author\nlicense: apache-2.0\ntags: [tiny, dense]\nlanguage:\n- en\n- no\nbase_model: example/Tiny-39K-Instruct-v1\n---\nSynthetic corpus.\n'
+f['generation_config.json']=json.dumps({'temperature':0.7,'top_k':7,'top_p':0.8,'repetition_penalty':1.1,'max_new_tokens':5}).encode()
+cases.append(capture('model-card-generation',f,'f32',opts={'model_name':None}))
+f=dict(files);f['generation_config.json']=b'{not json'
+cases.append(capture('invalid-generation-config-ignored',f,'f32'))
+for name,mut in [('unknown-tensor',lambda t:t.update({'not_a_llama_tensor.weight':raw_tensor('unknown',[2,2],7)})),('bad-q-reshape',lambda t:t.update({'model.layers.0.self_attn.q_proj.weight':raw_tensor('q',[31,32],7)})),('duplicate-gguf-name',lambda t:t.update({'output.weight':raw_tensor('output',[320,32],7)}))]:
+ tt=dict(tensors);mut(tt);f=dict(files);f['model.safetensors']=safefile(tt);cases.append(capture(name,f,'f32'))
+cases.append(capture('negative-special-token',config_files(files,{'bos_token_id':-1}),'f32',vocab_only=True))
+# Original-supported but intentionally tracked outside the first bounded conversion profile.
+for patch,name in [({'rope_scaling':{'rope_type':'llama3','factor':8.0,'low_freq_factor':1.0,'high_freq_factor':4.0,'original_max_position_embeddings':64}},'llama3-rope-factors')]:
+ cases.append(capture(name,config_files(files,patch),'f32'))
+
+report={'host':host,'cases':cases,'source_files':[],'environment':json.loads((base/'python-reference'/host/'environment.json').read_text(encoding='utf-8'))}
+for rel in ['conversion/base.py','conversion/llama.py','gguf-py/gguf/gguf_writer.py','gguf-py/gguf/vocab.py','gguf-py/gguf/metadata.py','gguf-py/gguf/quants.py','gguf-py/gguf/tensor_mapping.py']:
+ raw=(root/rel).read_bytes();report['source_files'].append({'path':rel,'bytes':len(raw),'sha256':sha(raw)})
+assert not list((root/'gguf-py/gguf/__pycache__').glob('utility.cpython-*.pyc'))
+(out/'report.json').write_text(json.dumps(report,ensure_ascii=True,indent=2,default=lambda x:repr(x))+'\n',encoding='utf-8')
+if cases[0]['status']!='accepted':sys.exit(1)

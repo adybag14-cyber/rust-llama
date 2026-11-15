@@ -1,0 +1,466 @@
+{
+  "schema": 1,
+  "host": "linux",
+  "commands": [
+    {
+      "name": "version",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/rustc",
+        "-Vv"
+      ],
+      "exit_code": 0,
+      "seconds": 0.035857439041137695
+    },
+    {
+      "name": "compile",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "codegen-units=1",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114c/mamba-convert/math-probe.rs",
+        "-o",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114c/mamba-convert/native-rust-math-probe/linux/probe"
+      ],
+      "exit_code": 0,
+      "seconds": 0.9702181816101074
+    },
+    {
+      "name": "compare",
+      "argv": [
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114c/mamba-convert/native-rust-math-probe/linux/probe",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114c/mamba-convert/math-v1/linux/math.bin",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114c/mamba-convert/native-rust-math-probe/linux/cases.tsv"
+      ],
+      "exit_code": 0,
+      "seconds": 0.06889176368713379
+    }
+  ],
+  "original_report": {
+    "bytes": 5684659,
+    "sha256": "18edfa352c4a5a10a3f8b6864e0876ac4b91d25b906e8195516c69b14e5e337e"
+  },
+  "original_binary": {
+    "bytes": 6137984,
+    "sha256": "1c9b65fa4b312fb2afc8fbd432874ea9024177d88ee7807d4486ac3a33c02eba"
+  },
+  "diagnostic_source": {
+    "bytes": 4780,
+    "sha256": "e045d6ebbbed495a5abd082f68a10e506c46bbcc19b165110a51952e77440669"
+  },
+  "index": {
+    "bytes": 356232,
+    "sha256": "d6344f41d498c6cd03adb9972477336443dead096df66f31a204b651206a290c"
+  },
+  "binary": {
+    "bytes": 4593800,
+    "sha256": "03488caded49c31d08be890d805e33cec37dff7d274632bea5c2486783043312"
+  },
+  "comparison": {
+    "schema": 1,
+    "comparison": "raw F32 bits, finite prepared inputs; nonfinite values counted separately",
+    "finite_cases": 6087,
+    "finite_values": 535836,
+    "nonfinite_values": 47001,
+    "candidate_differences": {
+      "rust_f32_exp": 1092,
+      "rounded_rust_f64_exp": 1090,
+      "sleef_fma_exp": 9316
+    },
+    "examples": [
+      {
+        "case": "bf16-all-vector",
+        "index": 13184,
+        "input_bits": 864026624,
+        "expected_bits": 3212836864,
+        "rust_f32_exp_bits": 3212836865,
+        "rounded_rust_f64_exp_bits": 3212836865,
+        "sleef_bits": 3212836864
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 15065,
+        "input_bits": 987299840,
+        "expected_bits": 3212850763,
+        "rust_f32_exp_bits": 3212850764,
+        "rounded_rust_f64_exp_bits": 3212850764,
+        "sleef_bits": 3212850764
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 15177,
+        "input_bits": 994639872,
+        "expected_bits": 3212862632,
+        "rust_f32_exp_bits": 3212862631,
+        "rounded_rust_f64_exp_bits": 3212862631,
+        "sleef_bits": 3212862631
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 15182,
+        "input_bits": 994967552,
+        "expected_bits": 3212863274,
+        "rust_f32_exp_bits": 3212863273,
+        "rounded_rust_f64_exp_bits": 3212863273,
+        "sleef_bits": 3212863273
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 15201,
+        "input_bits": 996212736,
+        "expected_bits": 3212865714,
+        "rust_f32_exp_bits": 3212865713,
+        "rounded_rust_f64_exp_bits": 3212865713,
+        "sleef_bits": 3212865713
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 15575,
+        "input_bits": 1020723200,
+        "expected_bits": 3213059939,
+        "rust_f32_exp_bits": 3213059939,
+        "rounded_rust_f64_exp_bits": 3213059939,
+        "sleef_bits": 3213059938
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 15621,
+        "input_bits": 1023737856,
+        "expected_bits": 3213113719,
+        "rust_f32_exp_bits": 3213113719,
+        "rounded_rust_f64_exp_bits": 3213113719,
+        "sleef_bits": 3213113718
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 15786,
+        "input_bits": 1034551296,
+        "expected_bits": 3213562901,
+        "rust_f32_exp_bits": 3213562901,
+        "rounded_rust_f64_exp_bits": 3213562901,
+        "sleef_bits": 3213562900
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 15816,
+        "input_bits": 1036517376,
+        "expected_bits": 3213697399,
+        "rust_f32_exp_bits": 3213697399,
+        "rounded_rust_f64_exp_bits": 3213697399,
+        "sleef_bits": 3213697398
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 15845,
+        "input_bits": 1038417920,
+        "expected_bits": 3213829299,
+        "rust_f32_exp_bits": 3213829299,
+        "rounded_rust_f64_exp_bits": 3213829299,
+        "sleef_bits": 3213829300
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 15854,
+        "input_bits": 1039007744,
+        "expected_bits": 3213870615,
+        "rust_f32_exp_bits": 3213870615,
+        "rounded_rust_f64_exp_bits": 3213870615,
+        "sleef_bits": 3213870616
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 15856,
+        "input_bits": 1039138816,
+        "expected_bits": 3213879822,
+        "rust_f32_exp_bits": 3213879821,
+        "rounded_rust_f64_exp_bits": 3213879821,
+        "sleef_bits": 3213879822
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 15858,
+        "input_bits": 1039269888,
+        "expected_bits": 3213889037,
+        "rust_f32_exp_bits": 3213889037,
+        "rounded_rust_f64_exp_bits": 3213889037,
+        "sleef_bits": 3213889036
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 15860,
+        "input_bits": 1039400960,
+        "expected_bits": 3213898261,
+        "rust_f32_exp_bits": 3213898261,
+        "rounded_rust_f64_exp_bits": 3213898261,
+        "sleef_bits": 3213898260
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 15863,
+        "input_bits": 1039597568,
+        "expected_bits": 3213912113,
+        "rust_f32_exp_bits": 3213912113,
+        "rounded_rust_f64_exp_bits": 3213912113,
+        "sleef_bits": 3213912114
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 15873,
+        "input_bits": 1040252928,
+        "expected_bits": 3213963081,
+        "rust_f32_exp_bits": 3213963081,
+        "rounded_rust_f64_exp_bits": 3213963081,
+        "sleef_bits": 3213963082
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 15909,
+        "input_bits": 1042612224,
+        "expected_bits": 3214303537,
+        "rust_f32_exp_bits": 3214303537,
+        "rounded_rust_f64_exp_bits": 3214303537,
+        "sleef_bits": 3214303536
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 15921,
+        "input_bits": 1043398656,
+        "expected_bits": 3214419707,
+        "rust_f32_exp_bits": 3214419707,
+        "rounded_rust_f64_exp_bits": 3214419707,
+        "sleef_bits": 3214419708
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 15927,
+        "input_bits": 1043791872,
+        "expected_bits": 3214478305,
+        "rust_f32_exp_bits": 3214478305,
+        "rounded_rust_f64_exp_bits": 3214478305,
+        "sleef_bits": 3214478306
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 15929,
+        "input_bits": 1043922944,
+        "expected_bits": 3214497915,
+        "rust_f32_exp_bits": 3214497915,
+        "rounded_rust_f64_exp_bits": 3214497915,
+        "sleef_bits": 3214497914
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 15930,
+        "input_bits": 1043988480,
+        "expected_bits": 3214507733,
+        "rust_f32_exp_bits": 3214507733,
+        "rounded_rust_f64_exp_bits": 3214507733,
+        "sleef_bits": 3214507734
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 15939,
+        "input_bits": 1044578304,
+        "expected_bits": 3214596536,
+        "rust_f32_exp_bits": 3214596537,
+        "rounded_rust_f64_exp_bits": 3214596537,
+        "sleef_bits": 3214596536
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 15948,
+        "input_bits": 1045168128,
+        "expected_bits": 3214686123,
+        "rust_f32_exp_bits": 3214686123,
+        "rounded_rust_f64_exp_bits": 3214686123,
+        "sleef_bits": 3214686124
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 15970,
+        "input_bits": 1046609920,
+        "expected_bits": 3214908457,
+        "rust_f32_exp_bits": 3214908457,
+        "rounded_rust_f64_exp_bits": 3214908457,
+        "sleef_bits": 3214908458
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 15981,
+        "input_bits": 1047330816,
+        "expected_bits": 3215021429,
+        "rust_f32_exp_bits": 3215021429,
+        "rounded_rust_f64_exp_bits": 3215021429,
+        "sleef_bits": 3215021428
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 16005,
+        "input_bits": 1048903680,
+        "expected_bits": 3215325145,
+        "rust_f32_exp_bits": 3215325145,
+        "rounded_rust_f64_exp_bits": 3215325145,
+        "sleef_bits": 3215325144
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 16007,
+        "input_bits": 1049034752,
+        "expected_bits": 3215367715,
+        "rust_f32_exp_bits": 3215367715,
+        "rounded_rust_f64_exp_bits": 3215367715,
+        "sleef_bits": 3215367716
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 16008,
+        "input_bits": 1049100288,
+        "expected_bits": 3215389063,
+        "rust_f32_exp_bits": 3215389063,
+        "rounded_rust_f64_exp_bits": 3215389063,
+        "sleef_bits": 3215389064
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 16013,
+        "input_bits": 1049427968,
+        "expected_bits": 3215496431,
+        "rust_f32_exp_bits": 3215496431,
+        "rounded_rust_f64_exp_bits": 3215496431,
+        "sleef_bits": 3215496430
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 16017,
+        "input_bits": 1049690112,
+        "expected_bits": 3215583083,
+        "rust_f32_exp_bits": 3215583083,
+        "rounded_rust_f64_exp_bits": 3215583083,
+        "sleef_bits": 3215583082
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 16018,
+        "input_bits": 1049755648,
+        "expected_bits": 3215604851,
+        "rust_f32_exp_bits": 3215604851,
+        "rounded_rust_f64_exp_bits": 3215604851,
+        "sleef_bits": 3215604852
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 16025,
+        "input_bits": 1050214400,
+        "expected_bits": 3215758431,
+        "rust_f32_exp_bits": 3215758431,
+        "rounded_rust_f64_exp_bits": 3215758431,
+        "sleef_bits": 3215758430
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 16030,
+        "input_bits": 1050542080,
+        "expected_bits": 3215869423,
+        "rust_f32_exp_bits": 3215869423,
+        "rounded_rust_f64_exp_bits": 3215869423,
+        "sleef_bits": 3215869422
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 16048,
+        "input_bits": 1051721728,
+        "expected_bits": 3216278089,
+        "rust_f32_exp_bits": 3216278089,
+        "rounded_rust_f64_exp_bits": 3216278089,
+        "sleef_bits": 3216278090
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 16063,
+        "input_bits": 1052704768,
+        "expected_bits": 3216629793,
+        "rust_f32_exp_bits": 3216629793,
+        "rounded_rust_f64_exp_bits": 3216629793,
+        "sleef_bits": 3216629794
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 16064,
+        "input_bits": 1052770304,
+        "expected_bits": 3216653609,
+        "rust_f32_exp_bits": 3216653609,
+        "rounded_rust_f64_exp_bits": 3216653609,
+        "sleef_bits": 3216653608
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 16065,
+        "input_bits": 1052835840,
+        "expected_bits": 3216677471,
+        "rust_f32_exp_bits": 3216677470,
+        "rounded_rust_f64_exp_bits": 3216677470,
+        "sleef_bits": 3216677470
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 16069,
+        "input_bits": 1053097984,
+        "expected_bits": 3216773385,
+        "rust_f32_exp_bits": 3216773385,
+        "rounded_rust_f64_exp_bits": 3216773385,
+        "sleef_bits": 3216773386
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 16070,
+        "input_bits": 1053163520,
+        "expected_bits": 3216797481,
+        "rust_f32_exp_bits": 3216797481,
+        "rounded_rust_f64_exp_bits": 3216797481,
+        "sleef_bits": 3216797482
+      },
+      {
+        "case": "bf16-all-vector",
+        "index": 16071,
+        "input_bits": 1053229056,
+        "expected_bits": 3216821625,
+        "rust_f32_exp_bits": 3216821625,
+        "rounded_rust_f64_exp_bits": 3216821625,
+        "sleef_bits": 3216821624
+      }
+    ],
+    "f16_sleef": {
+      "values": 236579,
+      "differences": 0,
+      "examples": []
+    }
+  },
+  "logs": {
+    "compare.stderr.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "compare.stdout.log": {
+      "bytes": 7773,
+      "sha256": "0026fd3ab2673abb9d6845f46284776a936c6d3f35c2acea383c7bc4549b2114"
+    },
+    "compile.stderr.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "compile.stdout.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "version.stderr.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "version.stdout.log": {
+      "bytes": 196,
+      "sha256": "f22d5e4e9ced367e774ce5bc140d9e6b1235c1882fec80d011044851f3ae6369"
+    }
+  }
+}

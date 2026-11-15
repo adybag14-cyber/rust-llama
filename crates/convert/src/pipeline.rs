@@ -227,6 +227,11 @@ impl Conversion {
     /// an I/O/conversion failure may leave partial bytes in that caller-owned
     /// sink. write_file uses a separate completed temporary file for publication.
     pub fn write_to<W: Write>(&self, output: &mut W) -> Result<()> {
+        if self.plan.requires_f32_mamba_exp() {
+            return Err(Error::Unsupported(
+                "Mamba prepared-F32 A_log exponential conversion is not implemented",
+            ));
+        }
         let metadata = metadata_refs(&self.metadata)?;
         let tensors = descriptors(
             &self.plan,

@@ -1,0 +1,18 @@
+from pathlib import Path
+import ctypes,subprocess,sys,json,time
+HERE=Path(__file__).resolve().parent
+class Memory(ctypes.Structure):
+ _fields_=[("length",ctypes.c_ulong),("load",ctypes.c_ulong),("total_phys",ctypes.c_ulonglong),("available_phys",ctypes.c_ulonglong),("total_commit",ctypes.c_ulonglong),("available_commit",ctypes.c_ulonglong),("total_virtual",ctypes.c_ulonglong),("available_virtual",ctypes.c_ulonglong),("available_extended",ctypes.c_ulonglong)]
+rows=[]
+script,tag=sys.argv[1:3]
+for host,runner in [("windows","run-reference.py"),("linux","run-linux.py")]:
+ mem=Memory();mem.length=ctypes.sizeof(mem)
+ assert ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(mem))
+ state={"available_physical":mem.available_phys,"available_commit":mem.available_commit}
+ assert mem.available_phys>=768*1024**2 and mem.available_commit>=1024**3,state
+ command=[sys.executable,"-X","utf8",str(HERE/runner),script,tag,*sys.argv[3:]]
+ print(json.dumps({"host":host,"preflight":state,"argv":command}),flush=True)
+ began=time.time();r=subprocess.run(command,stdin=subprocess.DEVNULL,timeout=3600)
+ rows.append({"host":host,"preflight":state,"argv":command,"seconds":time.time()-began,"exit_code":r.returncode})
+ (HERE/(tag+"-combined-report.json")).write_text(json.dumps(rows,indent=2)+"\n",encoding="utf8",newline="\n")
+ if r.returncode:raise SystemExit(r.returncode)

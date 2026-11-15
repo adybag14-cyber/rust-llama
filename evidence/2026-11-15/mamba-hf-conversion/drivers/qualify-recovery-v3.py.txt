@@ -1,0 +1,316 @@
+"""Format, bind, and qualify the isolated Mamba recovery on both native profiles.
+
+Does not alter the protected original, root integration worktree, or original
+capture data. The caller must hold one authorized heavy execution lease.
+"""
+from pathlib import Path
+import argparse, datetime, hashlib, importlib.util, json, os, re, shutil, stat, sys, time, traceback
+sys.dont_write_bytecode = True
+BASE = Path(r"C:\Users\adyba\rust-llama-reference\mamba-recovery-20261115")
+ROOT = Path(r"C:\Users\adyba\rust-llama-worktrees\mamba-converter-recovery-20261115")
+INTEGRATION = Path(r"C:\Users\adyba\rust-llama-reference\continue-night-20261114\integration")
+BASE_HEAD = "e2ea612e557bca52b3f60aacbad4cedbf3221cff"
+BRANCH = "work/mamba-converter-recovery-20261115"
+BUILTIN = "crates/convert/src/data/ggml-vocab-gpt-neox.gguf"
+PINS = {
+    INTEGRATION / "launch-final-matrix-v1.py": "c78d0661be1948a8642b56e7354691704a85ff3682b79327b909a2ecec47b091",
+    INTEGRATION / "pretrained-platform-v1.py": "4bca55739dacabe3d8dd769c9c5d5caf61c92a4841079102b9e94a46633afc6b",
+    BASE / "qualify-platform-v3.py": "6d9d90bce68f261449132ab8a2375c6cd885849bebd8f7f602f1c3bc548924d8",
+}
+OWNED = [
+    ".gitattributes",
+    "crates/convert/MAMBA_NOTICES.md",
+    "crates/convert/README.md",
+    "crates/convert/src/bin/convert-hf-to-gguf.rs",
+    "crates/convert/src/config.rs",
+    "crates/convert/src/data/ggml-vocab-gpt-neox.gguf",
+    "crates/convert/src/hf_bpe.rs",
+    "crates/convert/src/lib.rs",
+    "crates/convert/src/mamba.rs",
+    "crates/convert/src/mamba_math.rs",
+    "crates/convert/src/mamba_tables.rs",
+    "crates/convert/src/pipeline.rs",
+    "crates/convert/src/tensors.rs",
+    "crates/convert/src/vocab.rs",
+    "crates/convert/tests/fixtures/mamba-conversion/LICENSE.MIT.txt",
+    "crates/convert/tests/fixtures/mamba-conversion/README.md",
+    "crates/convert/tests/fixtures/mamba-conversion/aliases.json",
+    "crates/convert/tests/fixtures/mamba-conversion/math.bin",
+    "crates/convert/tests/fixtures/mamba-conversion/math.json",
+    "crates/convert/tests/fixtures/mamba-conversion/math.tsv",
+    "crates/convert/tests/fixtures/mamba-conversion/pipeline.bin",
+    "crates/convert/tests/fixtures/mamba-conversion/pipeline.json",
+    "crates/convert/tests/fixtures/mamba-conversion/provenance.json",
+    "crates/convert/tests/fixtures/mamba-conversion/recovery-provenance.json",
+    "crates/convert/tests/fixtures/mamba-conversion/recovery.bin",
+    "crates/convert/tests/fixtures/mamba-conversion/recovery.json",
+    "crates/convert/tests/fixtures/mamba-conversion/tables.json",
+    "crates/convert/tests/mamba_conversion.rs",
+    "crates/gguf/src/writer.rs",
+    "crates/llama-conformance/src/package.rs",
+    "docs/MAMBA_HF_CONVERSION.md",
+    "docs/mamba-conversion-fixture-manifest.tsv"
+]
+def need(value, message):
+    if not value:
+        raise ValueError(message)
+def identity(path):
+    digest = hashlib.sha256()
+    size = 0
+    with Path(path).open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            size += len(block)
+            digest.update(block)
+    return {"bytes": size, "sha256": digest.hexdigest()}
+def load(path, name):
+    spec = importlib.util.spec_from_file_location(name, str(path))
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+def verify_pins(pins):
+    for path, expected in pins.items():
+        need(identity(path)["sha256"] == expected, "pinned input drift: " + str(path))
+def linux(path):
+    text = str(path).replace("\\", "/")
+    need(text.startswith("C:/"), "explicit C-drive mapping required")
+    return "/mnt/c/" + text[3:]
+def windows(path):
+    text = str(path)
+    if text.startswith("/mnt/c/"):
+        return Path("C:/" + text[7:])
+    return Path(text)
+def native_path(profile, path):
+    return linux(path) if profile == "gnu" else str(path)
+def selected_source(paths, common):
+    extras = {
+        BUILTIN, ".gitattributes", "crates/convert/README.md", "crates/convert/MAMBA_NOTICES.md",
+        "docs/MAMBA_HF_CONVERSION.md",
+    }
+    return sorted(set(common.selected_paths(paths)) | extras)
+def source_snapshot(paths, common):
+    result = {}
+    for relative in selected_source(paths, common):
+        common.safe_relative(relative)
+        path = ROOT / relative
+        need(stat.S_ISREG(path.lstat().st_mode) and not path.is_symlink(), "nonregular source input")
+        need(path.resolve().is_relative_to(ROOT.resolve()), "source path escaped checkout")
+        result[relative] = identity(path)
+    need(all(path in result for path in OWNED), "owned qualification inputs omitted")
+    return result
+def fixture_manifest():
+    path = ROOT / "docs/mamba-conversion-fixture-manifest.tsv"
+    lines = path.read_text(encoding="utf8").splitlines()
+    need(lines[0] == "path\tbytes\tsha256\tpurpose", "exact fixture manifest header required")
+    declared = {}
+    for line in lines[1:]:
+        fields = line.split("\t")
+        need(len(fields) == 4 and fields[0] not in declared, "duplicate or malformed fixture row")
+        declared[fields[0]] = {"bytes": int(fields[1]), "sha256": fields[2]}
+        need(identity(ROOT / fields[0]) == declared[fields[0]], "fixture declaration drift: " + fields[0])
+    need(len(declared) == 14 and BUILTIN in declared, "exact Mamba fixture inventory required")
+    folder = ROOT / "crates/convert/tests/fixtures/mamba-conversion"
+    actual = {path.relative_to(ROOT).as_posix() for path in folder.rglob("*") if path.is_file()}
+    need(actual | {BUILTIN} == set(declared), "unmanifested/missing Mamba fixture")
+    need(declared[BUILTIN] == {"bytes": 1771431, "sha256": "ae593a7f9b8bb174ed4f5019e41530463e4dac7aa06e42dee8aa650d2bdac53d"},
+         "builtin tokenizer identity differs")
+    return {"path": str(path), **identity(path), "files": declared}
+def reference_snapshot(helper):
+    receipt_path = BASE / "snapshot-v1" / "receipt.json"
+    receipt, _ = helper.read_pinned_json(receipt_path, "e343c2054a2b6c0b1bae78e47cd5a9e1d334761302e53cec88d49f6324eb53da")
+    need(receipt["protected_unchanged"] is True and receipt["snapshot_files"] == 21
+         and receipt["snapshot_bytes"] == 22294834 and receipt["source_base"] == "01cea7b54441c678b9469eb35df15c3cfd04588c"
+         and receipt["recovery_base"] == BASE_HEAD, "protected source recovery binding differs")
+    result = {str(receipt_path): identity(receipt_path)}
+    for relative, expected in receipt["before"].items():
+        path = BASE / "snapshot-v1" / "files" / relative
+        need(identity(path) == expected, "preserved protected snapshot changed")
+        result[str(path)] = expected
+    for relative, expected in {
+        "preserved-and-original-v1/report.json": "2ac35a55cf88f12c1da00a3f5d4d8d93efe9b740d45daebca1354298b42da5a0",
+        "pack-recovery-v1-report.json": "e96579435be0a00358d1145c76acd8ad59d4acd8c457f960057a695f89a272a1",
+    }.items():
+        path = BASE / relative
+        need(identity(path)["sha256"] == expected, "recovery receipt changed")
+        result[str(path)] = identity(path)
+    provenance_path = ROOT / "crates/convert/tests/fixtures/mamba-conversion/recovery-provenance.json"
+    provenance, _ = helper.read_pinned_json(provenance_path, "518841749848ab9089be2667f01d9f35f9088ecd94f9b66b8e256417889bfd45")
+    for path, expected in provenance["original_files"].items():
+        need(identity(path) == expected, "independent original changed: " + path)
+        result[path] = expected
+    return result
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--tag", required=True)
+    args = parser.parse_args()
+    need(os.name == "nt" and not sys.flags.optimize, "native Windows controller required")
+    need(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}", args.tag), "unsafe qualification tag")
+    out = BASE / args.tag
+    out.mkdir(parents=True, exist_ok=False)
+    sys.pycache_prefix = str(out / "private-pycache" / "controller")
+    need(not Path(sys.pycache_prefix).exists(), "fresh helper bytecode prefix required")
+    verify_pins(PINS)
+    for path in PINS:
+        compile(path.read_text(encoding="utf8"), str(path), "exec")
+    helper = load(INTEGRATION / "launch-final-matrix-v1.py", "mamba_qualification_controller_owned")
+    common = load(INTEGRATION / "pretrained-platform-v1.py", "mamba_qualification_controller_common")
+    platform_driver = load(BASE / "qualify-platform-v3.py", "mamba_qualification_controller_platform")
+    report = {
+        "schema": 1, "status": "running", "tag": args.tag, "base": BASE_HEAD, "branch": BRANCH,
+        "root": str(ROOT), "driver": identity(Path(__file__)), "steps": [], "profiles": {},
+        "driver_pins": {str(path): digest for path, digest in PINS.items()},
+        "scope": "Preserved bounded Mamba vendor-free F16 subset; 67 source-accepted prepared-F32 conversions remain missing.",
+        "prepared_f32_supported": False, "pretrained_conversion_claimed": False,
+        "started_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    }
+    started = time.monotonic()
+    def save():
+        helper.write_json(out / "report.json", report)
+    def stage(name, argv, timeout=300, guest=None):
+        verify_pins(PINS)
+        before = common.memory()
+        need(min(before.values()) >= 4 * 1024 ** 3, "4 GiB controller headroom required")
+        record = helper.run_owned(name, argv, ROOT, out, timeout, guest=guest)
+        record["memory_before"] = before
+        record["logs"] = {kind: {"path": str(out / (name + "." + kind + ".log")),
+                                **identity(out / (name + "." + kind + ".log"))} for kind in ("stdout", "stderr")}
+        record["completion"] = identity(out / (name + "-completion.json"))
+        report["steps"].append(record)
+        save()
+        need(record["status"] == "passed" and record["exit_code"] == 0 and record["cleanup_ok"] is True
+             and not record["timed_out"], "owned stage failed: " + name)
+        return (out / (name + ".stdout.log")).read_bytes()
+    def git(name, argv, timeout=300):
+        return stage(name, [git_exe, "-C", str(ROOT)] + argv, timeout)
+    save()
+    try:
+        need(ROOT.is_dir() and (ROOT / ".git").is_file(), "isolated worktree required")
+        report["original_before"] = reference_snapshot(helper)
+        report["fixtures_before"] = fixture_manifest()
+        parser_checks = platform_driver.run_self_tests()
+        report["focused_harness"] = {"status": "passed", "checks": parser_checks}
+        tool = Path(r"C:\Users\adyba\.rustup\toolchains\1.99.1-x86_64-pc-windows-msvc\bin")
+        cargo, rustc = str(tool / "cargo.exe"), str(tool / "rustc.exe")
+        os.environ["PATH"] = str(tool) + os.pathsep + os.environ["PATH"]
+        os.environ["RUSTC"] = rustc
+        git_exe = shutil.which("git")
+        need(git_exe is not None, "Git unavailable")
+        report["preparation_tools"] = {path: identity(path) for path in (git_exe, cargo, rustc)}
+        need(git("source-head", ["rev-parse", "HEAD"]).decode().strip() == BASE_HEAD, "recovery base changed")
+        need(git("source-branch", ["branch", "--show-current"]).decode().strip() == BRANCH, "wrong recovery branch")
+        stage("format-owned-source", [cargo, "fmt", "--all"], 300)
+        stage("strict-format", [cargo, "fmt", "--all", "--", "--check"], 300)
+        changed = git("changed-paths", ["diff", "--name-only", "HEAD", "-z"]).decode("utf8").split("\0")
+        need(set(filter(None, changed)).issubset(OWNED), "formatting touched an unowned path")
+        git("resolve-and-stage-owned", ["add", "--"] + [p for p in OWNED if p != BUILTIN])
+        git("stage-exact-builtin", ["add", "-f", "--", BUILTIN])
+        need(not git("check-no-unmerged", ["ls-files", "-u"]), "unmerged index entries remain")
+        git("strict-whitespace", ["-c", "core.whitespace=cr-at-eol", "diff", "--check", "HEAD"])
+        source_names = git("source-file-list", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"]).decode("utf8").split("\0")
+        names = sorted(set(filter(None, source_names)))
+        source = source_snapshot(names, common)
+        status = git("source-status-before", ["status", "--porcelain=v1", "-z", "--untracked-files=all"])
+        patch = git("qualified-source-diff", ["diff", "--binary", "--full-index", "HEAD"], 300)
+        report["accepted_source"] = {"base": BASE_HEAD, "files": len(source),
+            "bytes": sum(entry["bytes"] for entry in source.values()),
+            "status": {"bytes": len(status), "sha256": hashlib.sha256(status).hexdigest()},
+            "full_index_diff": {"bytes": len(patch), "sha256": hashlib.sha256(patch).hexdigest()}}
+        input_path = out / "execution-inputs.json"
+        helper.write_json(input_path, source)
+        report["execution_input_manifest"] = {"path": str(input_path), **identity(input_path)}
+        profiles = {
+            "msvc": {"root": str(ROOT), "target": str(ROOT / "target-mamba-recovery"),
+                     "output": str(out / "msvc")},
+            "gnu": {"root": linux(ROOT), "target": "/home/tdamre/rust-llama-mamba-recovery-target",
+                    "output": linux(out / "gnu")},
+        }
+        binding = {
+            "schema": 1, "kind": "mamba-converter-recovery-qualification", "base": BASE_HEAD,
+            "branch": BRANCH, "driver_pins": {str(path): digest for path, digest in PINS.items()},
+            "controller": {"path": str(Path(__file__)), **report["driver"]},
+            "execution_inputs": source, "input_manifest_sha256": identity(input_path)["sha256"],
+            "profiles": profiles, "original_pins": report["original_before"],
+        }
+        binding["driver_pins"][str(Path(__file__))] = report["driver"]["sha256"]
+        binding_path = out / "binding.json"
+        helper.write_json(binding_path, binding)
+        binding_sha = identity(binding_path)["sha256"]
+        report["binding"] = {"path": str(binding_path), **identity(binding_path)}
+        save()
+        for profile in ("msvc", "gnu"):
+            selected = profiles[profile]
+            private = out / "private-pycache" / profile
+            need(not private.exists(), "fresh native helper bytecode prefix required")
+            argv = [sys.executable if profile == "msvc" else "/usr/bin/python3",
+                    "-X", "pycache_prefix=" + native_path(profile, private), "-B",
+                    native_path(profile, BASE / "qualify-platform-v3.py"), "--profile", profile,
+                    "--root", selected["root"], "--target", selected["target"], "--output", selected["output"],
+                    "--binding", native_path(profile, binding_path), "--binding-sha256", binding_sha]
+            guest = None if profile == "msvc" else {
+                "controller": linux(INTEGRATION / "launch-final-matrix-v1.py"),
+                "cwd": linux(ROOT), "output": linux(out),
+            }
+            stage("qualify-" + profile, argv, 5400, guest)
+            profile_path = out / profile / "report.json"
+            qualified, _ = helper.read_pinned_json(profile_path)
+            need(qualified["status"] == "passed" and qualified["profile"] == profile
+                 and qualified["revision"] == BASE_HEAD and qualified["binding_sha256"] == binding_sha
+                 and qualified["driver"]["sha256"] == PINS[BASE / "qualify-platform-v3.py"]
+                 and qualified["source_unchanged"] is True and qualified["test_binaries_unchanged"] is True
+                 and qualified["prepared_f32_supported"] is False and qualified["pretrained_conversion_claimed"] is False
+                 and qualified["missing_source_accepted_f32_cases"] == 67, "native qualification report differs")
+            logs = {}
+            for item in qualified["steps"]:
+                need(item["status"] == "passed" and item["exit_code"] == 0 and item["cleanup_ok"] is True
+                     and not item["timed_out"], "native step did not complete safely")
+                pair = []
+                for kind in ("stdout", "stderr"):
+                    actual_path = windows(item[kind]["path"])
+                    need(actual_path.resolve().is_relative_to((out / profile / "stages").resolve()),
+                         "native log escaped profile artifacts")
+                    need(identity(actual_path) == {key: item[kind][key] for key in ("bytes", "sha256")},
+                         "native stage log changed")
+                    pair.append(actual_path.read_text(encoding="utf8", errors="replace"))
+                logs[item["name"]] = pair
+                if "test_counts" in item:
+                    need(platform_driver.require_suite(pair[0], item["test_names"], pair[1]) == item["test_counts"],
+                         "native test receipt differs from stdout")
+            for mode in ("debug", "release"):
+                observed = platform_driver.mamba_metrics(
+                    *logs[mode + "-test-llama_convert"], *logs[mode + "-test-mamba_conversion"])
+                need(observed == qualified["metrics"][mode], "native Mamba metrics differ from complete logs")
+            report["profiles"][profile] = {"report": {"path": str(profile_path), **identity(profile_path)},
+                "passed_tests": qualified["passed_tests"], "metrics": qualified["metrics"],
+                "test_binary_count": len(qualified["test_binaries"])}
+            save()
+        after_names = git("source-file-list-after", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"]).decode("utf8").split("\0")
+        need(source_snapshot(sorted(set(filter(None, after_names))), common) == source, "qualified source/inventory changed")
+        after_status = git("source-status-after", ["status", "--porcelain=v1", "-z", "--untracked-files=all"])
+        need(after_status == status, "source Git status changed during qualification")
+        report["original_after"] = reference_snapshot(helper)
+        need(report["original_after"] == report["original_before"], "independent reference data changed")
+        need(fixture_manifest() == report["fixtures_before"], "fixture inventory changed")
+        verify_pins(PINS)
+        need(identity(Path(__file__)) == report["driver"], "controller changed during qualification")
+        for path, expected in report["preparation_tools"].items():
+            need(identity(path) == expected, "preparation tool changed")
+        need(identity(binding_path)["sha256"] == binding_sha, "qualification binding changed")
+        need(git("source-head-after", ["rev-parse", "HEAD"]).decode().strip() == BASE_HEAD,
+             "qualified source revision changed")
+        need(git("source-branch-after", ["branch", "--show-current"]).decode().strip() == BRANCH,
+             "qualified source branch changed")
+        need(identity(input_path) == {key: report["execution_input_manifest"][key] for key in ("bytes", "sha256")},
+             "standalone execution input manifest changed")
+        report.update(status="passed", qualified_source_unchanged=True, independent_references_unchanged=True,
+                      source_revision_unchanged=True, standalone_input_manifest_unchanged=True,
+                      missing_source_accepted_f32_cases=67)
+    except BaseException as error:
+        report.update(status="failed", error=repr(error), traceback=traceback.format_exc())
+    finally:
+        report["elapsed_seconds"] = round(time.monotonic() - started, 3)
+        report["finished_utc"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        save()
+    print(json.dumps({key: report.get(key) for key in ("status", "tag", "profiles", "error", "elapsed_seconds")}), flush=True)
+    return 0 if report["status"] == "passed" else 1
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -24,6 +24,7 @@ pub(crate) enum Architecture {
     Gemma,
     Gemma2,
     Bert,
+    Mamba,
     Mpt,
 }
 impl Architecture {
@@ -43,6 +44,7 @@ impl Architecture {
             Self::Gemma => "gemma",
             Self::Gemma2 => "gemma2",
             Self::Bert => "bert",
+            Self::Mamba => "mamba",
             Self::Mpt => "mpt",
         }
     }
@@ -62,6 +64,7 @@ impl Architecture {
             Self::Gemma => crate::gemma_tables::GEMMA_TENSOR_NAMES,
             Self::Gemma2 => crate::gemma_tables::GEMMA2_TENSOR_NAMES,
             Self::Bert => crate::bert_tables::BERT_TENSOR_NAMES,
+            Self::Mamba => crate::mamba_tables::MAMBA_TENSOR_NAMES,
             Self::Mpt => crate::mpt_tables::MPT_TENSOR_NAMES,
         }
     }
@@ -70,6 +73,8 @@ pub(crate) struct Config {
     raw: Json,
     defaults: Option<Json>,
     computed_head: Option<Json>,
+    rounded_vocabulary: Option<Json>,
+    raw_mamba_tokenizer: bool,
     nested_key: Option<&'static str>,
     nested_thinker: bool,
     pub architecture: String,
@@ -101,8 +106,28 @@ impl Config {
         profile: crate::codec::SourceProfile,
     ) -> Result<Self> {
         let root = object(&raw)?;
-        let model_type = optional_text(root.get("model_type"))?;
+        // MambaModel passes raw hparams directly to the base constructor.
+        // Metadata must not acquire AutoConfig defaults or reject ignored
+        // model_type fields before the subclass sees them.
+        let raw_mamba = crate::mamba::raw_configuration(root);
+        let raw_mamba_tokenizer = raw_mamba
+            && match root.get("model_type") {
+                Some(value) => matches!(text(value), Ok("mamba")),
+                None => {
+                    AUTO_CONFIG_PATTERNS
+                        .iter()
+                        .copied()
+                        .find(|name| input_path.contains(name))
+                        == Some("mamba")
+                }
+            };
+        let model_type = if raw_mamba {
+            None
+        } else {
+            optional_text(root.get("model_type"))?
+        };
         let selected = match model_type {
+            _ if raw_mamba => None,
             Some(name) => Some(name),
             // AutoConfig tests key presence; explicit null does not enable
             // directory-pattern inference and falls back to raw hparams.
@@ -215,6 +240,8 @@ impl Config {
             raw,
             defaults,
             computed_head: head,
+            rounded_vocabulary: None,
+            raw_mamba_tokenizer,
             nested_key: None,
             nested_thinker: false,
             architecture: String::new(),
@@ -231,6 +258,9 @@ impl Config {
             "language_config",
             "lfm",
         ] {
+            if raw_mamba && key != "text_config" {
+                continue;
+            }
             if config.root().get(key).is_some() {
                 config.nested_key = Some(key);
                 config.nested_thinker = key == "thinker_config";
@@ -264,6 +294,7 @@ impl Config {
             "GemmaForCausalLM" => Architecture::Gemma,
             "Gemma2ForCausalLM" => Architecture::Gemma2,
             "BertModel" | "BertForMaskedLM" | "BertForSequenceClassification" => Architecture::Bert,
+            "MambaForCausalLM" | "MambaLMHeadModel" => Architecture::Mamba,
             "MPTForCausalLM" => Architecture::Mpt,
             "PhiForCausalLM" => Architecture::Phi2,
             "Phi3ForCausalLM" | "Phi4ForCausalLMV" => Architecture::Phi3,
@@ -285,6 +316,9 @@ impl Config {
             "num_experts",
             "n_routed_experts",
         ] {
+            if config.family == Architecture::Mamba && key == "ssm_cfg" {
+                continue;
+            }
             if config.get(key)?.is_some_and(truth) {
                 return Err(Error::Unsupported(
                     "prequantized, speculative, recurrent or expert conversion",
@@ -301,13 +335,20 @@ impl Config {
         if config.layers > limits.max_layers {
             return Err(Error::Limit("layer count"));
         }
+        if config.family == Architecture::Mamba {
+            config.rounded_vocabulary = Some(crate::mamba::rounded_vocabulary(&config, budget)?);
+        }
         Ok(config)
     }
     pub fn root(&self) -> &Object {
         self.raw.as_object().expect("validated root")
     }
     pub fn auto_tokenizer_fallback(&self) -> Result<&str> {
-        if self.defaults.is_none()
+        let mamba = self.family == Architecture::Mamba
+            && self.raw_mamba_tokenizer
+            && auto_config_valid(self.root(), Some("bert"), self.profile)
+            && crate::mamba::valid_tokenizer_config(self.root());
+        if self.defaults.is_none() && !mamba
             || self.root().get("configuration_files").is_some()
             || self.root().get("auto_map").is_some()
         {
@@ -317,6 +358,9 @@ impl Config {
         }
         if let Some(value) = present(self.root().get("tokenizer_class")) {
             return text(value);
+        }
+        if mamba {
+            return Ok("GPTNeoXTokenizerFast");
         }
         match self.root_value_model_type() {
             Some("qwen2" | "qwen3") => Ok("Qwen2TokenizerFast"),
@@ -457,6 +501,9 @@ impl Config {
         Ok(self.defaults.is_some() && self.nested()?.is_none_or(|n| n.get(key).is_none()))
     }
     pub fn get(&self, key: &str) -> Result<Option<&Json>> {
+        if key == "vocab_size" && self.rounded_vocabulary.is_some() {
+            return Ok(self.rounded_vocabulary.as_ref());
+        }
         Ok(self
             .nested()?
             .and_then(|o| o.get(key))
@@ -533,6 +580,9 @@ impl Config {
         })
     }
     pub fn metadata(&self, out: &mut Metadata, output: OutputType) -> Result<()> {
+        if self.family == Architecture::Mamba {
+            return crate::mamba::metadata(self, out, output);
+        }
         if self.family == Architecture::Mpt {
             return crate::mpt::metadata(self, out);
         }

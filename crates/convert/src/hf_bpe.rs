@@ -492,6 +492,7 @@ pub(crate) fn write(
             | crate::config::Architecture::Phi2
             | crate::config::Architecture::Phi3
             | crate::config::Architecture::Bert
+            | crate::config::Architecture::Mamba
             | crate::config::Architecture::Mpt
     );
     // These source subclasses directly use the GPT2 vocabulary routine,

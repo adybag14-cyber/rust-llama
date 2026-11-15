@@ -1,0 +1,191 @@
+"""Independent original-only Mamba recovery boundary capture; no product invocation."""
+from pathlib import Path
+import argparse, copy, datetime, hashlib, json, os, struct, sys
+sys.dont_write_bytecode = True
+EXPECTED_SOURCE = {
+    "conversion/base.py": "3ac8c8eb7e02b9fbfa594e887160b7c45a906273f672d286e0e1a10f245a7d60",
+    "conversion/mamba.py": "8e11ee0c94754f0471762a6770d953c988bbf3744b6734e669a325460492059d",
+    "gguf-py/gguf/constants.py": "8c1ddd5380a447340dce4d653e943668a2caa51e21e1ffce0efe81565d4b702f",
+    "gguf-py/gguf/tensor_mapping.py": "4cc8ec9594512530ab44c21e4f844fdb74bb4c3d596458537d8da3dbd3e4c5e8",
+    "gguf-py/gguf/gguf_writer.py": "a5c910b3a7181b0b94d6f838e5f183f3ecc2a5cec19249dfa10b1b33a15be372",
+    "gguf-py/gguf/vocab.py": "e2ec00d37aa6e7b6237bc3949df9be3214a88e776bb1020c8b7ad61cbb353966",
+}
+def identity(path):
+    raw = path.read_bytes()
+    return {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+def need(value, text):
+    if not value:
+        raise RuntimeError(text)
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--profile", choices=("windows", "linux"), required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--snapshot", type=Path, required=True)
+    parser.add_argument("--private-pycache", type=Path, required=True)
+    args = parser.parse_args()
+    need(args.profile == ("windows" if os.name == "nt" else "linux"), "wrong native profile")
+    need(sys.flags.dont_write_bytecode and sys.dont_write_bytecode, "bytecode writes must be disabled")
+    need(args.private_pycache.is_absolute() and sys.pycache_prefix is not None
+         and Path(sys.pycache_prefix).resolve() == args.private_pycache.resolve()
+         and not args.private_pycache.exists(), "fresh private bytecode prefix required")
+    if os.name != "nt":
+        mem = {line.split(":")[0]: int(line.split()[1]) * 1024 for line in Path("/proc/meminfo").read_text().splitlines()}
+        need(mem["MemAvailable"] >= 2 * 1024 ** 3, "less than 2 GiB guest headroom")
+    reference = Path(r"C:\Users\adyba\rust-llama-reference") if os.name == "nt" else Path("/mnt/c/Users/adyba/rust-llama-reference")
+    root = reference / "llama.cpp-master"
+    source = {name: identity(root / name) for name in EXPECTED_SOURCE}
+    python_sources_before = {p.relative_to(root).as_posix(): identity(p)
+                             for p in sorted(root.rglob("*.py")) if p.is_file()}
+    for name, expected in EXPECTED_SOURCE.items():
+        need(source[name]["sha256"] == expected, "original source drift: " + name)
+    helper = reference / "hf-converter-port" / "capture-dense-v2.py"
+    helper_id = identity(helper)
+    need(helper_id["sha256"] == "19f2c058c086578f42a525af2af37e59a7c781f98548734038578f2a8bb966e9", "reference helper drift")
+    source_fixture = args.snapshot / "files" / "crates" / "convert" / "tests" / "fixtures" / "mamba-conversion"
+    fixture_pins = {name: identity(source_fixture / name) for name in ("pipeline.json", "pipeline.bin")}
+    need(fixture_pins["pipeline.json"]["sha256"] == "dc942836eb93da9d9cd51547ca2b8733c031ddc67857b9673baf53efd511ec77", "reference case index drift")
+    need(fixture_pins["pipeline.bin"]["sha256"] == "0adb338e40cad0db4384749a4f2338f0717f0c15023f471b531e00d1f7145bae", "reference case payload drift")
+    manifest = json.loads((source_fixture / "pipeline.json").read_bytes())
+    payload = (source_fixture / "pipeline.bin").read_bytes()
+    case = next(row for row in manifest["profiles"][args.profile] if row["name"] == "mamba-input-f16")
+    files = {}
+    for record in case["input_files"]:
+        data = payload[record["offset"]: record["offset"] + record["bytes"]]
+        need(len(data) == record["bytes"] and hashlib.sha256(data).hexdigest() == record["sha256"], "packed input drift")
+        files[record["path"]] = data
+    data = files["model.safetensors"]
+    header_length = struct.unpack_from("<Q", data)[0]
+    header = json.loads(data[8:8 + header_length])
+    tensor_data = data[8 + header_length:]
+    tensors = {
+        name: {
+            "dtype": value["dtype"], "shape": value["shape"],
+            "data": tensor_data[value["data_offsets"][0]: value["data_offsets"][1]]
+        }
+        for name, value in header.items() if name != "__metadata__"
+    }
+    need(all(value["dtype"] == "F16" for value in tensors.values()), "base must retain F16 A_log")
+    args.output.mkdir(parents=True, exist_ok=False)
+    prelude = helper.read_text(encoding="utf8").split("\ncases=[]\n")[0]
+    old = "out.mkdir(parents=True,exist_ok=True)"
+    need(prelude.count(old) == 1, "unexpected original-helper directory initializer")
+    # Preserve the original helper's functions while making its historical
+    # output directory read-only. All new capture output is redirected below.
+    prelude = prelude.replace(old, "assert out.is_dir()")
+    namespace = {"__file__": str(helper)}
+    exec(compile(prelude, str(helper), "exec"), namespace)
+    from conversion.mamba import MambaModel
+    namespace["LlamaModel"] = MambaModel
+    namespace["out"] = args.output
+    torch, numpy = namespace["torch"], namespace["np"]
+    need(torch.__version__ == "2.11.0+cpu", "original Torch version drift")
+    need(numpy.__version__ == ("2.4.6" if os.name == "nt" else "2.2.6"), "original NumPy version drift")
+    torch_image = Path(torch.__file__).parent / "lib" / ("torch_cpu.dll" if os.name == "nt" else "libtorch_cpu.so")
+    torch_identity = identity(torch_image)
+    need(torch_identity["sha256"] == ("d2c3a39270f912c033b6c250f1ab9fe342d514b8e36b58a784463be4dc726d83" if os.name == "nt" else "0fc1a590d500956ae4164e39e479e0d329416706335fad5f084873436f16595f"), "original native Torch image drift")
+    embedding, head = "backbone.embeddings.weight", "lm_head.weight"
+    cases = []
+    def capture(label, replacements):
+        selected = copy.deepcopy(tensors)
+        selected.update(replacements)
+        inputs = dict(files)
+        inputs["model.safetensors"] = namespace["safefile"](selected)
+        row = namespace["capture"]("mamba-recovery-" + label, inputs, "f16",
+                                  opts={"model_name": "Tiny Mamba Converter Fixture"})
+        row.pop("writer_metadata", None)
+        need(row["input_files_unchanged"], "original mutated capture input")
+        cases.append(row)
+    def uniform(dtype, raw, shape=None):
+        shape = [320, 32] if shape is None else shape
+        count = 1
+        for size in shape:
+            count *= size
+        return {"dtype": dtype, "shape": shape, "data": raw * count}
+    capture("tied-f16", {head: copy.deepcopy(tensors[embedding])})
+    capture("tied-signed-zero", {
+        embedding: uniform("F16", b"\x00\x00"),
+        head: uniform("F16", b"\x00\x80"),
+    })
+    capture("tied-nan-retained", {
+        embedding: uniform("F16", b"\x01\x7e"),
+        head: uniform("F16", b"\x01\x7e"),
+    })
+    capture("tied-equal-infinity", {
+        embedding: uniform("F16", b"\x00\x7c"),
+        head: uniform("F16", b"\x00\x7c"),
+    })
+    for dtype, encoded in [("F32", struct.pack("<f", 1.0)),
+                           ("BF16", b"\x80\x3f"),
+                           ("F64", struct.pack("<d", 1.0))]:
+        capture("tied-cross-" + dtype.lower(), {
+            embedding: uniform("F16", b"\x00\x3c"),
+            head: uniform(dtype, encoded),
+        })
+    mismatch = copy.deepcopy(tensors[embedding])
+    mismatch["shape"] = [160, 64]
+    capture("tied-shape-mismatch-retained", {head: mismatch})
+    for suffix in ("bias", "weight"):
+        name = "backbone.layers.0.mixer.conv1d." + suffix
+        for rank in (64, 65):
+            changed = copy.deepcopy(tensors[name])
+            changed["shape"] = ([1] * (rank - 1) + [64]) if suffix == "bias" else ([1] * (rank - 2) + [64, 4])
+            capture("conv-" + suffix + "-rank-" + str(rank), {name: changed})
+    need(len(cases) == 12, "capture request count")
+    for name in EXPECTED_SOURCE:
+        need(identity(root / name) == source[name], "original source changed during capture: " + name)
+    need(identity(helper) == helper_id, "reference helper changed during capture")
+    need(identity(torch_image) == torch_identity, "original native Torch image changed during capture")
+    for name, expected in fixture_pins.items():
+        need(identity(source_fixture / name) == expected, "packed original changed during capture")
+    python_sources_after = {p.relative_to(root).as_posix(): identity(p)
+                            for p in sorted(root.rglob("*.py")) if p.is_file()}
+    need(python_sources_after == python_sources_before, "original Python source inventory changed")
+    loaded_original_modules = {}
+    for name, module in sorted(sys.modules.items()):
+        origin = getattr(module, "__file__", None)
+        if not origin:
+            continue
+        origin = Path(origin).resolve()
+        if not origin.is_relative_to(root.resolve()):
+            continue
+        need(origin.suffix == ".py", "original module must load from Python source: " + name)
+        relative = origin.relative_to(root.resolve()).as_posix()
+        cached = getattr(module, "__cached__", None)
+        need(cached and Path(cached).resolve().is_relative_to(args.private_pycache.resolve())
+             and not Path(cached).exists(), "original module cache escaped fresh prefix: " + name)
+        need(relative in python_sources_before, "unbound original Python module")
+        loaded_original_modules[name] = {"source": relative, **python_sources_before[relative],
+                                         "prospective_cache": str(cached)}
+    need("conversion.mamba" in loaded_original_modules, "original Mamba module was not source loaded")
+    need(not args.private_pycache.exists(), "private bytecode cache unexpectedly populated")
+    import numpy, torch
+    report = {
+        "schema": 1, "profile": args.profile,
+        "comparison_policy": {"whole_file_exact": True, "absolute": 0, "relative": 0,
+                              "oracle": "unmodified frozen MambaModel; no product invocation",
+                              "reason": "independent F16 tied-output and actual NumPy rank boundaries"},
+        "driver": identity(Path(__file__)), "source": source,
+        "source_bytecode_policy": {"private_prefix": str(args.private_pycache),
+                                  "cache_existed_before": False, "cache_exists_after": False,
+                                  "dont_write_bytecode": True, "original_modules": loaded_original_modules},
+        "python_source_inventory": python_sources_before,
+        "reference_helper": helper_id,
+        "helper_adaptation": "replace historical output mkdir with an existence assertion; redirect only new observations",
+        "original_packed_inputs": fixture_pins,
+        "environment": {"python": sys.version, "python_image": {"path": str(Path(sys.executable).resolve()), **identity(Path(sys.executable).resolve())},
+                        "torch_image": {"path": str(torch_image), **torch_identity},
+                        "numpy": numpy.__version__, "torch": torch.__version__,
+                        "torch_config": torch.__config__.show(), "torch_threads": torch.get_num_threads()},
+        "cases": cases,
+        "counts": {"requests": len(cases), "accepted": sum(row["status"] == "accepted" for row in cases),
+                   "rejected": sum(row["status"] == "rejected" for row in cases),
+                   "bytes": sum(row.get("output", {}).get("bytes", 0) for row in cases)},
+        "original_inputs_unchanged": True,
+        "finished_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    }
+    (args.output / "report.json").write_text(json.dumps(report, indent=2, default=repr) + "\n",
+                                            encoding="utf8", newline="\n")
+    print(json.dumps(report["counts"]), flush=True)
+    return 0
+if __name__ == "__main__":
+    raise SystemExit(main())

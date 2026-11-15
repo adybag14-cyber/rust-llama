@@ -1,0 +1,80 @@
+"""Mamba ordered libtest parser checks only; no Cargo, models, or product edits."""
+from pathlib import Path
+import ast, contextlib, datetime, hashlib, importlib.util, io, json, sys, traceback
+sys.dont_write_bytecode = True
+BASE = Path(__file__).resolve().parent
+PINS = {
+    "qualify-platform-v1.py": "9439026efd0be23c4c4c5e0995a807413e745e9d97c363b389f209601f12d953",
+    "qualify-recovery-v1.py": "077c93fe5aeeb939bc141abdb179ebde2c2a35deef11e5f7942c44a2f96f7144",
+    "qualify-platform-v2.py": "6e9df1dca6b8aae02fc9f3d81dce1bf5e90205a8a9dcc1ad9c42531459882382",
+    "qualify-recovery-v2.py": "d54b50a652fcd16afff53f8e36f7ee8952d43359fbb5eb371a6955d68708f77c"
+}
+def identity(path):
+    data = Path(path).read_bytes()
+    return {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+def verify():
+    for name, expected in PINS.items():
+        if identity(BASE / name)["sha256"] != expected:
+            raise ValueError("driver drift: " + name)
+def load(name, key):
+    spec = importlib.util.spec_from_file_location(key, BASE / name)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[key] = module
+    spec.loader.exec_module(module)
+    return module
+def function(tree, name):
+    matches = [node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name]
+    if len(matches) != 1:
+        raise ValueError("ambiguous function: " + name)
+    return ast.dump(matches[0], include_attributes=False)
+def main():
+    if sys.flags.optimize:
+        raise ValueError("optimized Python not admitted")
+    out = BASE / "qualification-v2-parser-check-v1"
+    out.mkdir(exist_ok=False)
+    sys.pycache_prefix = str(out / "private-pycache")
+    report = {"schema": 1, "status": "running", "driver": identity(__file__), "pins": PINS,
+              "scope": "Syntax, retained real log, ordered multi-test parser and unchanged numerical/timeout contracts only"}
+    try:
+        verify()
+        trees = {name: ast.parse((BASE / name).read_text(encoding="utf8"), str(BASE / name)) for name in PINS}
+        for name in PINS:
+            compile(trees[name], str(BASE / name), "exec")
+        old = load("qualify-platform-v1.py", "mamba_parser_review_old")
+        new = load("qualify-platform-v2.py", "mamba_parser_review_new")
+        old_controller = load("qualify-recovery-v1.py", "mamba_parser_review_controller_old")
+        new_controller = load("qualify-recovery-v2.py", "mamba_parser_review_controller_new")
+        if old.SPECS != new.SPECS:
+            raise ValueError("test selection changed")
+        preserved = ("mamba_metrics", "metric", "choose_artifact", "verify_source", "listed_tests", "run_stage")
+        for name in preserved:
+            if function(trees["qualify-platform-v1.py"], name) != function(trees["qualify-platform-v2.py"], name):
+                raise ValueError("unrelated expectation/timeout function changed: " + name)
+        if (old_controller.OWNED != new_controller.OWNED or old_controller.BASE_HEAD != new_controller.BASE_HEAD
+                or old_controller.BRANCH != new_controller.BRANCH):
+            raise ValueError("source ownership/revision contract changed")
+        stream = io.StringIO()
+        with contextlib.redirect_stdout(stream):
+            count = new.run_self_tests()
+        report["self_tests"] = {"checks": count, "stdout": stream.getvalue()}
+        if count != 44:
+            raise ValueError("focused parser case count differs")
+        retained = Path(r"C:\Users\adyba\rust-llama-reference\continue-night-20261114\integration\merged-pretrained-v1\msvc\stages\mpt-convert\mpt-convert.stdout.log")
+        if identity(retained) != {"bytes": 633, "sha256": "45d212ab65b474f008ba28b98de9c1a89e22b8091c9b2cb80dd9cb4c29127825"}:
+            raise ValueError("retained real libtest log changed")
+        result = new.require_suite(retained.read_text(encoding="utf8"), ["pretrained_mpt_native_files"])
+        if result != {"passed": 1, "failed": 0, "ignored": 0, "measured": 0, "filtered": 0}:
+            raise ValueError("real libtest log did not parse exactly")
+        report["retained_log"] = {"path": str(retained), **identity(retained), "parsed": result}
+        verify()
+        report.update(status="passed", exact_test_selection_unchanged=True, numeric_expectations_unchanged=True,
+                      owned_timeout_function_unchanged=True, owned_paths=len(new_controller.OWNED),
+                      v1_drivers_unchanged=True, product_invocations=0, model_invocations=0)
+    except BaseException as error:
+        report.update(status="failed", error=repr(error), traceback=traceback.format_exc())
+    report["finished_utc"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    (out / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf8", newline="\n")
+    print(json.dumps(report), flush=True)
+    return 0 if report["status"] == "passed" else 1
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,446 @@
+diff --git a/crates/convert/src/config.rs b/crates/convert/src/config.rs
+index f3534f80e1bfb37d277b28e982beca4c918a3890..1f2b5403cca57de518184ce9ff53d527f7f0f05a 100644
+--- a/crates/convert/src/config.rs
++++ b/crates/convert/src/config.rs
+@@ -24,6 +24,7 @@ pub(crate) enum Architecture {
+     Gemma,
+     Gemma2,
+     Bert,
++    Mamba,
+ }
+ impl Architecture {
+     pub fn name(self) -> &'static str {
+@@ -42,6 +43,7 @@ impl Architecture {
+             Self::Gemma => "gemma",
+             Self::Gemma2 => "gemma2",
+             Self::Bert => "bert",
++            Self::Mamba => "mamba",
+         }
+     }
+     pub fn tensor_names(self) -> &'static [crate::frozen::TensorName] {
+@@ -60,6 +62,7 @@ impl Architecture {
+             Self::Gemma => crate::gemma_tables::GEMMA_TENSOR_NAMES,
+             Self::Gemma2 => crate::gemma_tables::GEMMA2_TENSOR_NAMES,
+             Self::Bert => crate::bert_tables::BERT_TENSOR_NAMES,
++            Self::Mamba => crate::mamba_tables::MAMBA_TENSOR_NAMES,
+         }
+     }
+ }
+@@ -67,6 +70,8 @@ pub(crate) struct Config {
+     raw: Json,
+     defaults: Option<Json>,
+     computed_head: Option<Json>,
++    rounded_vocabulary: Option<Json>,
++    raw_mamba_tokenizer: bool,
+     nested_key: Option<&'static str>,
+     nested_thinker: bool,
+     pub architecture: String,
+@@ -98,8 +103,17 @@ impl Config {
+         profile: crate::codec::SourceProfile,
+     ) -> Result<Self> {
+         let root = object(&raw)?;
+-        let model_type = optional_text(root.get("model_type"))?;
++        // MambaModel deliberately passes raw hparams to the base constructor.
++        // Its metadata must not acquire AutoConfig defaults or reject ignored
++        // model_type values before the subclass has seen them.
++        let raw_mamba = crate::mamba::raw_configuration(root);
++        let raw_mamba_tokenizer = raw_mamba && match root.get("model_type") {
++            Some(value) => matches!(text(value), Ok("mamba")),
++            None => AUTO_CONFIG_PATTERNS.iter().copied().find(|name| input_path.contains(name)) == Some("mamba"),
++        };
++        let model_type = if raw_mamba { None } else { optional_text(root.get("model_type"))? };
+         let selected = match model_type {
++            _ if raw_mamba => None,
+             Some(name) => Some(name),
+             // AutoConfig tests key presence; explicit null does not enable
+             // directory-pattern inference and falls back to raw hparams.
+@@ -209,6 +223,8 @@ impl Config {
+             raw,
+             defaults,
+             computed_head: head,
++            rounded_vocabulary: None,
++            raw_mamba_tokenizer,
+             nested_key: None,
+             nested_thinker: false,
+             architecture: String::new(),
+@@ -225,6 +241,9 @@ impl Config {
+             "language_config",
+             "lfm",
+         ] {
++            if raw_mamba && key != "text_config" {
++                continue;
++            }
+             if config.root().get(key).is_some() {
+                 config.nested_key = Some(key);
+                 config.nested_thinker = key == "thinker_config";
+@@ -258,6 +277,7 @@ impl Config {
+             "GemmaForCausalLM" => Architecture::Gemma,
+             "Gemma2ForCausalLM" => Architecture::Gemma2,
+             "BertModel" | "BertForMaskedLM" | "BertForSequenceClassification" => Architecture::Bert,
++            "MambaForCausalLM" | "MambaLMHeadModel" => Architecture::Mamba,
+             "PhiForCausalLM" => Architecture::Phi2,
+             "Phi3ForCausalLM" | "Phi4ForCausalLMV" => Architecture::Phi3,
+             _ => {
+@@ -278,6 +298,9 @@ impl Config {
+             "num_experts",
+             "n_routed_experts",
+         ] {
++            if config.family == Architecture::Mamba && key == "ssm_cfg" {
++                continue;
++            }
+             if config.get(key)?.is_some_and(truth) {
+                 return Err(Error::Unsupported(
+                     "prequantized, speculative, recurrent or expert conversion",
+@@ -294,13 +317,20 @@ impl Config {
+         if config.layers > limits.max_layers {
+             return Err(Error::Limit("layer count"));
+         }
++        if config.family == Architecture::Mamba {
++            config.rounded_vocabulary = Some(crate::mamba::rounded_vocabulary(&config, budget)?);
++        }
+         Ok(config)
+     }
+     pub fn root(&self) -> &Object {
+         self.raw.as_object().expect("validated root")
+     }
+     pub fn auto_tokenizer_fallback(&self) -> Result<&str> {
+-        if self.defaults.is_none()
++        let mamba = self.family == Architecture::Mamba
++            && self.raw_mamba_tokenizer
++            && auto_config_valid(self.root(), Some("bert"), self.profile)
++            && crate::mamba::valid_tokenizer_config(self.root());
++        if (self.defaults.is_none() && !mamba)
+             || self.root().get("configuration_files").is_some()
+             || self.root().get("auto_map").is_some()
+         {
+@@ -311,6 +341,9 @@ impl Config {
+         if let Some(value) = present(self.root().get("tokenizer_class")) {
+             return text(value);
+         }
++        if mamba {
++            return Ok("GPTNeoXTokenizerFast");
++        }
+         match self.root_value_model_type() {
+             Some("qwen2" | "qwen3") => Ok("Qwen2TokenizerFast"),
+             Some("llama" | "phi3") => Ok("LlamaTokenizerFast"),
+@@ -438,6 +471,9 @@ impl Config {
+         Ok(self.defaults.is_some() && self.nested()?.is_none_or(|n| n.get(key).is_none()))
+     }
+     pub fn get(&self, key: &str) -> Result<Option<&Json>> {
++        if key == "vocab_size" && self.rounded_vocabulary.is_some() {
++            return Ok(self.rounded_vocabulary.as_ref());
++        }
+         Ok(self
+             .nested()?
+             .and_then(|o| o.get(key))
+@@ -500,6 +536,9 @@ impl Config {
+         })
+     }
+     pub fn metadata(&self, out: &mut Metadata, output: OutputType) -> Result<()> {
++        if self.family == Architecture::Mamba {
++            return crate::mamba::metadata(self, out, output);
++        }
+         if matches!(self.family, Architecture::Gemma | Architecture::Gemma2) {
+             return crate::gemma::metadata(self, out, output);
+         }
+@@ -991,3 +1030,4 @@ pub(crate) fn floor_div(left: i64, right: i64) -> Result<i64> {
+         Ok(quotient)
+     }
+ }
++
+diff --git a/crates/convert/src/hf_bpe.rs b/crates/convert/src/hf_bpe.rs
+index 75482cfffde8716331e9e8867f8151bd26de53f1..ff877731ea2118112406fc4bdb2607978bda1d0b 100644
+--- a/crates/convert/src/hf_bpe.rs
++++ b/crates/convert/src/hf_bpe.rs
+@@ -492,6 +492,7 @@ pub(crate) fn write(
+             | crate::config::Architecture::Phi2
+             | crate::config::Architecture::Phi3
+             | crate::config::Architecture::Bert
++            | crate::config::Architecture::Mamba
+     );
+     // These source subclasses directly use the GPT2 vocabulary routine,
+     // whose native Tokenizers deserializer admits legacy untagged BPE.
+@@ -714,3 +715,4 @@ fn arrays(
+     }
+     Ok(())
+ }
++
+diff --git a/crates/convert/src/lib.rs b/crates/convert/src/lib.rs
+index 32739031843375a99745a93a9eae7f80a933ee97..729cc80d8ff4f6778b66c684c4df24286e0ca31b 100644
+--- a/crates/convert/src/lib.rs
++++ b/crates/convert/src/lib.rs
+@@ -25,6 +25,9 @@ mod hf_unicode;
+ mod hf_wordpiece;
+ mod hf_wordpiece_data;
+ mod model_card;
++mod mamba;
++mod mamba_math;
++mod mamba_tables;
+ mod names;
+ mod phi;
+ mod phi_tables;
+@@ -236,3 +239,4 @@ mod hf_falcon_reference;
+ 
+ #[cfg(test)]
+ mod hf_bert_reference;
++
+diff --git a/crates/convert/src/pipeline.rs b/crates/convert/src/pipeline.rs
+index 4fe05222818d6cff51291b1c8a23a21dea2057b5..0b41b65a48ff7dee6cfd9bbdb9b32b807f91e2a8 100644
+--- a/crates/convert/src/pipeline.rs
++++ b/crates/convert/src/pipeline.rs
+@@ -227,6 +227,9 @@ impl Conversion {
+     /// an I/O/conversion failure may leave partial bytes in that caller-owned
+     /// sink. write_file uses a separate completed temporary file for publication.
+     pub fn write_to<W: Write>(&self, output: &mut W) -> Result<()> {
++        if self.plan.requires_f32_mamba_exp() {
++            return Err(Error::Unsupported("Mamba F32 A_log requires an explicitly validated native VML provider"));
++        }
+         let metadata = metadata_refs(&self.metadata)?;
+         let tensors = descriptors(
+             &self.plan,
+@@ -702,3 +705,4 @@ fn fill_filename(input: &str, kind: OutputType) -> Result<String> {
+     }
+     Ok(output)
+ }
++
+diff --git a/crates/convert/src/tensors.rs b/crates/convert/src/tensors.rs
+index 4a0b8c4f808583c5bf31366d3cde785d9a6fd4d0..81328a2ae0119a60aed05e28c832118e677385bf 100644
+--- a/crates/convert/src/tensors.rs
++++ b/crates/convert/src/tensors.rs
+@@ -26,6 +26,7 @@ pub(crate) struct Component {
+     heads: Option<usize>,
+     transform: crate::gpt::Transform,
+     norm_shift: bool,
++    mamba_a_log: bool,
+ }
+ #[derive(Debug)]
+ pub(crate) struct Tensor {
+@@ -104,6 +105,7 @@ impl Plan {
+         }
+         let mut tensors = Vec::new();
+         reserve(&mut tensors, values.len(), "output tensor descriptors")?;
++        let mut mamba_embedding = None;
+         for value in values.drain(..) {
+             if [
+                 ".attention.masked_bias",
+@@ -116,7 +118,7 @@ impl Plan {
+                 continue;
+             }
+             let layout = layout(checkpoint, &value)?;
+-            if layout.shape.len() > 4 {
++            if layout.shape.len() > 4 && config.family != Architecture::Mamba {
+                 return Err(Error::Unsupported("GGUF rank exceeds four"));
+             }
+             // Preserved FP8/ModelOpt is a separate conversion contract, not an F32 fallback.
+@@ -148,6 +150,17 @@ impl Plan {
+             let mapped = map_name(&raw_name, config.layers, config.family.tensor_names())?.ok_or(
+                 Error::Invalid("source tensor has no mapping for the frozen architecture"),
+             )?;
++            if config.family == Architecture::Mamba {
++                if mapped.name == "output.weight" {
++                    if let Some(embedding) = mamba_embedding
++                        && prepared_equal(checkpoint, embedding, (value.file, value.tensor), config.profile, limits)?
++                    {
++                        continue;
++                    }
++                } else if mapped.name == "token_embd.weight" {
++                    mamba_embedding = Some((value.file, value.tensor));
++                }
++            }
+             if mapped.kind.contains("EXP")
+                 || raw_name.ends_with(".lora_a")
+                 || raw_name.ends_with(".lora_b")
+@@ -186,6 +199,14 @@ impl Plan {
+             }
+             let mut shape = layout.shape;
+             let transform = crate::gpt::Transform::plan(config, &raw_name, &mut shape)?;
++            if config.family == Architecture::Mamba && mapped.kind == "SSM_CONV1D" && mapped.name.ends_with(".weight") {
++                // match_model_tensor_name's default suffix is .weight. The
++                // convolution bias keeps its shape, including unit axes.
++                shape.retain(|&dimension| dimension != 1);
++            }
++            if shape.len() > 4 {
++                return Err(Error::Unsupported("GGUF rank exceeds four"));
++            }
+             let component = Component {
+                 file: value.file,
+                 tensor: value.tensor,
+@@ -196,6 +217,7 @@ impl Plan {
+                 transform,
+                 norm_shift: matches!(config.family, Architecture::Gemma | Architecture::Gemma2)
+                     && raw_name.ends_with("norm.weight"),
++                mamba_a_log: config.family == Architecture::Mamba && raw_name.ends_with(".A_log"),
+             };
+             if options.fuse_qkv
+                 && let Some((layer, slot, bias)) = qkv_slot(&mapped.name)
+@@ -271,6 +293,10 @@ impl Plan {
+             parameters,
+         })
+     }
++    pub(crate) fn requires_f32_mamba_exp(&self) -> bool {
++        self.tensors.iter().flat_map(|tensor| &tensor.parts)
++            .any(|part| part.mamba_a_log && part.source != SourceType::F16)
++    }
+ }
+ fn layout(checkpoint: &Checkpoint, value: &Contribution) -> Result<TypedLayout> {
+     let (_, file) = checkpoint
+@@ -282,6 +308,64 @@ fn layout(checkpoint: &Checkpoint, value: &Contribution) -> Result<TypedLayout>
+         .ok_or(Error::Invalid("source tensor index"))?
+         .typed_layout()?)
+ }
++/// torch.equal compares numerical values after the base converter's dtype
++/// preparation. It preserves source order, compares shapes, considers signed
++/// zeros equal and NaNs unequal, and allows equal F16/F32 values. Stream both
++/// inputs with bounded buffers rather than retaining two full embeddings.
++fn prepared_equal(
++    checkpoint: &Checkpoint,
++    left: (usize, usize),
++    right: (usize, usize),
++    profile: SourceProfile,
++    limits: &Limits,
++) -> Result<bool> {
++    let (_, left_file) = checkpoint.file(left.0).ok_or(Error::Invalid("tied embedding owner"))?;
++    let (_, right_file) = checkpoint.file(right.0).ok_or(Error::Invalid("tied output owner"))?;
++    let left_layout = left_file.tensors().get(left.1).ok_or(Error::Invalid("tied embedding index"))?.typed_layout()?;
++    let right_layout = right_file.tensors().get(right.1).ok_or(Error::Invalid("tied output index"))?.typed_layout()?;
++    if left_layout.shape != right_layout.shape {
++        return Ok(false);
++    }
++    for layout in [&left_layout, &right_layout] {
++        codec::working_type(layout.dtype)?;
++        if layout.bytes > limits.max_tensor_input_bytes as u64 {
++            return Err(Error::Limit("tied tensor input bytes"));
++        }
++    }
++    let left_width = left_layout.dtype.bits() as usize / 8;
++    let right_width = right_layout.dtype.bits() as usize / 8;
++    let elements = usize::try_from(left_layout.bytes).map_err(|_| Error::Limit("tied tensor size"))? / left_width;
++    if elements == 0 {
++        return Ok(true);
++    }
++    let per_element = left_width + right_width + 8;
++    let chunk = elements.min(1024).min(limits.max_working_bytes / per_element);
++    if chunk == 0 {
++        return Err(Error::Limit("tied tensor comparison working buffers"));
++    }
++    let mut budget = WorkBudget { allocated: 0, max: limits.max_working_bytes };
++    let mut left_raw = budget.buffer(chunk * left_width)?;
++    let mut right_raw = budget.buffer(chunk * right_width)?;
++    let mut left_prepared = budget.buffer(chunk * 4)?;
++    let mut right_prepared = budget.buffer(chunk * 4)?;
++    let mut left_reader = left_file.reader(left.1)?;
++    let mut right_reader = right_file.reader(right.1)?;
++    let mut remaining = elements;
++    while remaining != 0 {
++        let count = remaining.min(chunk);
++        left_reader.read_exact(&mut left_raw[..count * left_width])?;
++        right_reader.read_exact(&mut right_raw[..count * right_width])?;
++        codec::prepare_into_with_profile(left_layout.dtype, &left_raw[..count * left_width], true, profile, &mut left_prepared[..count * 4])?;
++        codec::prepare_into_with_profile(right_layout.dtype, &right_raw[..count * right_width], true, profile, &mut right_prepared[..count * 4])?;
++        for (left, right) in left_prepared[..count * 4].as_chunks::<4>().0.iter().zip(right_prepared[..count * 4].as_chunks::<4>().0) {
++            if f32::from_le_bytes(*left) != f32::from_le_bytes(*right) {
++                return Ok(false);
++            }
++        }
++        remaining -= count;
++    }
++    Ok(true)
++}
+ fn contributions(
+     checkpoint: &Checkpoint,
+     family: Architecture,
+@@ -593,7 +677,7 @@ fn make_tensor(
+         || !name.ends_with(".weight")
+         || matches!(
+             kind,
+-            "FFN_GATE_INP" | "FFN_GATE_INP_SHEXP" | "POS_EMBD" | "TOKEN_TYPES"
++            "FFN_GATE_INP" | "FFN_GATE_INP_SHEXP" | "POS_EMBD" | "TOKEN_TYPES" | "SSM_CONV1D"
+         )
+     {
+         dtype = DType::F32;
+@@ -685,6 +769,12 @@ impl Tensor {
+             if part.norm_shift {
+                 crate::gemma::shift_norm(&mut prepared, kind, profile)?;
+             }
++            if part.mamba_a_log {
++                if kind != WorkingType::F16 {
++                    return Err(Error::Unsupported("Mamba F32 A_log requires an explicitly validated native VML provider"));
++                }
++                crate::mamba_math::negative_exp_f16(&mut prepared, profile)?;
++            }
+             if !part.transform.is_identity() {
+                 let mut transformed = budget.buffer(prepared.len())?;
+                 part.transform
+@@ -1010,3 +1100,31 @@ mod bert_alias_reference {
+         }
+     }
+ }
++
++
++#[cfg(test)]
++
++mod mamba_alias_reference {
++    use super::map_name;
++    use crate::util::{JsonBudget, object, text};
++    use llama_checkpoint::Value as Json;
++
++    #[test]
++    fn frozen_mamba_alias_lookup() {
++        let root = JsonBudget::new(llama_checkpoint::Limits::default())
++            .parse(include_bytes!("../tests/fixtures/mamba-conversion/aliases.json")).unwrap();
++        let cases = root.as_array().unwrap();
++        assert_eq!(cases.len(), 738);
++        for case in cases {
++            let case = object(case).unwrap();
++            let name = text(case.get("name").unwrap()).unwrap();
++            let expected = match case.get("mapped").unwrap() {
++                Json::Null => None,
++                value => Some(text(value).unwrap()),
++            };
++            let actual = map_name(name, 2, crate::mamba_tables::MAMBA_TENSOR_NAMES).unwrap();
++            assert_eq!(actual.as_ref().map(|value| value.name.as_str()), expected, "{name}");
++        }
++    }
++}
++
+diff --git a/crates/convert/src/vocab.rs b/crates/convert/src/vocab.rs
+index ddf23823cbd1166b0297499ce722830d3fb91f84..6f84c21d03b1f3cf6a0a24f739af5cf90605f444 100644
+--- a/crates/convert/src/vocab.rs
++++ b/crates/convert/src/vocab.rs
+@@ -145,7 +145,7 @@ fn sentencepiece_vocab(
+     let _source_special_getters = parsed.special_ids;
+     let phi3 = config.family == Architecture::Phi3;
+     let configured_size = config.find(&["vocab_size_per_layer_input", "vocab_size"])?;
+-    let negative_size = if matches!(config.family, Architecture::Gemma | Architecture::Gemma2) {
++    let negative_size = if matches!(config.family, Architecture::Gemma | Architecture::Gemma2 | Architecture::Mamba) {
+         configured_size
+             .filter(|v| truth(v))
+             .map(integer)
+@@ -381,6 +381,14 @@ pub(crate) fn write(
+     limits: &Limits,
+     profile: SourceProfile,
+ ) -> Result<()> {
++    if config.family == Architecture::Mamba
++        && source.read_optional("tokenizer.json")?.is_none()
++        && source.read_optional("tokenizer.model")?.is_none()
++    {
++        // The builtin path does not construct SpecialVocab or parse unrelated
++        // tokenizer sidecars. Invalid ignored sidecars must stay ignored.
++        return crate::mamba::builtin_vocab(config, out, limits);
++    }
+     let mut files = Files::load(source, budget)?;
+     let serialized_tokenizer = files.tokenizer.is_some();
+     crate::bert::fill_tokenizer(source, &mut files, config, budget, limits)?;
+@@ -415,6 +423,7 @@ pub(crate) fn write(
+         false
+     };
+     let spm = if phi3_gpt2
++        || config.family == Architecture::Mamba && files.tokenizer.is_some()
+         || matches!(
+             config.family,
+             Architecture::Gpt2
+@@ -522,3 +531,4 @@ pub(crate) fn write(
+     }
+     Ok(())
+ }
++

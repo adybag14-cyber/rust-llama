@@ -1,0 +1,1908 @@
+{
+  "schema": 1,
+  "host": "linux",
+  "source_files": [
+    {
+      "path": "conversion/base.py",
+      "bytes": 179995,
+      "sha256": "3ac8c8eb7e02b9fbfa594e887160b7c45a906273f672d286e0e1a10f245a7d60"
+    },
+    {
+      "path": "conversion/mamba.py",
+      "bytes": 9739,
+      "sha256": "8e11ee0c94754f0471762a6770d953c988bbf3744b6734e669a325460492059d"
+    },
+    {
+      "path": "gguf-py/gguf/constants.py",
+      "bytes": 286596,
+      "sha256": "8c1ddd5380a447340dce4d653e943668a2caa51e21e1ffce0efe81565d4b702f"
+    },
+    {
+      "path": "gguf-py/gguf/tensor_mapping.py",
+      "bytes": 155926,
+      "sha256": "4cc8ec9594512530ab44c21e4f844fdb74bb4c3d596458537d8da3dbd3e4c5e8"
+    },
+    {
+      "path": "gguf-py/gguf/gguf_writer.py",
+      "bytes": 82905,
+      "sha256": "a5c910b3a7181b0b94d6f838e5f183f3ecc2a5cec19249dfa10b1b33a15be372"
+    },
+    {
+      "path": "gguf-py/gguf/vocab.py",
+      "bytes": 44942,
+      "sha256": "e2ec00d37aa6e7b6237bc3949df9be3214a88e776bb1020c8b7ad61cbb353966"
+    }
+  ],
+  "builtin": {
+    "path": "models/ggml-vocab-gpt-neox.gguf",
+    "bytes": 1771431,
+    "sha256": "ae593a7f9b8bb174ed4f5019e41530463e4dac7aa06e42dee8aa650d2bdac53d"
+  },
+  "environment": {
+    "python": "3.10.12 (main, Aug 31 2026, 10:18:17) [GCC 11.4.0]",
+    "packages": {
+      "torch": "2.11.0+cpu",
+      "numpy": "2.2.6",
+      "transformers": "4.57.6",
+      "sentencepiece": "0.2.1",
+      "safetensors": "0.8.0",
+      "tokenizers": "0.22.2",
+      "protobuf": "4.25.8"
+    },
+    "torch_config": "PyTorch built with:\n  - GCC 13.3\n  - C++ Version: 201703\n  - Intel(R) oneAPI Math Kernel Library Version 2024.2-Product Build 20240605 for Intel(R) 64 architecture applications\n  - Intel(R) MKL-DNN v3.10.2 (Git Hash f1d471933dc852f956fd05389f9313c7148783d5)\n  - OpenMP 201511 (a.k.a. OpenMP 4.5)\n  - LAPACK is enabled (usually provided by MKL)\n  - NNPACK is enabled\n  - CPU capability usage: AVX512\n  - Build settings: BLAS_INFO=mkl, BUILD_TYPE=Release, COMMIT_SHA=70d99e998b4955e0049d13a98d77ae1b14db1f45, CXX_COMPILER=/opt/rh/gcc-toolset-13/root/usr/bin/c++, CXX_FLAGS= -fvisibility-inlines-hidden -DUSE_PTHREADPOOL -DNDEBUG -DUSE_KINETO -DLIBKINETO_NOCUPTI -DLIBKINETO_NOROCTRACER -DLIBKINETO_NOXPUPTI=ON -DUSE_FBGEMM -DUSE_PYTORCH_QNNPACK -DUSE_XNNPACK -DSYMBOLICATE_MOBILE_DEBUG_HANDLE -O2 -fPIC -DC10_NODEPRECATED -Wall -Wextra -Werror=return-type -Werror=non-virtual-dtor -Werror=range-loop-construct -Werror=bool-operation -Wnarrowing -Wno-missing-field-initializers -Wno-unknown-pragmas -Wno-unused-parameter -Wno-strict-overflow -Wno-strict-aliasing -Wno-stringop-overflow -Wsuggest-override -Wno-psabi -Wno-error=old-style-cast -faligned-new -Wno-maybe-uninitialized -fno-math-errno -fno-trapping-math -Werror=format -Wno-dangling-reference -Wno-error=dangling-reference -Wno-stringop-overflow, LAPACK_INFO=mkl, PERF_WITH_AVX=1, PERF_WITH_AVX2=1, TORCH_VERSION=2.11.0, USE_CUDA=0, USE_CUDNN=OFF, USE_CUSPARSELT=OFF, USE_GFLAGS=OFF, USE_GLOG=OFF, USE_GLOO=ON, USE_MKL=ON, USE_MKLDNN=ON, USE_MPI=OFF, USE_NCCL=OFF, USE_NNPACK=ON, USE_OPENMP=ON, USE_ROCM=OFF, USE_ROCM_KERNEL_ASSERT=OFF, USE_XCCL=OFF, USE_XPU=OFF, \n",
+    "torch_parallel": "ATen/Parallel:\n\tat::get_num_threads() : 8\n\tat::get_num_interop_threads() : 16\nOpenMP 201511 (a.k.a. OpenMP 4.5)\n\tomp_get_max_threads() : 8\nIntel(R) oneAPI Math Kernel Library Version 2024.2-Product Build 20240605 for Intel(R) 64 architecture applications\n\tmkl_get_max_threads() : 8\nIntel(R) MKL-DNN v3.10.2 (Git Hash f1d471933dc852f956fd05389f9313c7148783d5)\nstd::thread::hardware_concurrency() : 16\nEnvironment variables:\n\tOMP_NUM_THREADS : [not set]\n\tMKL_NUM_THREADS : [not set]\nATen parallel backend: OpenMP\n"
+  },
+  "comparison_policy": {
+    "whole_file_bytes": true,
+    "accept_reject_exact": true,
+    "absolute": 0,
+    "relative": 0,
+    "declared_before_product_implementation": false,
+    "supplement_after_structural_implementation": true,
+    "oracle_independence": "Unmodified original MambaModel; no product output or tolerance consulted"
+  },
+  "excluded_architectures": [
+    "Mamba2ForCausalLM",
+    "FalconMambaForCausalLM"
+  ],
+  "cases": [
+    {
+      "name": "mamba-ordered-head-before-embedding",
+      "ftype": "f16",
+      "fuse_qkv": false,
+      "vocab_only": false,
+      "input_files": [
+        {
+          "path": "config.json",
+          "bytes": 339,
+          "sha256": "2f2b918d79e34f2c176c6f31fd2f7db43839d15738873f07df6cd142628afd4a"
+        },
+        {
+          "path": "model.safetensors",
+          "bytes": 73800,
+          "sha256": "67c51230a508dceca887b1a85b16f0e5d0901f822a89b4ceb7e6f2662a2ce830"
+        },
+        {
+          "path": "tokenizer.model",
+          "bytes": 5500,
+          "sha256": "ed25e70ea16cf0676cd69af2d1afbf59c74dfa917a92d76c170e90158334196d"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "bytes": 231,
+          "sha256": "2938109ad5c19666aeb45730608509799e40aecc930c1b561787c50f7f6e4e1c"
+        }
+      ],
+      "options": {
+        "is_big_endian": false,
+        "use_temp_file": false,
+        "eager": false,
+        "fuse_qkv": false,
+        "model_name": "Tiny Mamba Converter Fixture"
+      },
+      "hparams": {
+        "architectures": [
+          "MambaForCausalLM"
+        ],
+        "model_type": "mamba",
+        "vocab_size": 320,
+        "hidden_size": 32,
+        "intermediate_size": 64,
+        "num_hidden_layers": 2,
+        "conv_kernel": 4,
+        "state_size": 4,
+        "time_step_rank": 2,
+        "layer_norm_epsilon": 1e-05,
+        "bos_token_id": 1,
+        "eos_token_id": 2,
+        "tie_word_embeddings": false
+      },
+      "filtered_tensor_order": [
+        "backbone.layers.0.mixer.A_log",
+        "backbone.layers.0.mixer.D",
+        "backbone.layers.0.mixer.conv1d.bias",
+        "backbone.layers.0.mixer.conv1d.weight",
+        "backbone.layers.0.mixer.dt_proj.bias",
+        "backbone.layers.0.mixer.dt_proj.weight",
+        "backbone.layers.0.mixer.in_proj.weight",
+        "backbone.layers.0.mixer.out_proj.weight",
+        "backbone.layers.0.mixer.x_proj.weight",
+        "backbone.layers.0.norm.weight",
+        "backbone.layers.1.mixer.A_log",
+        "backbone.layers.1.mixer.D",
+        "backbone.layers.1.mixer.conv1d.bias",
+        "backbone.layers.1.mixer.conv1d.weight",
+        "backbone.layers.1.mixer.dt_proj.bias",
+        "backbone.layers.1.mixer.dt_proj.weight",
+        "backbone.layers.1.mixer.in_proj.weight",
+        "backbone.layers.1.mixer.out_proj.weight",
+        "backbone.layers.1.mixer.x_proj.weight",
+        "backbone.layers.1.norm.weight",
+        "backbone.norm_f.weight",
+        "embed_out.weight",
+        "token_embd.weight"
+      ],
+      "status": "accepted",
+      "detected_file_type": 1,
+      "output": {
+        "bytes": 84096,
+        "sha256": "bdf880577be6f566de830eebc3b3a4608081e4755cc7d2c954737b433213a317"
+      },
+      "writer_tensors": [
+        {
+          "name": "blk.0.ssm_a",
+          "shape": [
+            64,
+            4
+          ],
+          "dtype": 0,
+          "bytes": 1024
+        },
+        {
+          "name": "blk.0.ssm_d",
+          "shape": [
+            64
+          ],
+          "dtype": 0,
+          "bytes": 256
+        },
+        {
+          "name": "blk.0.ssm_conv1d.bias",
+          "shape": [
+            64
+          ],
+          "dtype": 0,
+          "bytes": 256
+        },
+        {
+          "name": "blk.0.ssm_conv1d.weight",
+          "shape": [
+            64,
+            4
+          ],
+          "dtype": 0,
+          "bytes": 1024
+        },
+        {
+          "name": "blk.0.ssm_dt.bias",
+          "shape": [
+            64
+          ],
+          "dtype": 0,
+          "bytes": 256
+        },
+        {
+          "name": "blk.0.ssm_dt.weight",
+          "shape": [
+            64,
+            2
+          ],
+          "dtype": 1,
+          "bytes": 256
+        },
+        {
+          "name": "blk.0.ssm_in.weight",
+          "shape": [
+            128,
+            32
+          ],
+          "dtype": 1,
+          "bytes": 8192
+        },
+        {
+          "name": "blk.0.ssm_out.weight",
+          "shape": [
+            32,
+            64
+          ],
+          "dtype": 1,
+          "bytes": 4096
+        },
+        {
+          "name": "blk.0.ssm_x.weight",
+          "shape": [
+            10,
+            64
+          ],
+          "dtype": 1,
+          "bytes": 1280
+        },
+        {
+          "name": "blk.0.attn_norm.weight",
+          "shape": [
+            32
+          ],
+          "dtype": 0,
+          "bytes": 128
+        },
+        {
+          "name": "blk.1.ssm_a",
+          "shape": [
+            64,
+            4
+          ],
+          "dtype": 0,
+          "bytes": 1024
+        },
+        {
+          "name": "blk.1.ssm_d",
+          "shape": [
+            64
+          ],
+          "dtype": 0,
+          "bytes": 256
+        },
+        {
+          "name": "blk.1.ssm_conv1d.bias",
+          "shape": [
+            64
+          ],
+          "dtype": 0,
+          "bytes": 256
+        },
+        {
+          "name": "blk.1.ssm_conv1d.weight",
+          "shape": [
+            64,
+            4
+          ],
+          "dtype": 0,
+          "bytes": 1024
+        },
+        {
+          "name": "blk.1.ssm_dt.bias",
+          "shape": [
+            64
+          ],
+          "dtype": 0,
+          "bytes": 256
+        },
+        {
+          "name": "blk.1.ssm_dt.weight",
+          "shape": [
+            64,
+            2
+          ],
+          "dtype": 1,
+          "bytes": 256
+        },
+        {
+          "name": "blk.1.ssm_in.weight",
+          "shape": [
+            128,
+            32
+          ],
+          "dtype": 1,
+          "bytes": 8192
+        },
+        {
+          "name": "blk.1.ssm_out.weight",
+          "shape": [
+            32,
+            64
+          ],
+          "dtype": 1,
+          "bytes": 4096
+        },
+        {
+          "name": "blk.1.ssm_x.weight",
+          "shape": [
+            10,
+            64
+          ],
+          "dtype": 1,
+          "bytes": 1280
+        },
+        {
+          "name": "blk.1.attn_norm.weight",
+          "shape": [
+            32
+          ],
+          "dtype": 0,
+          "bytes": 128
+        },
+        {
+          "name": "output_norm.weight",
+          "shape": [
+            32
+          ],
+          "dtype": 0,
+          "bytes": 128
+        },
+        {
+          "name": "output.weight",
+          "shape": [
+            320,
+            32
+          ],
+          "dtype": 1,
+          "bytes": 20480
+        },
+        {
+          "name": "token_embd.weight",
+          "shape": [
+            320,
+            32
+          ],
+          "dtype": 1,
+          "bytes": 20480
+        }
+      ],
+      "seconds": 0.23041042700060643,
+      "input_files_unchanged": true,
+      "logs_sha256": "5d104fbc0dad232b40bba189f4cdd460f08eaba1fafbf3507b54e93d68d7c39d"
+    },
+    {
+      "name": "mamba-head-without-embedding",
+      "ftype": "f16",
+      "fuse_qkv": false,
+      "vocab_only": false,
+      "input_files": [
+        {
+          "path": "config.json",
+          "bytes": 339,
+          "sha256": "2f2b918d79e34f2c176c6f31fd2f7db43839d15738873f07df6cd142628afd4a"
+        },
+        {
+          "path": "model.safetensors",
+          "bytes": 53240,
+          "sha256": "a91b68946db287ce5bda958e2c1adbc5ab86e15b1127af7d7a7456e21e6f79c6"
+        },
+        {
+          "path": "tokenizer.model",
+          "bytes": 5500,
+          "sha256": "ed25e70ea16cf0676cd69af2d1afbf59c74dfa917a92d76c170e90158334196d"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "bytes": 231,
+          "sha256": "2938109ad5c19666aeb45730608509799e40aecc930c1b561787c50f7f6e4e1c"
+        }
+      ],
+      "options": {
+        "is_big_endian": false,
+        "use_temp_file": false,
+        "eager": false,
+        "fuse_qkv": false,
+        "model_name": "Tiny Mamba Converter Fixture"
+      },
+      "hparams": {
+        "architectures": [
+          "MambaForCausalLM"
+        ],
+        "model_type": "mamba",
+        "vocab_size": 320,
+        "hidden_size": 32,
+        "intermediate_size": 64,
+        "num_hidden_layers": 2,
+        "conv_kernel": 4,
+        "state_size": 4,
+        "time_step_rank": 2,
+        "layer_norm_epsilon": 1e-05,
+        "bos_token_id": 1,
+        "eos_token_id": 2,
+        "tie_word_embeddings": false
+      },
+      "filtered_tensor_order": [
+        "backbone.layers.0.mixer.A_log",
+        "backbone.layers.0.mixer.D",
+        "backbone.layers.0.mixer.conv1d.bias",
+        "backbone.layers.0.mixer.conv1d.weight",
+        "backbone.layers.0.mixer.dt_proj.bias",
+        "backbone.layers.0.mixer.dt_proj.weight",
+        "backbone.layers.0.mixer.in_proj.weight",
+        "backbone.layers.0.mixer.out_proj.weight",
+        "backbone.layers.0.mixer.x_proj.weight",
+        "backbone.layers.0.norm.weight",
+        "backbone.layers.1.mixer.A_log",
+        "backbone.layers.1.mixer.D",
+        "backbone.layers.1.mixer.conv1d.bias",
+        "backbone.layers.1.mixer.conv1d.weight",
+        "backbone.layers.1.mixer.dt_proj.bias",
+        "backbone.layers.1.mixer.dt_proj.weight",
+        "backbone.layers.1.mixer.in_proj.weight",
+        "backbone.layers.1.mixer.out_proj.weight",
+        "backbone.layers.1.mixer.x_proj.weight",
+        "backbone.layers.1.norm.weight",
+        "backbone.norm_f.weight",
+        "lm_head.weight"
+      ],
+      "status": "accepted",
+      "detected_file_type": 1,
+      "output": {
+        "bytes": 63552,
+        "sha256": "5d3fa652aa094866d907c01ddfa073a60d4624097723ddede8ed96c41ed3cc95"
+      },
+      "writer_tensors": [
+        {
+          "name": "blk.0.ssm_a",
+          "shape": [
+            64,
+            4
+          ],
+          "dtype": 0,
+          "bytes": 1024
+        },
+        {
+          "name": "blk.0.ssm_d",
+          "shape": [
+            64
+          ],
+          "dtype": 0,
+          "bytes": 256
+        },
+        {
+          "name": "blk.0.ssm_conv1d.bias",
+          "shape": [
+            64
+          ],
+          "dtype": 0,
+          "bytes": 256
+        },
+        {
+          "name": "blk.0.ssm_conv1d.weight",
+          "shape": [
+            64,
+            4
+          ],
+          "dtype": 0,
+          "bytes": 1024
+        },
+        {
+          "name": "blk.0.ssm_dt.bias",
+          "shape": [
+            64
+          ],
+          "dtype": 0,
+          "bytes": 256
+        },
+        {
+          "name": "blk.0.ssm_dt.weight",
+          "shape": [
+            64,
+            2
+          ],
+          "dtype": 1,
+          "bytes": 256
+        },
+        {
+          "name": "blk.0.ssm_in.weight",
+          "shape": [
+            128,
+            32
+          ],
+          "dtype": 1,
+          "bytes": 8192
+        },
+        {
+          "name": "blk.0.ssm_out.weight",
+          "shape": [
+            32,
+            64
+          ],
+          "dtype": 1,
+          "bytes": 4096
+        },
+        {
+          "name": "blk.0.ssm_x.weight",
+          "shape": [
+            10,
+            64
+          ],
+          "dtype": 1,
+          "bytes": 1280
+        },
+        {
+          "name": "blk.0.attn_norm.weight",
+          "shape": [
+            32
+          ],
+          "dtype": 0,
+          "bytes": 128
+        },
+        {
+          "name": "blk.1.ssm_a",
+          "shape": [
+            64,
+            4
+          ],
+          "dtype": 0,
+          "bytes": 1024
+        },
+        {
+          "name": "blk.1.ssm_d",
+          "shape": [
+            64
+          ],
+          "dtype": 0,
+          "bytes": 256
+        },
+        {
+          "name": "blk.1.ssm_conv1d.bias",
+          "shape": [
+            64
+          ],
+          "dtype": 0,
+          "bytes": 256
+        },
+        {
+          "name": "blk.1.ssm_conv1d.weight",
+          "shape": [
+            64,
+            4
+          ],
+          "dtype": 0,
+          "bytes": 1024
+        },
+        {
+          "name": "blk.1.ssm_dt.bias",
+          "shape": [
+            64
+          ],
+          "dtype": 0,
+          "bytes": 256
+        },
+        {
+          "name": "blk.1.ssm_dt.weight",
+          "shape": [
+            64,
+            2
+          ],
+          "dtype": 1,
+          "bytes": 256
+        },
+        {
+          "name": "blk.1.ssm_in.weight",
+          "shape": [
+            128,
+            32
+          ],
+          "dtype": 1,
+          "bytes": 8192
+        },
+        {
+          "name": "blk.1.ssm_out.weight",
+          "shape": [
+            32,
+            64
+          ],
+          "dtype": 1,
+          "bytes": 4096
+        },
+        {
+          "name": "blk.1.ssm_x.weight",
+          "shape": [
+            10,
+            64
+          ],
+          "dtype": 1,
+          "bytes": 1280
+        },
+        {
+          "name": "blk.1.attn_norm.weight",
+          "shape": [
+            32
+          ],
+          "dtype": 0,
+          "bytes": 128
+        },
+        {
+          "name": "output_norm.weight",
+          "shape": [
+            32
+          ],
+          "dtype": 0,
+          "bytes": 128
+        },
+        {
+          "name": "output.weight",
+          "shape": [
+            320,
+            32
+          ],
+          "dtype": 1,
+          "bytes": 20480
+        }
+      ],
+      "seconds": 0.1846574010050972,
+      "input_files_unchanged": true,
+      "logs_sha256": "ed464fd90a530fbe087bee2a6b6c78f4e0b1bae2194d6e24f5365419650995ec"
+    },
+    {
+      "name": "mamba-conv-weight-rank-five",
+      "ftype": "f16",
+      "fuse_qkv": false,
+      "vocab_only": false,
+      "input_files": [
+        {
+          "path": "config.json",
+          "bytes": 339,
+          "sha256": "2f2b918d79e34f2c176c6f31fd2f7db43839d15738873f07df6cd142628afd4a"
+        },
+        {
+          "path": "model.safetensors",
+          "bytes": 73824,
+          "sha256": "f21560c588a396baa1b4c334aef78b86dabfa6b760d6907f35d57350028aeeb7"
+        },
+        {
+          "path": "tokenizer.model",
+          "bytes": 5500,
+          "sha256": "ed25e70ea16cf0676cd69af2d1afbf59c74dfa917a92d76c170e90158334196d"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "bytes": 231,
+          "sha256": "2938109ad5c19666aeb45730608509799e40aecc930c1b561787c50f7f6e4e1c"
+        }
+      ],
+      "options": {
+        "is_big_endian": false,
+        "use_temp_file": false,
+        "eager": false,
+        "fuse_qkv": false,
+        "model_name": "Tiny Mamba Converter Fixture"
+      },
+      "hparams": {
+        "architectures": [
+          "MambaForCausalLM"
+        ],
+        "model_type": "mamba",
+        "vocab_size": 320,
+        "hidden_size": 32,
+        "intermediate_size": 64,
+        "num_hidden_layers": 2,
+        "conv_kernel": 4,
+        "state_size": 4,
+        "time_step_rank": 2,
+        "layer_norm_epsilon": 1e-05,
+        "bos_token_id": 1,
+        "eos_token_id": 2,
+        "tie_word_embeddings": false
+      },
+      "filtered_tensor_order": [
+        "backbone.embeddings.weight",
+        "backbone.layers.0.mixer.A_log",
+        "backbone.layers.0.mixer.D",
+        "backbone.layers.0.mixer.conv1d.bias",
+        "backbone.layers.0.mixer.conv1d.weight",
+        "backbone.layers.0.mixer.dt_proj.bias",
+        "backbone.layers.0.mixer.dt_proj.weight",
+        "backbone.layers.0.mixer.in_proj.weight",
+        "backbone.layers.0.mixer.out_proj.weight",
+        "backbone.layers.0.mixer.x_proj.weight",
+        "backbone.layers.0.norm.weight",
+        "backbone.layers.1.mixer.A_log",
+        "backbone.layers.1.mixer.D",
+        "backbone.layers.1.mixer.conv1d.bias",
+        "backbone.layers.1.mixer.conv1d.weight",
+        "backbone.layers.1.mixer.dt_proj.bias",
+        "backbone.layers.1.mixer.dt_proj.weight",
+        "backbone.layers.1.mixer.in_proj.weight",
+        "backbone.layers.1.mixer.out_proj.weight",
+        "backbone.layers.1.mixer.x_proj.weight",
+        "backbone.layers.1.norm.weight",
+        "backbone.norm_f.weight",
+        "lm_head.weight"
+      ],
+      "status": "accepted",
+      "detected_file_type": 1,
+      "output": {
+        "bytes": 84096,
+        "sha256": "af466a68f7b5454dc8df210146129982d25233d46674c1262e4285adfe4dde31"
+      },
+      "writer_tensors": [
+        {
+          "name": "token_embd.weight",
+          "shape": [
+            320,
+            32
+          ],
+          "dtype": 1,
+          "bytes": 20480
+        },
+        {
+          "name": "blk.0.ssm_a",
+          "shape": [
+            64,
+            4
+          ],
+          "dtype": 0,
+          "bytes": 1024
+        },
+        {
+          "name": "blk.0.ssm_d",
+          "shape": [
+            64
+          ],
+          "dtype": 0,
+          "bytes": 256
+        },
+        {
+          "name": "blk.0.ssm_conv1d.bias",
+          "shape": [
+            64
+          ],
+          "dtype": 0,
+          "bytes": 256
+        },
+        {
+          "name": "blk.0.ssm_conv1d.weight",
+          "shape": [
+            64,
+            4
+          ],
+          "dtype": 0,
+          "bytes": 1024
+        },
+        {
+          "name": "blk.0.ssm_dt.bias",
+          "shape": [
+            64
+          ],
+          "dtype": 0,
+          "bytes": 256
+        },
+        {
+          "name": "blk.0.ssm_dt.weight",
+          "shape": [
+            64,
+            2
+          ],
+          "dtype": 1,
+          "bytes": 256
+        },
+        {
+          "name": "blk.0.ssm_in.weight",
+          "shape": [
+            128,
+            32
+          ],
+          "dtype": 1,
+          "bytes": 8192
+        },
+        {
+          "name": "blk.0.ssm_out.weight",
+          "shape": [
+            32,
+            64
+          ],
+          "dtype": 1,
+          "bytes": 4096
+        },
+        {
+          "name": "blk.0.ssm_x.weight",
+          "shape": [
+            10,
+            64
+          ],
+          "dtype": 1,
+          "bytes": 1280
+        },
+        {
+          "name": "blk.0.attn_norm.weight",
+          "shape": [
+            32
+          ],
+          "dtype": 0,
+          "bytes": 128
+        },
+        {
+          "name": "blk.1.ssm_a",
+          "shape": [
+            64,
+            4
+          ],
+          "dtype": 0,
+          "bytes": 1024
+        },
+        {
+          "name": "blk.1.ssm_d",
+          "shape": [
+            64
+          ],
+          "dtype": 0,
+          "bytes": 256
+        },
+        {
+          "name": "blk.1.ssm_conv1d.bias",
+          "shape": [
+            64
+          ],
+          "dtype": 0,
+          "bytes": 256
+        },
+        {
+          "name": "blk.1.ssm_conv1d.weight",
+          "shape": [
+            64,
+            4
+          ],
+          "dtype": 0,
+          "bytes": 1024
+        },
+        {
+          "name": "blk.1.ssm_dt.bias",
+          "shape": [
+            64
+          ],
+          "dtype": 0,
+          "bytes": 256
+        },
+        {
+          "name": "blk.1.ssm_dt.weight",
+          "shape": [
+            64,
+            2
+          ],
+          "dtype": 1,
+          "bytes": 256
+        },
+        {
+          "name": "blk.1.ssm_in.weight",
+          "shape": [
+            128,
+            32
+          ],
+          "dtype": 1,
+          "bytes": 8192
+        },
+        {
+          "name": "blk.1.ssm_out.weight",
+          "shape": [
+            32,
+            64
+          ],
+          "dtype": 1,
+          "bytes": 4096
+        },
+        {
+          "name": "blk.1.ssm_x.weight",
+          "shape": [
+            10,
+            64
+          ],
+          "dtype": 1,
+          "bytes": 1280
+        },
+        {
+          "name": "blk.1.attn_norm.weight",
+          "shape": [
+            32
+          ],
+          "dtype": 0,
+          "bytes": 128
+        },
+        {
+          "name": "output_norm.weight",
+          "shape": [
+            32
+          ],
+          "dtype": 0,
+          "bytes": 128
+        },
+        {
+          "name": "output.weight",
+          "shape": [
+            320,
+            32
+          ],
+          "dtype": 1,
+          "bytes": 20480
+        }
+      ],
+      "seconds": 0.1467785310014733,
+      "input_files_unchanged": true,
+      "logs_sha256": "dbcb0ac1376ae8d62ef6f9f4e441f9695ddf0c99b9117725d743ae857abeeada"
+    },
+    {
+      "name": "mamba-conv-bias-unit-axes",
+      "ftype": "f16",
+      "fuse_qkv": false,
+      "vocab_only": false,
+      "input_files": [
+        {
+          "path": "config.json",
+          "bytes": 339,
+          "sha256": "2f2b918d79e34f2c176c6f31fd2f7db43839d15738873f07df6cd142628afd4a"
+        },
+        {
+          "path": "model.safetensors",
+          "bytes": 73824,
+          "sha256": "4fe42f76d61576ed069f603a425e1bb787382d36282192e42c36443a2f2915f6"
+        },
+        {
+          "path": "tokenizer.model",
+          "bytes": 5500,
+          "sha256": "ed25e70ea16cf0676cd69af2d1afbf59c74dfa917a92d76c170e90158334196d"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "bytes": 231,
+          "sha256": "2938109ad5c19666aeb45730608509799e40aecc930c1b561787c50f7f6e4e1c"
+        }
+      ],
+      "options": {
+        "is_big_endian": false,
+        "use_temp_file": false,
+        "eager": false,
+        "fuse_qkv": false,
+        "model_name": "Tiny Mamba Converter Fixture"
+      },
+      "hparams": {
+        "architectures": [
+          "MambaForCausalLM"
+        ],
+        "model_type": "mamba",
+        "vocab_size": 320,
+        "hidden_size": 32,
+        "intermediate_size": 64,
+        "num_hidden_layers": 2,
+        "conv_kernel": 4,
+        "state_size": 4,
+        "time_step_rank": 2,
+        "layer_norm_epsilon": 1e-05,
+        "bos_token_id": 1,
+        "eos_token_id": 2,
+        "tie_word_embeddings": false
+      },
+      "filtered_tensor_order": [
+        "backbone.embeddings.weight",
+        "backbone.layers.0.mixer.A_log",
+        "backbone.layers.0.mixer.D",
+        "backbone.layers.0.mixer.conv1d.bias",
+        "backbone.layers.0.mixer.conv1d.weight",
+        "backbone.layers.0.mixer.dt_proj.bias",
+        "backbone.layers.0.mixer.dt_proj.weight",
+        "backbone.layers.0.mixer.in_proj.weight",
+        "backbone.layers.0.mixer.out_proj.weight",
+        "backbone.layers.0.mixer.x_proj.weight",
+        "backbone.layers.0.norm.weight",
+        "backbone.layers.1.mixer.A_log",
+        "backbone.layers.1.mixer.D",
+        "backbone.layers.1.mixer.conv1d.bias",
+        "backbone.layers.1.mixer.conv1d.weight",
+        "backbone.layers.1.mixer.dt_proj.bias",
+        "backbone.layers.1.mixer.dt_proj.weight",
+        "backbone.layers.1.mixer.in_proj.weight",
+        "backbone.layers.1.mixer.out_proj.weight",
+        "backbone.layers.1.mixer.x_proj.weight",
+        "backbone.layers.1.norm.weight",
+        "backbone.norm_f.weight",
+        "lm_head.weight"
+      ],
+      "status": "accepted",
+      "detected_file_type": 1,
+      "output": {
+        "bytes": 84128,
+        "sha256": "12692235bcd822b207d59666a019fe71fc13c150a284bc6c2568f7ffad4227da"
+      },
+      "writer_tensors": [
+        {
+          "name": "token_embd.weight",
+          "shape": [
+            320,
+            32
+          ],
+          "dtype": 1,
+          "bytes": 20480
+        },
+        {
+          "name": "blk.0.ssm_a",
+          "shape": [
+            64,
+            4
+          ],
+          "dtype": 0,
+          "bytes": 1024
+        },
+        {
+          "name": "blk.0.ssm_d",
+          "shape": [
+            64
+          ],
+          "dtype": 0,
+          "bytes": 256
+        },
+        {
+          "name": "blk.0.ssm_conv1d.bias",
+          "shape": [
+            1,
+            64,
+            1,
+            1
+          ],
+          "dtype": 0,
+          "bytes": 256
+        },
+        {
+          "name": "blk.0.ssm_conv1d.weight",
+          "shape": [
+            64,
+            4
+          ],
+          "dtype": 0,
+          "bytes": 1024
+        },
+        {
+          "name": "blk.0.ssm_dt.bias",
+          "shape": [
+            64
+          ],
+          "dtype": 0,
+          "bytes": 256
+        },
+        {
+          "name": "blk.0.ssm_dt.weight",
+          "shape": [
+            64,
+            2
+          ],
+          "dtype": 1,
+          "bytes": 256
+        },
+        {
+          "name": "blk.0.ssm_in.weight",
+          "shape": [
+            128,
+            32
+          ],
+          "dtype": 1,
+          "bytes": 8192
+        },
+        {
+          "name": "blk.0.ssm_out.weight",
+          "shape": [
+            32,
+            64
+          ],
+          "dtype": 1,
+          "bytes": 4096
+        },
+        {
+          "name": "blk.0.ssm_x.weight",
+          "shape": [
+            10,
+            64
+          ],
+          "dtype": 1,
+          "bytes": 1280
+        },
+        {
+          "name": "blk.0.attn_norm.weight",
+          "shape": [
+            32
+          ],
+          "dtype": 0,
+          "bytes": 128
+        },
+        {
+          "name": "blk.1.ssm_a",
+          "shape": [
+            64,
+            4
+          ],
+          "dtype": 0,
+          "bytes": 1024
+        },
+        {
+          "name": "blk.1.ssm_d",
+          "shape": [
+            64
+          ],
+          "dtype": 0,
+          "bytes": 256
+        },
+        {
+          "name": "blk.1.ssm_conv1d.bias",
+          "shape": [
+            64
+          ],
+          "dtype": 0,
+          "bytes": 256
+        },
+        {
+          "name": "blk.1.ssm_conv1d.weight",
+          "shape": [
+            64,
+            4
+          ],
+          "dtype": 0,
+          "bytes": 1024
+        },
+        {
+          "name": "blk.1.ssm_dt.bias",
+          "shape": [
+            64
+          ],
+          "dtype": 0,
+          "bytes": 256
+        },
+        {
+          "name": "blk.1.ssm_dt.weight",
+          "shape": [
+            64,
+            2
+          ],
+          "dtype": 1,
+          "bytes": 256
+        },
+        {
+          "name": "blk.1.ssm_in.weight",
+          "shape": [
+            128,
+            32
+          ],
+          "dtype": 1,
+          "bytes": 8192
+        },
+        {
+          "name": "blk.1.ssm_out.weight",
+          "shape": [
+            32,
+            64
+          ],
+          "dtype": 1,
+          "bytes": 4096
+        },
+        {
+          "name": "blk.1.ssm_x.weight",
+          "shape": [
+            10,
+            64
+          ],
+          "dtype": 1,
+          "bytes": 1280
+        },
+        {
+          "name": "blk.1.attn_norm.weight",
+          "shape": [
+            32
+          ],
+          "dtype": 0,
+          "bytes": 128
+        },
+        {
+          "name": "output_norm.weight",
+          "shape": [
+            32
+          ],
+          "dtype": 0,
+          "bytes": 128
+        },
+        {
+          "name": "output.weight",
+          "shape": [
+            320,
+            32
+          ],
+          "dtype": 1,
+          "bytes": 20480
+        }
+      ],
+      "seconds": 0.1200098000044818,
+      "input_files_unchanged": true,
+      "logs_sha256": "aa357f229951cac67d1368a7067d1e72fbb6255b155b41d0bfd0f8944a04e53c"
+    },
+    {
+      "name": "mamba-conv-bias-rank-five",
+      "ftype": "f16",
+      "fuse_qkv": false,
+      "vocab_only": false,
+      "input_files": [
+        {
+          "path": "config.json",
+          "bytes": 339,
+          "sha256": "2f2b918d79e34f2c176c6f31fd2f7db43839d15738873f07df6cd142628afd4a"
+        },
+        {
+          "path": "model.safetensors",
+          "bytes": 73824,
+          "sha256": "0c3d16bd9160fa74d7cf0ce45b9b16223450803f8bbe70fec74bc8fbfbf1c316"
+        },
+        {
+          "path": "tokenizer.model",
+          "bytes": 5500,
+          "sha256": "ed25e70ea16cf0676cd69af2d1afbf59c74dfa917a92d76c170e90158334196d"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "bytes": 231,
+          "sha256": "2938109ad5c19666aeb45730608509799e40aecc930c1b561787c50f7f6e4e1c"
+        }
+      ],
+      "options": {
+        "is_big_endian": false,
+        "use_temp_file": false,
+        "eager": false,
+        "fuse_qkv": false,
+        "model_name": "Tiny Mamba Converter Fixture"
+      },
+      "hparams": {
+        "architectures": [
+          "MambaForCausalLM"
+        ],
+        "model_type": "mamba",
+        "vocab_size": 320,
+        "hidden_size": 32,
+        "intermediate_size": 64,
+        "num_hidden_layers": 2,
+        "conv_kernel": 4,
+        "state_size": 4,
+        "time_step_rank": 2,
+        "layer_norm_epsilon": 1e-05,
+        "bos_token_id": 1,
+        "eos_token_id": 2,
+        "tie_word_embeddings": false
+      },
+      "filtered_tensor_order": [
+        "backbone.embeddings.weight",
+        "backbone.layers.0.mixer.A_log",
+        "backbone.layers.0.mixer.D",
+        "backbone.layers.0.mixer.conv1d.bias",
+        "backbone.layers.0.mixer.conv1d.weight",
+        "backbone.layers.0.mixer.dt_proj.bias",
+        "backbone.layers.0.mixer.dt_proj.weight",
+        "backbone.layers.0.mixer.in_proj.weight",
+        "backbone.layers.0.mixer.out_proj.weight",
+        "backbone.layers.0.mixer.x_proj.weight",
+        "backbone.layers.0.norm.weight",
+        "backbone.layers.1.mixer.A_log",
+        "backbone.layers.1.mixer.D",
+        "backbone.layers.1.mixer.conv1d.bias",
+        "backbone.layers.1.mixer.conv1d.weight",
+        "backbone.layers.1.mixer.dt_proj.bias",
+        "backbone.layers.1.mixer.dt_proj.weight",
+        "backbone.layers.1.mixer.in_proj.weight",
+        "backbone.layers.1.mixer.out_proj.weight",
+        "backbone.layers.1.mixer.x_proj.weight",
+        "backbone.layers.1.norm.weight",
+        "backbone.norm_f.weight",
+        "lm_head.weight"
+      ],
+      "status": "accepted",
+      "detected_file_type": 1,
+      "output": {
+        "bytes": 84128,
+        "sha256": "66716d56f1c615d75e8c56cf45d2e8a06cfeb9a66d0a497d26ef53b39f03520f"
+      },
+      "writer_tensors": [
+        {
+          "name": "token_embd.weight",
+          "shape": [
+            320,
+            32
+          ],
+          "dtype": 1,
+          "bytes": 20480
+        },
+        {
+          "name": "blk.0.ssm_a",
+          "shape": [
+            64,
+            4
+          ],
+          "dtype": 0,
+          "bytes": 1024
+        },
+        {
+          "name": "blk.0.ssm_d",
+          "shape": [
+            64
+          ],
+          "dtype": 0,
+          "bytes": 256
+        },
+        {
+          "name": "blk.0.ssm_conv1d.bias",
+          "shape": [
+            1,
+            64,
+            1,
+            1,
+            1
+          ],
+          "dtype": 0,
+          "bytes": 256
+        },
+        {
+          "name": "blk.0.ssm_conv1d.weight",
+          "shape": [
+            64,
+            4
+          ],
+          "dtype": 0,
+          "bytes": 1024
+        },
+        {
+          "name": "blk.0.ssm_dt.bias",
+          "shape": [
+            64
+          ],
+          "dtype": 0,
+          "bytes": 256
+        },
+        {
+          "name": "blk.0.ssm_dt.weight",
+          "shape": [
+            64,
+            2
+          ],
+          "dtype": 1,
+          "bytes": 256
+        },
+        {
+          "name": "blk.0.ssm_in.weight",
+          "shape": [
+            128,
+            32
+          ],
+          "dtype": 1,
+          "bytes": 8192
+        },
+        {
+          "name": "blk.0.ssm_out.weight",
+          "shape": [
+            32,
+            64
+          ],
+          "dtype": 1,
+          "bytes": 4096
+        },
+        {
+          "name": "blk.0.ssm_x.weight",
+          "shape": [
+            10,
+            64
+          ],
+          "dtype": 1,
+          "bytes": 1280
+        },
+        {
+          "name": "blk.0.attn_norm.weight",
+          "shape": [
+            32
+          ],
+          "dtype": 0,
+          "bytes": 128
+        },
+        {
+          "name": "blk.1.ssm_a",
+          "shape": [
+            64,
+            4
+          ],
+          "dtype": 0,
+          "bytes": 1024
+        },
+        {
+          "name": "blk.1.ssm_d",
+          "shape": [
+            64
+          ],
+          "dtype": 0,
+          "bytes": 256
+        },
+        {
+          "name": "blk.1.ssm_conv1d.bias",
+          "shape": [
+            64
+          ],
+          "dtype": 0,
+          "bytes": 256
+        },
+        {
+          "name": "blk.1.ssm_conv1d.weight",
+          "shape": [
+            64,
+            4
+          ],
+          "dtype": 0,
+          "bytes": 1024
+        },
+        {
+          "name": "blk.1.ssm_dt.bias",
+          "shape": [
+            64
+          ],
+          "dtype": 0,
+          "bytes": 256
+        },
+        {
+          "name": "blk.1.ssm_dt.weight",
+          "shape": [
+            64,
+            2
+          ],
+          "dtype": 1,
+          "bytes": 256
+        },
+        {
+          "name": "blk.1.ssm_in.weight",
+          "shape": [
+            128,
+            32
+          ],
+          "dtype": 1,
+          "bytes": 8192
+        },
+        {
+          "name": "blk.1.ssm_out.weight",
+          "shape": [
+            32,
+            64
+          ],
+          "dtype": 1,
+          "bytes": 4096
+        },
+        {
+          "name": "blk.1.ssm_x.weight",
+          "shape": [
+            10,
+            64
+          ],
+          "dtype": 1,
+          "bytes": 1280
+        },
+        {
+          "name": "blk.1.attn_norm.weight",
+          "shape": [
+            32
+          ],
+          "dtype": 0,
+          "bytes": 128
+        },
+        {
+          "name": "output_norm.weight",
+          "shape": [
+            32
+          ],
+          "dtype": 0,
+          "bytes": 128
+        },
+        {
+          "name": "output.weight",
+          "shape": [
+            320,
+            32
+          ],
+          "dtype": 1,
+          "bytes": 20480
+        }
+      ],
+      "seconds": 0.11796005500218598,
+      "input_files_unchanged": true,
+      "logs_sha256": "a51d7ad80ec3cfda25af09594f868164dbf86b621022ed747e43bb7b1d171ebf"
+    },
+    {
+      "name": "mamba-builtin-ignored-tokenizer_config-json",
+      "ftype": "f32",
+      "fuse_qkv": false,
+      "vocab_only": true,
+      "input_files": [
+        {
+          "path": "config.json",
+          "bytes": 339,
+          "sha256": "2f2b918d79e34f2c176c6f31fd2f7db43839d15738873f07df6cd142628afd4a"
+        },
+        {
+          "path": "model.safetensors",
+          "bytes": 73816,
+          "sha256": "c1a3320c701a565caf4c56549bf2508e44c16ce89ca617c4015addb9c71f3d5c"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "bytes": 36,
+          "sha256": "a1f7a8779a976b62d2910a3765740bba825af50f9fcff35e1e33538eabdaec90"
+        }
+      ],
+      "options": {
+        "is_big_endian": false,
+        "use_temp_file": false,
+        "eager": false,
+        "fuse_qkv": false,
+        "model_name": "Tiny Mamba Converter Fixture"
+      },
+      "hparams": {
+        "architectures": [
+          "MambaForCausalLM"
+        ],
+        "model_type": "mamba",
+        "vocab_size": 320,
+        "hidden_size": 32,
+        "intermediate_size": 64,
+        "num_hidden_layers": 2,
+        "conv_kernel": 4,
+        "state_size": 4,
+        "time_step_rank": 2,
+        "layer_norm_epsilon": 1e-05,
+        "bos_token_id": 1,
+        "eos_token_id": 2,
+        "tie_word_embeddings": false
+      },
+      "filtered_tensor_order": [
+        "backbone.embeddings.weight",
+        "backbone.layers.0.mixer.A_log",
+        "backbone.layers.0.mixer.D",
+        "backbone.layers.0.mixer.conv1d.bias",
+        "backbone.layers.0.mixer.conv1d.weight",
+        "backbone.layers.0.mixer.dt_proj.bias",
+        "backbone.layers.0.mixer.dt_proj.weight",
+        "backbone.layers.0.mixer.in_proj.weight",
+        "backbone.layers.0.mixer.out_proj.weight",
+        "backbone.layers.0.mixer.x_proj.weight",
+        "backbone.layers.0.norm.weight",
+        "backbone.layers.1.mixer.A_log",
+        "backbone.layers.1.mixer.D",
+        "backbone.layers.1.mixer.conv1d.bias",
+        "backbone.layers.1.mixer.conv1d.weight",
+        "backbone.layers.1.mixer.dt_proj.bias",
+        "backbone.layers.1.mixer.dt_proj.weight",
+        "backbone.layers.1.mixer.in_proj.weight",
+        "backbone.layers.1.mixer.out_proj.weight",
+        "backbone.layers.1.mixer.x_proj.weight",
+        "backbone.layers.1.norm.weight",
+        "backbone.norm_f.weight",
+        "lm_head.weight"
+      ],
+      "status": "accepted",
+      "detected_file_type": 0,
+      "output": {
+        "bytes": 812148,
+        "sha256": "37367e70f3b78292f08784e145e58483495c63c429b708fcee3d8e12b0622bc8"
+      },
+      "writer_tensors": [],
+      "seconds": 1.613913296998362,
+      "input_files_unchanged": true,
+      "logs_sha256": "6e1be262d7063968296dd0f956dbad291891867ac60cdf14386abc5d57b27b8c"
+    },
+    {
+      "name": "mamba-builtin-ignored-added_tokens-json",
+      "ftype": "f32",
+      "fuse_qkv": false,
+      "vocab_only": true,
+      "input_files": [
+        {
+          "path": "added_tokens.json",
+          "bytes": 36,
+          "sha256": "a1f7a8779a976b62d2910a3765740bba825af50f9fcff35e1e33538eabdaec90"
+        },
+        {
+          "path": "config.json",
+          "bytes": 339,
+          "sha256": "2f2b918d79e34f2c176c6f31fd2f7db43839d15738873f07df6cd142628afd4a"
+        },
+        {
+          "path": "model.safetensors",
+          "bytes": 73816,
+          "sha256": "c1a3320c701a565caf4c56549bf2508e44c16ce89ca617c4015addb9c71f3d5c"
+        }
+      ],
+      "options": {
+        "is_big_endian": false,
+        "use_temp_file": false,
+        "eager": false,
+        "fuse_qkv": false,
+        "model_name": "Tiny Mamba Converter Fixture"
+      },
+      "hparams": {
+        "architectures": [
+          "MambaForCausalLM"
+        ],
+        "model_type": "mamba",
+        "vocab_size": 320,
+        "hidden_size": 32,
+        "intermediate_size": 64,
+        "num_hidden_layers": 2,
+        "conv_kernel": 4,
+        "state_size": 4,
+        "time_step_rank": 2,
+        "layer_norm_epsilon": 1e-05,
+        "bos_token_id": 1,
+        "eos_token_id": 2,
+        "tie_word_embeddings": false
+      },
+      "filtered_tensor_order": [
+        "backbone.embeddings.weight",
+        "backbone.layers.0.mixer.A_log",
+        "backbone.layers.0.mixer.D",
+        "backbone.layers.0.mixer.conv1d.bias",
+        "backbone.layers.0.mixer.conv1d.weight",
+        "backbone.layers.0.mixer.dt_proj.bias",
+        "backbone.layers.0.mixer.dt_proj.weight",
+        "backbone.layers.0.mixer.in_proj.weight",
+        "backbone.layers.0.mixer.out_proj.weight",
+        "backbone.layers.0.mixer.x_proj.weight",
+        "backbone.layers.0.norm.weight",
+        "backbone.layers.1.mixer.A_log",
+        "backbone.layers.1.mixer.D",
+        "backbone.layers.1.mixer.conv1d.bias",
+        "backbone.layers.1.mixer.conv1d.weight",
+        "backbone.layers.1.mixer.dt_proj.bias",
+        "backbone.layers.1.mixer.dt_proj.weight",
+        "backbone.layers.1.mixer.in_proj.weight",
+        "backbone.layers.1.mixer.out_proj.weight",
+        "backbone.layers.1.mixer.x_proj.weight",
+        "backbone.layers.1.norm.weight",
+        "backbone.norm_f.weight",
+        "lm_head.weight"
+      ],
+      "status": "accepted",
+      "detected_file_type": 0,
+      "output": {
+        "bytes": 812148,
+        "sha256": "37367e70f3b78292f08784e145e58483495c63c429b708fcee3d8e12b0622bc8"
+      },
+      "writer_tensors": [],
+      "seconds": 1.5347368459988502,
+      "input_files_unchanged": true,
+      "logs_sha256": "e70ef2d1cb8515a9adf5ba1d9f5d8e504bf6a825d865387326a9e7d95ca880c8"
+    },
+    {
+      "name": "mamba-builtin-ignored-special_tokens_map-json",
+      "ftype": "f32",
+      "fuse_qkv": false,
+      "vocab_only": true,
+      "input_files": [
+        {
+          "path": "config.json",
+          "bytes": 339,
+          "sha256": "2f2b918d79e34f2c176c6f31fd2f7db43839d15738873f07df6cd142628afd4a"
+        },
+        {
+          "path": "model.safetensors",
+          "bytes": 73816,
+          "sha256": "c1a3320c701a565caf4c56549bf2508e44c16ce89ca617c4015addb9c71f3d5c"
+        },
+        {
+          "path": "special_tokens_map.json",
+          "bytes": 36,
+          "sha256": "a1f7a8779a976b62d2910a3765740bba825af50f9fcff35e1e33538eabdaec90"
+        }
+      ],
+      "options": {
+        "is_big_endian": false,
+        "use_temp_file": false,
+        "eager": false,
+        "fuse_qkv": false,
+        "model_name": "Tiny Mamba Converter Fixture"
+      },
+      "hparams": {
+        "architectures": [
+          "MambaForCausalLM"
+        ],
+        "model_type": "mamba",
+        "vocab_size": 320,
+        "hidden_size": 32,
+        "intermediate_size": 64,
+        "num_hidden_layers": 2,
+        "conv_kernel": 4,
+        "state_size": 4,
+        "time_step_rank": 2,
+        "layer_norm_epsilon": 1e-05,
+        "bos_token_id": 1,
+        "eos_token_id": 2,
+        "tie_word_embeddings": false
+      },
+      "filtered_tensor_order": [
+        "backbone.embeddings.weight",
+        "backbone.layers.0.mixer.A_log",
+        "backbone.layers.0.mixer.D",
+        "backbone.layers.0.mixer.conv1d.bias",
+        "backbone.layers.0.mixer.conv1d.weight",
+        "backbone.layers.0.mixer.dt_proj.bias",
+        "backbone.layers.0.mixer.dt_proj.weight",
+        "backbone.layers.0.mixer.in_proj.weight",
+        "backbone.layers.0.mixer.out_proj.weight",
+        "backbone.layers.0.mixer.x_proj.weight",
+        "backbone.layers.0.norm.weight",
+        "backbone.layers.1.mixer.A_log",
+        "backbone.layers.1.mixer.D",
+        "backbone.layers.1.mixer.conv1d.bias",
+        "backbone.layers.1.mixer.conv1d.weight",
+        "backbone.layers.1.mixer.dt_proj.bias",
+        "backbone.layers.1.mixer.dt_proj.weight",
+        "backbone.layers.1.mixer.in_proj.weight",
+        "backbone.layers.1.mixer.out_proj.weight",
+        "backbone.layers.1.mixer.x_proj.weight",
+        "backbone.layers.1.norm.weight",
+        "backbone.norm_f.weight",
+        "lm_head.weight"
+      ],
+      "status": "accepted",
+      "detected_file_type": 0,
+      "output": {
+        "bytes": 812148,
+        "sha256": "37367e70f3b78292f08784e145e58483495c63c429b708fcee3d8e12b0622bc8"
+      },
+      "writer_tensors": [],
+      "seconds": 1.5203232200001366,
+      "input_files_unchanged": true,
+      "logs_sha256": "22a98027d8988326db06509ad202f773493362cc58f1d6680c7f5e888f08e81e"
+    },
+    {
+      "name": "mamba-builtin-ignored-tekken-json",
+      "ftype": "f32",
+      "fuse_qkv": false,
+      "vocab_only": true,
+      "input_files": [
+        {
+          "path": "config.json",
+          "bytes": 339,
+          "sha256": "2f2b918d79e34f2c176c6f31fd2f7db43839d15738873f07df6cd142628afd4a"
+        },
+        {
+          "path": "model.safetensors",
+          "bytes": 73816,
+          "sha256": "c1a3320c701a565caf4c56549bf2508e44c16ce89ca617c4015addb9c71f3d5c"
+        },
+        {
+          "path": "tekken.json",
+          "bytes": 36,
+          "sha256": "a1f7a8779a976b62d2910a3765740bba825af50f9fcff35e1e33538eabdaec90"
+        }
+      ],
+      "options": {
+        "is_big_endian": false,
+        "use_temp_file": false,
+        "eager": false,
+        "fuse_qkv": false,
+        "model_name": "Tiny Mamba Converter Fixture"
+      },
+      "hparams": {
+        "architectures": [
+          "MambaForCausalLM"
+        ],
+        "model_type": "mamba",
+        "vocab_size": 320,
+        "hidden_size": 32,
+        "intermediate_size": 64,
+        "num_hidden_layers": 2,
+        "conv_kernel": 4,
+        "state_size": 4,
+        "time_step_rank": 2,
+        "layer_norm_epsilon": 1e-05,
+        "bos_token_id": 1,
+        "eos_token_id": 2,
+        "tie_word_embeddings": false
+      },
+      "filtered_tensor_order": [
+        "backbone.embeddings.weight",
+        "backbone.layers.0.mixer.A_log",
+        "backbone.layers.0.mixer.D",
+        "backbone.layers.0.mixer.conv1d.bias",
+        "backbone.layers.0.mixer.conv1d.weight",
+        "backbone.layers.0.mixer.dt_proj.bias",
+        "backbone.layers.0.mixer.dt_proj.weight",
+        "backbone.layers.0.mixer.in_proj.weight",
+        "backbone.layers.0.mixer.out_proj.weight",
+        "backbone.layers.0.mixer.x_proj.weight",
+        "backbone.layers.0.norm.weight",
+        "backbone.layers.1.mixer.A_log",
+        "backbone.layers.1.mixer.D",
+        "backbone.layers.1.mixer.conv1d.bias",
+        "backbone.layers.1.mixer.conv1d.weight",
+        "backbone.layers.1.mixer.dt_proj.bias",
+        "backbone.layers.1.mixer.dt_proj.weight",
+        "backbone.layers.1.mixer.in_proj.weight",
+        "backbone.layers.1.mixer.out_proj.weight",
+        "backbone.layers.1.mixer.x_proj.weight",
+        "backbone.layers.1.norm.weight",
+        "backbone.norm_f.weight",
+        "lm_head.weight"
+      ],
+      "status": "accepted",
+      "detected_file_type": 0,
+      "output": {
+        "bytes": 812148,
+        "sha256": "37367e70f3b78292f08784e145e58483495c63c429b708fcee3d8e12b0622bc8"
+      },
+      "writer_tensors": [],
+      "seconds": 1.5449827690026723,
+      "input_files_unchanged": true,
+      "logs_sha256": "1ca364d875f627c7c8b44318956987487f1df88b0fbc81ba671f0a6f90ea6e4d"
+    },
+    {
+      "name": "mamba-json-inferred-config-class",
+      "ftype": "f32",
+      "fuse_qkv": false,
+      "vocab_only": true,
+      "input_files": [
+        {
+          "path": "config.json",
+          "bytes": 316,
+          "sha256": "88bd0d814b6652aef35e15a2d9c301acc1eed24197a11f59e1303047bd754ac2"
+        },
+        {
+          "path": "model.safetensors",
+          "bytes": 73816,
+          "sha256": "c1a3320c701a565caf4c56549bf2508e44c16ce89ca617c4015addb9c71f3d5c"
+        },
+        {
+          "path": "tokenizer.json",
+          "bytes": 2113837,
+          "sha256": "b074ad869d4f45d1265ca5c9814f78604f3d7e187acc063b15dd232b27585fcf"
+        }
+      ],
+      "options": {
+        "is_big_endian": false,
+        "use_temp_file": false,
+        "eager": false,
+        "fuse_qkv": false,
+        "model_name": "Tiny Mamba Converter Fixture"
+      },
+      "hparams": {
+        "architectures": [
+          "MambaForCausalLM"
+        ],
+        "vocab_size": 50280,
+        "hidden_size": 32,
+        "intermediate_size": 64,
+        "num_hidden_layers": 2,
+        "conv_kernel": 4,
+        "state_size": 4,
+        "time_step_rank": 2,
+        "layer_norm_epsilon": 1e-05,
+        "bos_token_id": 1,
+        "eos_token_id": 2,
+        "tie_word_embeddings": false
+      },
+      "filtered_tensor_order": [
+        "backbone.embeddings.weight",
+        "backbone.layers.0.mixer.A_log",
+        "backbone.layers.0.mixer.D",
+        "backbone.layers.0.mixer.conv1d.bias",
+        "backbone.layers.0.mixer.conv1d.weight",
+        "backbone.layers.0.mixer.dt_proj.bias",
+        "backbone.layers.0.mixer.dt_proj.weight",
+        "backbone.layers.0.mixer.in_proj.weight",
+        "backbone.layers.0.mixer.out_proj.weight",
+        "backbone.layers.0.mixer.x_proj.weight",
+        "backbone.layers.0.norm.weight",
+        "backbone.layers.1.mixer.A_log",
+        "backbone.layers.1.mixer.D",
+        "backbone.layers.1.mixer.conv1d.bias",
+        "backbone.layers.1.mixer.conv1d.weight",
+        "backbone.layers.1.mixer.dt_proj.bias",
+        "backbone.layers.1.mixer.dt_proj.weight",
+        "backbone.layers.1.mixer.in_proj.weight",
+        "backbone.layers.1.mixer.out_proj.weight",
+        "backbone.layers.1.mixer.x_proj.weight",
+        "backbone.layers.1.norm.weight",
+        "backbone.norm_f.weight",
+        "lm_head.weight"
+      ],
+      "status": "rejected",
+      "error_type": "NotImplementedError",
+      "error": "BPE pre-tokenizer was not recognized - update get_vocab_base_pre()",
+      "traceback": "Traceback (most recent call last):\n  File \"/mnt/c/Users/adyba/rust-llama-reference/hf-converter-port/capture-dense-v2.py\", line 77, in capture\n    if vocab_only:model.write_vocab()\n  File \"/mnt/c/Users/adyba/rust-llama-reference/llama.cpp-master/conversion/base.py\", line 1972, in write_vocab\n    self.prepare_metadata(vocab_only=True)\n  File \"/mnt/c/Users/adyba/rust-llama-reference/llama.cpp-master/conversion/base.py\", line 1850, in prepare_metadata\n    self.set_vocab()\n  File \"/mnt/c/Users/adyba/rust-llama-reference/llama.cpp-master/conversion/mamba.py\", line 39, in set_vocab\n    self._set_vocab_gpt2()\n  File \"/mnt/c/Users/adyba/rust-llama-reference/llama.cpp-master/conversion/base.py\", line 2409, in _set_vocab_gpt2\n    tokens, toktypes, tokpre = self.get_vocab_base()\n  File \"/mnt/c/Users/adyba/rust-llama-reference/llama.cpp-master/conversion/base.py\", line 2010, in get_vocab_base\n    tokpre = self.get_vocab_base_pre(tokenizer)\n  File \"/mnt/c/Users/adyba/rust-llama-reference/llama.cpp-master/conversion/base.py\", line 2397, in get_vocab_base_pre\n    raise NotImplementedError(\"BPE pre-tokenizer was not recognized - update get_vocab_base_pre()\")\nNotImplementedError: BPE pre-tokenizer was not recognized - update get_vocab_base_pre()\n",
+      "seconds": 0.3592802660059533,
+      "input_files_unchanged": true,
+      "logs_sha256": "bd62a24ff2d0023b3d90cf2838320f0fa53c7601637e2280fb1e2edf5187a60f"
+    }
+  ],
+  "capture_program": {
+    "bytes": 6863,
+    "sha256": "21c0f881aba6c27959cf2569b9cc03c6c6c8a614eaf49d37cd54615c575a5997"
+  },
+  "reason": "Source-derived targeted order/squeeze/ignored-sidecar boundaries; retains earlier complete corpus unchanged"
+}

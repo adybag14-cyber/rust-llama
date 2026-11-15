@@ -1,0 +1,152 @@
+"""Preserve/recover the interrupted Mamba tree, then capture tiny original-only boundaries."""
+from pathlib import Path
+import argparse, ctypes, datetime, hashlib, importlib.util, json, os, shutil, sys, traceback
+sys.dont_write_bytecode = True
+BASE = Path(r"C:\Users\adyba\rust-llama-reference\mamba-recovery-20261115")
+INTEGRATION = Path(r"C:\Users\adyba\rust-llama-reference\continue-night-20261114\integration")
+PINS = {
+    INTEGRATION / "launch-final-matrix-v1.py": "c78d0661be1948a8642b56e7354691704a85ff3682b79327b909a2ecec47b091",
+    BASE / "recover-mamba-v1.py": "ae23b999090110243e188cd48a067a1523afd9a859d4865408716414374effe9",
+    BASE / "capture-recovery-v1.py": "bd3c7bb105ff79dca6f06f946dbf3a4158bf81b7c771a570487da5fc1d4185bd",
+    BASE / "pack-recovery-v1.py": "bd5dfae0b8735cda1cd60286705c9b6521a4a6f7809541a5a9e47a279f963a00",
+}
+def identity(path):
+    raw = path.read_bytes()
+    return {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+def need(value, message):
+    if not value:
+        raise RuntimeError(message)
+def verify_pins():
+    for path, expected in PINS.items():
+        need(identity(path)["sha256"] == expected, "driver drift: " + str(path))
+def load(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+def linux(path):
+    text = str(path).replace("\\", "/")
+    need(text.startswith("C:/"), "only explicit C drive mapping admitted")
+    return "/mnt/c/" + text[3:]
+def resources():
+    class Status(ctypes.Structure):
+        _fields_ = [("length", ctypes.c_uint32), ("load", ctypes.c_uint32),
+                    ("total_physical", ctypes.c_uint64), ("available_physical", ctypes.c_uint64),
+                    ("total_commit", ctypes.c_uint64), ("available_commit", ctypes.c_uint64),
+                    ("total_virtual", ctypes.c_uint64), ("available_virtual", ctypes.c_uint64),
+                    ("extended", ctypes.c_uint64)]
+    state = Status()
+    state.length = ctypes.sizeof(state)
+    need(ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(state)), "memory status failed")
+    free_disk = shutil.disk_usage(BASE).free
+    need(state.available_physical >= 6 * 1024 ** 3, "less than 6 GiB physical headroom")
+    need(state.available_commit >= 6 * 1024 ** 3, "less than 6 GiB commit headroom")
+    need(free_disk >= 4 * 1024 ** 3, "less than 4 GiB disk headroom")
+    return {"available_physical": state.available_physical, "available_commit": state.available_commit,
+            "free_disk": free_disk}
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--tag", required=True)
+    args = parser.parse_args()
+    need(os.name == "nt", "Windows controller required")
+    need(args.tag and all(ch.isascii() and (ch.isalnum() or ch in "-_") for ch in args.tag), "unsafe tag")
+    verify_pins()
+    for path in PINS:
+        compile(path.read_text(encoding="utf8"), str(path), "exec")
+    runner = load(INTEGRATION / "launch-final-matrix-v1.py", "mamba_owned_runner")
+    recovery = load(BASE / "recover-mamba-v1.py", "mamba_recovery_contract")
+    output = BASE / args.tag
+    output.mkdir(parents=True, exist_ok=False)
+    report = {"schema": 1, "status": "running", "tag": args.tag,
+              "scope": "isolated source recovery and tiny original-only captures; no Rust build or product qualification",
+              "started_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+              "driver": identity(Path(__file__)), "pins": {str(p): h for p, h in PINS.items()},
+              "steps": []}
+    def save():
+        runner.write_json(output / "report.json", report)
+    def stage(name, command, cwd, timeout, guest=None):
+        verify_pins()
+        item = runner.run_owned(name, command, cwd, output, timeout, guest=guest)
+        item["logs"] = {kind: identity(output / (name + "." + kind + ".log")) for kind in ("stdout", "stderr")}
+        completion = output / (name + "-completion.json")
+        item["completion"] = identity(completion)
+        report["steps"].append(item)
+        save()
+        need(item["status"] == "passed" and item["exit_code"] == 0
+             and not item["timed_out"] and item["cleanup_ok"], "stage failed: " + name)
+        return item
+    save()
+    try:
+        report["resources_before_recovery"] = resources()
+        stage("preserve-recover", [sys.executable, "-B", str(BASE / "recover-mamba-v1.py")], BASE, 1100)
+        snapshot = BASE / "snapshot-v1"
+        receipt, receipt_sha = runner.read_pinned_json(snapshot / "receipt.json")
+        need(receipt["status"] in ("recovered", "recovered-needs-merge") and receipt["protected_unchanged"] is True,
+             "source recovery did not preserve the original")
+        need(receipt["snapshot_files"] == 21 and receipt["snapshot_bytes"] == 22294834,
+             "wrong preserved source inventory")
+        report["recovery_receipt"] = {"path": str(snapshot / "receipt.json"), **identity(snapshot / "receipt.json")}
+        report["unmerged_paths"] = receipt["unmerged_paths"]
+        original = BASE / "original-recovery-v1"
+        need(not original.exists(), "fresh original capture root required")
+        report["resources_before_windows_original"] = resources()
+        python_windows = Path(r"C:\Users\adyba\rust-llama-reference\hf-converter-port\python-reference\windows\venv\Scripts\python.exe")
+        report["windows_reference_python"] = {"path": str(python_windows), **identity(python_windows)}
+        private_windows = output / "private-pycache" / "windows"
+        private_linux = output / "private-pycache" / "linux"
+        need(not private_windows.exists() and not private_linux.exists(), "fresh private bytecode cache paths required")
+        stage("capture-windows",
+              [str(python_windows), "-X", "pycache_prefix=" + str(private_windows), "-B", str(BASE / "capture-recovery-v1.py"),
+               "--profile", "windows", "--snapshot", str(snapshot), "--output", str(original / "windows"),
+               "--private-pycache", str(private_windows)],
+              BASE, 240)
+        report["resources_before_linux_original"] = resources()
+        guest = {"controller": linux(INTEGRATION / "launch-final-matrix-v1.py"),
+                 "cwd": linux(BASE), "output": linux(output)}
+        stage("capture-linux",
+              ["/mnt/c/Users/adyba/rust-llama-reference/hf-converter-port/python-reference/linux/venv/bin/python",
+               "-X", "pycache_prefix=" + linux(private_linux), "-B", linux(BASE / "capture-recovery-v1.py"), "--profile", "linux",
+               "--snapshot", linux(snapshot), "--output", linux(original / "linux"),
+               "--private-pycache", linux(private_linux)],
+              BASE, 240, guest=guest)
+        report["original_profiles"] = {}
+        for profile in ("windows", "linux"):
+            path = original / profile / "report.json"
+            result, _ = runner.read_pinned_json(path)
+            need(result["profile"] == profile and result["original_inputs_unchanged"] is True, "original profile binding")
+            need(result["driver"]["sha256"] == PINS[BASE / "capture-recovery-v1.py"], "wrong capture driver")
+            cache = result["source_bytecode_policy"]
+            need(cache["cache_existed_before"] is False and cache["cache_exists_after"] is False
+                 and cache["dont_write_bytecode"] is True and "conversion.mamba" in cache["original_modules"],
+                 "original source bytecode policy differs")
+            need(result["counts"]["requests"] == 12 and len(result["cases"]) == 12, "original request count")
+            need(result["counts"]["accepted"] >= 10, "ordinary F16 source cases unexpectedly rejected")
+            report["original_profiles"][profile] = {
+                "report": {"path": str(path), **identity(path)}, "counts": result["counts"],
+                "rank_cases": [{"name": r["name"], "status": r["status"], "output": r.get("output"),
+                                "error": r.get("error")} for r in result["cases"] if "-rank-" in r["name"]],
+            }
+        stage("pack-original-only", [sys.executable, "-B", str(BASE / "pack-recovery-v1.py")], BASE, 60)
+        packed, _ = runner.read_pinned_json(BASE / "pack-recovery-v1-report.json")
+        need(packed["status"] == "packed-original-only", "independent fixture packing failed")
+        for profile in ("windows", "linux"):
+            need(packed["counts"][profile] == report["original_profiles"][profile]["counts"],
+                 "packed original counts differ")
+        report["packed_original_fixtures"] = packed
+        report["packing_report"] = identity(BASE / "pack-recovery-v1-report.json")
+        report["protected_inputs_after"] = recovery.snapshot_inputs()
+        need(report["protected_inputs_after"] == receipt["before"], "protected source changed after snapshot")
+        verify_pins()
+        report["status"] = "passed"
+    except BaseException as error:
+        report.update(status="failed", error=repr(error), traceback=traceback.format_exc())
+    finally:
+        report["finished_utc"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        save()
+    print(json.dumps({"status": report["status"], "tag": args.tag,
+                      "unmerged_paths": report.get("unmerged_paths"),
+                      "original_profiles": report.get("original_profiles"),
+                      "error": report.get("error")}), flush=True)
+    return 0 if report["status"] == "passed" else 1
+if __name__ == "__main__":
+    raise SystemExit(main())

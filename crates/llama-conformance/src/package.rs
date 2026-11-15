@@ -1020,7 +1020,21 @@ fn reviewed_evidence_sha256(path: &str) -> Option<&'static str> {
         .find_map(|&(name, sha256)| (name == path).then_some(sha256))
 }
 
+// This is the unchanged frozen tokenizer asset used by Mamba's builtin path.
+// Admit only its exact source identity, never a directory-wide binary rule.
+fn reviewed_tokenizer_data_sha256(path: &str) -> Option<&'static str> {
+    match path {
+        "crates/convert/src/data/ggml-vocab-gpt-neox.gguf" => {
+            Some("ae593a7f9b8bb174ed4f5019e41530463e4dac7aa06e42dee8aa650d2bdac53d")
+        }
+        _ => None,
+    }
+}
+
 pub fn role(path: &str) -> Option<&'static str> {
+    if reviewed_tokenizer_data_sha256(path).is_some() {
+        return Some("hash-pinned original tokenizer data");
+    }
     if reviewed_evidence_sha256(path).is_some() {
         return Some("hash-pinned native observations");
     }
@@ -1234,6 +1248,14 @@ pub fn audit(files: &[SourceFile]) -> AuditReport {
     let mut out = AuditReport::default();
     for file in files {
         out.total_bytes += file.bytes.len() as u64;
+        if let Some(expected) = reviewed_tokenizer_data_sha256(&file.path)
+            && (file.sha256 != expected || crate::digest::sha256(&file.bytes) != expected)
+        {
+            out.errors.push(format!(
+                "reviewed tokenizer data SHA-256 drift: {}",
+                file.path
+            ));
+        }
         if let Some(expected) = reviewed_evidence_sha256(&file.path)
             && (file.sha256 != expected || crate::digest::sha256(&file.bytes) != expected)
         {
@@ -1632,6 +1654,34 @@ mod tests {
             "crates/runtime/gemma-f16-health.response.bin",
         ] {
             assert!(role(path).is_none(), "{path}");
+        }
+    }
+
+    #[test]
+    fn builtin_tokenizer_data_is_byte_bound_without_directory_admission() {
+        let path = "crates/convert/src/data/ggml-vocab-gpt-neox.gguf";
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let bytes = fs::read(root.join(path)).unwrap();
+        assert_eq!(bytes.len(), 1_771_431);
+        assert_eq!(&bytes[..8], b"GGUF\x03\x00\x00\x00");
+        assert_eq!(u64::from_le_bytes(bytes[8..16].try_into().unwrap()), 0);
+        let mut file = SourceFile {
+            path: path.into(),
+            sha256: crate::digest::sha256(&bytes),
+            bytes,
+            role: role(path).unwrap(),
+        };
+        assert_eq!(file.sha256, reviewed_tokenizer_data_sha256(path).unwrap());
+        assert!(audit(std::slice::from_ref(&file)).errors.is_empty());
+        file.bytes[16] ^= 1;
+        // A same-length edit is rejected even with the old precomputed digest.
+        assert!(!audit(std::slice::from_ref(&file)).errors.is_empty());
+        for unreviewed in [
+            "crates/convert/src/data/unreviewed.gguf",
+            "crates/convert/src/data/ggml-vocab-gpt-neox.gguf.extra",
+            "crates/other/src/data/ggml-vocab-gpt-neox.gguf",
+        ] {
+            assert!(role(unreviewed).is_none(), "{unreviewed}");
         }
     }
 }

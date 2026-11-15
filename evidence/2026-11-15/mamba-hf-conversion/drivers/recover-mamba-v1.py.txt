@@ -1,0 +1,98 @@
+"""Preserve an interrupted Mamba converter working tree, then recover in isolation."""
+from pathlib import Path
+import datetime, hashlib, importlib.util, json, shutil, subprocess, sys, traceback
+sys.dont_write_bytecode=True
+BASE=Path(r"C:\Users\adyba\rust-llama-reference\mamba-recovery-20261115")
+ORIGINAL=Path(r"C:\Users\adyba\rust-llama-worktrees\convert-mamba-20261114")
+TARGET=Path(r"C:\Users\adyba\rust-llama-worktrees\mamba-converter-recovery-20261115")
+SOURCE_BASE="01cea7b54441c678b9469eb35df15c3cfd04588c"
+RECOVERY_BASE="e2ea612e557bca52b3f60aacbad4cedbf3221cff"
+BRANCH="work/mamba-converter-recovery-20261115"
+EXPECTED=json.loads(r'''[{"path":"crates/convert/src/config.rs","bytes":38994,"sha256":"d88a31316af65d6efa4e8db63648bc348c9b71b4d91d9e0ac58e0ca4be3ca990","status":" M"},{"path":"crates/convert/src/hf_bpe.rs","bytes":26764,"sha256":"00743e97cb9917992c14fae1a5037b3b7838034b7ef9af2781f83407fb9eec80","status":" M"},{"path":"crates/convert/src/lib.rs","bytes":6424,"sha256":"0239e9cee35bcb234854eaec0883143a002362f87088064fcd42840dc7d5e80e","status":" M"},{"path":"crates/convert/src/pipeline.rs","bytes":26448,"sha256":"57d3885843df680ba386dcc9f63ee26de63d210fe1502b94fda4011b4f8b681f","status":" M"},{"path":"crates/convert/src/tensors.rs","bytes":43557,"sha256":"4772f718e5ffcde295cbe25310a6dac539d794ec1d92d30779ce38524c73e5a7","status":" M"},{"path":"crates/convert/src/vocab.rs","bytes":19403,"sha256":"8b583040c3ecc52672a29634ccf1afc03bfc92d8043b28b0f32394bc6b997827","status":" M"},{"path":"crates/convert/MAMBA_NOTICES.md","bytes":4433,"sha256":"c7a7d7153baaa94129694c9ab2dc6a7a151a45a216588cc00f5667513f93de9b","status":"??"},{"path":"crates/convert/src/mamba.rs","bytes":6334,"sha256":"f07fad186d5fcfddb7eacf56e4d10dde598ddbac20fcf8b2dc8b8771fea8cc01","status":"??"},{"path":"crates/convert/src/mamba_math.rs","bytes":5342,"sha256":"ce2e9b30ced84069db49405af14915ac51ead07a9da150565bb39f4851caebe1","status":"??"},{"path":"crates/convert/src/mamba_tables.rs","bytes":17747,"sha256":"d8cc3c458dc1b34b4fac718b285285f2228144c620988fb600a3b202ec045895","status":"??"},{"path":"crates/convert/tests/fixtures/mamba-conversion/LICENSE.MIT.txt","bytes":1078,"sha256":"94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d","status":"??"},{"path":"crates/convert/tests/fixtures/mamba-conversion/aliases.json","bytes":63561,"sha256":"52987ad63262aa4aef9325088c08fc762068ef8c5e956c7ef8c6e1ff544ea917","status":"??"},{"path":"crates/convert/tests/fixtures/mamba-conversion/math.bin","bytes":6137984,"sha256":"1c9b65fa4b312fb2afc8fbd432874ea9024177d88ee7807d4486ac3a33c02eba","status":"??"},{"path":"crates/convert/tests/fixtures/mamba-conversion/math.json","bytes":9209,"sha256":"821311bfa2965042cec12f762f53e8d8cb82b896cfdd223db8cb21a3bcb7da0a","status":"??"},{"path":"crates/convert/tests/fixtures/mamba-conversion/math.tsv","bytes":605167,"sha256":"18ac3ad49d22bdb6102e01a0ccb77882f14ae5d355ef1c15d5b3f9d1ddf857c3","status":"??"},{"path":"crates/convert/tests/fixtures/mamba-conversion/pipeline.bin","bytes":12844235,"sha256":"0adb338e40cad0db4384749a4f2338f0717f0c15023f471b531e00d1f7145bae","status":"??"},{"path":"crates/convert/tests/fixtures/mamba-conversion/pipeline.json","bytes":619520,"sha256":"dc942836eb93da9d9cd51547ca2b8733c031ddc67857b9673baf53efd511ec77","status":"??"},{"path":"crates/convert/tests/fixtures/mamba-conversion/provenance.json","bytes":18814,"sha256":"3f764aa45c980b044d4711096e50b2a422d69f6c3e9e6d2b464f6759e05c3028","status":"??"},{"path":"crates/convert/tests/fixtures/mamba-conversion/tables.json","bytes":21532,"sha256":"b631d00e795b9d5545c112e1b4ea86a5144603a729904513f6464f27bc6f7eda","status":"??"},{"path":"crates/convert/tests/mamba_conversion.rs","bytes":6857,"sha256":"618e14b9cdf5be12e198335b0d1b77799a08a810d89167ecfe7fb367e248aad9","status":"??"},{"path":"crates/convert/src/data/ggml-vocab-gpt-neox.gguf","bytes":1771431,"sha256":"ae593a7f9b8bb174ed4f5019e41530463e4dac7aa06e42dee8aa650d2bdac53d","status":"ignored"}]''')
+HELPER=Path(r"C:\Users\adyba\rust-llama-reference\continue-night-20261114\integration\launch-final-matrix-v1.py")
+def identity(path):
+ raw=path.read_bytes()
+ return {"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}
+def command(*args,cwd=ORIGINAL):
+ return subprocess.check_output(["git","--no-optional-locks",*args],cwd=cwd,timeout=60)
+def utc():return datetime.datetime.now(datetime.timezone.utc).isoformat()
+def snapshot_inputs():
+ actual={}
+ for row in EXPECTED:
+  path=ORIGINAL/row["path"]
+  if path.is_symlink() or not path.is_file():raise RuntimeError("expected regular preserved input: "+str(path))
+  now=identity(path)
+  if now!={k:row[k]for k in("bytes","sha256")}:raise RuntimeError("protected input changed since inspection: "+str(path))
+  actual[row["path"]]=now
+ return actual
+def main():
+ out=BASE/"snapshot-v1"
+ if out.exists()or TARGET.exists():raise RuntimeError("fresh snapshot and worktree names required")
+ out.mkdir(parents=True,exist_ok=False)
+ report={"schema":1,"status":"running","started_utc":utc(),"driver":identity(Path(__file__)),
+         "original":str(ORIGINAL),"source_base":SOURCE_BASE,"target":str(TARGET),
+         "recovery_base":RECOVERY_BASE,"branch":BRANCH,"steps":[]}
+ def save():
+  (out/"receipt.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf8",newline="\n")
+ save()
+ try:
+  if command("rev-parse","HEAD").decode().strip()!=SOURCE_BASE:raise RuntimeError("protected HEAD changed")
+  status=command("status","--porcelain=v1","-z","--untracked-files=all")
+  expected_names={row["path"]for row in EXPECTED if row["status"]!="ignored"}
+  actual_names={item[3:]for item in status.decode("utf8").split("\0")if item}
+  if actual_names!=expected_names:raise RuntimeError("protected dirty input set changed")
+  report["before"]=snapshot_inputs()
+  (out/"status-before.bin").write_bytes(status)
+  diff=command("diff","HEAD","--binary","--full-index","--")
+  (out/"tracked-delta.patch").write_bytes(diff)
+  report["patch"]=identity(out/"tracked-delta.patch")
+  report["status_before"]=identity(out/"status-before.bin")
+  for row in EXPECTED:
+   dest=out/"files"/row["path"];dest.parent.mkdir(parents=True,exist_ok=True)
+   with dest.open("xb")as stream:stream.write((ORIGINAL/row["path"]).read_bytes())
+   if identity(dest)!=report["before"][row["path"]]:raise RuntimeError("preserved copy mismatch")
+  report["snapshot_files"]=len(EXPECTED)
+  report["snapshot_bytes"]=sum(row["bytes"]for row in EXPECTED)
+  report["preserved_before_worktree_creation"]=True
+  save()
+  if identity(HELPER)["sha256"]!="c78d0661be1948a8642b56e7354691704a85ff3682b79327b909a2ecec47b091":raise RuntimeError("shared owned runner changed")
+  spec=importlib.util.spec_from_file_location("recovery_owned_helper",HELPER)
+  helper=importlib.util.module_from_spec(spec);spec.loader.exec_module(helper)
+  result=helper.run_owned("create-worktree",["git","--no-optional-locks","worktree","add","-b",BRANCH,str(TARGET),RECOVERY_BASE],ORIGINAL,out,900)
+  report["steps"].append(result);save()
+  if result["status"]!="passed"or result["exit_code"]!=0 or result["cleanup_ok"]is not True:raise RuntimeError("worktree creation failed; protected snapshot remains")
+  if command("rev-parse","HEAD",cwd=TARGET).decode().strip()!=RECOVERY_BASE:raise RuntimeError("new worktree wrong base")
+  for row in EXPECTED:
+   if row["status"]==" M":continue
+   source=out/"files"/row["path"];dest=TARGET/row["path"]
+   if dest.exists():
+    if identity(dest)!=report["before"][row["path"]]:raise RuntimeError("new Mamba path collides with merged base: "+row["path"])
+   else:
+    dest.parent.mkdir(parents=True,exist_ok=True)
+    with dest.open("xb")as stream:stream.write(source.read_bytes())
+  applied=helper.run_owned("apply-preserved-delta",["git","--no-optional-locks","apply","--3way",str(out/"tracked-delta.patch")],TARGET,out,120)
+  report["steps"].append(applied)
+  if applied["exit_code"]not in(0,1)or applied["timed_out"]or applied["cleanup_ok"]is not True:raise RuntimeError("preserved delta application failed")
+  report["recovery_status"]=command("status","--porcelain=v1","--untracked-files=all",cwd=TARGET).decode("utf8").splitlines()
+  report["unmerged_paths"]=command("diff","--name-only","--diff-filter=U",cwd=TARGET).decode("utf8").splitlines()
+  report["status"]="recovered-needs-merge"if report["unmerged_paths"]else"recovered"
+ except BaseException as error:
+  report.update(status="failed",error=repr(error),traceback=traceback.format_exc())
+ finally:
+  try:
+   report["after"]=snapshot_inputs()
+   report["protected_head_after"]=command("rev-parse","HEAD").decode().strip()
+   report["protected_status_after"]=identity(out/"status-before.bin")
+   status_after=command("status","--porcelain=v1","-z","--untracked-files=all")
+   (out/"status-after.bin").write_bytes(status_after)
+   report["protected_status_after"]=identity(out/"status-after.bin")
+   report["protected_unchanged"]=(report.get("before")==report["after"]and
+      report["protected_head_after"]==SOURCE_BASE and
+      report.get("status_before")==report["protected_status_after"])
+   if not report["protected_unchanged"]:raise RuntimeError("protected source state changed during recovery")
+  except BaseException as error:
+   report.update(status="failed",preservation_error=repr(error))
+  report["finished_utc"]=utc();save()
+ print(json.dumps({k:report.get(k)for k in("status","snapshot_files","snapshot_bytes","protected_unchanged","unmerged_paths","error","preservation_error")}),flush=True)
+ return 0 if report["status"]in("recovered","recovered-needs-merge")else 1
+if __name__=="__main__":raise SystemExit(main())

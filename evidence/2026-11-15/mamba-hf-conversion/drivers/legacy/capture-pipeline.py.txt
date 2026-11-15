@@ -1,0 +1,157 @@
+from pathlib import Path
+import os,sys,json,hashlib,struct,copy,math
+sys.dont_write_bytecode=True
+HERE=Path(__file__).resolve().parent;REF=HERE.parents[1];prior=REF/"hf-converter-port"
+prelude=(prior/"capture-dense-v2.py").read_text(encoding="utf8").split("\ncases=[]\n")[0]
+ns={"__file__":str(prior/"capture-dense-v2.py")};exec(compile(prelude,str(prior/"capture-dense-v2.py"),"exec"),ns)
+from conversion.mamba import MambaModel
+from gguf.tensor_mapping import TensorNameMap
+from transformers.models.auto.tokenization_auto import TOKENIZER_MAPPING_NAMES
+import gguf
+HOST=ns["host"];OUT=HERE/"original-v1"/HOST;OUT.mkdir(parents=True,exist_ok=False)
+ns["out"]=OUT;ns["LlamaModel"]=MambaModel
+def dump(p,x):p.write_text(json.dumps(x,indent=2,ensure_ascii=True,default=repr)+"\n",encoding="utf8",newline="\n")
+def j(x):return (json.dumps(x,ensure_ascii=True,indent=2)+"\n").encode()
+rows=[];arch=gguf.MODEL_ARCH.MAMBA
+for group,table in [("root",TensorNameMap.mappings_cfg),("block",dict(TensorNameMap.block_mappings_cfg))]:
+ if group=="block":table.update(TensorNameMap.arch_block_mappings_cfg.get(arch,{}))
+ for kind,aliases in table.items():
+  if kind not in gguf.MODEL_TENSORS[arch]:continue
+  canonical=gguf.TENSOR_NAMES[kind]
+  rows.append({"key":canonical,"canonical":canonical,"block":group=="block","kind":kind.name})
+  rows.extend({"key":a,"canonical":canonical,"block":group=="block","kind":kind.name}for a in aliases)
+dump(OUT/"tables.json",{"tensor_names":rows,"tokenizer_class":TOKENIZER_MAPPING_NAMES.get("mamba"),"raw_configuration":True})
+asset=ns["root"]/"models"/"ggml-vocab-gpt-neox.gguf"
+asset_raw=asset.read_bytes()
+(OUT/"ggml-vocab-gpt-neox.gguf").write_bytes(asset_raw)
+builtin={"path":"models/ggml-vocab-gpt-neox.gguf","bytes":len(asset_raw),"sha256":hashlib.sha256(asset_raw).hexdigest()}
+def inputs(hidden=32,layers=2,dtype="F32"):
+ inner=2*hidden;state=4;rank=math.ceil(hidden/16);conv=4
+ cfg={"architectures":["MambaForCausalLM"],"model_type":"mamba","vocab_size":320,"hidden_size":hidden,"intermediate_size":inner,"num_hidden_layers":layers,"conv_kernel":conv,"state_size":state,"time_step_rank":rank,"layer_norm_epsilon":1e-5,"bos_token_id":1,"eos_token_id":2,"tie_word_embeddings":False}
+ shapes={"backbone.embeddings.weight":[320,hidden],"backbone.norm_f.weight":[hidden],"lm_head.weight":[320,hidden]}
+ for bid in range(layers):
+  p=f"backbone.layers.{bid}."
+  for name,shape in [("norm.weight",[hidden]),("mixer.in_proj.weight",[2*inner,hidden]),("mixer.conv1d.weight",[inner,1,conv]),("mixer.conv1d.bias",[inner]),("mixer.x_proj.weight",[rank+2*state,inner]),("mixer.dt_proj.weight",[inner,rank]),("mixer.dt_proj.bias",[inner]),("mixer.A_log",[inner,state]),("mixer.D",[inner]),("mixer.out_proj.weight",[hidden,inner])]:shapes[p+name]=shape
+ tensors={name:ns["raw_tensor"](name,shape,i+1,dtype)for i,(name,shape)in enumerate(shapes.items())}
+ tok={"tokenizer_class":"LlamaTokenizer","add_prefix_space":True,"add_bos_token":True,"add_eos_token":False,"bos_token":"<s>","eos_token":"</s>","unk_token":"<unk>","clean_up_tokenization_spaces":False}
+ files={"config.json":j(cfg),"tokenizer_config.json":j(tok),"tokenizer.model":ns["SP"],"model.safetensors":ns["safefile"](tensors)}
+ return files,tensors,cfg
+def config(f,patch,remove=()):
+ x=dict(f);cfg=json.loads(x["config.json"])
+ for key in remove:cfg.pop(key,None)
+ cfg.update(patch);x["config.json"]=j(cfg);return x
+def tensorfiles(f,t):
+ x=dict(f);x["model.safetensors"]=ns["safefile"](t);return x
+def vocabfiles(f,kind):
+ x=dict(f)
+ for key in ["tokenizer.json","tokenizer.model","tokenizer_config.json","special_tokens_map.json","added_tokens.json","vocab.json","merges.txt"]:x.pop(key,None)
+ if kind=="builtin":return x
+ if kind=="json":
+  public=HERE/"public-mamba-sidecars"
+  acquired=json.loads((HERE/"mamba-sidecar-acquisition.json").read_text(encoding="utf8"))
+  assert acquired["gated"]is False
+  for key in ["tokenizer.json","tokenizer_config.json","special_tokens_map.json","added_tokens.json","vocab.json","merges.txt"]:
+   if(public/key).is_file():x[key]=(public/key).read_bytes()
+  assert"tokenizer.json"in x
+  return config(x,{"vocab_size":50280})
+ raise AssertionError(kind)
+cases=[]
+def add(name,f,ftype="f32",**kw):
+ row=ns["capture"]("mamba-"+name,f,ftype,opts=kw.pop("opts",{"model_name":"Tiny Mamba Converter Fixture"}),**kw)
+ row.pop("writer_metadata",None);cases.append(row)
+f,t,c=inputs()
+for out in ["f32","f16","bf16","q8_0","tq1_0","tq2_0","auto"]:add("base-"+out,f,out)
+for dtype in ["F16","BF16","F64","I8","U8","I16","I32","I64","BOOL"]:
+ x,_,_=inputs(dtype=dtype);add("input-"+dtype.lower(),x,"auto"if dtype in["F16","BF16"]else"f32")
+for out in ["q8_0","tq1_0","tq2_0"]:
+ x,_,_=inputs(hidden=30,layers=1);add("tail-"+out,x,out)
+for out in ["tq1_0","tq2_0"]:
+ x,_,_=inputs(hidden=256,layers=1);add("full-block-"+out,x,out)
+add("fuse-request",f,"f16",fuse=True);add("vocab-only",f,vocab_only=True)
+add("original-class",config(f,{"architectures":["MambaLMHeadModel"]}),"f16")
+minimal={"architectures":["MambaLMHeadModel"],"d_model":32,"n_layer":2,"vocab_size":320}
+x=dict(f);x["config.json"]=j(minimal);add("original-minimal",x,"f16")
+for key in ["rms_norm","residual_in_fp32","fused_add_norm"]:
+ add("ignored-"+key,config(x,{key:True}),vocab_only=True)
+add("ignored-ssm-cfg",config(x,{"ssm_cfg":{"d_state":7,"expand":3,"dt_rank":5}}),vocab_only=True)
+for i,value in enumerate([None,False,0,[],{},"llama","unknown_fixture","mamba"]):
+ add("raw-model-type-"+str(i),config(f,{"model_type":value}),vocab_only=True)
+add("raw-no-model-type",config(f,{},["model_type"]),vocab_only=True)
+for wrapper in ["text_config","llm_config","lm_config","language_config","lfm"]:
+ x=dict(f);x["config.json"]=j({"architectures":["MambaForCausalLM"],"model_type":"llama",wrapper:c});add("nested-"+wrapper,x,vocab_only=True)
+x=dict(f);x["config.json"]=j({"architectures":["MambaForCausalLM"],"thinker_config":{"text_config":c}});add("nested-thinker",x,vocab_only=True)
+mapping=gguf.get_tensor_name_map(arch,2)
+tt={mapping.get_name(name,try_suffixes=(".weight",".bias")):value for name,value in t.items()};assert None not in tt
+add("canonical-pretransformed-a",tensorfiles(f,tt),"f16")
+for prefix in ["language_model.","text_model.","model."]:
+ add("wrapper-"+prefix.rstrip("."),tensorfiles(f,{prefix+k:v for k,v in t.items()}),"f16")
+tt=dict(t);tt["unknown_mamba.weight"]=ns["raw_tensor"]("x",[2,2],91);add("unknown-tensor",tensorfiles(f,tt))
+tt=dict(t)
+for key in ["visual.foo.weight","audio.encoder.weight","backbone.layers.0.self_attn.rotary_emb.inv_freq"]:
+ tt[key]=ns["raw_tensor"]("x",[2,2],91)
+add("filtered-tensors",tensorfiles(f,tt),"f16")
+# Order-sensitive tied head equality after original dtype preparation.
+embedding="backbone.embeddings.weight";head="lm_head.weight";a_name="backbone.layers.0.mixer.A_log";conv_name="backbone.layers.0.mixer.conv1d.weight"
+tt=dict(t);tt[head]=copy.deepcopy(tt[embedding]);add("tied-head",tensorfiles(f,tt),"f16")
+tt={head:copy.deepcopy(t[embedding]),**{k:v for k,v in t.items()if k!=head}};add("head-before-embedding",tensorfiles(f,tt),"f16")
+for dtype in ["F16","BF16","F64"]:
+ tt=dict(t);data=ns["raw_tensor"](embedding,[320,32],1,dtype);tt[embedding]=data
+ values=ns["torch"].frombuffer(bytearray(data["data"]),dtype={"F16":ns["torch"].float16,"BF16":ns["torch"].bfloat16,"F64":ns["torch"].float64}[dtype]).float().numpy()
+ tt[head]={"dtype":"F32","shape":[320,32],"data":values.astype("<f4").tobytes()};add("tied-cross-"+dtype.lower(),tensorfiles(f,tt),"f16")
+for name,bits_left,bits_right in [("nan",0x7fc00001,0x7fc00001),("signed-zero",0,0x80000000),("equal-infinity",0x7f800000,0x7f800000)]:
+ tt=dict(t);left=copy.deepcopy(t[embedding]);right=copy.deepcopy(left)
+ left["data"]=struct.pack("<I",bits_left)+left["data"][4:];right["data"]=struct.pack("<I",bits_right)+right["data"][4:];tt[embedding]=left;tt[head]=right
+ add("tied-"+name,tensorfiles(f,tt),"f32")
+tt=dict(t);tt[head]=dict(tt[embedding],shape=[32,320]);add("equal-data-different-shape",tensorfiles(f,tt),"f16")
+for shape in [[64,4],[1,64,4,1],[1,1,64,4],[64],[1,1,1],[0,1,4]]:
+ tt=dict(t);tt[conv_name]=ns["raw_tensor"]("conv",shape,32);add("conv-shape-"+",".join(map(str,shape)),tensorfiles(f,tt),"f16")
+for dtype,width,fmt,special in [
+ ("F32",4,"I",[0,0x80000000,1,0x80000001,0x7f800000,0xff800000,0x7fc01234,0xffc01234,0x7f800001,0xff800001]),
+ ("F16",2,"H",[0,0x8000,1,0x8001,0x7c00,0xfc00,0x7e12,0xfe12,0x7c01,0xfc01]),
+ ("BF16",2,"H",[0,0x8000,1,0x8001,0x7f80,0xff80,0x7fc1,0xffc1,0x7f81,0xff81])]:
+ for length in [1,31,32,33,63,64,65,129]:
+  tt=dict(t);tt[a_name]={"dtype":dtype,"shape":[length],"data":b"".join(struct.pack("<"+fmt,special[i%len(special)])for i in range(length))}
+  add("a-log-"+dtype.lower()+"-"+str(length),tensorfiles(f,tt),"f16")
+for field,alternate in [("hidden_size","d_model"),("conv_kernel","d_conv"),("intermediate_size","d_inner"),("state_size","d_state"),("time_step_rank","dt_rank"),("layer_norm_epsilon","rms_norm_eps")]:
+ add("missing-"+field,config(f,{},[field]),vocab_only=True)
+ add("alias-"+field,config(f,{alternate:c[field]},[field]),vocab_only=True)
+ add("priority-"+field,config(f,{alternate:999}),vocab_only=True)
+ add("primary-null-"+field,config(f,{field:None,alternate:c[field]}),vocab_only=True)
+ for i,value in enumerate([None,0,-1,True,2.5,"auto",[],{},[2]]):
+  add("field-"+field+"-"+str(i),config(f,{field:value}),vocab_only=True)
+for field in ["n_layers","num_hidden_layers","n_layer","num_layers"]:
+ add("layers-alias-"+field,config(f,{field:2},["num_hidden_layers"]),vocab_only=True)
+for i,value in enumerate([None,0,-1,True,2.5,[],{}]):
+ add("layers-type-"+str(i),config(f,{"num_hidden_layers":value}),vocab_only=True)
+for field in ["vocab_size","pad_vocab_size_multiple"]:
+ values=[None,0,-1,True,False,2.5,[],{},7,8,16,319,321]if field=="pad_vocab_size_multiple"else[None,0,-1,-9,True,False,2.5,[],{},313,319,321]
+ for i,value in enumerate(values):add("spm-"+field+"-"+str(i),config(f,{field:value}),vocab_only=True)
+add("spm-vocab-missing",config(f,{},["vocab_size"]),vocab_only=True)
+for kind in ["builtin","json"]:
+ v=vocabfiles(f,kind);add(kind+"-f16",v,"f16");add(kind+"-vocab",v,vocab_only=True)
+ for size in ([0,-1,-9,True,None,2.5,319,321,50280,50281]if kind=="builtin"else[50277,50280,50281,0,None,-1]):
+  add(kind+"-size-"+str(size),config(v,{"vocab_size":size}),vocab_only=True)
+ for multiple in [1,7,16,-8,0,None]:
+  add(kind+"-multiple-"+str(multiple),config(v,{"pad_vocab_size_multiple":multiple}),vocab_only=True)
+ if kind=="json":
+  x=dict(v);x["tokenizer.model"]=b"invalid lower-priority SPM";add("json-priority",x,vocab_only=True)
+  for missing in ["tokenizer_config.json","special_tokens_map.json"]:
+   x=dict(v);x.pop(missing,None);add("json-missing-"+missing.replace(".","-"),x,vocab_only=True)
+  x=dict(v);tc=json.loads(x["tokenizer_config.json"]);tc.pop("tokenizer_class",None);x["tokenizer_config.json"]=j(tc);add("json-class-config-fallback",x,vocab_only=True)
+# Shard and source order coverage.
+x=dict(f);x.pop("model.safetensors");items=list(t.items());left=dict(items[::2]);right=dict(items[1::2])
+x["model-00001-of-00002.safetensors"]=ns["safefile"](left);x["model-00002-of-00002.safetensors"]=ns["safefile"](right)
+x["model.safetensors.index.json"]=j({"weight_map":{k:"model-00001-of-00002.safetensors"if k in left else"model-00002-of-00002.safetensors"for k in t}})
+add("indexed-shards",x,"f16")
+queries=[]
+for row in rows:
+ for bid in([0,1]if row["block"]else[None]):
+  for suffix in["",".weight",".bias"]:
+   name=row["key"].format(bid=bid)+suffix;queries.append({"name":name,"mapped":mapping.get_name(name,try_suffixes=(".weight",".bias"))})
+dump(OUT/"aliases.json",queries)
+report={"schema":1,"host":HOST,"cases":cases,"source_files":[],"builtin":builtin,"environment":json.loads((prior/"python-reference"/HOST/"environment.json").read_text(encoding="utf8")),"capture_program":{"bytes":Path(__file__).stat().st_size,"sha256":hashlib.sha256(Path(__file__).read_bytes()).hexdigest()},"comparison_policy":{"whole_file_bytes":True,"accept_reject_exact":True,"absolute":0,"relative":0,"declared_before_product_implementation":True},"excluded_architectures":["Mamba2ForCausalLM","FalconMambaForCausalLM"]}
+for rel in["conversion/base.py","conversion/mamba.py","gguf-py/gguf/constants.py","gguf-py/gguf/tensor_mapping.py","gguf-py/gguf/gguf_writer.py","gguf-py/gguf/vocab.py"]:
+ p=ns["root"]/rel;report["source_files"].append({"path":rel,"bytes":p.stat().st_size,"sha256":hashlib.sha256(p.read_bytes()).hexdigest()})
+dump(OUT/"report.json",report)
+print(json.dumps({"host":HOST,"cases":len(cases),"accepted":sum(x["status"]=="accepted"for x in cases),"bytes":sum(x.get("output",{}).get("bytes",0)for x in cases),"aliases":len(queries),"builtin":builtin}),flush=True)
+assert cases[0]["status"]=="accepted",cases[0].get("traceback")

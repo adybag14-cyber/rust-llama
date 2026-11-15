@@ -1,0 +1,11 @@
+from pathlib import Path
+import subprocess,sys,json,time
+HERE=Path(__file__).resolve().parent
+script,tag=sys.argv[1:3]
+linux="/mnt/c/Users/adyba/rust-llama-reference/continue-20261114c/mamba-convert"
+cmd=["wsl.exe","-d","Ubuntu","--exec","/usr/bin/python3",linux+"/run-reference.py",script,tag,*sys.argv[3:]]
+start=time.time()
+with (HERE/(tag+"-wsl-bridge.stdout.log")).open("xb")as out,(HERE/(tag+"-wsl-bridge.stderr.log")).open("xb")as err:
+ r=subprocess.run(cmd,stdout=out,stderr=err,stdin=subprocess.DEVNULL,timeout=3600)
+(HERE/(tag+"-wsl-bridge.report.json")).write_text(json.dumps({"argv":cmd,"exit_code":r.returncode,"seconds":time.time()-start},indent=2)+"\n",encoding="utf-8")
+raise SystemExit(r.returncode)

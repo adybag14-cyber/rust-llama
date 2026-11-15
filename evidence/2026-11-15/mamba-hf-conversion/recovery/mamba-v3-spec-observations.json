@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "source_rows": [
+    {
+      "relative_path": "crates/convert/tests/mamba_conversion.rs",
+      "bytes": 11553,
+      "read_sha256": "d60f24083f3c31a365b56d78818728faad047811c743d2610615f8fcb834d050",
+      "test_names": [
+        "frozen_mamba_native_rust_complete_files",
+        "mamba_prepared_f32_missing_transform_precedes_output",
+        "mamba_tied_comparison_streams_with_bounded_working_memory",
+        "frozen_mamba_recovery_tying_and_rank_boundaries"
+      ],
+      "has_tests_module": false
+    },
+    {
+      "relative_path": "crates/convert/tests/pipeline.rs",
+      "bytes": 9278,
+      "read_sha256": "1a4be35dd2bdb2e68389a775475a0cc88fd963c96dfdded5785b901df59a69ce",
+      "test_names": [
+        "complete_files_match_original_converter_for_native_source_profile",
+        "atomic_publication_preserves_destination_and_source_on_failure",
+        "command_line_converts_exact_bytes_and_dry_run_does_not_publish"
+      ],
+      "has_tests_module": false
+    },
+    {
+      "relative_path": "crates/convert/tests/bert_conversion.rs",
+      "bytes": 4722,
+      "read_sha256": "9619758cceb261628b407d9ec50f643ae85b750e025e01dfd4e98e5b736c6204",
+      "test_names": [
+        "frozen_bert_complete_files",
+        "frozen_bert_vocab_text_fallback"
+      ],
+      "has_tests_module": false
+    },
+    {
+      "relative_path": "crates/convert/tests/mpt_conversion.rs",
+      "bytes": 6096,
+      "read_sha256": "e70a4144a63e74aec5594e0f2da2bdbffc3cfaf369ba5512967e49c79bfa0ce9",
+      "test_names": [
+        "frozen_mpt_complete_files",
+        "mpt_tokenizer_fallback_preserves_declared_limits"
+      ],
+      "has_tests_module": false
+    },
+    {
+      "relative_path": "crates/gguf/src/writer.rs",
+      "bytes": 27697,
+      "read_sha256": "cffd2a465f704afd391061bbf652c6ace6bd8f889b250e42fed04f4a96333acf",
+      "test_names": [
+        "ordered_streaming_header_preserves_order_nan_bits_and_custom_alignment",
+        "all_header_validation_precedes_output_and_enforces_padding_budget",
+        "impossible_header_budget_rejects_before_tensor_layout_reservations",
+        "source_conversion_rank_does_not_widen_native_admission"
+      ],
+      "has_tests_module": true
+    },
+    {
+      "relative_path": "crates/llama-conformance/src/package.rs",
+      "bytes": 69079,
+      "read_sha256": null,
+      "test_names": [
+        "archive_reproducible_and_no_caches",
+        "source_audit_rejects_foreign_code",
+        "manifest_detects_same_length_corruption_and_extra_files",
+        "cache_exclusions_require_root_location_and_cargo_signature",
+        "special_data_roles_do_not_allow_arbitrary_foreign_implementations",
+        "reviewed_evidence_is_byte_bound_and_does_not_admit_unknown_paths",
+        "builtin_tokenizer_data_is_byte_bound_without_directory_admission"
+      ],
+      "has_tests_module": true,
+      "source_parts": [
+        {
+          "bytes": 65536,
+          "sha256": "a185b74df6628ab9262952e2bacdd34e606e8a109f41e28950467b040016edca"
+        },
+        {
+          "bytes": 3543,
+          "sha256": "910b7bb65d5ba7f2bb7f6eb480c0f1e9effd09a95ef408c97bb3cd542f8bbf58"
+        }
+      ]
+    }
+  ],
+  "convert_listing": {
+    "bytes": 3832,
+    "sha256": "77313367a5f1d3b4d8be3991eab635e8def0bc8fce1c79c340cc7ea5bd3bcc0f",
+    "text": "authorship::tests::original_authorship_precedence_and_raw_ordered_headers: test\ndense_reference::native_dense_llama_converter_full_bytes: test\ndense_reference::pretrained_smollm2_complete_conversions: test\ngemma::tests::portable_norm_rejects_nan_before_mutation: test\nhf_bert_reference::bert_wordpiece_limits_fail_before_unbounded_work: test\nhf_bert_reference::native_bert_fast_class: test\nhf_bert_reference::native_bert_unicode_scalars_and_contexts: test\nhf_bert_reference::native_wordpiece_backend: test\nhf_bloom_reference::native_bloom_fast_class_semantics: test\nhf_bloom_reference::native_bloom_metadata_wire_contract: test\nhf_bloom_reference::native_bloom_regex_scalar_and_pipeline_contract: test\nhf_falcon_reference::native_falcon_punctuation_scalars_and_tokenizer_pipeline: test\nhf_gpt_reference::native_gptneox_fast_class_semantics: test\nhf_reference::exhaustive_hf_unicode_and_added_boundaries: test\nhf_reference::native_bytelevel_digits_bpe_and_decoder: test\nhf_reference::native_hf_ingestion_and_saved_token_flags: test\nhf_reference::pretrained_smollm2_hf_vocabulary_and_probe: test\nhf_reference::qwen::native_auto_tokenizer_class_resolution: test\nhf_reference::qwen::native_fast_prefix_resolution: test\nhf_reference::qwen::native_missing_sidecar_and_sequence_prefixes: test\nhf_reference::qwen::native_nfc_added_token_flags_and_collisions: test\nhf_reference::qwen::native_nfc_every_scalar_and_sequences: test\nhf_reference::qwen::native_nfc_unicode9_conformance: test\nhf_reference::qwen::native_qwen_fast_generic_flags: test\nhf_reference::qwen::native_qwen_split_nfc_and_bpe: test\nhf_reference::qwen::pretrained_qwen_tokenizer_reference: test\nhf_reference::qwen::qwen_split_scope_and_normalization_budgets: test\nhf_schema_reference::original_hf_schema_and_postprocessor_contracts: test\nhf_schema_reference::original_transformers_class_postprocessors: test\nmamba_math::reference::frozen_mamba_f16_all_encodings_and_lengths: test\nmamba_math::reference::portable_mamba_nan_rejection_precedes_mutation: test\nmodel_card::tests::bounded_aliases_merges_depth_and_scalar_inputs: test\nmodel_card::tests::frozen_model_card_frontmatter_graphs: test\nmodel_card::tests::ignored_cycles_remain_graph_edges: test\nphi::tests::generated_phi_factors_obey_combined_allocation_and_output_budgets: test\npython_unicode::tests::exhaustive_original_unicode_flags_and_decimal_values: test\npython_unicode::tests::original_full_case_expansions_for_metadata_domain: test\nrope::tests::dimension_and_length_arithmetic_is_checked_without_allocation: test\nrope::tests::native::original_large_index_arange_and_power_windows_are_exact: test\nrope::tests::native::original_random_extreme_and_nan_generator_stages_are_exact: test\nrope::tests::native::original_structured_torch_generator_and_all_seven_stages_are_exact: test\nrope::tests::native::short_long_and_partial_component_outputs_are_atomic_errors: test\nrope::tests::parameter_errors_are_transactional: test\nrope::tests::unavailable_profile_is_an_explicit_atomic_error: test\nsentencepiece::tests::original_sentencepiece_model_acceptance_and_pieces: test\nsentencepiece::tests::wire_resource_limits_reject_before_growth: test\nspecial::tests::original_special_vocab_ordered_header_bytes: test\ntensors::bert_alias_reference::frozen_bert_alias_lookup: test\ntensors::bloom_alias_reference::frozen_bloom_alias_lookup: test\ntensors::falcon_alias_reference::frozen_falcon_alias_lookup: test\ntensors::family_filter_reference::native_bloom_related_family_filters: test\ntensors::gemma_alias_reference::frozen_gemma_alias_lookup: test\ntensors::mamba_alias_reference::frozen_mamba_alias_lookup: test\ntensors::mpt_alias_reference::frozen_mpt_alias_lookup: test\ntensors::phi2_alias_reference::frozen_phi2_alias_lookup: test\ntensors::starcoder_alias_reference::frozen_starcoder_alias_lookup: test\n\n56 tests, 0 benchmarks\n"
+  }
+}

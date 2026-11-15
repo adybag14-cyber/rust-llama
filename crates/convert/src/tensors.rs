@@ -26,6 +26,7 @@ pub(crate) struct Component {
     heads: Option<usize>,
     transform: crate::gpt::Transform,
     norm_shift: bool,
+    mamba_a_log: bool,
 }
 #[derive(Debug)]
 pub(crate) struct Tensor {
@@ -104,6 +105,7 @@ impl Plan {
         }
         let mut tensors = Vec::new();
         reserve(&mut tensors, values.len(), "output tensor descriptors")?;
+        let mut mamba_embedding = None;
         for value in values.drain(..) {
             if [
                 ".attention.masked_bias",
@@ -116,7 +118,7 @@ impl Plan {
                 continue;
             }
             let layout = layout(checkpoint, &value)?;
-            if layout.shape.len() > 4 {
+            if layout.shape.len() > 4 && config.family != Architecture::Mamba {
                 return Err(Error::Unsupported("GGUF rank exceeds four"));
             }
             // Preserved FP8/ModelOpt is a separate conversion contract, not an F32 fallback.
@@ -148,6 +150,23 @@ impl Plan {
             let mapped = map_name(&raw_name, config.layers, config.family.tensor_names())?.ok_or(
                 Error::Invalid("source tensor has no mapping for the frozen architecture"),
             )?;
+            if config.family == Architecture::Mamba {
+                if mapped.name == "output.weight" {
+                    if let Some(embedding) = mamba_embedding
+                        && prepared_equal(
+                            checkpoint,
+                            embedding,
+                            (value.file, value.tensor),
+                            config.profile,
+                            limits,
+                        )?
+                    {
+                        continue;
+                    }
+                } else if mapped.name == "token_embd.weight" {
+                    mamba_embedding = Some((value.file, value.tensor));
+                }
+            }
             if mapped.kind.contains("EXP")
                 || raw_name.ends_with(".lora_a")
                 || raw_name.ends_with(".lora_b")
@@ -186,6 +205,27 @@ impl Plan {
             }
             let mut shape = layout.shape;
             let transform = crate::gpt::Transform::plan(config, &raw_name, &mut shape)?;
+            if config.family == Architecture::Mamba
+                && mapped.kind == "SSM_CONV1D"
+                && mapped.name.ends_with(".weight")
+            {
+                // match_model_tensor_name's default suffix is .weight. The
+                // convolution bias keeps its shape, including unit axes.
+                shape.retain(|&dimension| dimension != 1);
+            }
+            // The source-conversion writer retains unsqueezed Mamba ranks.
+            // Its checked UINT32 rank, header byte budget and dimension
+            // products are independent from native GGUF runtime admission.
+            if config.family == Architecture::Mamba {
+                // The frozen NumPy conversion admits at most 64 dimensions,
+                // after Mamba's weight-only squeeze. A 65-rank weight can
+                // therefore succeed while an unsqueezed 65-rank bias fails.
+                if shape.len() > 64 {
+                    return Err(Error::Unsupported("source NumPy tensor rank exceeds 64"));
+                }
+            } else if shape.len() > 4 {
+                return Err(Error::Unsupported("GGUF rank exceeds four"));
+            }
             let component = Component {
                 file: value.file,
                 tensor: value.tensor,
@@ -196,6 +236,7 @@ impl Plan {
                 transform,
                 norm_shift: matches!(config.family, Architecture::Gemma | Architecture::Gemma2)
                     && raw_name.ends_with("norm.weight"),
+                mamba_a_log: config.family == Architecture::Mamba && raw_name.ends_with(".A_log"),
             };
             if options.fuse_qkv
                 && let Some((layer, slot, bias)) = qkv_slot(&mapped.name)
@@ -271,6 +312,12 @@ impl Plan {
             parameters,
         })
     }
+    pub(crate) fn requires_f32_mamba_exp(&self) -> bool {
+        self.tensors
+            .iter()
+            .flat_map(|tensor| &tensor.parts)
+            .any(|part| part.mamba_a_log && part.source != SourceType::F16)
+    }
 }
 fn layout(checkpoint: &Checkpoint, value: &Contribution) -> Result<TypedLayout> {
     let (_, file) = checkpoint
@@ -281,6 +328,100 @@ fn layout(checkpoint: &Checkpoint, value: &Contribution) -> Result<TypedLayout> 
         .get(value.tensor)
         .ok_or(Error::Invalid("source tensor index"))?
         .typed_layout()?)
+}
+/// torch.equal compares numerical values after the base converter's dtype
+/// preparation. It preserves source order, compares shapes, considers signed
+/// zeros equal and NaNs unequal, and allows equal F16/F32 values. Stream both
+/// inputs with bounded buffers rather than retaining two full embeddings.
+fn prepared_equal(
+    checkpoint: &Checkpoint,
+    left: (usize, usize),
+    right: (usize, usize),
+    profile: SourceProfile,
+    limits: &Limits,
+) -> Result<bool> {
+    let (_, left_file) = checkpoint
+        .file(left.0)
+        .ok_or(Error::Invalid("tied embedding owner"))?;
+    let (_, right_file) = checkpoint
+        .file(right.0)
+        .ok_or(Error::Invalid("tied output owner"))?;
+    let left_layout = left_file
+        .tensors()
+        .get(left.1)
+        .ok_or(Error::Invalid("tied embedding index"))?
+        .typed_layout()?;
+    let right_layout = right_file
+        .tensors()
+        .get(right.1)
+        .ok_or(Error::Invalid("tied output index"))?
+        .typed_layout()?;
+    if left_layout.shape != right_layout.shape {
+        return Ok(false);
+    }
+    for layout in [&left_layout, &right_layout] {
+        codec::working_type(layout.dtype)?;
+        if layout.bytes > limits.max_tensor_input_bytes as u64 {
+            return Err(Error::Limit("tied tensor input bytes"));
+        }
+    }
+    let left_width = left_layout.dtype.bits() as usize / 8;
+    let right_width = right_layout.dtype.bits() as usize / 8;
+    let elements = usize::try_from(left_layout.bytes)
+        .map_err(|_| Error::Limit("tied tensor size"))?
+        / left_width;
+    if elements == 0 {
+        return Ok(true);
+    }
+    let per_element = left_width + right_width + 8;
+    let chunk = elements
+        .min(1024)
+        .min(limits.max_working_bytes / per_element);
+    if chunk == 0 {
+        return Err(Error::Limit("tied tensor comparison working buffers"));
+    }
+    let mut budget = WorkBudget {
+        allocated: 0,
+        max: limits.max_working_bytes,
+    };
+    let mut left_raw = budget.buffer(chunk * left_width)?;
+    let mut right_raw = budget.buffer(chunk * right_width)?;
+    let mut left_prepared = budget.buffer(chunk * 4)?;
+    let mut right_prepared = budget.buffer(chunk * 4)?;
+    let mut left_reader = left_file.reader(left.1)?;
+    let mut right_reader = right_file.reader(right.1)?;
+    let mut remaining = elements;
+    while remaining != 0 {
+        let count = remaining.min(chunk);
+        left_reader.read_exact(&mut left_raw[..count * left_width])?;
+        right_reader.read_exact(&mut right_raw[..count * right_width])?;
+        codec::prepare_into_with_profile(
+            left_layout.dtype,
+            &left_raw[..count * left_width],
+            true,
+            profile,
+            &mut left_prepared[..count * 4],
+        )?;
+        codec::prepare_into_with_profile(
+            right_layout.dtype,
+            &right_raw[..count * right_width],
+            true,
+            profile,
+            &mut right_prepared[..count * 4],
+        )?;
+        for (left, right) in left_prepared[..count * 4]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(right_prepared[..count * 4].as_chunks::<4>().0)
+        {
+            if f32::from_le_bytes(*left) != f32::from_le_bytes(*right) {
+                return Ok(false);
+            }
+        }
+        remaining -= count;
+    }
+    Ok(true)
 }
 fn contributions(
     checkpoint: &Checkpoint,
@@ -593,7 +734,7 @@ fn make_tensor(
         || !name.ends_with(".weight")
         || matches!(
             kind,
-            "FFN_GATE_INP" | "FFN_GATE_INP_SHEXP" | "POS_EMBD" | "TOKEN_TYPES"
+            "FFN_GATE_INP" | "FFN_GATE_INP_SHEXP" | "POS_EMBD" | "TOKEN_TYPES" | "SSM_CONV1D"
         )
     {
         dtype = DType::F32;
@@ -684,6 +825,14 @@ impl Tensor {
             drop(raw);
             if part.norm_shift {
                 crate::gemma::shift_norm(&mut prepared, kind, profile)?;
+            }
+            if part.mamba_a_log {
+                if kind != WorkingType::F16 {
+                    return Err(Error::Unsupported(
+                        "Mamba prepared-F32 A_log exponential conversion is not implemented",
+                    ));
+                }
+                crate::mamba_math::negative_exp_f16(&mut prepared, profile)?;
             }
             if !part.transform.is_identity() {
                 let mut transformed = budget.buffer(prepared.len())?;
@@ -1007,6 +1156,38 @@ mod bert_alias_reference {
                 Json::Null => assert!(actual.is_none(), "{name}"),
                 value => assert_eq!(actual.unwrap().name, text(value).unwrap(), "{name}"),
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod mamba_alias_reference {
+    use super::map_name;
+    use crate::util::{JsonBudget, object, text};
+    use llama_checkpoint::Value as Json;
+
+    #[test]
+    fn frozen_mamba_alias_lookup() {
+        let root = JsonBudget::new(llama_checkpoint::Limits::default())
+            .parse(include_bytes!(
+                "../tests/fixtures/mamba-conversion/aliases.json"
+            ))
+            .unwrap();
+        let cases = root.as_array().unwrap();
+        assert_eq!(cases.len(), 738);
+        for case in cases {
+            let case = object(case).unwrap();
+            let name = text(case.get("name").unwrap()).unwrap();
+            let expected = match case.get("mapped").unwrap() {
+                Json::Null => None,
+                value => Some(text(value).unwrap()),
+            };
+            let actual = map_name(name, 2, crate::mamba_tables::MAMBA_TENSOR_NAMES).unwrap();
+            assert_eq!(
+                actual.as_ref().map(|value| value.name.as_str()),
+                expected,
+                "{name}"
+            );
         }
     }
 }

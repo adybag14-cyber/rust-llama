@@ -1,0 +1,262 @@
+{
+  "schema": 1,
+  "host": "linux",
+  "scope": "Separately supplied official SDK in a fresh native Rust process; no original implementation loaded. Numerical capability is admitted only if all raw expected words match.",
+  "commands": [
+    {
+      "name": "version",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/rustc",
+        "-Vv"
+      ],
+      "seconds": 0.01962590217590332,
+      "exit_code": 0
+    },
+    {
+      "name": "compile",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/rustc",
+        "--edition=2024",
+        "-C",
+        "opt-level=3",
+        "-C",
+        "codegen-units=1",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114c/mamba-convert/vendor-probe.rs",
+        "-o",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114c/mamba-convert/native-vendor-math-v1/linux/probe"
+      ],
+      "seconds": 1.4204320907592773,
+      "exit_code": 0
+    },
+    {
+      "name": "compare",
+      "argv": [
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114c/mamba-convert/native-vendor-math-v1/linux/probe",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114c/mamba-convert/vendor-mkl-runtime-2025.3/linux/contents/mkl-2025.3.0.data/data/lib/libmkl_rt.so.2",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114c/mamba-convert/math-v1/linux/math.bin",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114c/mamba-convert/native-vendor-math-v1/linux/cases.tsv"
+      ],
+      "seconds": 0.2193126678466797,
+      "exit_code": 0
+    }
+  ],
+  "environment": {
+    "PATH": "/usr/bin:/bin",
+    "MKL_INTERFACE_LAYER": "LP64",
+    "MKL_THREADING_LAYER": "SEQUENTIAL",
+    "MKL_NUM_THREADS": "1",
+    "OMP_NUM_THREADS": "1",
+    "LD_LIBRARY_PATH": "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114c/mamba-convert/vendor-mkl-runtime-2025.3/linux/contents/mkl-2025.3.0.data/data/lib"
+  },
+  "sdk_acquisition": {
+    "bytes": 15165,
+    "sha256": "3077c80fe3b4497fdbf953956e75e25b945a232e23799716afff9c4875fb452e"
+  },
+  "source": {
+    "bytes": 12955,
+    "sha256": "d70fe3afe58cfc0a02bcf9d0ef8b0d4466b8476626e9d742700bacbdd09b0164"
+  },
+  "runner": {
+    "bytes": 5001,
+    "sha256": "42b8daa51e912f77c16d0cff82d5c39efee89ea266c0d1452eba7b23c97d08c7"
+  },
+  "executable": {
+    "bytes": 4644744,
+    "sha256": "5bd45574ea796cd4dc3e70bebc37db1ee3820c47f1cdf7be809b1c92e44237cd"
+  },
+  "original_report": {
+    "bytes": 5684659,
+    "sha256": "18edfa352c4a5a10a3f8b6864e0876ac4b91d25b906e8195516c69b14e5e337e"
+  },
+  "original_binary": {
+    "bytes": 6137984,
+    "sha256": "1c9b65fa4b312fb2afc8fbd432874ea9024177d88ee7807d4486ac3a33c02eba"
+  },
+  "index": {
+    "bytes": 356232,
+    "sha256": "d6344f41d498c6cd03adb9972477336443dead096df66f31a204b651206a290c"
+  },
+  "comparison": {
+    "schema": 1,
+    "version": "Intel(R) oneAPI Math Kernel Library Version 2025.3-Product Build 20251007 for Intel(R) 64 architecture applications",
+    "provider": "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114c/mamba-convert/vendor-mkl-runtime-2025.3/linux/contents/mkl-2025.3.0.data/data/lib/libmkl_rt.so.2",
+    "cases": 6087,
+    "values": 582837,
+    "empty_cases": 6,
+    "vmsExp_differences": 0,
+    "vmsExp_64_differences": 0,
+    "mode_changes": 1,
+    "errno_changes": 0,
+    "mxcsr_control_changes": 0,
+    "statuses": {
+      "3": 5008,
+      "4": 7154
+    },
+    "status_storage_probe": {
+      "child_initial": 0,
+      "main_during_child": 3,
+      "main_after_join": 3
+    },
+    "modules_before": [
+      "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114c/mamba-convert/native-vendor-math-v1/linux/probe",
+      "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+      "/usr/lib/x86_64-linux-gnu/libc.so.6",
+      "/usr/lib/x86_64-linux-gnu/libgcc_s.so.1"
+    ],
+    "modules_after": [
+      "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114c/mamba-convert/native-vendor-math-v1/linux/probe",
+      "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114c/mamba-convert/vendor-mkl-runtime-2025.3/linux/contents/mkl-2025.3.0.data/data/lib/libmkl_core.so.2",
+      "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114c/mamba-convert/vendor-mkl-runtime-2025.3/linux/contents/mkl-2025.3.0.data/data/lib/libmkl_def.so.2",
+      "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114c/mamba-convert/vendor-mkl-runtime-2025.3/linux/contents/mkl-2025.3.0.data/data/lib/libmkl_intel_lp64.so.2",
+      "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114c/mamba-convert/vendor-mkl-runtime-2025.3/linux/contents/mkl-2025.3.0.data/data/lib/libmkl_rt.so.2",
+      "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114c/mamba-convert/vendor-mkl-runtime-2025.3/linux/contents/mkl-2025.3.0.data/data/lib/libmkl_sequential.so.2",
+      "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114c/mamba-convert/vendor-mkl-runtime-2025.3/linux/contents/mkl-2025.3.0.data/data/lib/libmkl_vml_def.so.2",
+      "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+      "/usr/lib/x86_64-linux-gnu/libc.so.6",
+      "/usr/lib/x86_64-linux-gnu/libdl.so.2",
+      "/usr/lib/x86_64-linux-gnu/libgcc_s.so.1",
+      "/usr/lib/x86_64-linux-gnu/libpthread.so.0"
+    ],
+    "examples": []
+  },
+  "loaded_module_identities": [
+    {
+      "phase": "modules_before",
+      "path": "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114c/mamba-convert/native-vendor-math-v1/linux/probe",
+      "bytes": 4644744,
+      "sha256": "5bd45574ea796cd4dc3e70bebc37db1ee3820c47f1cdf7be809b1c92e44237cd",
+      "sdk_record": null
+    },
+    {
+      "phase": "modules_before",
+      "path": "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+      "bytes": 240936,
+      "sha256": "41daf7836f7fce21a40ca63a00c5caf21b05a35a76ccc075d86f1716212cdf01",
+      "sdk_record": null
+    },
+    {
+      "phase": "modules_before",
+      "path": "/usr/lib/x86_64-linux-gnu/libc.so.6",
+      "bytes": 2220400,
+      "sha256": "b2cf6c33b74d2f22543b7a469a75b538911e690f769d0b238843a49465b83793",
+      "sdk_record": null
+    },
+    {
+      "phase": "modules_before",
+      "path": "/usr/lib/x86_64-linux-gnu/libgcc_s.so.1",
+      "bytes": 125488,
+      "sha256": "fc9d43b2f6c20e53b009238f767c5b949d202389e20de9e202ea684b4ba3729a",
+      "sdk_record": null
+    },
+    {
+      "phase": "modules_after",
+      "path": "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114c/mamba-convert/native-vendor-math-v1/linux/probe",
+      "bytes": 4644744,
+      "sha256": "5bd45574ea796cd4dc3e70bebc37db1ee3820c47f1cdf7be809b1c92e44237cd",
+      "sdk_record": null
+    },
+    {
+      "phase": "modules_after",
+      "path": "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114c/mamba-convert/vendor-mkl-runtime-2025.3/linux/contents/mkl-2025.3.0.data/data/lib/libmkl_core.so.2",
+      "bytes": 71218792,
+      "sha256": "4dbb39b7adf44ecc400c78d5489aa54379cb0056e1ac4e0490e234b9f92c9582",
+      "sdk_record": "linux/contents/mkl-2025.3.0.data/data/lib/libmkl_core.so.2"
+    },
+    {
+      "phase": "modules_after",
+      "path": "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114c/mamba-convert/vendor-mkl-runtime-2025.3/linux/contents/mkl-2025.3.0.data/data/lib/libmkl_def.so.2",
+      "bytes": 40616984,
+      "sha256": "bcbf79e607ed0b15599eacbd144210ee012c1ed9cb535c07b9c0d2ac0e57cb13",
+      "sdk_record": "linux/contents/mkl-2025.3.0.data/data/lib/libmkl_def.so.2"
+    },
+    {
+      "phase": "modules_after",
+      "path": "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114c/mamba-convert/vendor-mkl-runtime-2025.3/linux/contents/mkl-2025.3.0.data/data/lib/libmkl_intel_lp64.so.2",
+      "bytes": 19437776,
+      "sha256": "33cc8fcfd496cc4ea8e23357d0dce2fa5838491a05578d3b499cc86ed4d740d3",
+      "sdk_record": "linux/contents/mkl-2025.3.0.data/data/lib/libmkl_intel_lp64.so.2"
+    },
+    {
+      "phase": "modules_after",
+      "path": "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114c/mamba-convert/vendor-mkl-runtime-2025.3/linux/contents/mkl-2025.3.0.data/data/lib/libmkl_rt.so.2",
+      "bytes": 16602080,
+      "sha256": "b9654b41962165362a85fea0611670813270da873d52fd3adc6a713f9e2e214f",
+      "sdk_record": "linux/contents/mkl-2025.3.0.data/data/lib/libmkl_rt.so.2"
+    },
+    {
+      "phase": "modules_after",
+      "path": "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114c/mamba-convert/vendor-mkl-runtime-2025.3/linux/contents/mkl-2025.3.0.data/data/lib/libmkl_sequential.so.2",
+      "bytes": 25077464,
+      "sha256": "f792533574d4cc17c33a91cf1ef2bbb11488fa0a0ef63cbbc27019afde62cd1b",
+      "sdk_record": "linux/contents/mkl-2025.3.0.data/data/lib/libmkl_sequential.so.2"
+    },
+    {
+      "phase": "modules_after",
+      "path": "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114c/mamba-convert/vendor-mkl-runtime-2025.3/linux/contents/mkl-2025.3.0.data/data/lib/libmkl_vml_def.so.2",
+      "bytes": 9350528,
+      "sha256": "187ba8a4a375951a66ddc58266e42e4612267436fabea9310d3377190df77d02",
+      "sdk_record": "linux/contents/mkl-2025.3.0.data/data/lib/libmkl_vml_def.so.2"
+    },
+    {
+      "phase": "modules_after",
+      "path": "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+      "bytes": 240936,
+      "sha256": "41daf7836f7fce21a40ca63a00c5caf21b05a35a76ccc075d86f1716212cdf01",
+      "sdk_record": null
+    },
+    {
+      "phase": "modules_after",
+      "path": "/usr/lib/x86_64-linux-gnu/libc.so.6",
+      "bytes": 2220400,
+      "sha256": "b2cf6c33b74d2f22543b7a469a75b538911e690f769d0b238843a49465b83793",
+      "sdk_record": null
+    },
+    {
+      "phase": "modules_after",
+      "path": "/usr/lib/x86_64-linux-gnu/libdl.so.2",
+      "bytes": 14432,
+      "sha256": "3eaaa4aefd9c28f3867c96a427c3cbec9191cb61c4c9d0a2cb4a765d66064499",
+      "sdk_record": null
+    },
+    {
+      "phase": "modules_after",
+      "path": "/usr/lib/x86_64-linux-gnu/libgcc_s.so.1",
+      "bytes": 125488,
+      "sha256": "fc9d43b2f6c20e53b009238f767c5b949d202389e20de9e202ea684b4ba3729a",
+      "sdk_record": null
+    },
+    {
+      "phase": "modules_after",
+      "path": "/usr/lib/x86_64-linux-gnu/libpthread.so.0",
+      "bytes": 21448,
+      "sha256": "fbed9505adacada2abb37c6b43be2df6de81e742712c6025694ba48de62c7e78",
+      "sdk_record": null
+    }
+  ],
+  "logs": {
+    "compare.stderr.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "compare.stdout.log": {
+      "bytes": 2163,
+      "sha256": "685f102cd76a82544f55f781ad612039d9bd580f3562df8d4c8609f794c47027"
+    },
+    "compile.stderr.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "compile.stdout.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "version.stderr.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "version.stdout.log": {
+      "bytes": 196,
+      "sha256": "f22d5e4e9ced367e774ce5bc140d9e6b1235c1882fec80d011044851f3ae6369"
+    }
+  }
+}

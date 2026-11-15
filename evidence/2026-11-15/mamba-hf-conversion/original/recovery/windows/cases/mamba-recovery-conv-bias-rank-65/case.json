@@ -1,0 +1,84 @@
+{
+  "name": "mamba-recovery-conv-bias-rank-65",
+  "ftype": "f16",
+  "fuse_qkv": false,
+  "vocab_only": false,
+  "input_files": [
+    {
+      "path": "config.json",
+      "bytes": 339,
+      "sha256": "2f2b918d79e34f2c176c6f31fd2f7db43839d15738873f07df6cd142628afd4a"
+    },
+    {
+      "path": "model.safetensors",
+      "bytes": 73944,
+      "sha256": "495e070d898d5cec5ed6ecdbc71ee05a9fc6312cb7922ac1fa041f24c8768531"
+    },
+    {
+      "path": "tokenizer.model",
+      "bytes": 5500,
+      "sha256": "ed25e70ea16cf0676cd69af2d1afbf59c74dfa917a92d76c170e90158334196d"
+    },
+    {
+      "path": "tokenizer_config.json",
+      "bytes": 231,
+      "sha256": "2938109ad5c19666aeb45730608509799e40aecc930c1b561787c50f7f6e4e1c"
+    }
+  ],
+  "options": {
+    "is_big_endian": false,
+    "use_temp_file": false,
+    "eager": false,
+    "fuse_qkv": false,
+    "model_name": "Tiny Mamba Converter Fixture"
+  },
+  "hparams": {
+    "architectures": [
+      "MambaForCausalLM"
+    ],
+    "model_type": "mamba",
+    "vocab_size": 320,
+    "hidden_size": 32,
+    "intermediate_size": 64,
+    "num_hidden_layers": 2,
+    "conv_kernel": 4,
+    "state_size": 4,
+    "time_step_rank": 2,
+    "layer_norm_epsilon": 1e-05,
+    "bos_token_id": 1,
+    "eos_token_id": 2,
+    "tie_word_embeddings": false
+  },
+  "filtered_tensor_order": [
+    "backbone.embeddings.weight",
+    "backbone.layers.0.mixer.A_log",
+    "backbone.layers.0.mixer.D",
+    "backbone.layers.0.mixer.conv1d.bias",
+    "backbone.layers.0.mixer.conv1d.weight",
+    "backbone.layers.0.mixer.dt_proj.bias",
+    "backbone.layers.0.mixer.dt_proj.weight",
+    "backbone.layers.0.mixer.in_proj.weight",
+    "backbone.layers.0.mixer.out_proj.weight",
+    "backbone.layers.0.mixer.x_proj.weight",
+    "backbone.layers.0.norm.weight",
+    "backbone.layers.1.mixer.A_log",
+    "backbone.layers.1.mixer.D",
+    "backbone.layers.1.mixer.conv1d.bias",
+    "backbone.layers.1.mixer.conv1d.weight",
+    "backbone.layers.1.mixer.dt_proj.bias",
+    "backbone.layers.1.mixer.dt_proj.weight",
+    "backbone.layers.1.mixer.in_proj.weight",
+    "backbone.layers.1.mixer.out_proj.weight",
+    "backbone.layers.1.mixer.x_proj.weight",
+    "backbone.layers.1.norm.weight",
+    "backbone.norm_f.weight",
+    "lm_head.weight"
+  ],
+  "status": "rejected",
+  "error_type": "ValueError",
+  "error": "number of dimensions must be within [0, 64], got 65",
+  "traceback": "Traceback (most recent call last):\n  File \"C:\\Users\\adyba\\rust-llama-reference\\hf-converter-port\\capture-dense-v2.py\", line 78, in capture\n    else:model.write()\n         ~~~~~~~~~~~^^\n  File \"C:\\Users\\adyba\\rust-llama-reference\\llama.cpp-master\\conversion\\base.py\", line 1647, in write\n    self.prepare_tensors()\n    ~~~~~~~~~~~~~~~~~~~~^^\n  File \"C:\\Users\\adyba\\rust-llama-reference\\llama.cpp-master\\conversion\\base.py\", line 1564, in prepare_tensors\n    data = data_torch.numpy()\n  File \"C:\\Users\\adyba\\rust-llama-reference\\llama.cpp-master\\conversion\\base.py\", line 3313, in numpy\n    meta=gguf.LazyNumpyTensor.meta_with_dtype_and_shape(dtype, self.shape),\n         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\adyba\\rust-llama-reference\\llama.cpp-master\\gguf-py\\gguf\\lazy.py\", line 217, in meta_with_dtype_and_shape\n    return np.lib.stride_tricks.as_strided(cheat, shape, (0 for _ in shape))\n           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\adyba\\rust-llama-reference\\hf-converter-port\\python-reference\\windows\\venv\\Lib\\site-packages\\numpy\\lib\\_stride_tricks_impl.py\", line 101, in as_strided\n    array = np.asarray(DummyArray(interface, base=x))\nValueError: number of dimensions must be within [0, 64], got 65\n",
+  "seconds": 0.003983100000368722,
+  "input_files_unchanged": true,
+  "logs_sha256": "7c63447cc9d81f78287921ef336fd08fe2dea4950fb499672902099cb6e32d84"
+}

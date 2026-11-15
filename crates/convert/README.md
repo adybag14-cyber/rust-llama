@@ -1,6 +1,6 @@
-# Native dense HF to GGUF conversion
+# Native HF to GGUF conversion
 
-`llama-convert` converts local Hugging Face dense Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Gemma, Gemma2, BERT and MPT Safetensors checkpoints into the frozen converter's GGUF bytes. The library owns and bounds its inputs, plans the output before publication, and streams one output tensor at a time. The `convert-hf-to-gguf` binary exposes this implemented path.
+`llama-convert` converts local Hugging Face dense Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Gemma, Gemma2, BERT and MPT Safetensors checkpoints into the frozen converter's GGUF bytes. The library owns and bounds its inputs, plans the output before publication, and streams one output tensor at a time. The `convert-hf-to-gguf` binary exposes this implemented path. The bounded Mamba-1 path additionally supports raw configuration, JSON/SentencePiece/builtin vocabulary and F16 `A_log` transforms; prepared-F32 `A_log` remains missing functionality and returns an error before output.
 
 The authority is the user-provided llama.cpp archive with SHA-256
 `2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122`.
@@ -31,12 +31,12 @@ convert-hf-to-gguf /path/to/model --outtype f16 --dry-run
 
 | Area | Implemented behavior |
 | --- | --- |
-| Architecture | `LlamaForCausalLM`, `LLaMAForCausalLM`, `LlamaModel`, `Qwen2ForCausalLM`, `Qwen2Model`, `Qwen3ForCausalLM`, `Qwen3Model`, `GPT2LMHeadModel`, `GPTNeoXForCausalLM`, `BloomForCausalLM`, `BloomModel`, `FalconForCausalLM` and `RWForCausalLM`; `GPTBigCodeForCausalLM` and `Starcoder2ForCausalLM`; `PhiForCausalLM`, `Phi3ForCausalLM` and the `Phi4ForCausalLMV` text path; `GemmaForCausalLM`, `Gemma2ForCausalLM` and `MPTForCausalLM`; `BertModel`, `BertForMaskedLM` and `BertForSequenceClassification`; dense text checkpoints |
+| Architecture | `LlamaForCausalLM`, `LLaMAForCausalLM`, `LlamaModel`, `Qwen2ForCausalLM`, `Qwen2Model`, `Qwen3ForCausalLM`, `Qwen3Model`, `GPT2LMHeadModel`, `GPTNeoXForCausalLM`, `BloomForCausalLM`, `BloomModel`, `FalconForCausalLM` and `RWForCausalLM`; `GPTBigCodeForCausalLM` and `Starcoder2ForCausalLM`; `PhiForCausalLM`, `Phi3ForCausalLM` and the `Phi4ForCausalLMV` text path; `GemmaForCausalLM`, `Gemma2ForCausalLM` and `MPTForCausalLM`; `BertModel`, `BertForMaskedLM` and `BertForSequenceClassification`; the bounded `MambaForCausalLM`/`MambaLMHeadModel` subset described below |
 | Inputs | Local Safetensors files and indexed shards selected by the frozen prefix/index/global-name rules, with retained file owners and bounded JSON parsing |
 | Output | Little-endian GGUF; `auto`, F32, F16, BF16, Q8_0, TQ1_0 and TQ2_0; source shape-dependent F16 fallback |
-| Tensor mapping | Frozen architecture-specific aliases, filtering and insertion order; Llama Q/K row permutation, Qwen unpermuted rows, Qwen3 Q/K norm tensors, GPT-2 Conv1D transposes, NeoX/BLOOM fused-QKV reordering, grouped Falcon QKV reordering, BLOOM name normalization, Gemma/Gemma2 norm offsets, BERT head/alias filtering, and compatible QKV fusion including biases |
+| Tensor mapping | Frozen architecture-specific aliases, filtering and insertion order; Llama Q/K row permutation, Qwen unpermuted rows, Qwen3 Q/K norm tensors, GPT-2 Conv1D transposes, NeoX/BLOOM fused-QKV reordering, grouped Falcon QKV reordering, BLOOM name normalization, Gemma/Gemma2 norm offsets, BERT head/alias filtering, compatible QKV fusion including biases; ordered Mamba tied-output omission, convolution squeeze and F16 exponential conversion |
 | Metadata | Family-specific config defaults and supported nested text config; original metadata order and types; model-card YAML, generation configuration, special tokens, chat templates, naming, Qwen/BERT pooling sidecars and source-defined BERT classifier labels |
-| Vocabulary | SentencePiece model vocabulary; reviewed Hugging Face BPE and BERT WordPiece ingestion from local tokenizer JSON; ordinary BERT `vocab.txt` fallback |
+| Vocabulary | SentencePiece model vocabulary; reviewed Hugging Face BPE and BERT WordPiece ingestion from local tokenizer JSON; ordinary BERT `vocab.txt` fallback; Mamba's unchanged builtin GPT-NeoX tokenizer data when neither tokenizer file is present |
 | RoPE conversion | Metadata for source-supported configurations; generated Llama 3 F32 `rope_freqs.weight` and Phi-3 F32 long/short factors on the measured native source profiles |
 | Vocabulary-only output | Original unpadded metadata-only GGUF header |
 | Publication | Complete temporary file, flush, length verification and sync before rename into place |
@@ -188,6 +188,33 @@ The separate MPT ignored test uses the unchanged hishab/titulm-mpt-1b-v1.0 check
 
 Numerical checks compare exact bytes and F32 words, including signs and payloads of NaNs where the captured profile defines them. No approximate self-generated expected outputs replace the original references.
 
+## Bounded Mamba-1 conversion
+
+The native Mamba subset preserves the frozen raw model config, vocabulary-size
+rounding and JSON → SentencePiece → builtin selection. It implements ordered
+tensor aliases, streaming comparison of previously seen tied embeddings,
+convolution-weight squeeze and exact retained-F16 `-exp(A_log)` arithmetic.
+The default converter has no native vendor math dependency.
+
+Prepared-F32 `A_log` conversion remains unimplemented. The 67 original-accepted
+cases in that category are explicitly retained and checked for an error before
+any output mutation; they are not counted as original rejections or parity
+successes. Vocabulary-only conversion and tensor paths using F16 `A_log` are
+separate executable coverage. `--dry-run` describes the structural plan and
+does not establish that a missing numerical transform can execute.
+
+The original baseline subset contains 120 accepted exact files: seven contain
+tensor payloads and 113 are vocabulary-only. It also contains 64 original
+rejections. Its F16 operator observations cover all 65,536 encodings and 236,579
+values over 1,080 calls; the tensor-name registry has 738 independent queries.
+Complete files use exact length/SHA-256 comparison, with no relaxed numerical
+tolerance. Matching the source converter's retained high-rank bias descriptor
+does not widen native GGUF runtime admission. FalconMamba, Mamba2 and unchanged
+pretrained HF weight conversion are not claimed by this subset.
+See [MAMBA_HF_CONVERSION.md](../../docs/MAMBA_HF_CONVERSION.md) for the retained
+missing functionality, source identities, fixture declarations and qualification
+commands.
+
 ## Attribution
 
-Retain [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [METADATA_NOTICES.md](METADATA_NOTICES.md) [ROPE_NOTICES.md](ROPE_NOTICES.md) [BLOOM_NOTICES.md](BLOOM_NOTICES.md) [FALCON_NOTICES.md](FALCON_NOTICES.md) [STARCODER_NOTICES.md](STARCODER_NOTICES.md) [PHI_NOTICES.md](PHI_NOTICES.md) [GEMMA_NOTICES.md](GEMMA_NOTICES.md) [BERT_NOTICES.md](BERT_NOTICES.md) and [MPT_NOTICES.md](MPT_NOTICES.md). The reviewed YAML dependency cohort, archive/source hashes, resolved features and complete license texts live under `docs/dependencies` and `release/reviewed-dependencies.json`. The dependency audit rejects unreviewed identities, source replacement, feature drift, source-cache changes, native links and build scripts.
+Retain [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [METADATA_NOTICES.md](METADATA_NOTICES.md) [ROPE_NOTICES.md](ROPE_NOTICES.md) [BLOOM_NOTICES.md](BLOOM_NOTICES.md) [FALCON_NOTICES.md](FALCON_NOTICES.md) [STARCODER_NOTICES.md](STARCODER_NOTICES.md) [PHI_NOTICES.md](PHI_NOTICES.md) [GEMMA_NOTICES.md](GEMMA_NOTICES.md) [BERT_NOTICES.md](BERT_NOTICES.md) and [MPT_NOTICES.md](MPT_NOTICES.md) and [MAMBA_NOTICES.md](MAMBA_NOTICES.md). The reviewed YAML dependency cohort, archive/source hashes, resolved features and complete license texts live under `docs/dependencies` and `release/reviewed-dependencies.json`. The dependency audit rejects unreviewed identities, source replacement, feature drift, source-cache changes, native links and build scripts.

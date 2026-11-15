@@ -3,7 +3,8 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 const HELP: &str =
-    "Convert a supported dense Hugging Face Llama, Qwen, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Gemma, Gemma2, BERT or MPT Safetensors directory to GGUF.
+    "Convert a supported Hugging Face Llama, Qwen, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Gemma, Gemma2, BERT, MPT or bounded Mamba-1 Safetensors directory to GGUF.
+Mamba-1 supports F16 A_log; prepared-F32 A_log conversion is not implemented.
 
 Usage: convert-hf-to-gguf [OPTIONS] MODEL_DIRECTORY
 
@@ -14,7 +15,7 @@ Options:
   --fuse-qkv              Fuse complete compatible Q/K/V projection groups
   --model-name NAME       Override the generated model name
   --metadata RELATIVE     Authorship override relative to the retained input directory
-  --dry-run              Validate and describe the conversion without creating output
+  --dry-run              Validate and describe the structural plan without creating output
   --max-tensor-input-mib N  Bound one input tensor (default: 1024)
   --max-working-mib N     Bound charged allocations for one output tensor (default: 2048)
   --max-output-gib N      Bound complete output size (default: 512)

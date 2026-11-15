@@ -1,0 +1,3949 @@
+{
+  "schema": 1,
+  "status": "passed",
+  "profile": "gnu",
+  "revision": "e2ea612e557bca52b3f60aacbad4cedbf3221cff",
+  "binding_sha256": "306928766650e7c24508bbc7450a4323f6ef0b2b845f65dd3793434471cf6c3a",
+  "execution_inputs": 1959,
+  "driver": {
+    "bytes": 37256,
+    "sha256": "993a406c59bed93726cdead0f9961200b57a4014c298f5d298997a4e720bb04f"
+  },
+  "steps": [
+    {
+      "name": "cargo-version",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "--version"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59783602176
+      },
+      "seconds": 0.047,
+      "memory_after": {
+        "available_guest": 59783602176
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/cargo-version/stdout.log",
+        "bytes": 36,
+        "sha256": "c35608815f43d0b8788a9b826fad2bb17384f49fb328dc4fe64da9db5f5ef4d6"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/cargo-version/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "rustc-version",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/rustc",
+        "-vV"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59783602176
+      },
+      "seconds": 0.13,
+      "memory_after": {
+        "available_guest": 59777900544
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/rustc-version/stdout.log",
+        "bytes": 196,
+        "sha256": "f22d5e4e9ced367e774ce5bc140d9e6b1235c1882fec80d011044851f3ae6369"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/rustc-version/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "fmt-check",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "fmt",
+        "--all",
+        "--",
+        "--check"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59777900544
+      },
+      "seconds": 10.156,
+      "memory_after": {
+        "available_guest": 59788709888
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/fmt-check/stdout.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/fmt-check/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "debug-build-llama-convert",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-convert",
+        "--lib",
+        "--test",
+        "mamba_conversion",
+        "--test",
+        "pipeline",
+        "--test",
+        "bert_conversion",
+        "--test",
+        "mpt_conversion",
+        "--no-run",
+        "--message-format=json"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59789148160
+      },
+      "seconds": 22.987,
+      "memory_after": {
+        "available_guest": 59801292800
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-build-llama-convert/stdout.log",
+        "bytes": 19458,
+        "sha256": "359c2bd351058de4adf0e870f8916cd3f1a1aab8a957b695267f2012f048553b"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-build-llama-convert/stderr.log",
+        "bytes": 1652,
+        "sha256": "acb3071a78f7a682ea4d41d89bb21ea1234f5d4c2de9ac08b9188d002796b73d"
+      }
+    },
+    {
+      "name": "debug-build-llama-gguf",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-gguf",
+        "--lib",
+        "--no-run",
+        "--message-format=json"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59801292800
+      },
+      "seconds": 1.583,
+      "memory_after": {
+        "available_guest": 59798548480
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-build-llama-gguf/stdout.log",
+        "bytes": 2681,
+        "sha256": "ed3ef7665a44d5fb18a6dc7a08d066f6e99a48d0693aec7b753483d9d2794cd5"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-build-llama-gguf/stderr.log",
+        "bytes": 192,
+        "sha256": "a0847c778d99c3e831f3525dc7a71bcee389930b9aec669e5a157b67b1134c96"
+      }
+    },
+    {
+      "name": "debug-build-llama-conformance",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-conformance",
+        "--lib",
+        "--no-run",
+        "--message-format=json"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59801030656
+      },
+      "seconds": 2.039,
+      "memory_after": {
+        "available_guest": 59781414912
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-build-llama-conformance/stdout.log",
+        "bytes": 3573,
+        "sha256": "c820accc8dd539f6b033df65201f8d8aeb274745436ce30b916f9efe3de16b4d"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-build-llama-conformance/stderr.log",
+        "bytes": 339,
+        "sha256": "b8d2b232d7fe6953a07b78cde75b3887989e50e9dbbaad8d87b5c69e7d2b9668"
+      }
+    },
+    {
+      "name": "debug-all-list-llama_convert",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/llama_convert-7ae18e552bbb20a3",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59780292608
+      },
+      "seconds": 0.03,
+      "memory_after": {
+        "available_guest": 59780292608
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-all-list-llama_convert/stdout.log",
+        "bytes": 3832,
+        "sha256": "77313367a5f1d3b4d8be3991eab635e8def0bc8fce1c79c340cc7ea5bd3bcc0f"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-all-list-llama_convert/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "debug-ignored-list-llama_convert",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/llama_convert-7ae18e552bbb20a3",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59746738176
+      },
+      "seconds": 0.018,
+      "memory_after": {
+        "available_guest": 59780349952
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-ignored-list-llama_convert/stdout.log",
+        "bytes": 274,
+        "sha256": "150195fc19a5ce2dd449aa94ebe1b5932c24b400f3ee077b632e1cfa761971db"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-ignored-list-llama_convert/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "debug-list-llama_convert",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/llama_convert-7ae18e552bbb20a3",
+        "--skip",
+        "dense_reference::native_dense_llama_converter_full_bytes",
+        "--skip",
+        "dense_reference::pretrained_smollm2_complete_conversions",
+        "--skip",
+        "hf_reference::pretrained_smollm2_hf_vocabulary_and_probe",
+        "--skip",
+        "hf_reference::qwen::pretrained_qwen_tokenizer_reference",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59780349952
+      },
+      "seconds": 0.03,
+      "memory_after": {
+        "available_guest": 59780349952
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-list-llama_convert/stdout.log",
+        "bytes": 3581,
+        "sha256": "666e9a1df89ebf2a57f5d98be84d96a82361d06c6e1e8e7da8d9b8adb8b7dd00"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-list-llama_convert/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "debug-test-llama_convert",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/llama_convert-7ae18e552bbb20a3",
+        "--skip",
+        "dense_reference::native_dense_llama_converter_full_bytes",
+        "--skip",
+        "dense_reference::pretrained_smollm2_complete_conversions",
+        "--skip",
+        "hf_reference::pretrained_smollm2_hf_vocabulary_and_probe",
+        "--skip",
+        "hf_reference::qwen::pretrained_qwen_tokenizer_reference",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59780349952
+      },
+      "seconds": 16.57,
+      "memory_after": {
+        "available_guest": 59783118848
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-test-llama_convert/stdout.log",
+        "bytes": 4277,
+        "sha256": "db95e1dbc7e9f686b4ceb3353aec93fcc3c47bf335c97187be8f6f22bbd0cb87"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-test-llama_convert/stderr.log",
+        "bytes": 712,
+        "sha256": "32a53b5f5013b70227728fafd517ac5d73d11d71740187b79dc3e6ad4710eb5b"
+      },
+      "test_counts": {
+        "passed": 52,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 4
+      },
+      "test_names": [
+        "authorship::tests::original_authorship_precedence_and_raw_ordered_headers",
+        "gemma::tests::portable_norm_rejects_nan_before_mutation",
+        "hf_bert_reference::bert_wordpiece_limits_fail_before_unbounded_work",
+        "hf_bert_reference::native_bert_fast_class",
+        "hf_bert_reference::native_bert_unicode_scalars_and_contexts",
+        "hf_bert_reference::native_wordpiece_backend",
+        "hf_bloom_reference::native_bloom_fast_class_semantics",
+        "hf_bloom_reference::native_bloom_metadata_wire_contract",
+        "hf_bloom_reference::native_bloom_regex_scalar_and_pipeline_contract",
+        "hf_falcon_reference::native_falcon_punctuation_scalars_and_tokenizer_pipeline",
+        "hf_gpt_reference::native_gptneox_fast_class_semantics",
+        "hf_reference::exhaustive_hf_unicode_and_added_boundaries",
+        "hf_reference::native_bytelevel_digits_bpe_and_decoder",
+        "hf_reference::native_hf_ingestion_and_saved_token_flags",
+        "hf_reference::qwen::native_auto_tokenizer_class_resolution",
+        "hf_reference::qwen::native_fast_prefix_resolution",
+        "hf_reference::qwen::native_missing_sidecar_and_sequence_prefixes",
+        "hf_reference::qwen::native_nfc_added_token_flags_and_collisions",
+        "hf_reference::qwen::native_nfc_every_scalar_and_sequences",
+        "hf_reference::qwen::native_nfc_unicode9_conformance",
+        "hf_reference::qwen::native_qwen_fast_generic_flags",
+        "hf_reference::qwen::native_qwen_split_nfc_and_bpe",
+        "hf_reference::qwen::qwen_split_scope_and_normalization_budgets",
+        "hf_schema_reference::original_hf_schema_and_postprocessor_contracts",
+        "hf_schema_reference::original_transformers_class_postprocessors",
+        "mamba_math::reference::frozen_mamba_f16_all_encodings_and_lengths",
+        "mamba_math::reference::portable_mamba_nan_rejection_precedes_mutation",
+        "model_card::tests::bounded_aliases_merges_depth_and_scalar_inputs",
+        "model_card::tests::frozen_model_card_frontmatter_graphs",
+        "model_card::tests::ignored_cycles_remain_graph_edges",
+        "phi::tests::generated_phi_factors_obey_combined_allocation_and_output_budgets",
+        "python_unicode::tests::exhaustive_original_unicode_flags_and_decimal_values",
+        "python_unicode::tests::original_full_case_expansions_for_metadata_domain",
+        "rope::tests::dimension_and_length_arithmetic_is_checked_without_allocation",
+        "rope::tests::native::original_large_index_arange_and_power_windows_are_exact",
+        "rope::tests::native::original_random_extreme_and_nan_generator_stages_are_exact",
+        "rope::tests::native::original_structured_torch_generator_and_all_seven_stages_are_exact",
+        "rope::tests::native::short_long_and_partial_component_outputs_are_atomic_errors",
+        "rope::tests::parameter_errors_are_transactional",
+        "rope::tests::unavailable_profile_is_an_explicit_atomic_error",
+        "sentencepiece::tests::original_sentencepiece_model_acceptance_and_pieces",
+        "sentencepiece::tests::wire_resource_limits_reject_before_growth",
+        "special::tests::original_special_vocab_ordered_header_bytes",
+        "tensors::bert_alias_reference::frozen_bert_alias_lookup",
+        "tensors::bloom_alias_reference::frozen_bloom_alias_lookup",
+        "tensors::falcon_alias_reference::frozen_falcon_alias_lookup",
+        "tensors::family_filter_reference::native_bloom_related_family_filters",
+        "tensors::gemma_alias_reference::frozen_gemma_alias_lookup",
+        "tensors::mamba_alias_reference::frozen_mamba_alias_lookup",
+        "tensors::mpt_alias_reference::frozen_mpt_alias_lookup",
+        "tensors::phi2_alias_reference::frozen_phi2_alias_lookup",
+        "tensors::starcoder_alias_reference::frozen_starcoder_alias_lookup"
+      ],
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/llama_convert-7ae18e552bbb20a3",
+        "bytes": 89937400,
+        "sha256": "21a57fcefcf04a4a29906c9dd756b50f5ba2bbecadfab07fa8119e96b604bdf8"
+      }
+    },
+    {
+      "name": "debug-all-list-mamba_conversion",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/mamba_conversion-b2e8be6a5db8ddad",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59783499776
+      },
+      "seconds": 0.017,
+      "memory_after": {
+        "available_guest": 59783499776
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-all-list-mamba_conversion/stdout.log",
+        "bytes": 246,
+        "sha256": "3a3b7a8a6026ecf9061c23254c3d3496171b333061f641bd1b801c23c7b870d7"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-all-list-mamba_conversion/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "debug-ignored-list-mamba_conversion",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/mamba_conversion-b2e8be6a5db8ddad",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59783499776
+      },
+      "seconds": 0.017,
+      "memory_after": {
+        "available_guest": 59783499776
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-ignored-list-mamba_conversion/stdout.log",
+        "bytes": 22,
+        "sha256": "414c144fa67f1df75f7b14a69af5641637772e81c4c3fa0a171e3228adbb922e"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-ignored-list-mamba_conversion/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "debug-list-mamba_conversion",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/mamba_conversion-b2e8be6a5db8ddad",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59783499776
+      },
+      "seconds": 0.018,
+      "memory_after": {
+        "available_guest": 59783499776
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-list-mamba_conversion/stdout.log",
+        "bytes": 246,
+        "sha256": "3a3b7a8a6026ecf9061c23254c3d3496171b333061f641bd1b801c23c7b870d7"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-list-mamba_conversion/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "debug-test-mamba_conversion",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/mamba_conversion-b2e8be6a5db8ddad",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59783499776
+      },
+      "seconds": 10.902,
+      "memory_after": {
+        "available_guest": 59786473472
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-test-mamba_conversion/stdout.log",
+        "bytes": 361,
+        "sha256": "a50af10c152f9ad6b5bf7933683f21491635157837936d41d30e688b33d9badc"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-test-mamba_conversion/stderr.log",
+        "bytes": 424,
+        "sha256": "7711e57daf012b8c58d68baf45bbd2f4d1ee6fae3bdedeef82d7c0a203dc5636"
+      },
+      "test_counts": {
+        "passed": 4,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "frozen_mamba_native_rust_complete_files",
+        "frozen_mamba_recovery_tying_and_rank_boundaries",
+        "mamba_prepared_f32_missing_transform_precedes_output",
+        "mamba_tied_comparison_streams_with_bounded_working_memory"
+      ],
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/mamba_conversion-b2e8be6a5db8ddad",
+        "bytes": 37502544,
+        "sha256": "3834de6b334a1bb7f96f953e396dedf561d5a6ad72872f6dac7036c029a66c74"
+      }
+    },
+    {
+      "name": "debug-all-list-pipeline",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/pipeline-56c97fa8119d29c4",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59786473472
+      },
+      "seconds": 0.017,
+      "memory_after": {
+        "available_guest": 59785441280
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-all-list-pipeline/stdout.log",
+        "bytes": 233,
+        "sha256": "c5226827b03d19f7e6bade93fc7db06e75184627a9f398bf6373ced44262e7fe"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-all-list-pipeline/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "debug-ignored-list-pipeline",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/pipeline-56c97fa8119d29c4",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59785441280
+      },
+      "seconds": 0.017,
+      "memory_after": {
+        "available_guest": 59783897088
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-ignored-list-pipeline/stdout.log",
+        "bytes": 22,
+        "sha256": "414c144fa67f1df75f7b14a69af5641637772e81c4c3fa0a171e3228adbb922e"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-ignored-list-pipeline/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "debug-list-pipeline",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/pipeline-56c97fa8119d29c4",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59783897088
+      },
+      "seconds": 0.017,
+      "memory_after": {
+        "available_guest": 59783897088
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-list-pipeline/stdout.log",
+        "bytes": 233,
+        "sha256": "c5226827b03d19f7e6bade93fc7db06e75184627a9f398bf6373ced44262e7fe"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-list-pipeline/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "debug-test-pipeline",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/pipeline-56c97fa8119d29c4",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59783897088
+      },
+      "seconds": 2.835,
+      "memory_after": {
+        "available_guest": 59787939840
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-test-pipeline/stdout.log",
+        "bytes": 341,
+        "sha256": "bef1cc8896d185e8d2060d7113bb63dfbaba7d78b646fb1883d9c72fabf65540"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-test-pipeline/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "test_counts": {
+        "passed": 3,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "atomic_publication_preserves_destination_and_source_on_failure",
+        "command_line_converts_exact_bytes_and_dry_run_does_not_publish",
+        "complete_files_match_original_converter_for_native_source_profile"
+      ],
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/pipeline-56c97fa8119d29c4",
+        "bytes": 37497336,
+        "sha256": "470bfa933423a057895ce092c97a92f901e313380835c04244216bfc0291e9df"
+      }
+    },
+    {
+      "name": "debug-all-list-bert_conversion",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/bert_conversion-1c93cb88d311fcc0",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59787939840
+      },
+      "seconds": 0.018,
+      "memory_after": {
+        "available_guest": 59787939840
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-all-list-bert_conversion/stdout.log",
+        "bytes": 94,
+        "sha256": "2a8641da54dd46008c97b38311e41b3e62d4ae42798e6529d55f470ed4f7e3fe"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-all-list-bert_conversion/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "debug-ignored-list-bert_conversion",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/bert_conversion-1c93cb88d311fcc0",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59787939840
+      },
+      "seconds": 0.018,
+      "memory_after": {
+        "available_guest": 59787939840
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-ignored-list-bert_conversion/stdout.log",
+        "bytes": 22,
+        "sha256": "414c144fa67f1df75f7b14a69af5641637772e81c4c3fa0a171e3228adbb922e"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-ignored-list-bert_conversion/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "debug-list-bert_conversion",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/bert_conversion-1c93cb88d311fcc0",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59787939840
+      },
+      "seconds": 0.019,
+      "memory_after": {
+        "available_guest": 59787300864
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-list-bert_conversion/stdout.log",
+        "bytes": 94,
+        "sha256": "2a8641da54dd46008c97b38311e41b3e62d4ae42798e6529d55f470ed4f7e3fe"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-list-bert_conversion/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "debug-test-bert_conversion",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/bert_conversion-1c93cb88d311fcc0",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59787300864
+      },
+      "seconds": 29.945,
+      "memory_after": {
+        "available_guest": 59784216576
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-test-bert_conversion/stdout.log",
+        "bytes": 15672,
+        "sha256": "6a29efd77232de8bc2a5f115398e2dffabfd5e3f2db47152bf64e0e49cc4f6da"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-test-bert_conversion/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "test_counts": {
+        "passed": 2,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "frozen_bert_complete_files",
+        "frozen_bert_vocab_text_fallback"
+      ],
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/bert_conversion-1c93cb88d311fcc0",
+        "bytes": 37140864,
+        "sha256": "d2f2f818ceed74629eb28a2a87271078e8e28bac29485f15bc5bade56b7041dc"
+      }
+    },
+    {
+      "name": "debug-all-list-mpt_conversion",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/mpt_conversion-43a998570ed9acb6",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59784216576
+      },
+      "seconds": 0.018,
+      "memory_after": {
+        "available_guest": 59783151616
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-all-list-mpt_conversion/stdout.log",
+        "bytes": 110,
+        "sha256": "1a68f7f744e9d5128fec4f46413e1159e2f17de3426ce9353667a6609dfba00e"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-all-list-mpt_conversion/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "debug-ignored-list-mpt_conversion",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/mpt_conversion-43a998570ed9acb6",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59783151616
+      },
+      "seconds": 0.018,
+      "memory_after": {
+        "available_guest": 59783151616
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-ignored-list-mpt_conversion/stdout.log",
+        "bytes": 22,
+        "sha256": "414c144fa67f1df75f7b14a69af5641637772e81c4c3fa0a171e3228adbb922e"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-ignored-list-mpt_conversion/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "debug-list-mpt_conversion",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/mpt_conversion-43a998570ed9acb6",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59783151616
+      },
+      "seconds": 0.017,
+      "memory_after": {
+        "available_guest": 59783151616
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-list-mpt_conversion/stdout.log",
+        "bytes": 110,
+        "sha256": "1a68f7f744e9d5128fec4f46413e1159e2f17de3426ce9353667a6609dfba00e"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-list-mpt_conversion/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "debug-test-mpt_conversion",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/mpt_conversion-43a998570ed9acb6",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59783151616
+      },
+      "seconds": 39.116,
+      "memory_after": {
+        "available_guest": 59787767808
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-test-mpt_conversion/stdout.log",
+        "bytes": 10710,
+        "sha256": "7e56231a43696e09114cfabf83ccdfe41243c327c8f808424e9e4d537543f5f0"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-test-mpt_conversion/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "test_counts": {
+        "passed": 2,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "frozen_mpt_complete_files",
+        "mpt_tokenizer_fallback_preserves_declared_limits"
+      ],
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/mpt_conversion-43a998570ed9acb6",
+        "bytes": 37151472,
+        "sha256": "8ed5f66aba5d3a3ebdc0047cc1df49c60ecf9d827331747ce6f505771ff58194"
+      }
+    },
+    {
+      "name": "debug-all-list-llama_gguf",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/llama_gguf-4cf4d797ca3b9c28",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59785625600
+      },
+      "seconds": 0.021,
+      "memory_after": {
+        "available_guest": 59785625600
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-all-list-llama_gguf/stdout.log",
+        "bytes": 1544,
+        "sha256": "ff2108a4fefbd9fd9e2c038e45aa746132995b7509057667af5c6a9c33acad2c"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-all-list-llama_gguf/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "debug-ignored-list-llama_gguf",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/llama_gguf-4cf4d797ca3b9c28",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59785625600
+      },
+      "seconds": 0.015,
+      "memory_after": {
+        "available_guest": 59785625600
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-ignored-list-llama_gguf/stdout.log",
+        "bytes": 22,
+        "sha256": "414c144fa67f1df75f7b14a69af5641637772e81c4c3fa0a171e3228adbb922e"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-ignored-list-llama_gguf/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "debug-list-llama_gguf",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/llama_gguf-4cf4d797ca3b9c28",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59785625600
+      },
+      "seconds": 0.021,
+      "memory_after": {
+        "available_guest": 59785113600
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-list-llama_gguf/stdout.log",
+        "bytes": 1544,
+        "sha256": "ff2108a4fefbd9fd9e2c038e45aa746132995b7509057667af5c6a9c33acad2c"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-list-llama_gguf/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "debug-test-llama_gguf",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/llama_gguf-4cf4d797ca3b9c28",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59785113600
+      },
+      "seconds": 0.046,
+      "memory_after": {
+        "available_guest": 59784777728
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-test-llama_gguf/stdout.log",
+        "bytes": 1761,
+        "sha256": "9d2d5169dfc35c64475e142d91f38319bfe5c1d0deafb5c86fe9e6a6ac201873"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-test-llama_gguf/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "test_counts": {
+        "passed": 21,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "context::tests::failed_replacement_and_copy_preserve_the_destination",
+        "context::tests::malformed_array_and_reserved_alignment_are_checked",
+        "context::tests::native_view_storage_has_no_padding_and_fixed_alignment",
+        "model_metadata::tests::explicit_byte_string_keeps_string_wire_type_and_exact_payload",
+        "model_metadata::tests::model_prefixes_keep_raw_bytes_first_alias_and_array_elements",
+        "model_metadata::tests::storage_overflow_and_alias_array_copies_are_charged",
+        "tests::arrays_preflight_the_remaining_header_budget_before_reservation",
+        "tests::big_endian_metadata_and_scalar_payload",
+        "tests::buffered_headers_preserve_short_reads_io_errors_and_payload_seeks",
+        "tests::every_truncated_header_and_payload_is_rejected",
+        "tests::header_read_ahead_never_exceeds_the_remaining_byte_budget",
+        "tests::large_metadata_uses_bounded_batched_reads_and_preserves_reader_position",
+        "tests::metadata_budget_and_counts_are_enforced",
+        "tests::overlap_is_rejected",
+        "tests::roundtrip_preserves_types_and_payload",
+        "tests::tensor_counts_preflight_the_remaining_header_and_file_before_reservation",
+        "tests::writer_rejects_invalid_arrays",
+        "writer::tests::all_header_validation_precedes_output_and_enforces_padding_budget",
+        "writer::tests::impossible_header_budget_rejects_before_tensor_layout_reservations",
+        "writer::tests::ordered_streaming_header_preserves_order_nan_bits_and_custom_alignment",
+        "writer::tests::source_conversion_rank_does_not_widen_native_admission"
+      ],
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/llama_gguf-4cf4d797ca3b9c28",
+        "bytes": 13523488,
+        "sha256": "7a94e33041f4beac3568de0a0f282292f53e7eee0bff21921564b99c843970af"
+      }
+    },
+    {
+      "name": "debug-all-list-llama_conformance",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/llama_conformance-d2a2616222be5a47",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59784622080
+      },
+      "seconds": 0.021,
+      "memory_after": {
+        "available_guest": 59784622080
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-all-list-llama_conformance/stdout.log",
+        "bytes": 1637,
+        "sha256": "d6d2ea478476c4d8c676919180f0386f98089fcb56d36d49bf57710f02e68598"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-all-list-llama_conformance/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "debug-ignored-list-llama_conformance",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/llama_conformance-d2a2616222be5a47",
+        "package::tests::builtin_tokenizer_data_is_byte_bound_without_directory_admission",
+        "--exact",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59784622080
+      },
+      "seconds": 0.015,
+      "memory_after": {
+        "available_guest": 59784110080
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-ignored-list-llama_conformance/stdout.log",
+        "bytes": 22,
+        "sha256": "414c144fa67f1df75f7b14a69af5641637772e81c4c3fa0a171e3228adbb922e"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-ignored-list-llama_conformance/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "debug-list-llama_conformance",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/llama_conformance-d2a2616222be5a47",
+        "package::tests::builtin_tokenizer_data_is_byte_bound_without_directory_admission",
+        "--exact",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59784110080
+      },
+      "seconds": 0.017,
+      "memory_after": {
+        "available_guest": 59783606272
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-list-llama_conformance/stdout.log",
+        "bytes": 109,
+        "sha256": "b27a837bc22d76f2dc1821f65871d97ee7609d5c736bd2ab6ad19e46fe5e0b6d"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-list-llama_conformance/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "debug-test-llama_conformance",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/llama_conformance-d2a2616222be5a47",
+        "package::tests::builtin_tokenizer_data_is_byte_bound_without_directory_admission",
+        "--exact",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59783606272
+      },
+      "seconds": 0.228,
+      "memory_after": {
+        "available_guest": 59786493952
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-test-llama_conformance/stdout.log",
+        "bytes": 206,
+        "sha256": "08a0301292df7df45d8f444870b92d506ad7f9685e950a3ecdbf98cdec44c016"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/debug-test-llama_conformance/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "test_counts": {
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 22
+      },
+      "test_names": [
+        "package::tests::builtin_tokenizer_data_is_byte_bound_without_directory_admission"
+      ],
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/llama_conformance-d2a2616222be5a47",
+        "bytes": 12287488,
+        "sha256": "6eb95083cbc156e2eb067b269c94d5a71b54f11c7afa29451a9638d7de931029"
+      }
+    },
+    {
+      "name": "release-build-llama-convert",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-convert",
+        "--lib",
+        "--test",
+        "mamba_conversion",
+        "--test",
+        "pipeline",
+        "--test",
+        "bert_conversion",
+        "--test",
+        "mpt_conversion",
+        "--release",
+        "--no-run",
+        "--message-format=json"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59786006528
+      },
+      "seconds": 89.7,
+      "memory_after": {
+        "available_guest": 59806388224
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-build-llama-convert/stdout.log",
+        "bytes": 19590,
+        "sha256": "57bf3082a1b9a5752c3c42a4e2e6e57811474bc2b96b39b4c06b1288ae3d0793"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-build-llama-convert/stderr.log",
+        "bytes": 1641,
+        "sha256": "8d05d71881ca564345df88785a02d3d5edda54b21ebdcb768904796c81228bc3"
+      }
+    },
+    {
+      "name": "release-build-llama-gguf",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-gguf",
+        "--lib",
+        "--release",
+        "--no-run",
+        "--message-format=json"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59806388224
+      },
+      "seconds": 7.797,
+      "memory_after": {
+        "available_guest": 59783847936
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-build-llama-gguf/stdout.log",
+        "bytes": 2699,
+        "sha256": "f999b27762bc217343d31d4c3e04789992d85a87cf43ed5d7c9b4cb054c94e4b"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-build-llama-gguf/stderr.log",
+        "bytes": 181,
+        "sha256": "cfbb2bccf01b7b7d89a8cff80875ea126857573e3b936f00c3c4d25b891e901a"
+      }
+    },
+    {
+      "name": "release-build-llama-conformance",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-conformance",
+        "--lib",
+        "--release",
+        "--no-run",
+        "--message-format=json"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59783847936
+      },
+      "seconds": 7.798,
+      "memory_after": {
+        "available_guest": 59778523136
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-build-llama-conformance/stdout.log",
+        "bytes": 3597,
+        "sha256": "252b05454a6d7fcc74740052b1db7588257583841a9b9dcabfed13267ec8b950"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-build-llama-conformance/stderr.log",
+        "bytes": 328,
+        "sha256": "978bfaaae89d000892eb2573dfa46a4025b118e747dc57da15ed2d6d08ac93b3"
+      }
+    },
+    {
+      "name": "release-all-list-llama_convert",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/llama_convert-1f74530fa6d7e6f2",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59778875392
+      },
+      "seconds": 0.03,
+      "memory_after": {
+        "available_guest": 59782750208
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-all-list-llama_convert/stdout.log",
+        "bytes": 3832,
+        "sha256": "77313367a5f1d3b4d8be3991eab635e8def0bc8fce1c79c340cc7ea5bd3bcc0f"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-all-list-llama_convert/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "release-ignored-list-llama_convert",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/llama_convert-1f74530fa6d7e6f2",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59782275072
+      },
+      "seconds": 0.017,
+      "memory_after": {
+        "available_guest": 59782275072
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-ignored-list-llama_convert/stdout.log",
+        "bytes": 274,
+        "sha256": "150195fc19a5ce2dd449aa94ebe1b5932c24b400f3ee077b632e1cfa761971db"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-ignored-list-llama_convert/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "release-list-llama_convert",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/llama_convert-1f74530fa6d7e6f2",
+        "--skip",
+        "dense_reference::native_dense_llama_converter_full_bytes",
+        "--skip",
+        "dense_reference::pretrained_smollm2_complete_conversions",
+        "--skip",
+        "hf_reference::pretrained_smollm2_hf_vocabulary_and_probe",
+        "--skip",
+        "hf_reference::qwen::pretrained_qwen_tokenizer_reference",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59782275072
+      },
+      "seconds": 0.03,
+      "memory_after": {
+        "available_guest": 59782275072
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-list-llama_convert/stdout.log",
+        "bytes": 3581,
+        "sha256": "666e9a1df89ebf2a57f5d98be84d96a82361d06c6e1e8e7da8d9b8adb8b7dd00"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-list-llama_convert/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "release-test-llama_convert",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/llama_convert-1f74530fa6d7e6f2",
+        "--skip",
+        "dense_reference::native_dense_llama_converter_full_bytes",
+        "--skip",
+        "dense_reference::pretrained_smollm2_complete_conversions",
+        "--skip",
+        "hf_reference::pretrained_smollm2_hf_vocabulary_and_probe",
+        "--skip",
+        "hf_reference::qwen::pretrained_qwen_tokenizer_reference",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59782275072
+      },
+      "seconds": 2.684,
+      "memory_after": {
+        "available_guest": 59790430208
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-test-llama_convert/stdout.log",
+        "bytes": 4276,
+        "sha256": "3ae925d27d9516bda9e822105c98133b436e8203022d46a386a9cae8dd04ebeb"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-test-llama_convert/stderr.log",
+        "bytes": 712,
+        "sha256": "32a53b5f5013b70227728fafd517ac5d73d11d71740187b79dc3e6ad4710eb5b"
+      },
+      "test_counts": {
+        "passed": 52,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 4
+      },
+      "test_names": [
+        "authorship::tests::original_authorship_precedence_and_raw_ordered_headers",
+        "gemma::tests::portable_norm_rejects_nan_before_mutation",
+        "hf_bert_reference::bert_wordpiece_limits_fail_before_unbounded_work",
+        "hf_bert_reference::native_bert_fast_class",
+        "hf_bert_reference::native_bert_unicode_scalars_and_contexts",
+        "hf_bert_reference::native_wordpiece_backend",
+        "hf_bloom_reference::native_bloom_fast_class_semantics",
+        "hf_bloom_reference::native_bloom_metadata_wire_contract",
+        "hf_bloom_reference::native_bloom_regex_scalar_and_pipeline_contract",
+        "hf_falcon_reference::native_falcon_punctuation_scalars_and_tokenizer_pipeline",
+        "hf_gpt_reference::native_gptneox_fast_class_semantics",
+        "hf_reference::exhaustive_hf_unicode_and_added_boundaries",
+        "hf_reference::native_bytelevel_digits_bpe_and_decoder",
+        "hf_reference::native_hf_ingestion_and_saved_token_flags",
+        "hf_reference::qwen::native_auto_tokenizer_class_resolution",
+        "hf_reference::qwen::native_fast_prefix_resolution",
+        "hf_reference::qwen::native_missing_sidecar_and_sequence_prefixes",
+        "hf_reference::qwen::native_nfc_added_token_flags_and_collisions",
+        "hf_reference::qwen::native_nfc_every_scalar_and_sequences",
+        "hf_reference::qwen::native_nfc_unicode9_conformance",
+        "hf_reference::qwen::native_qwen_fast_generic_flags",
+        "hf_reference::qwen::native_qwen_split_nfc_and_bpe",
+        "hf_reference::qwen::qwen_split_scope_and_normalization_budgets",
+        "hf_schema_reference::original_hf_schema_and_postprocessor_contracts",
+        "hf_schema_reference::original_transformers_class_postprocessors",
+        "mamba_math::reference::frozen_mamba_f16_all_encodings_and_lengths",
+        "mamba_math::reference::portable_mamba_nan_rejection_precedes_mutation",
+        "model_card::tests::bounded_aliases_merges_depth_and_scalar_inputs",
+        "model_card::tests::frozen_model_card_frontmatter_graphs",
+        "model_card::tests::ignored_cycles_remain_graph_edges",
+        "phi::tests::generated_phi_factors_obey_combined_allocation_and_output_budgets",
+        "python_unicode::tests::exhaustive_original_unicode_flags_and_decimal_values",
+        "python_unicode::tests::original_full_case_expansions_for_metadata_domain",
+        "rope::tests::dimension_and_length_arithmetic_is_checked_without_allocation",
+        "rope::tests::native::original_large_index_arange_and_power_windows_are_exact",
+        "rope::tests::native::original_random_extreme_and_nan_generator_stages_are_exact",
+        "rope::tests::native::original_structured_torch_generator_and_all_seven_stages_are_exact",
+        "rope::tests::native::short_long_and_partial_component_outputs_are_atomic_errors",
+        "rope::tests::parameter_errors_are_transactional",
+        "rope::tests::unavailable_profile_is_an_explicit_atomic_error",
+        "sentencepiece::tests::original_sentencepiece_model_acceptance_and_pieces",
+        "sentencepiece::tests::wire_resource_limits_reject_before_growth",
+        "special::tests::original_special_vocab_ordered_header_bytes",
+        "tensors::bert_alias_reference::frozen_bert_alias_lookup",
+        "tensors::bloom_alias_reference::frozen_bloom_alias_lookup",
+        "tensors::falcon_alias_reference::frozen_falcon_alias_lookup",
+        "tensors::family_filter_reference::native_bloom_related_family_filters",
+        "tensors::gemma_alias_reference::frozen_gemma_alias_lookup",
+        "tensors::mamba_alias_reference::frozen_mamba_alias_lookup",
+        "tensors::mpt_alias_reference::frozen_mpt_alias_lookup",
+        "tensors::phi2_alias_reference::frozen_phi2_alias_lookup",
+        "tensors::starcoder_alias_reference::frozen_starcoder_alias_lookup"
+      ],
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/llama_convert-1f74530fa6d7e6f2",
+        "bytes": 56394136,
+        "sha256": "620ef2d5fc997e7710a75d8513d24c721efda2e698031eebcfbf03121a97bdb8"
+      }
+    },
+    {
+      "name": "release-all-list-mamba_conversion",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/mamba_conversion-ee8175f00967d117",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59788365824
+      },
+      "seconds": 0.017,
+      "memory_after": {
+        "available_guest": 59788210176
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-all-list-mamba_conversion/stdout.log",
+        "bytes": 246,
+        "sha256": "3a3b7a8a6026ecf9061c23254c3d3496171b333061f641bd1b801c23c7b870d7"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-all-list-mamba_conversion/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "release-ignored-list-mamba_conversion",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/mamba_conversion-ee8175f00967d117",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59788210176
+      },
+      "seconds": 0.018,
+      "memory_after": {
+        "available_guest": 59793199104
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-ignored-list-mamba_conversion/stdout.log",
+        "bytes": 22,
+        "sha256": "414c144fa67f1df75f7b14a69af5641637772e81c4c3fa0a171e3228adbb922e"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-ignored-list-mamba_conversion/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "release-list-mamba_conversion",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/mamba_conversion-ee8175f00967d117",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59792953344
+      },
+      "seconds": 0.017,
+      "memory_after": {
+        "available_guest": 59792695296
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-list-mamba_conversion/stdout.log",
+        "bytes": 246,
+        "sha256": "3a3b7a8a6026ecf9061c23254c3d3496171b333061f641bd1b801c23c7b870d7"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-list-mamba_conversion/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "release-test-mamba_conversion",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/mamba_conversion-ee8175f00967d117",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59792695296
+      },
+      "seconds": 2.183,
+      "memory_after": {
+        "available_guest": 59792101376
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-test-mamba_conversion/stdout.log",
+        "bytes": 360,
+        "sha256": "ac39b21f50f29eb500acb19568356f83ebf0c3cbcf80c7256754b4f6e200442c"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-test-mamba_conversion/stderr.log",
+        "bytes": 424,
+        "sha256": "7711e57daf012b8c58d68baf45bbd2f4d1ee6fae3bdedeef82d7c0a203dc5636"
+      },
+      "test_counts": {
+        "passed": 4,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "frozen_mamba_native_rust_complete_files",
+        "frozen_mamba_recovery_tying_and_rank_boundaries",
+        "mamba_prepared_f32_missing_transform_precedes_output",
+        "mamba_tied_comparison_streams_with_bounded_working_memory"
+      ],
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/mamba_conversion-ee8175f00967d117",
+        "bytes": 6017112,
+        "sha256": "0fe7e4256b3d5da361f9735792192ce0c5c41cb138b28c24fecba69650c15e44"
+      }
+    },
+    {
+      "name": "release-all-list-pipeline",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/pipeline-eb1ff839ef624df8",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59792236544
+      },
+      "seconds": 0.017,
+      "memory_after": {
+        "available_guest": 59791208448
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-all-list-pipeline/stdout.log",
+        "bytes": 233,
+        "sha256": "c5226827b03d19f7e6bade93fc7db06e75184627a9f398bf6373ced44262e7fe"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-all-list-pipeline/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "release-ignored-list-pipeline",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/pipeline-eb1ff839ef624df8",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59791208448
+      },
+      "seconds": 0.017,
+      "memory_after": {
+        "available_guest": 59790950400
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-ignored-list-pipeline/stdout.log",
+        "bytes": 22,
+        "sha256": "414c144fa67f1df75f7b14a69af5641637772e81c4c3fa0a171e3228adbb922e"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-ignored-list-pipeline/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "release-list-pipeline",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/pipeline-eb1ff839ef624df8",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59790950400
+      },
+      "seconds": 0.018,
+      "memory_after": {
+        "available_guest": 59790950400
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-list-pipeline/stdout.log",
+        "bytes": 233,
+        "sha256": "c5226827b03d19f7e6bade93fc7db06e75184627a9f398bf6373ced44262e7fe"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-list-pipeline/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "release-test-pipeline",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/pipeline-eb1ff839ef624df8",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59796742144
+      },
+      "seconds": 0.58,
+      "memory_after": {
+        "available_guest": 59792236544
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-test-pipeline/stdout.log",
+        "bytes": 341,
+        "sha256": "6e6b24ae7b52456ec157180bd423dd0465f9ace9416fa56333d58c23c09690fd"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-test-pipeline/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "test_counts": {
+        "passed": 3,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "atomic_publication_preserves_destination_and_source_on_failure",
+        "command_line_converts_exact_bytes_and_dry_run_does_not_publish",
+        "complete_files_match_original_converter_for_native_source_profile"
+      ],
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/pipeline-eb1ff839ef624df8",
+        "bytes": 6013344,
+        "sha256": "3b4855204e0db2b09d3560f9eb0f423d646ccc5d09799044a90fc94ff88e6206"
+      }
+    },
+    {
+      "name": "release-all-list-bert_conversion",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/bert_conversion-f4fcf8fbe8dff945",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59790184448
+      },
+      "seconds": 0.017,
+      "memory_after": {
+        "available_guest": 59789668352
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-all-list-bert_conversion/stdout.log",
+        "bytes": 94,
+        "sha256": "2a8641da54dd46008c97b38311e41b3e62d4ae42798e6529d55f470ed4f7e3fe"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-all-list-bert_conversion/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "release-ignored-list-bert_conversion",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/bert_conversion-f4fcf8fbe8dff945",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59789668352
+      },
+      "seconds": 0.018,
+      "memory_after": {
+        "available_guest": 59789668352
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-ignored-list-bert_conversion/stdout.log",
+        "bytes": 22,
+        "sha256": "414c144fa67f1df75f7b14a69af5641637772e81c4c3fa0a171e3228adbb922e"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-ignored-list-bert_conversion/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "release-list-bert_conversion",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/bert_conversion-f4fcf8fbe8dff945",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59789668352
+      },
+      "seconds": 0.018,
+      "memory_after": {
+        "available_guest": 59789668352
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-list-bert_conversion/stdout.log",
+        "bytes": 94,
+        "sha256": "2a8641da54dd46008c97b38311e41b3e62d4ae42798e6529d55f470ed4f7e3fe"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-list-bert_conversion/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "release-test-bert_conversion",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/bert_conversion-f4fcf8fbe8dff945",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59789668352
+      },
+      "seconds": 4.339,
+      "memory_after": {
+        "available_guest": 59794583552
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-test-bert_conversion/stdout.log",
+        "bytes": 15671,
+        "sha256": "7c5e0f4db5201d1eeb330172649fa6ea541faaf7b53dd1621fab2fe5ee2c88ad"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-test-bert_conversion/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "test_counts": {
+        "passed": 2,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "frozen_bert_complete_files",
+        "frozen_bert_vocab_text_fallback"
+      ],
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/bert_conversion-f4fcf8fbe8dff945",
+        "bytes": 5933848,
+        "sha256": "30f4951c579c3c6c362bcc96df8be9d88e716b60467d65130c963c63e6f70838"
+      }
+    },
+    {
+      "name": "release-all-list-mpt_conversion",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/mpt_conversion-af1fe6e315085ddb",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59794153472
+      },
+      "seconds": 0.017,
+      "memory_after": {
+        "available_guest": 59794153472
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-all-list-mpt_conversion/stdout.log",
+        "bytes": 110,
+        "sha256": "1a68f7f744e9d5128fec4f46413e1159e2f17de3426ce9353667a6609dfba00e"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-all-list-mpt_conversion/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "release-ignored-list-mpt_conversion",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/mpt_conversion-af1fe6e315085ddb",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59794153472
+      },
+      "seconds": 0.017,
+      "memory_after": {
+        "available_guest": 59794153472
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-ignored-list-mpt_conversion/stdout.log",
+        "bytes": 22,
+        "sha256": "414c144fa67f1df75f7b14a69af5641637772e81c4c3fa0a171e3228adbb922e"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-ignored-list-mpt_conversion/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "release-list-mpt_conversion",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/mpt_conversion-af1fe6e315085ddb",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59794153472
+      },
+      "seconds": 0.018,
+      "memory_after": {
+        "available_guest": 59794153472
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-list-mpt_conversion/stdout.log",
+        "bytes": 110,
+        "sha256": "1a68f7f744e9d5128fec4f46413e1159e2f17de3426ce9353667a6609dfba00e"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-list-mpt_conversion/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "release-test-mpt_conversion",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/mpt_conversion-af1fe6e315085ddb",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59794153472
+      },
+      "seconds": 7.397,
+      "memory_after": {
+        "available_guest": 59786584064
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-test-mpt_conversion/stdout.log",
+        "bytes": 10709,
+        "sha256": "8b0a3096e7b49ccc92d70aa1fc4bdb9ecf1e7643c9b6ca7bf254b8a556ed5382"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-test-mpt_conversion/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "test_counts": {
+        "passed": 2,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "frozen_mpt_complete_files",
+        "mpt_tokenizer_fallback_preserves_declared_limits"
+      ],
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/mpt_conversion-af1fe6e315085ddb",
+        "bytes": 5939424,
+        "sha256": "bfac159af2b1c2a1947c2b8540a89408a2a85f69ffe03c175f5f971e9791c7f2"
+      }
+    },
+    {
+      "name": "release-all-list-llama_gguf",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/llama_gguf-0b02396c02f2ce0d",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59786584064
+      },
+      "seconds": 0.022,
+      "memory_after": {
+        "available_guest": 59786584064
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-all-list-llama_gguf/stdout.log",
+        "bytes": 1544,
+        "sha256": "ff2108a4fefbd9fd9e2c038e45aa746132995b7509057667af5c6a9c33acad2c"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-all-list-llama_gguf/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "release-ignored-list-llama_gguf",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/llama_gguf-0b02396c02f2ce0d",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59786584064
+      },
+      "seconds": 0.015,
+      "memory_after": {
+        "available_guest": 59786584064
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-ignored-list-llama_gguf/stdout.log",
+        "bytes": 22,
+        "sha256": "414c144fa67f1df75f7b14a69af5641637772e81c4c3fa0a171e3228adbb922e"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-ignored-list-llama_gguf/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "release-list-llama_gguf",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/llama_gguf-0b02396c02f2ce0d",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59786584064
+      },
+      "seconds": 0.021,
+      "memory_after": {
+        "available_guest": 59786584064
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-list-llama_gguf/stdout.log",
+        "bytes": 1544,
+        "sha256": "ff2108a4fefbd9fd9e2c038e45aa746132995b7509057667af5c6a9c33acad2c"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-list-llama_gguf/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "release-test-llama_gguf",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/llama_gguf-0b02396c02f2ce0d",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59786584064
+      },
+      "seconds": 0.046,
+      "memory_after": {
+        "available_guest": 59792621568
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-test-llama_gguf/stdout.log",
+        "bytes": 1761,
+        "sha256": "c6a05ac68f5359bf70db3814da0b2a81da98f5a82bcd3d3c958c73f52d2c3a32"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-test-llama_gguf/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "test_counts": {
+        "passed": 21,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 0
+      },
+      "test_names": [
+        "context::tests::failed_replacement_and_copy_preserve_the_destination",
+        "context::tests::malformed_array_and_reserved_alignment_are_checked",
+        "context::tests::native_view_storage_has_no_padding_and_fixed_alignment",
+        "model_metadata::tests::explicit_byte_string_keeps_string_wire_type_and_exact_payload",
+        "model_metadata::tests::model_prefixes_keep_raw_bytes_first_alias_and_array_elements",
+        "model_metadata::tests::storage_overflow_and_alias_array_copies_are_charged",
+        "tests::arrays_preflight_the_remaining_header_budget_before_reservation",
+        "tests::big_endian_metadata_and_scalar_payload",
+        "tests::buffered_headers_preserve_short_reads_io_errors_and_payload_seeks",
+        "tests::every_truncated_header_and_payload_is_rejected",
+        "tests::header_read_ahead_never_exceeds_the_remaining_byte_budget",
+        "tests::large_metadata_uses_bounded_batched_reads_and_preserves_reader_position",
+        "tests::metadata_budget_and_counts_are_enforced",
+        "tests::overlap_is_rejected",
+        "tests::roundtrip_preserves_types_and_payload",
+        "tests::tensor_counts_preflight_the_remaining_header_and_file_before_reservation",
+        "tests::writer_rejects_invalid_arrays",
+        "writer::tests::all_header_validation_precedes_output_and_enforces_padding_budget",
+        "writer::tests::impossible_header_budget_rejects_before_tensor_layout_reservations",
+        "writer::tests::ordered_streaming_header_preserves_order_nan_bits_and_custom_alignment",
+        "writer::tests::source_conversion_rank_does_not_widen_native_admission"
+      ],
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/llama_gguf-0b02396c02f2ce0d",
+        "bytes": 1417000,
+        "sha256": "209269c094f8a6f845926a327c45c24dc951923f39424d12612cc14826150954"
+      }
+    },
+    {
+      "name": "release-all-list-llama_conformance",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/llama_conformance-0f00a41111d0a118",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59792621568
+      },
+      "seconds": 0.021,
+      "memory_after": {
+        "available_guest": 59792621568
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-all-list-llama_conformance/stdout.log",
+        "bytes": 1637,
+        "sha256": "d6d2ea478476c4d8c676919180f0386f98089fcb56d36d49bf57710f02e68598"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-all-list-llama_conformance/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "release-ignored-list-llama_conformance",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/llama_conformance-0f00a41111d0a118",
+        "package::tests::builtin_tokenizer_data_is_byte_bound_without_directory_admission",
+        "--exact",
+        "--ignored",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59792367616
+      },
+      "seconds": 0.018,
+      "memory_after": {
+        "available_guest": 59792367616
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-ignored-list-llama_conformance/stdout.log",
+        "bytes": 22,
+        "sha256": "414c144fa67f1df75f7b14a69af5641637772e81c4c3fa0a171e3228adbb922e"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-ignored-list-llama_conformance/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "release-list-llama_conformance",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/llama_conformance-0f00a41111d0a118",
+        "package::tests::builtin_tokenizer_data_is_byte_bound_without_directory_admission",
+        "--exact",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59792367616
+      },
+      "seconds": 0.018,
+      "memory_after": {
+        "available_guest": 59792367616
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-list-llama_conformance/stdout.log",
+        "bytes": 109,
+        "sha256": "b27a837bc22d76f2dc1821f65871d97ee7609d5c736bd2ab6ad19e46fe5e0b6d"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-list-llama_conformance/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "release-test-llama_conformance",
+      "argv": [
+        "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/llama_conformance-0f00a41111d0a118",
+        "package::tests::builtin_tokenizer_data_is_byte_bound_without_directory_admission",
+        "--exact",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59792367616
+      },
+      "seconds": 0.046,
+      "memory_after": {
+        "available_guest": 59790753792
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-test-llama_conformance/stdout.log",
+        "bytes": 206,
+        "sha256": "866a7752693610e59c0016aaef1ff558268eea6b9d06d9cbefdfd25694c1526d"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/release-test-llama_conformance/stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "test_counts": {
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0,
+        "measured": 0,
+        "filtered": 22
+      },
+      "test_names": [
+        "package::tests::builtin_tokenizer_data_is_byte_bound_without_directory_admission"
+      ],
+      "test_binary": {
+        "path": "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/llama_conformance-0f00a41111d0a118",
+        "bytes": 1395672,
+        "sha256": "6fef392916d79df199aa3dab549baa05ab51f574c2e9e4fa1b5f6dfec74fc342"
+      }
+    },
+    {
+      "name": "focused-clippy",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "clippy",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-convert",
+        "-p",
+        "llama-gguf",
+        "-p",
+        "llama-conformance",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "cleanup_owner": "shared GNU private-group supervisor",
+      "status": "passed",
+      "memory_before": {
+        "available_guest": 59790561280
+      },
+      "seconds": 16.921,
+      "memory_after": {
+        "available_guest": 59788464128
+      },
+      "stdout": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/focused-clippy/stdout.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stderr": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/mamba-recovery-20261115/qualification-v4-lint1/gnu/stages/focused-clippy/stderr.log",
+        "bytes": 1778,
+        "sha256": "c187466b1ee144ec17d9af850b3d95fab8d8b4381eab10d281458614730ca2c2"
+      }
+    }
+  ],
+  "test_binaries": {
+    "debug/llama_convert": {
+      "path": "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/llama_convert-7ae18e552bbb20a3",
+      "bytes": 89937400,
+      "sha256": "21a57fcefcf04a4a29906c9dd756b50f5ba2bbecadfab07fa8119e96b604bdf8",
+      "cargo_artifact": {
+        "reason": "compiler-artifact",
+        "package_id": "path+file:///mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert#llama-convert@0.1.0",
+        "manifest_path": "/mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert/Cargo.toml",
+        "target": {
+          "kind": [
+            "lib"
+          ],
+          "crate_types": [
+            "lib"
+          ],
+          "name": "llama_convert",
+          "src_path": "/mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert/src/lib.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": true,
+          "test": true
+        },
+        "profile": {
+          "opt_level": "0",
+          "debuginfo": 2,
+          "debug_assertions": true,
+          "overflow_checks": true,
+          "test": true
+        },
+        "features": [],
+        "filenames": [
+          "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/llama_convert-7ae18e552bbb20a3"
+        ],
+        "executable": "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/llama_convert-7ae18e552bbb20a3",
+        "fresh": false
+      },
+      "source": "crates/convert/src/lib.rs",
+      "source_identity": {
+        "bytes": 6475,
+        "sha256": "49f009f61624e716c19a596948ed59e2aa6b2c6a970fa4bdcad5d20c32122ed5"
+      },
+      "build_stage": "debug-build-llama-convert"
+    },
+    "debug/mamba_conversion": {
+      "path": "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/mamba_conversion-b2e8be6a5db8ddad",
+      "bytes": 37502544,
+      "sha256": "3834de6b334a1bb7f96f953e396dedf561d5a6ad72872f6dac7036c029a66c74",
+      "cargo_artifact": {
+        "reason": "compiler-artifact",
+        "package_id": "path+file:///mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert#llama-convert@0.1.0",
+        "manifest_path": "/mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert/Cargo.toml",
+        "target": {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "mamba_conversion",
+          "src_path": "/mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert/tests/mamba_conversion.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        "profile": {
+          "opt_level": "0",
+          "debuginfo": 2,
+          "debug_assertions": true,
+          "overflow_checks": true,
+          "test": true
+        },
+        "features": [],
+        "filenames": [
+          "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/mamba_conversion-b2e8be6a5db8ddad"
+        ],
+        "executable": "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/mamba_conversion-b2e8be6a5db8ddad",
+        "fresh": false
+      },
+      "source": "crates/convert/tests/mamba_conversion.rs",
+      "source_identity": {
+        "bytes": 11553,
+        "sha256": "d60f24083f3c31a365b56d78818728faad047811c743d2610615f8fcb834d050"
+      },
+      "build_stage": "debug-build-llama-convert"
+    },
+    "debug/pipeline": {
+      "path": "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/pipeline-56c97fa8119d29c4",
+      "bytes": 37497336,
+      "sha256": "470bfa933423a057895ce092c97a92f901e313380835c04244216bfc0291e9df",
+      "cargo_artifact": {
+        "reason": "compiler-artifact",
+        "package_id": "path+file:///mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert#llama-convert@0.1.0",
+        "manifest_path": "/mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert/Cargo.toml",
+        "target": {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "pipeline",
+          "src_path": "/mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert/tests/pipeline.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        "profile": {
+          "opt_level": "0",
+          "debuginfo": 2,
+          "debug_assertions": true,
+          "overflow_checks": true,
+          "test": true
+        },
+        "features": [],
+        "filenames": [
+          "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/pipeline-56c97fa8119d29c4"
+        ],
+        "executable": "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/pipeline-56c97fa8119d29c4",
+        "fresh": false
+      },
+      "source": "crates/convert/tests/pipeline.rs",
+      "source_identity": {
+        "bytes": 9278,
+        "sha256": "1a4be35dd2bdb2e68389a775475a0cc88fd963c96dfdded5785b901df59a69ce"
+      },
+      "build_stage": "debug-build-llama-convert"
+    },
+    "debug/bert_conversion": {
+      "path": "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/bert_conversion-1c93cb88d311fcc0",
+      "bytes": 37140864,
+      "sha256": "d2f2f818ceed74629eb28a2a87271078e8e28bac29485f15bc5bade56b7041dc",
+      "cargo_artifact": {
+        "reason": "compiler-artifact",
+        "package_id": "path+file:///mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert#llama-convert@0.1.0",
+        "manifest_path": "/mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert/Cargo.toml",
+        "target": {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "bert_conversion",
+          "src_path": "/mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert/tests/bert_conversion.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        "profile": {
+          "opt_level": "0",
+          "debuginfo": 2,
+          "debug_assertions": true,
+          "overflow_checks": true,
+          "test": true
+        },
+        "features": [],
+        "filenames": [
+          "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/bert_conversion-1c93cb88d311fcc0"
+        ],
+        "executable": "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/bert_conversion-1c93cb88d311fcc0",
+        "fresh": false
+      },
+      "source": "crates/convert/tests/bert_conversion.rs",
+      "source_identity": {
+        "bytes": 4722,
+        "sha256": "9619758cceb261628b407d9ec50f643ae85b750e025e01dfd4e98e5b736c6204"
+      },
+      "build_stage": "debug-build-llama-convert"
+    },
+    "debug/mpt_conversion": {
+      "path": "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/mpt_conversion-43a998570ed9acb6",
+      "bytes": 37151472,
+      "sha256": "8ed5f66aba5d3a3ebdc0047cc1df49c60ecf9d827331747ce6f505771ff58194",
+      "cargo_artifact": {
+        "reason": "compiler-artifact",
+        "package_id": "path+file:///mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert#llama-convert@0.1.0",
+        "manifest_path": "/mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert/Cargo.toml",
+        "target": {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "mpt_conversion",
+          "src_path": "/mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert/tests/mpt_conversion.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        "profile": {
+          "opt_level": "0",
+          "debuginfo": 2,
+          "debug_assertions": true,
+          "overflow_checks": true,
+          "test": true
+        },
+        "features": [],
+        "filenames": [
+          "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/mpt_conversion-43a998570ed9acb6"
+        ],
+        "executable": "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/mpt_conversion-43a998570ed9acb6",
+        "fresh": false
+      },
+      "source": "crates/convert/tests/mpt_conversion.rs",
+      "source_identity": {
+        "bytes": 6096,
+        "sha256": "e70a4144a63e74aec5594e0f2da2bdbffc3cfaf369ba5512967e49c79bfa0ce9"
+      },
+      "build_stage": "debug-build-llama-convert"
+    },
+    "debug/llama_gguf": {
+      "path": "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/llama_gguf-4cf4d797ca3b9c28",
+      "bytes": 13523488,
+      "sha256": "7a94e33041f4beac3568de0a0f282292f53e7eee0bff21921564b99c843970af",
+      "cargo_artifact": {
+        "reason": "compiler-artifact",
+        "package_id": "path+file:///mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/gguf#llama-gguf@0.1.0",
+        "manifest_path": "/mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/gguf/Cargo.toml",
+        "target": {
+          "kind": [
+            "lib"
+          ],
+          "crate_types": [
+            "lib"
+          ],
+          "name": "llama_gguf",
+          "src_path": "/mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/gguf/src/lib.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": true,
+          "test": true
+        },
+        "profile": {
+          "opt_level": "0",
+          "debuginfo": 2,
+          "debug_assertions": true,
+          "overflow_checks": true,
+          "test": true
+        },
+        "features": [],
+        "filenames": [
+          "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/llama_gguf-4cf4d797ca3b9c28"
+        ],
+        "executable": "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/llama_gguf-4cf4d797ca3b9c28",
+        "fresh": false
+      },
+      "source": "crates/gguf/src/lib.rs",
+      "source_identity": {
+        "bytes": 30191,
+        "sha256": "d4d16412acd843f7d2269d22e643c0ff1b527001979a0fde17ade4e4ba575d74"
+      },
+      "build_stage": "debug-build-llama-gguf"
+    },
+    "debug/llama_conformance": {
+      "path": "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/llama_conformance-d2a2616222be5a47",
+      "bytes": 12287488,
+      "sha256": "6eb95083cbc156e2eb067b269c94d5a71b54f11c7afa29451a9638d7de931029",
+      "cargo_artifact": {
+        "reason": "compiler-artifact",
+        "package_id": "path+file:///mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/llama-conformance#0.1.0",
+        "manifest_path": "/mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/llama-conformance/Cargo.toml",
+        "target": {
+          "kind": [
+            "lib"
+          ],
+          "crate_types": [
+            "lib"
+          ],
+          "name": "llama_conformance",
+          "src_path": "/mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/llama-conformance/src/lib.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": true,
+          "test": true
+        },
+        "profile": {
+          "opt_level": "0",
+          "debuginfo": 2,
+          "debug_assertions": true,
+          "overflow_checks": true,
+          "test": true
+        },
+        "features": [],
+        "filenames": [
+          "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/llama_conformance-d2a2616222be5a47"
+        ],
+        "executable": "/home/tdamre/rust-llama-mamba-recovery-target/debug/deps/llama_conformance-d2a2616222be5a47",
+        "fresh": false
+      },
+      "source": "crates/llama-conformance/src/lib.rs",
+      "source_identity": {
+        "bytes": 389,
+        "sha256": "5dd749eeea0b78341a190611489be9da1b179805649917472e2c0f54758304fe"
+      },
+      "build_stage": "debug-build-llama-conformance"
+    },
+    "release/llama_convert": {
+      "path": "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/llama_convert-1f74530fa6d7e6f2",
+      "bytes": 56394136,
+      "sha256": "620ef2d5fc997e7710a75d8513d24c721efda2e698031eebcfbf03121a97bdb8",
+      "cargo_artifact": {
+        "reason": "compiler-artifact",
+        "package_id": "path+file:///mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert#llama-convert@0.1.0",
+        "manifest_path": "/mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert/Cargo.toml",
+        "target": {
+          "kind": [
+            "lib"
+          ],
+          "crate_types": [
+            "lib"
+          ],
+          "name": "llama_convert",
+          "src_path": "/mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert/src/lib.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": true,
+          "test": true
+        },
+        "profile": {
+          "opt_level": "3",
+          "debuginfo": 0,
+          "debug_assertions": false,
+          "overflow_checks": false,
+          "test": true
+        },
+        "features": [],
+        "filenames": [
+          "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/llama_convert-1f74530fa6d7e6f2"
+        ],
+        "executable": "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/llama_convert-1f74530fa6d7e6f2",
+        "fresh": false
+      },
+      "source": "crates/convert/src/lib.rs",
+      "source_identity": {
+        "bytes": 6475,
+        "sha256": "49f009f61624e716c19a596948ed59e2aa6b2c6a970fa4bdcad5d20c32122ed5"
+      },
+      "build_stage": "release-build-llama-convert"
+    },
+    "release/mamba_conversion": {
+      "path": "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/mamba_conversion-ee8175f00967d117",
+      "bytes": 6017112,
+      "sha256": "0fe7e4256b3d5da361f9735792192ce0c5c41cb138b28c24fecba69650c15e44",
+      "cargo_artifact": {
+        "reason": "compiler-artifact",
+        "package_id": "path+file:///mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert#llama-convert@0.1.0",
+        "manifest_path": "/mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert/Cargo.toml",
+        "target": {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "mamba_conversion",
+          "src_path": "/mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert/tests/mamba_conversion.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        "profile": {
+          "opt_level": "3",
+          "debuginfo": 0,
+          "debug_assertions": false,
+          "overflow_checks": false,
+          "test": true
+        },
+        "features": [],
+        "filenames": [
+          "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/mamba_conversion-ee8175f00967d117"
+        ],
+        "executable": "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/mamba_conversion-ee8175f00967d117",
+        "fresh": false
+      },
+      "source": "crates/convert/tests/mamba_conversion.rs",
+      "source_identity": {
+        "bytes": 11553,
+        "sha256": "d60f24083f3c31a365b56d78818728faad047811c743d2610615f8fcb834d050"
+      },
+      "build_stage": "release-build-llama-convert"
+    },
+    "release/pipeline": {
+      "path": "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/pipeline-eb1ff839ef624df8",
+      "bytes": 6013344,
+      "sha256": "3b4855204e0db2b09d3560f9eb0f423d646ccc5d09799044a90fc94ff88e6206",
+      "cargo_artifact": {
+        "reason": "compiler-artifact",
+        "package_id": "path+file:///mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert#llama-convert@0.1.0",
+        "manifest_path": "/mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert/Cargo.toml",
+        "target": {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "pipeline",
+          "src_path": "/mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert/tests/pipeline.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        "profile": {
+          "opt_level": "3",
+          "debuginfo": 0,
+          "debug_assertions": false,
+          "overflow_checks": false,
+          "test": true
+        },
+        "features": [],
+        "filenames": [
+          "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/pipeline-eb1ff839ef624df8"
+        ],
+        "executable": "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/pipeline-eb1ff839ef624df8",
+        "fresh": false
+      },
+      "source": "crates/convert/tests/pipeline.rs",
+      "source_identity": {
+        "bytes": 9278,
+        "sha256": "1a4be35dd2bdb2e68389a775475a0cc88fd963c96dfdded5785b901df59a69ce"
+      },
+      "build_stage": "release-build-llama-convert"
+    },
+    "release/bert_conversion": {
+      "path": "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/bert_conversion-f4fcf8fbe8dff945",
+      "bytes": 5933848,
+      "sha256": "30f4951c579c3c6c362bcc96df8be9d88e716b60467d65130c963c63e6f70838",
+      "cargo_artifact": {
+        "reason": "compiler-artifact",
+        "package_id": "path+file:///mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert#llama-convert@0.1.0",
+        "manifest_path": "/mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert/Cargo.toml",
+        "target": {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "bert_conversion",
+          "src_path": "/mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert/tests/bert_conversion.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        "profile": {
+          "opt_level": "3",
+          "debuginfo": 0,
+          "debug_assertions": false,
+          "overflow_checks": false,
+          "test": true
+        },
+        "features": [],
+        "filenames": [
+          "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/bert_conversion-f4fcf8fbe8dff945"
+        ],
+        "executable": "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/bert_conversion-f4fcf8fbe8dff945",
+        "fresh": false
+      },
+      "source": "crates/convert/tests/bert_conversion.rs",
+      "source_identity": {
+        "bytes": 4722,
+        "sha256": "9619758cceb261628b407d9ec50f643ae85b750e025e01dfd4e98e5b736c6204"
+      },
+      "build_stage": "release-build-llama-convert"
+    },
+    "release/mpt_conversion": {
+      "path": "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/mpt_conversion-af1fe6e315085ddb",
+      "bytes": 5939424,
+      "sha256": "bfac159af2b1c2a1947c2b8540a89408a2a85f69ffe03c175f5f971e9791c7f2",
+      "cargo_artifact": {
+        "reason": "compiler-artifact",
+        "package_id": "path+file:///mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert#llama-convert@0.1.0",
+        "manifest_path": "/mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert/Cargo.toml",
+        "target": {
+          "kind": [
+            "test"
+          ],
+          "crate_types": [
+            "bin"
+          ],
+          "name": "mpt_conversion",
+          "src_path": "/mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert/tests/mpt_conversion.rs",
+          "edition": "2024",
+          "doc": false,
+          "doctest": false,
+          "test": true
+        },
+        "profile": {
+          "opt_level": "3",
+          "debuginfo": 0,
+          "debug_assertions": false,
+          "overflow_checks": false,
+          "test": true
+        },
+        "features": [],
+        "filenames": [
+          "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/mpt_conversion-af1fe6e315085ddb"
+        ],
+        "executable": "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/mpt_conversion-af1fe6e315085ddb",
+        "fresh": false
+      },
+      "source": "crates/convert/tests/mpt_conversion.rs",
+      "source_identity": {
+        "bytes": 6096,
+        "sha256": "e70a4144a63e74aec5594e0f2da2bdbffc3cfaf369ba5512967e49c79bfa0ce9"
+      },
+      "build_stage": "release-build-llama-convert"
+    },
+    "release/llama_gguf": {
+      "path": "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/llama_gguf-0b02396c02f2ce0d",
+      "bytes": 1417000,
+      "sha256": "209269c094f8a6f845926a327c45c24dc951923f39424d12612cc14826150954",
+      "cargo_artifact": {
+        "reason": "compiler-artifact",
+        "package_id": "path+file:///mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/gguf#llama-gguf@0.1.0",
+        "manifest_path": "/mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/gguf/Cargo.toml",
+        "target": {
+          "kind": [
+            "lib"
+          ],
+          "crate_types": [
+            "lib"
+          ],
+          "name": "llama_gguf",
+          "src_path": "/mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/gguf/src/lib.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": true,
+          "test": true
+        },
+        "profile": {
+          "opt_level": "3",
+          "debuginfo": 0,
+          "debug_assertions": false,
+          "overflow_checks": false,
+          "test": true
+        },
+        "features": [],
+        "filenames": [
+          "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/llama_gguf-0b02396c02f2ce0d"
+        ],
+        "executable": "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/llama_gguf-0b02396c02f2ce0d",
+        "fresh": false
+      },
+      "source": "crates/gguf/src/lib.rs",
+      "source_identity": {
+        "bytes": 30191,
+        "sha256": "d4d16412acd843f7d2269d22e643c0ff1b527001979a0fde17ade4e4ba575d74"
+      },
+      "build_stage": "release-build-llama-gguf"
+    },
+    "release/llama_conformance": {
+      "path": "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/llama_conformance-0f00a41111d0a118",
+      "bytes": 1395672,
+      "sha256": "6fef392916d79df199aa3dab549baa05ab51f574c2e9e4fa1b5f6dfec74fc342",
+      "cargo_artifact": {
+        "reason": "compiler-artifact",
+        "package_id": "path+file:///mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/llama-conformance#0.1.0",
+        "manifest_path": "/mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/llama-conformance/Cargo.toml",
+        "target": {
+          "kind": [
+            "lib"
+          ],
+          "crate_types": [
+            "lib"
+          ],
+          "name": "llama_conformance",
+          "src_path": "/mnt/c/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/llama-conformance/src/lib.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": true,
+          "test": true
+        },
+        "profile": {
+          "opt_level": "3",
+          "debuginfo": 0,
+          "debug_assertions": false,
+          "overflow_checks": false,
+          "test": true
+        },
+        "features": [],
+        "filenames": [
+          "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/llama_conformance-0f00a41111d0a118"
+        ],
+        "executable": "/home/tdamre/rust-llama-mamba-recovery-target/release/deps/llama_conformance-0f00a41111d0a118",
+        "fresh": false
+      },
+      "source": "crates/llama-conformance/src/lib.rs",
+      "source_identity": {
+        "bytes": 389,
+        "sha256": "5dd749eeea0b78341a190611489be9da1b179805649917472e2c0f54758304fe"
+      },
+      "build_stage": "release-build-llama-conformance"
+    }
+  },
+  "metrics": {
+    "debug": {
+      "f16": [
+        1080,
+        236579,
+        65536
+      ],
+      "baseline": [
+        120,
+        7,
+        113,
+        64,
+        39134791,
+        67
+      ],
+      "missing_f32": [
+        67
+      ],
+      "recovery": [
+        11,
+        1,
+        802304
+      ]
+    },
+    "release": {
+      "f16": [
+        1080,
+        236579,
+        65536
+      ],
+      "baseline": [
+        120,
+        7,
+        113,
+        64,
+        39134791,
+        67
+      ],
+      "missing_f32": [
+        67
+      ],
+      "recovery": [
+        11,
+        1,
+        802304
+      ]
+    }
+  },
+  "compiled_test_census": {
+    "debug/llama_convert": {
+      "all_names": [
+        "authorship::tests::original_authorship_precedence_and_raw_ordered_headers",
+        "dense_reference::native_dense_llama_converter_full_bytes",
+        "dense_reference::pretrained_smollm2_complete_conversions",
+        "gemma::tests::portable_norm_rejects_nan_before_mutation",
+        "hf_bert_reference::bert_wordpiece_limits_fail_before_unbounded_work",
+        "hf_bert_reference::native_bert_fast_class",
+        "hf_bert_reference::native_bert_unicode_scalars_and_contexts",
+        "hf_bert_reference::native_wordpiece_backend",
+        "hf_bloom_reference::native_bloom_fast_class_semantics",
+        "hf_bloom_reference::native_bloom_metadata_wire_contract",
+        "hf_bloom_reference::native_bloom_regex_scalar_and_pipeline_contract",
+        "hf_falcon_reference::native_falcon_punctuation_scalars_and_tokenizer_pipeline",
+        "hf_gpt_reference::native_gptneox_fast_class_semantics",
+        "hf_reference::exhaustive_hf_unicode_and_added_boundaries",
+        "hf_reference::native_bytelevel_digits_bpe_and_decoder",
+        "hf_reference::native_hf_ingestion_and_saved_token_flags",
+        "hf_reference::pretrained_smollm2_hf_vocabulary_and_probe",
+        "hf_reference::qwen::native_auto_tokenizer_class_resolution",
+        "hf_reference::qwen::native_fast_prefix_resolution",
+        "hf_reference::qwen::native_missing_sidecar_and_sequence_prefixes",
+        "hf_reference::qwen::native_nfc_added_token_flags_and_collisions",
+        "hf_reference::qwen::native_nfc_every_scalar_and_sequences",
+        "hf_reference::qwen::native_nfc_unicode9_conformance",
+        "hf_reference::qwen::native_qwen_fast_generic_flags",
+        "hf_reference::qwen::native_qwen_split_nfc_and_bpe",
+        "hf_reference::qwen::pretrained_qwen_tokenizer_reference",
+        "hf_reference::qwen::qwen_split_scope_and_normalization_budgets",
+        "hf_schema_reference::original_hf_schema_and_postprocessor_contracts",
+        "hf_schema_reference::original_transformers_class_postprocessors",
+        "mamba_math::reference::frozen_mamba_f16_all_encodings_and_lengths",
+        "mamba_math::reference::portable_mamba_nan_rejection_precedes_mutation",
+        "model_card::tests::bounded_aliases_merges_depth_and_scalar_inputs",
+        "model_card::tests::frozen_model_card_frontmatter_graphs",
+        "model_card::tests::ignored_cycles_remain_graph_edges",
+        "phi::tests::generated_phi_factors_obey_combined_allocation_and_output_budgets",
+        "python_unicode::tests::exhaustive_original_unicode_flags_and_decimal_values",
+        "python_unicode::tests::original_full_case_expansions_for_metadata_domain",
+        "rope::tests::dimension_and_length_arithmetic_is_checked_without_allocation",
+        "rope::tests::native::original_large_index_arange_and_power_windows_are_exact",
+        "rope::tests::native::original_random_extreme_and_nan_generator_stages_are_exact",
+        "rope::tests::native::original_structured_torch_generator_and_all_seven_stages_are_exact",
+        "rope::tests::native::short_long_and_partial_component_outputs_are_atomic_errors",
+        "rope::tests::parameter_errors_are_transactional",
+        "rope::tests::unavailable_profile_is_an_explicit_atomic_error",
+        "sentencepiece::tests::original_sentencepiece_model_acceptance_and_pieces",
+        "sentencepiece::tests::wire_resource_limits_reject_before_growth",
+        "special::tests::original_special_vocab_ordered_header_bytes",
+        "tensors::bert_alias_reference::frozen_bert_alias_lookup",
+        "tensors::bloom_alias_reference::frozen_bloom_alias_lookup",
+        "tensors::falcon_alias_reference::frozen_falcon_alias_lookup",
+        "tensors::family_filter_reference::native_bloom_related_family_filters",
+        "tensors::gemma_alias_reference::frozen_gemma_alias_lookup",
+        "tensors::mamba_alias_reference::frozen_mamba_alias_lookup",
+        "tensors::mpt_alias_reference::frozen_mpt_alias_lookup",
+        "tensors::phi2_alias_reference::frozen_phi2_alias_lookup",
+        "tensors::starcoder_alias_reference::frozen_starcoder_alias_lookup"
+      ],
+      "scoped_names": [
+        "authorship::tests::original_authorship_precedence_and_raw_ordered_headers",
+        "dense_reference::native_dense_llama_converter_full_bytes",
+        "dense_reference::pretrained_smollm2_complete_conversions",
+        "gemma::tests::portable_norm_rejects_nan_before_mutation",
+        "hf_bert_reference::bert_wordpiece_limits_fail_before_unbounded_work",
+        "hf_bert_reference::native_bert_fast_class",
+        "hf_bert_reference::native_bert_unicode_scalars_and_contexts",
+        "hf_bert_reference::native_wordpiece_backend",
+        "hf_bloom_reference::native_bloom_fast_class_semantics",
+        "hf_bloom_reference::native_bloom_metadata_wire_contract",
+        "hf_bloom_reference::native_bloom_regex_scalar_and_pipeline_contract",
+        "hf_falcon_reference::native_falcon_punctuation_scalars_and_tokenizer_pipeline",
+        "hf_gpt_reference::native_gptneox_fast_class_semantics",
+        "hf_reference::exhaustive_hf_unicode_and_added_boundaries",
+        "hf_reference::native_bytelevel_digits_bpe_and_decoder",
+        "hf_reference::native_hf_ingestion_and_saved_token_flags",
+        "hf_reference::pretrained_smollm2_hf_vocabulary_and_probe",
+        "hf_reference::qwen::native_auto_tokenizer_class_resolution",
+        "hf_reference::qwen::native_fast_prefix_resolution",
+        "hf_reference::qwen::native_missing_sidecar_and_sequence_prefixes",
+        "hf_reference::qwen::native_nfc_added_token_flags_and_collisions",
+        "hf_reference::qwen::native_nfc_every_scalar_and_sequences",
+        "hf_reference::qwen::native_nfc_unicode9_conformance",
+        "hf_reference::qwen::native_qwen_fast_generic_flags",
+        "hf_reference::qwen::native_qwen_split_nfc_and_bpe",
+        "hf_reference::qwen::pretrained_qwen_tokenizer_reference",
+        "hf_reference::qwen::qwen_split_scope_and_normalization_budgets",
+        "hf_schema_reference::original_hf_schema_and_postprocessor_contracts",
+        "hf_schema_reference::original_transformers_class_postprocessors",
+        "mamba_math::reference::frozen_mamba_f16_all_encodings_and_lengths",
+        "mamba_math::reference::portable_mamba_nan_rejection_precedes_mutation",
+        "model_card::tests::bounded_aliases_merges_depth_and_scalar_inputs",
+        "model_card::tests::frozen_model_card_frontmatter_graphs",
+        "model_card::tests::ignored_cycles_remain_graph_edges",
+        "phi::tests::generated_phi_factors_obey_combined_allocation_and_output_budgets",
+        "python_unicode::tests::exhaustive_original_unicode_flags_and_decimal_values",
+        "python_unicode::tests::original_full_case_expansions_for_metadata_domain",
+        "rope::tests::dimension_and_length_arithmetic_is_checked_without_allocation",
+        "rope::tests::native::original_large_index_arange_and_power_windows_are_exact",
+        "rope::tests::native::original_random_extreme_and_nan_generator_stages_are_exact",
+        "rope::tests::native::original_structured_torch_generator_and_all_seven_stages_are_exact",
+        "rope::tests::native::short_long_and_partial_component_outputs_are_atomic_errors",
+        "rope::tests::parameter_errors_are_transactional",
+        "rope::tests::unavailable_profile_is_an_explicit_atomic_error",
+        "sentencepiece::tests::original_sentencepiece_model_acceptance_and_pieces",
+        "sentencepiece::tests::wire_resource_limits_reject_before_growth",
+        "special::tests::original_special_vocab_ordered_header_bytes",
+        "tensors::bert_alias_reference::frozen_bert_alias_lookup",
+        "tensors::bloom_alias_reference::frozen_bloom_alias_lookup",
+        "tensors::falcon_alias_reference::frozen_falcon_alias_lookup",
+        "tensors::family_filter_reference::native_bloom_related_family_filters",
+        "tensors::gemma_alias_reference::frozen_gemma_alias_lookup",
+        "tensors::mamba_alias_reference::frozen_mamba_alias_lookup",
+        "tensors::mpt_alias_reference::frozen_mpt_alias_lookup",
+        "tensors::phi2_alias_reference::frozen_phi2_alias_lookup",
+        "tensors::starcoder_alias_reference::frozen_starcoder_alias_lookup"
+      ],
+      "ignored_prerequisite_names": [
+        "dense_reference::native_dense_llama_converter_full_bytes",
+        "dense_reference::pretrained_smollm2_complete_conversions",
+        "hf_reference::pretrained_smollm2_hf_vocabulary_and_probe",
+        "hf_reference::qwen::pretrained_qwen_tokenizer_reference"
+      ],
+      "active_names": [
+        "authorship::tests::original_authorship_precedence_and_raw_ordered_headers",
+        "gemma::tests::portable_norm_rejects_nan_before_mutation",
+        "hf_bert_reference::bert_wordpiece_limits_fail_before_unbounded_work",
+        "hf_bert_reference::native_bert_fast_class",
+        "hf_bert_reference::native_bert_unicode_scalars_and_contexts",
+        "hf_bert_reference::native_wordpiece_backend",
+        "hf_bloom_reference::native_bloom_fast_class_semantics",
+        "hf_bloom_reference::native_bloom_metadata_wire_contract",
+        "hf_bloom_reference::native_bloom_regex_scalar_and_pipeline_contract",
+        "hf_falcon_reference::native_falcon_punctuation_scalars_and_tokenizer_pipeline",
+        "hf_gpt_reference::native_gptneox_fast_class_semantics",
+        "hf_reference::exhaustive_hf_unicode_and_added_boundaries",
+        "hf_reference::native_bytelevel_digits_bpe_and_decoder",
+        "hf_reference::native_hf_ingestion_and_saved_token_flags",
+        "hf_reference::qwen::native_auto_tokenizer_class_resolution",
+        "hf_reference::qwen::native_fast_prefix_resolution",
+        "hf_reference::qwen::native_missing_sidecar_and_sequence_prefixes",
+        "hf_reference::qwen::native_nfc_added_token_flags_and_collisions",
+        "hf_reference::qwen::native_nfc_every_scalar_and_sequences",
+        "hf_reference::qwen::native_nfc_unicode9_conformance",
+        "hf_reference::qwen::native_qwen_fast_generic_flags",
+        "hf_reference::qwen::native_qwen_split_nfc_and_bpe",
+        "hf_reference::qwen::qwen_split_scope_and_normalization_budgets",
+        "hf_schema_reference::original_hf_schema_and_postprocessor_contracts",
+        "hf_schema_reference::original_transformers_class_postprocessors",
+        "mamba_math::reference::frozen_mamba_f16_all_encodings_and_lengths",
+        "mamba_math::reference::portable_mamba_nan_rejection_precedes_mutation",
+        "model_card::tests::bounded_aliases_merges_depth_and_scalar_inputs",
+        "model_card::tests::frozen_model_card_frontmatter_graphs",
+        "model_card::tests::ignored_cycles_remain_graph_edges",
+        "phi::tests::generated_phi_factors_obey_combined_allocation_and_output_budgets",
+        "python_unicode::tests::exhaustive_original_unicode_flags_and_decimal_values",
+        "python_unicode::tests::original_full_case_expansions_for_metadata_domain",
+        "rope::tests::dimension_and_length_arithmetic_is_checked_without_allocation",
+        "rope::tests::native::original_large_index_arange_and_power_windows_are_exact",
+        "rope::tests::native::original_random_extreme_and_nan_generator_stages_are_exact",
+        "rope::tests::native::original_structured_torch_generator_and_all_seven_stages_are_exact",
+        "rope::tests::native::short_long_and_partial_component_outputs_are_atomic_errors",
+        "rope::tests::parameter_errors_are_transactional",
+        "rope::tests::unavailable_profile_is_an_explicit_atomic_error",
+        "sentencepiece::tests::original_sentencepiece_model_acceptance_and_pieces",
+        "sentencepiece::tests::wire_resource_limits_reject_before_growth",
+        "special::tests::original_special_vocab_ordered_header_bytes",
+        "tensors::bert_alias_reference::frozen_bert_alias_lookup",
+        "tensors::bloom_alias_reference::frozen_bloom_alias_lookup",
+        "tensors::falcon_alias_reference::frozen_falcon_alias_lookup",
+        "tensors::family_filter_reference::native_bloom_related_family_filters",
+        "tensors::gemma_alias_reference::frozen_gemma_alias_lookup",
+        "tensors::mamba_alias_reference::frozen_mamba_alias_lookup",
+        "tensors::mpt_alias_reference::frozen_mpt_alias_lookup",
+        "tensors::phi2_alias_reference::frozen_phi2_alias_lookup",
+        "tensors::starcoder_alias_reference::frozen_starcoder_alias_lookup"
+      ],
+      "intentionally_filtered_names": [
+        "dense_reference::native_dense_llama_converter_full_bytes",
+        "dense_reference::pretrained_smollm2_complete_conversions",
+        "hf_reference::pretrained_smollm2_hf_vocabulary_and_probe",
+        "hf_reference::qwen::pretrained_qwen_tokenizer_reference"
+      ],
+      "expected_filtered": 4
+    },
+    "debug/mamba_conversion": {
+      "all_names": [
+        "frozen_mamba_native_rust_complete_files",
+        "frozen_mamba_recovery_tying_and_rank_boundaries",
+        "mamba_prepared_f32_missing_transform_precedes_output",
+        "mamba_tied_comparison_streams_with_bounded_working_memory"
+      ],
+      "scoped_names": [
+        "frozen_mamba_native_rust_complete_files",
+        "frozen_mamba_recovery_tying_and_rank_boundaries",
+        "mamba_prepared_f32_missing_transform_precedes_output",
+        "mamba_tied_comparison_streams_with_bounded_working_memory"
+      ],
+      "ignored_prerequisite_names": [],
+      "active_names": [
+        "frozen_mamba_native_rust_complete_files",
+        "frozen_mamba_recovery_tying_and_rank_boundaries",
+        "mamba_prepared_f32_missing_transform_precedes_output",
+        "mamba_tied_comparison_streams_with_bounded_working_memory"
+      ],
+      "intentionally_filtered_names": [],
+      "expected_filtered": 0
+    },
+    "debug/pipeline": {
+      "all_names": [
+        "atomic_publication_preserves_destination_and_source_on_failure",
+        "command_line_converts_exact_bytes_and_dry_run_does_not_publish",
+        "complete_files_match_original_converter_for_native_source_profile"
+      ],
+      "scoped_names": [
+        "atomic_publication_preserves_destination_and_source_on_failure",
+        "command_line_converts_exact_bytes_and_dry_run_does_not_publish",
+        "complete_files_match_original_converter_for_native_source_profile"
+      ],
+      "ignored_prerequisite_names": [],
+      "active_names": [
+        "atomic_publication_preserves_destination_and_source_on_failure",
+        "command_line_converts_exact_bytes_and_dry_run_does_not_publish",
+        "complete_files_match_original_converter_for_native_source_profile"
+      ],
+      "intentionally_filtered_names": [],
+      "expected_filtered": 0
+    },
+    "debug/bert_conversion": {
+      "all_names": [
+        "frozen_bert_complete_files",
+        "frozen_bert_vocab_text_fallback"
+      ],
+      "scoped_names": [
+        "frozen_bert_complete_files",
+        "frozen_bert_vocab_text_fallback"
+      ],
+      "ignored_prerequisite_names": [],
+      "active_names": [
+        "frozen_bert_complete_files",
+        "frozen_bert_vocab_text_fallback"
+      ],
+      "intentionally_filtered_names": [],
+      "expected_filtered": 0
+    },
+    "debug/mpt_conversion": {
+      "all_names": [
+        "frozen_mpt_complete_files",
+        "mpt_tokenizer_fallback_preserves_declared_limits"
+      ],
+      "scoped_names": [
+        "frozen_mpt_complete_files",
+        "mpt_tokenizer_fallback_preserves_declared_limits"
+      ],
+      "ignored_prerequisite_names": [],
+      "active_names": [
+        "frozen_mpt_complete_files",
+        "mpt_tokenizer_fallback_preserves_declared_limits"
+      ],
+      "intentionally_filtered_names": [],
+      "expected_filtered": 0
+    },
+    "debug/llama_gguf": {
+      "all_names": [
+        "context::tests::failed_replacement_and_copy_preserve_the_destination",
+        "context::tests::malformed_array_and_reserved_alignment_are_checked",
+        "context::tests::native_view_storage_has_no_padding_and_fixed_alignment",
+        "model_metadata::tests::explicit_byte_string_keeps_string_wire_type_and_exact_payload",
+        "model_metadata::tests::model_prefixes_keep_raw_bytes_first_alias_and_array_elements",
+        "model_metadata::tests::storage_overflow_and_alias_array_copies_are_charged",
+        "tests::arrays_preflight_the_remaining_header_budget_before_reservation",
+        "tests::big_endian_metadata_and_scalar_payload",
+        "tests::buffered_headers_preserve_short_reads_io_errors_and_payload_seeks",
+        "tests::every_truncated_header_and_payload_is_rejected",
+        "tests::header_read_ahead_never_exceeds_the_remaining_byte_budget",
+        "tests::large_metadata_uses_bounded_batched_reads_and_preserves_reader_position",
+        "tests::metadata_budget_and_counts_are_enforced",
+        "tests::overlap_is_rejected",
+        "tests::roundtrip_preserves_types_and_payload",
+        "tests::tensor_counts_preflight_the_remaining_header_and_file_before_reservation",
+        "tests::writer_rejects_invalid_arrays",
+        "writer::tests::all_header_validation_precedes_output_and_enforces_padding_budget",
+        "writer::tests::impossible_header_budget_rejects_before_tensor_layout_reservations",
+        "writer::tests::ordered_streaming_header_preserves_order_nan_bits_and_custom_alignment",
+        "writer::tests::source_conversion_rank_does_not_widen_native_admission"
+      ],
+      "scoped_names": [
+        "context::tests::failed_replacement_and_copy_preserve_the_destination",
+        "context::tests::malformed_array_and_reserved_alignment_are_checked",
+        "context::tests::native_view_storage_has_no_padding_and_fixed_alignment",
+        "model_metadata::tests::explicit_byte_string_keeps_string_wire_type_and_exact_payload",
+        "model_metadata::tests::model_prefixes_keep_raw_bytes_first_alias_and_array_elements",
+        "model_metadata::tests::storage_overflow_and_alias_array_copies_are_charged",
+        "tests::arrays_preflight_the_remaining_header_budget_before_reservation",
+        "tests::big_endian_metadata_and_scalar_payload",
+        "tests::buffered_headers_preserve_short_reads_io_errors_and_payload_seeks",
+        "tests::every_truncated_header_and_payload_is_rejected",
+        "tests::header_read_ahead_never_exceeds_the_remaining_byte_budget",
+        "tests::large_metadata_uses_bounded_batched_reads_and_preserves_reader_position",
+        "tests::metadata_budget_and_counts_are_enforced",
+        "tests::overlap_is_rejected",
+        "tests::roundtrip_preserves_types_and_payload",
+        "tests::tensor_counts_preflight_the_remaining_header_and_file_before_reservation",
+        "tests::writer_rejects_invalid_arrays",
+        "writer::tests::all_header_validation_precedes_output_and_enforces_padding_budget",
+        "writer::tests::impossible_header_budget_rejects_before_tensor_layout_reservations",
+        "writer::tests::ordered_streaming_header_preserves_order_nan_bits_and_custom_alignment",
+        "writer::tests::source_conversion_rank_does_not_widen_native_admission"
+      ],
+      "ignored_prerequisite_names": [],
+      "active_names": [
+        "context::tests::failed_replacement_and_copy_preserve_the_destination",
+        "context::tests::malformed_array_and_reserved_alignment_are_checked",
+        "context::tests::native_view_storage_has_no_padding_and_fixed_alignment",
+        "model_metadata::tests::explicit_byte_string_keeps_string_wire_type_and_exact_payload",
+        "model_metadata::tests::model_prefixes_keep_raw_bytes_first_alias_and_array_elements",
+        "model_metadata::tests::storage_overflow_and_alias_array_copies_are_charged",
+        "tests::arrays_preflight_the_remaining_header_budget_before_reservation",
+        "tests::big_endian_metadata_and_scalar_payload",
+        "tests::buffered_headers_preserve_short_reads_io_errors_and_payload_seeks",
+        "tests::every_truncated_header_and_payload_is_rejected",
+        "tests::header_read_ahead_never_exceeds_the_remaining_byte_budget",
+        "tests::large_metadata_uses_bounded_batched_reads_and_preserves_reader_position",
+        "tests::metadata_budget_and_counts_are_enforced",
+        "tests::overlap_is_rejected",
+        "tests::roundtrip_preserves_types_and_payload",
+        "tests::tensor_counts_preflight_the_remaining_header_and_file_before_reservation",
+        "tests::writer_rejects_invalid_arrays",
+        "writer::tests::all_header_validation_precedes_output_and_enforces_padding_budget",
+        "writer::tests::impossible_header_budget_rejects_before_tensor_layout_reservations",
+        "writer::tests::ordered_streaming_header_preserves_order_nan_bits_and_custom_alignment",
+        "writer::tests::source_conversion_rank_does_not_widen_native_admission"
+      ],
+      "intentionally_filtered_names": [],
+      "expected_filtered": 0
+    },
+    "debug/llama_conformance": {
+      "all_names": [
+        "benchmark::tests::statistics_use_sorted_samples_and_population_variance",
+        "benchmark::tests::warmups_are_excluded",
+        "compare::tests::detects_mutation_and_truncation",
+        "compare::tests::numeric_budget_edges",
+        "fixtures::tests::both_imported_schemas_validate_their_actual_fields",
+        "fixtures::tests::drift_wrong_size_missing_data_and_unrecorded_fixtures_fail",
+        "fixtures::tests::integrity_only_schema_checks_bytes_without_inventing_provenance",
+        "fixtures::tests::malformed_headers_paths_hashes_and_duplicate_rows_are_rejected",
+        "inventory::tests::cmake_test_names_and_multiline_overrides_survive",
+        "inventory::tests::drift_detection_catches_added_removed_changed_bytes",
+        "inventory::tests::hidden_executable_paths_are_rewrite_obligations",
+        "inventory::tests::ownership_specific_over_general",
+        "inventory::tests::removed_enum_comments_are_ignored",
+        "package::tests::archive_reproducible_and_no_caches",
+        "package::tests::builtin_tokenizer_data_is_byte_bound_without_directory_admission",
+        "package::tests::cache_exclusions_require_root_location_and_cargo_signature",
+        "package::tests::manifest_detects_same_length_corruption_and_extra_files",
+        "package::tests::reviewed_evidence_is_byte_bound_and_does_not_admit_unknown_paths",
+        "package::tests::source_audit_rejects_foreign_code",
+        "package::tests::special_data_roles_do_not_allow_arbitrary_foreign_implementations",
+        "process::tests::binary_stdin_and_bounded_capture_do_not_deadlock",
+        "process::tests::missing_program_and_invalid_budget_are_errors",
+        "process::tests::timeout_terminates_single_process"
+      ],
+      "scoped_names": [
+        "package::tests::builtin_tokenizer_data_is_byte_bound_without_directory_admission"
+      ],
+      "ignored_prerequisite_names": [],
+      "active_names": [
+        "package::tests::builtin_tokenizer_data_is_byte_bound_without_directory_admission"
+      ],
+      "intentionally_filtered_names": [
+        "benchmark::tests::statistics_use_sorted_samples_and_population_variance",
+        "benchmark::tests::warmups_are_excluded",
+        "compare::tests::detects_mutation_and_truncation",
+        "compare::tests::numeric_budget_edges",
+        "fixtures::tests::both_imported_schemas_validate_their_actual_fields",
+        "fixtures::tests::drift_wrong_size_missing_data_and_unrecorded_fixtures_fail",
+        "fixtures::tests::integrity_only_schema_checks_bytes_without_inventing_provenance",
+        "fixtures::tests::malformed_headers_paths_hashes_and_duplicate_rows_are_rejected",
+        "inventory::tests::cmake_test_names_and_multiline_overrides_survive",
+        "inventory::tests::drift_detection_catches_added_removed_changed_bytes",
+        "inventory::tests::hidden_executable_paths_are_rewrite_obligations",
+        "inventory::tests::ownership_specific_over_general",
+        "inventory::tests::removed_enum_comments_are_ignored",
+        "package::tests::archive_reproducible_and_no_caches",
+        "package::tests::cache_exclusions_require_root_location_and_cargo_signature",
+        "package::tests::manifest_detects_same_length_corruption_and_extra_files",
+        "package::tests::reviewed_evidence_is_byte_bound_and_does_not_admit_unknown_paths",
+        "package::tests::source_audit_rejects_foreign_code",
+        "package::tests::special_data_roles_do_not_allow_arbitrary_foreign_implementations",
+        "process::tests::binary_stdin_and_bounded_capture_do_not_deadlock",
+        "process::tests::missing_program_and_invalid_budget_are_errors",
+        "process::tests::timeout_terminates_single_process"
+      ],
+      "expected_filtered": 22
+    },
+    "release/llama_convert": {
+      "all_names": [
+        "authorship::tests::original_authorship_precedence_and_raw_ordered_headers",
+        "dense_reference::native_dense_llama_converter_full_bytes",
+        "dense_reference::pretrained_smollm2_complete_conversions",
+        "gemma::tests::portable_norm_rejects_nan_before_mutation",
+        "hf_bert_reference::bert_wordpiece_limits_fail_before_unbounded_work",
+        "hf_bert_reference::native_bert_fast_class",
+        "hf_bert_reference::native_bert_unicode_scalars_and_contexts",
+        "hf_bert_reference::native_wordpiece_backend",
+        "hf_bloom_reference::native_bloom_fast_class_semantics",
+        "hf_bloom_reference::native_bloom_metadata_wire_contract",
+        "hf_bloom_reference::native_bloom_regex_scalar_and_pipeline_contract",
+        "hf_falcon_reference::native_falcon_punctuation_scalars_and_tokenizer_pipeline",
+        "hf_gpt_reference::native_gptneox_fast_class_semantics",
+        "hf_reference::exhaustive_hf_unicode_and_added_boundaries",
+        "hf_reference::native_bytelevel_digits_bpe_and_decoder",
+        "hf_reference::native_hf_ingestion_and_saved_token_flags",
+        "hf_reference::pretrained_smollm2_hf_vocabulary_and_probe",
+        "hf_reference::qwen::native_auto_tokenizer_class_resolution",
+        "hf_reference::qwen::native_fast_prefix_resolution",
+        "hf_reference::qwen::native_missing_sidecar_and_sequence_prefixes",
+        "hf_reference::qwen::native_nfc_added_token_flags_and_collisions",
+        "hf_reference::qwen::native_nfc_every_scalar_and_sequences",
+        "hf_reference::qwen::native_nfc_unicode9_conformance",
+        "hf_reference::qwen::native_qwen_fast_generic_flags",
+        "hf_reference::qwen::native_qwen_split_nfc_and_bpe",
+        "hf_reference::qwen::pretrained_qwen_tokenizer_reference",
+        "hf_reference::qwen::qwen_split_scope_and_normalization_budgets",
+        "hf_schema_reference::original_hf_schema_and_postprocessor_contracts",
+        "hf_schema_reference::original_transformers_class_postprocessors",
+        "mamba_math::reference::frozen_mamba_f16_all_encodings_and_lengths",
+        "mamba_math::reference::portable_mamba_nan_rejection_precedes_mutation",
+        "model_card::tests::bounded_aliases_merges_depth_and_scalar_inputs",
+        "model_card::tests::frozen_model_card_frontmatter_graphs",
+        "model_card::tests::ignored_cycles_remain_graph_edges",
+        "phi::tests::generated_phi_factors_obey_combined_allocation_and_output_budgets",
+        "python_unicode::tests::exhaustive_original_unicode_flags_and_decimal_values",
+        "python_unicode::tests::original_full_case_expansions_for_metadata_domain",
+        "rope::tests::dimension_and_length_arithmetic_is_checked_without_allocation",
+        "rope::tests::native::original_large_index_arange_and_power_windows_are_exact",
+        "rope::tests::native::original_random_extreme_and_nan_generator_stages_are_exact",
+        "rope::tests::native::original_structured_torch_generator_and_all_seven_stages_are_exact",
+        "rope::tests::native::short_long_and_partial_component_outputs_are_atomic_errors",
+        "rope::tests::parameter_errors_are_transactional",
+        "rope::tests::unavailable_profile_is_an_explicit_atomic_error",
+        "sentencepiece::tests::original_sentencepiece_model_acceptance_and_pieces",
+        "sentencepiece::tests::wire_resource_limits_reject_before_growth",
+        "special::tests::original_special_vocab_ordered_header_bytes",
+        "tensors::bert_alias_reference::frozen_bert_alias_lookup",
+        "tensors::bloom_alias_reference::frozen_bloom_alias_lookup",
+        "tensors::falcon_alias_reference::frozen_falcon_alias_lookup",
+        "tensors::family_filter_reference::native_bloom_related_family_filters",
+        "tensors::gemma_alias_reference::frozen_gemma_alias_lookup",
+        "tensors::mamba_alias_reference::frozen_mamba_alias_lookup",
+        "tensors::mpt_alias_reference::frozen_mpt_alias_lookup",
+        "tensors::phi2_alias_reference::frozen_phi2_alias_lookup",
+        "tensors::starcoder_alias_reference::frozen_starcoder_alias_lookup"
+      ],
+      "scoped_names": [
+        "authorship::tests::original_authorship_precedence_and_raw_ordered_headers",
+        "dense_reference::native_dense_llama_converter_full_bytes",
+        "dense_reference::pretrained_smollm2_complete_conversions",
+        "gemma::tests::portable_norm_rejects_nan_before_mutation",
+        "hf_bert_reference::bert_wordpiece_limits_fail_before_unbounded_work",
+        "hf_bert_reference::native_bert_fast_class",
+        "hf_bert_reference::native_bert_unicode_scalars_and_contexts",
+        "hf_bert_reference::native_wordpiece_backend",
+        "hf_bloom_reference::native_bloom_fast_class_semantics",
+        "hf_bloom_reference::native_bloom_metadata_wire_contract",
+        "hf_bloom_reference::native_bloom_regex_scalar_and_pipeline_contract",
+        "hf_falcon_reference::native_falcon_punctuation_scalars_and_tokenizer_pipeline",
+        "hf_gpt_reference::native_gptneox_fast_class_semantics",
+        "hf_reference::exhaustive_hf_unicode_and_added_boundaries",
+        "hf_reference::native_bytelevel_digits_bpe_and_decoder",
+        "hf_reference::native_hf_ingestion_and_saved_token_flags",
+        "hf_reference::pretrained_smollm2_hf_vocabulary_and_probe",
+        "hf_reference::qwen::native_auto_tokenizer_class_resolution",
+        "hf_reference::qwen::native_fast_prefix_resolution",
+        "hf_reference::qwen::native_missing_sidecar_and_sequence_prefixes",
+        "hf_reference::qwen::native_nfc_added_token_flags_and_collisions",
+        "hf_reference::qwen::native_nfc_every_scalar_and_sequences",
+        "hf_reference::qwen::native_nfc_unicode9_conformance",
+        "hf_reference::qwen::native_qwen_fast_generic_flags",
+        "hf_reference::qwen::native_qwen_split_nfc_and_bpe",
+        "hf_reference::qwen::pretrained_qwen_tokenizer_reference",
+        "hf_reference::qwen::qwen_split_scope_and_normalization_budgets",
+        "hf_schema_reference::original_hf_schema_and_postprocessor_contracts",
+        "hf_schema_reference::original_transformers_class_postprocessors",
+        "mamba_math::reference::frozen_mamba_f16_all_encodings_and_lengths",
+        "mamba_math::reference::portable_mamba_nan_rejection_precedes_mutation",
+        "model_card::tests::bounded_aliases_merges_depth_and_scalar_inputs",
+        "model_card::tests::frozen_model_card_frontmatter_graphs",
+        "model_card::tests::ignored_cycles_remain_graph_edges",
+        "phi::tests::generated_phi_factors_obey_combined_allocation_and_output_budgets",
+        "python_unicode::tests::exhaustive_original_unicode_flags_and_decimal_values",
+        "python_unicode::tests::original_full_case_expansions_for_metadata_domain",
+        "rope::tests::dimension_and_length_arithmetic_is_checked_without_allocation",
+        "rope::tests::native::original_large_index_arange_and_power_windows_are_exact",
+        "rope::tests::native::original_random_extreme_and_nan_generator_stages_are_exact",
+        "rope::tests::native::original_structured_torch_generator_and_all_seven_stages_are_exact",
+        "rope::tests::native::short_long_and_partial_component_outputs_are_atomic_errors",
+        "rope::tests::parameter_errors_are_transactional",
+        "rope::tests::unavailable_profile_is_an_explicit_atomic_error",
+        "sentencepiece::tests::original_sentencepiece_model_acceptance_and_pieces",
+        "sentencepiece::tests::wire_resource_limits_reject_before_growth",
+        "special::tests::original_special_vocab_ordered_header_bytes",
+        "tensors::bert_alias_reference::frozen_bert_alias_lookup",
+        "tensors::bloom_alias_reference::frozen_bloom_alias_lookup",
+        "tensors::falcon_alias_reference::frozen_falcon_alias_lookup",
+        "tensors::family_filter_reference::native_bloom_related_family_filters",
+        "tensors::gemma_alias_reference::frozen_gemma_alias_lookup",
+        "tensors::mamba_alias_reference::frozen_mamba_alias_lookup",
+        "tensors::mpt_alias_reference::frozen_mpt_alias_lookup",
+        "tensors::phi2_alias_reference::frozen_phi2_alias_lookup",
+        "tensors::starcoder_alias_reference::frozen_starcoder_alias_lookup"
+      ],
+      "ignored_prerequisite_names": [
+        "dense_reference::native_dense_llama_converter_full_bytes",
+        "dense_reference::pretrained_smollm2_complete_conversions",
+        "hf_reference::pretrained_smollm2_hf_vocabulary_and_probe",
+        "hf_reference::qwen::pretrained_qwen_tokenizer_reference"
+      ],
+      "active_names": [
+        "authorship::tests::original_authorship_precedence_and_raw_ordered_headers",
+        "gemma::tests::portable_norm_rejects_nan_before_mutation",
+        "hf_bert_reference::bert_wordpiece_limits_fail_before_unbounded_work",
+        "hf_bert_reference::native_bert_fast_class",
+        "hf_bert_reference::native_bert_unicode_scalars_and_contexts",
+        "hf_bert_reference::native_wordpiece_backend",
+        "hf_bloom_reference::native_bloom_fast_class_semantics",
+        "hf_bloom_reference::native_bloom_metadata_wire_contract",
+        "hf_bloom_reference::native_bloom_regex_scalar_and_pipeline_contract",
+        "hf_falcon_reference::native_falcon_punctuation_scalars_and_tokenizer_pipeline",
+        "hf_gpt_reference::native_gptneox_fast_class_semantics",
+        "hf_reference::exhaustive_hf_unicode_and_added_boundaries",
+        "hf_reference::native_bytelevel_digits_bpe_and_decoder",
+        "hf_reference::native_hf_ingestion_and_saved_token_flags",
+        "hf_reference::qwen::native_auto_tokenizer_class_resolution",
+        "hf_reference::qwen::native_fast_prefix_resolution",
+        "hf_reference::qwen::native_missing_sidecar_and_sequence_prefixes",
+        "hf_reference::qwen::native_nfc_added_token_flags_and_collisions",
+        "hf_reference::qwen::native_nfc_every_scalar_and_sequences",
+        "hf_reference::qwen::native_nfc_unicode9_conformance",
+        "hf_reference::qwen::native_qwen_fast_generic_flags",
+        "hf_reference::qwen::native_qwen_split_nfc_and_bpe",
+        "hf_reference::qwen::qwen_split_scope_and_normalization_budgets",
+        "hf_schema_reference::original_hf_schema_and_postprocessor_contracts",
+        "hf_schema_reference::original_transformers_class_postprocessors",
+        "mamba_math::reference::frozen_mamba_f16_all_encodings_and_lengths",
+        "mamba_math::reference::portable_mamba_nan_rejection_precedes_mutation",
+        "model_card::tests::bounded_aliases_merges_depth_and_scalar_inputs",
+        "model_card::tests::frozen_model_card_frontmatter_graphs",
+        "model_card::tests::ignored_cycles_remain_graph_edges",
+        "phi::tests::generated_phi_factors_obey_combined_allocation_and_output_budgets",
+        "python_unicode::tests::exhaustive_original_unicode_flags_and_decimal_values",
+        "python_unicode::tests::original_full_case_expansions_for_metadata_domain",
+        "rope::tests::dimension_and_length_arithmetic_is_checked_without_allocation",
+        "rope::tests::native::original_large_index_arange_and_power_windows_are_exact",
+        "rope::tests::native::original_random_extreme_and_nan_generator_stages_are_exact",
+        "rope::tests::native::original_structured_torch_generator_and_all_seven_stages_are_exact",
+        "rope::tests::native::short_long_and_partial_component_outputs_are_atomic_errors",
+        "rope::tests::parameter_errors_are_transactional",
+        "rope::tests::unavailable_profile_is_an_explicit_atomic_error",
+        "sentencepiece::tests::original_sentencepiece_model_acceptance_and_pieces",
+        "sentencepiece::tests::wire_resource_limits_reject_before_growth",
+        "special::tests::original_special_vocab_ordered_header_bytes",
+        "tensors::bert_alias_reference::frozen_bert_alias_lookup",
+        "tensors::bloom_alias_reference::frozen_bloom_alias_lookup",
+        "tensors::falcon_alias_reference::frozen_falcon_alias_lookup",
+        "tensors::family_filter_reference::native_bloom_related_family_filters",
+        "tensors::gemma_alias_reference::frozen_gemma_alias_lookup",
+        "tensors::mamba_alias_reference::frozen_mamba_alias_lookup",
+        "tensors::mpt_alias_reference::frozen_mpt_alias_lookup",
+        "tensors::phi2_alias_reference::frozen_phi2_alias_lookup",
+        "tensors::starcoder_alias_reference::frozen_starcoder_alias_lookup"
+      ],
+      "intentionally_filtered_names": [
+        "dense_reference::native_dense_llama_converter_full_bytes",
+        "dense_reference::pretrained_smollm2_complete_conversions",
+        "hf_reference::pretrained_smollm2_hf_vocabulary_and_probe",
+        "hf_reference::qwen::pretrained_qwen_tokenizer_reference"
+      ],
+      "expected_filtered": 4
+    },
+    "release/mamba_conversion": {
+      "all_names": [
+        "frozen_mamba_native_rust_complete_files",
+        "frozen_mamba_recovery_tying_and_rank_boundaries",
+        "mamba_prepared_f32_missing_transform_precedes_output",
+        "mamba_tied_comparison_streams_with_bounded_working_memory"
+      ],
+      "scoped_names": [
+        "frozen_mamba_native_rust_complete_files",
+        "frozen_mamba_recovery_tying_and_rank_boundaries",
+        "mamba_prepared_f32_missing_transform_precedes_output",
+        "mamba_tied_comparison_streams_with_bounded_working_memory"
+      ],
+      "ignored_prerequisite_names": [],
+      "active_names": [
+        "frozen_mamba_native_rust_complete_files",
+        "frozen_mamba_recovery_tying_and_rank_boundaries",
+        "mamba_prepared_f32_missing_transform_precedes_output",
+        "mamba_tied_comparison_streams_with_bounded_working_memory"
+      ],
+      "intentionally_filtered_names": [],
+      "expected_filtered": 0
+    },
+    "release/pipeline": {
+      "all_names": [
+        "atomic_publication_preserves_destination_and_source_on_failure",
+        "command_line_converts_exact_bytes_and_dry_run_does_not_publish",
+        "complete_files_match_original_converter_for_native_source_profile"
+      ],
+      "scoped_names": [
+        "atomic_publication_preserves_destination_and_source_on_failure",
+        "command_line_converts_exact_bytes_and_dry_run_does_not_publish",
+        "complete_files_match_original_converter_for_native_source_profile"
+      ],
+      "ignored_prerequisite_names": [],
+      "active_names": [
+        "atomic_publication_preserves_destination_and_source_on_failure",
+        "command_line_converts_exact_bytes_and_dry_run_does_not_publish",
+        "complete_files_match_original_converter_for_native_source_profile"
+      ],
+      "intentionally_filtered_names": [],
+      "expected_filtered": 0
+    },
+    "release/bert_conversion": {
+      "all_names": [
+        "frozen_bert_complete_files",
+        "frozen_bert_vocab_text_fallback"
+      ],
+      "scoped_names": [
+        "frozen_bert_complete_files",
+        "frozen_bert_vocab_text_fallback"
+      ],
+      "ignored_prerequisite_names": [],
+      "active_names": [
+        "frozen_bert_complete_files",
+        "frozen_bert_vocab_text_fallback"
+      ],
+      "intentionally_filtered_names": [],
+      "expected_filtered": 0
+    },
+    "release/mpt_conversion": {
+      "all_names": [
+        "frozen_mpt_complete_files",
+        "mpt_tokenizer_fallback_preserves_declared_limits"
+      ],
+      "scoped_names": [
+        "frozen_mpt_complete_files",
+        "mpt_tokenizer_fallback_preserves_declared_limits"
+      ],
+      "ignored_prerequisite_names": [],
+      "active_names": [
+        "frozen_mpt_complete_files",
+        "mpt_tokenizer_fallback_preserves_declared_limits"
+      ],
+      "intentionally_filtered_names": [],
+      "expected_filtered": 0
+    },
+    "release/llama_gguf": {
+      "all_names": [
+        "context::tests::failed_replacement_and_copy_preserve_the_destination",
+        "context::tests::malformed_array_and_reserved_alignment_are_checked",
+        "context::tests::native_view_storage_has_no_padding_and_fixed_alignment",
+        "model_metadata::tests::explicit_byte_string_keeps_string_wire_type_and_exact_payload",
+        "model_metadata::tests::model_prefixes_keep_raw_bytes_first_alias_and_array_elements",
+        "model_metadata::tests::storage_overflow_and_alias_array_copies_are_charged",
+        "tests::arrays_preflight_the_remaining_header_budget_before_reservation",
+        "tests::big_endian_metadata_and_scalar_payload",
+        "tests::buffered_headers_preserve_short_reads_io_errors_and_payload_seeks",
+        "tests::every_truncated_header_and_payload_is_rejected",
+        "tests::header_read_ahead_never_exceeds_the_remaining_byte_budget",
+        "tests::large_metadata_uses_bounded_batched_reads_and_preserves_reader_position",
+        "tests::metadata_budget_and_counts_are_enforced",
+        "tests::overlap_is_rejected",
+        "tests::roundtrip_preserves_types_and_payload",
+        "tests::tensor_counts_preflight_the_remaining_header_and_file_before_reservation",
+        "tests::writer_rejects_invalid_arrays",
+        "writer::tests::all_header_validation_precedes_output_and_enforces_padding_budget",
+        "writer::tests::impossible_header_budget_rejects_before_tensor_layout_reservations",
+        "writer::tests::ordered_streaming_header_preserves_order_nan_bits_and_custom_alignment",
+        "writer::tests::source_conversion_rank_does_not_widen_native_admission"
+      ],
+      "scoped_names": [
+        "context::tests::failed_replacement_and_copy_preserve_the_destination",
+        "context::tests::malformed_array_and_reserved_alignment_are_checked",
+        "context::tests::native_view_storage_has_no_padding_and_fixed_alignment",
+        "model_metadata::tests::explicit_byte_string_keeps_string_wire_type_and_exact_payload",
+        "model_metadata::tests::model_prefixes_keep_raw_bytes_first_alias_and_array_elements",
+        "model_metadata::tests::storage_overflow_and_alias_array_copies_are_charged",
+        "tests::arrays_preflight_the_remaining_header_budget_before_reservation",
+        "tests::big_endian_metadata_and_scalar_payload",
+        "tests::buffered_headers_preserve_short_reads_io_errors_and_payload_seeks",
+        "tests::every_truncated_header_and_payload_is_rejected",
+        "tests::header_read_ahead_never_exceeds_the_remaining_byte_budget",
+        "tests::large_metadata_uses_bounded_batched_reads_and_preserves_reader_position",
+        "tests::metadata_budget_and_counts_are_enforced",
+        "tests::overlap_is_rejected",
+        "tests::roundtrip_preserves_types_and_payload",
+        "tests::tensor_counts_preflight_the_remaining_header_and_file_before_reservation",
+        "tests::writer_rejects_invalid_arrays",
+        "writer::tests::all_header_validation_precedes_output_and_enforces_padding_budget",
+        "writer::tests::impossible_header_budget_rejects_before_tensor_layout_reservations",
+        "writer::tests::ordered_streaming_header_preserves_order_nan_bits_and_custom_alignment",
+        "writer::tests::source_conversion_rank_does_not_widen_native_admission"
+      ],
+      "ignored_prerequisite_names": [],
+      "active_names": [
+        "context::tests::failed_replacement_and_copy_preserve_the_destination",
+        "context::tests::malformed_array_and_reserved_alignment_are_checked",
+        "context::tests::native_view_storage_has_no_padding_and_fixed_alignment",
+        "model_metadata::tests::explicit_byte_string_keeps_string_wire_type_and_exact_payload",
+        "model_metadata::tests::model_prefixes_keep_raw_bytes_first_alias_and_array_elements",
+        "model_metadata::tests::storage_overflow_and_alias_array_copies_are_charged",
+        "tests::arrays_preflight_the_remaining_header_budget_before_reservation",
+        "tests::big_endian_metadata_and_scalar_payload",
+        "tests::buffered_headers_preserve_short_reads_io_errors_and_payload_seeks",
+        "tests::every_truncated_header_and_payload_is_rejected",
+        "tests::header_read_ahead_never_exceeds_the_remaining_byte_budget",
+        "tests::large_metadata_uses_bounded_batched_reads_and_preserves_reader_position",
+        "tests::metadata_budget_and_counts_are_enforced",
+        "tests::overlap_is_rejected",
+        "tests::roundtrip_preserves_types_and_payload",
+        "tests::tensor_counts_preflight_the_remaining_header_and_file_before_reservation",
+        "tests::writer_rejects_invalid_arrays",
+        "writer::tests::all_header_validation_precedes_output_and_enforces_padding_budget",
+        "writer::tests::impossible_header_budget_rejects_before_tensor_layout_reservations",
+        "writer::tests::ordered_streaming_header_preserves_order_nan_bits_and_custom_alignment",
+        "writer::tests::source_conversion_rank_does_not_widen_native_admission"
+      ],
+      "intentionally_filtered_names": [],
+      "expected_filtered": 0
+    },
+    "release/llama_conformance": {
+      "all_names": [
+        "benchmark::tests::statistics_use_sorted_samples_and_population_variance",
+        "benchmark::tests::warmups_are_excluded",
+        "compare::tests::detects_mutation_and_truncation",
+        "compare::tests::numeric_budget_edges",
+        "fixtures::tests::both_imported_schemas_validate_their_actual_fields",
+        "fixtures::tests::drift_wrong_size_missing_data_and_unrecorded_fixtures_fail",
+        "fixtures::tests::integrity_only_schema_checks_bytes_without_inventing_provenance",
+        "fixtures::tests::malformed_headers_paths_hashes_and_duplicate_rows_are_rejected",
+        "inventory::tests::cmake_test_names_and_multiline_overrides_survive",
+        "inventory::tests::drift_detection_catches_added_removed_changed_bytes",
+        "inventory::tests::hidden_executable_paths_are_rewrite_obligations",
+        "inventory::tests::ownership_specific_over_general",
+        "inventory::tests::removed_enum_comments_are_ignored",
+        "package::tests::archive_reproducible_and_no_caches",
+        "package::tests::builtin_tokenizer_data_is_byte_bound_without_directory_admission",
+        "package::tests::cache_exclusions_require_root_location_and_cargo_signature",
+        "package::tests::manifest_detects_same_length_corruption_and_extra_files",
+        "package::tests::reviewed_evidence_is_byte_bound_and_does_not_admit_unknown_paths",
+        "package::tests::source_audit_rejects_foreign_code",
+        "package::tests::special_data_roles_do_not_allow_arbitrary_foreign_implementations",
+        "process::tests::binary_stdin_and_bounded_capture_do_not_deadlock",
+        "process::tests::missing_program_and_invalid_budget_are_errors",
+        "process::tests::timeout_terminates_single_process"
+      ],
+      "scoped_names": [
+        "package::tests::builtin_tokenizer_data_is_byte_bound_without_directory_admission"
+      ],
+      "ignored_prerequisite_names": [],
+      "active_names": [
+        "package::tests::builtin_tokenizer_data_is_byte_bound_without_directory_admission"
+      ],
+      "intentionally_filtered_names": [
+        "benchmark::tests::statistics_use_sorted_samples_and_population_variance",
+        "benchmark::tests::warmups_are_excluded",
+        "compare::tests::detects_mutation_and_truncation",
+        "compare::tests::numeric_budget_edges",
+        "fixtures::tests::both_imported_schemas_validate_their_actual_fields",
+        "fixtures::tests::drift_wrong_size_missing_data_and_unrecorded_fixtures_fail",
+        "fixtures::tests::integrity_only_schema_checks_bytes_without_inventing_provenance",
+        "fixtures::tests::malformed_headers_paths_hashes_and_duplicate_rows_are_rejected",
+        "inventory::tests::cmake_test_names_and_multiline_overrides_survive",
+        "inventory::tests::drift_detection_catches_added_removed_changed_bytes",
+        "inventory::tests::hidden_executable_paths_are_rewrite_obligations",
+        "inventory::tests::ownership_specific_over_general",
+        "inventory::tests::removed_enum_comments_are_ignored",
+        "package::tests::archive_reproducible_and_no_caches",
+        "package::tests::cache_exclusions_require_root_location_and_cargo_signature",
+        "package::tests::manifest_detects_same_length_corruption_and_extra_files",
+        "package::tests::reviewed_evidence_is_byte_bound_and_does_not_admit_unknown_paths",
+        "package::tests::source_audit_rejects_foreign_code",
+        "package::tests::special_data_roles_do_not_allow_arbitrary_foreign_implementations",
+        "process::tests::binary_stdin_and_bounded_capture_do_not_deadlock",
+        "process::tests::missing_program_and_invalid_budget_are_errors",
+        "process::tests::timeout_terminates_single_process"
+      ],
+      "expected_filtered": 22
+    }
+  },
+  "scope": "Bounded Mamba F16/operator/converter subset, shared BERT/MPT/pipeline, GGUF writer, and exact tokenizer package admission.",
+  "prepared_f32_supported": false,
+  "pretrained_conversion_claimed": false,
+  "source_before": {
+    "files": 1959,
+    "bytes": 1662017343,
+    "all_bound_bytes_match": true
+  },
+  "ignored_prerequisite_source": {
+    "status": "verified",
+    "tests": {
+      "dense_reference::native_dense_llama_converter_full_bytes": {
+        "source": "crates/convert/src/dense_reference.rs",
+        "sha256": "1ca29153d48abd2b398b8b13277e23c4e70e9c28c1c93553f2b28295d1ff9fc6",
+        "reason": "requires frozen original corpus in LLAMA_TEST_HF_CORPUS and a fresh output directory"
+      },
+      "dense_reference::pretrained_smollm2_complete_conversions": {
+        "source": "crates/convert/src/dense_reference.rs",
+        "sha256": "1ca29153d48abd2b398b8b13277e23c4e70e9c28c1c93553f2b28295d1ff9fc6",
+        "reason": "requires pinned SmolLM2 HF weights in LLAMA_TEST_HF_MODEL and a fresh output directory"
+      },
+      "hf_reference::pretrained_smollm2_hf_vocabulary_and_probe": {
+        "source": "crates/convert/src/hf_reference.rs",
+        "sha256": "4e96f030924a12636012be78ddf62fbc2a7903007c586b3269a52f0f4a195b08",
+        "reason": "requires the pinned HF SmolLM2 input directory in LLAMA_TEST_HF_MODEL"
+      },
+      "hf_reference::qwen::pretrained_qwen_tokenizer_reference": {
+        "source": "crates/convert/src/hf_qwen_reference.rs",
+        "sha256": "5b758ae898449436fda87f1bad3acd66d7e830efbff52404da33b57adc5376d0",
+        "reason": "requires unchanged official Qwen tokenizer sidecars via LLAMA_TEST_QWEN_TOKENIZER_ROOT"
+      }
+    },
+    "scope": "Separate prerequisite-dependent pretrained acceptance; not executed or counted in this component suite."
+  },
+  "toolchain_binaries": {
+    "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo": {
+      "bytes": 36148320,
+      "sha256": "a670e02cfa39ac2e53f77a2d911ca1fc9e2c479b0603ec956625be1daf24e3af"
+    },
+    "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/rustc": {
+      "bytes": 648536,
+      "sha256": "b53b780f77f952062f8ca8a3b70aef2390b1e45ad91939be94afdc9543026853"
+    }
+  },
+  "build_environment": {
+    "CARGO_TARGET_DIR": "/home/tdamre/rust-llama-mamba-recovery-target",
+    "CARGO_BUILD_JOBS": "1",
+    "RUST_TEST_THREADS": "1",
+    "CARGO_HOME": "/home/tdamre/rust-llama-hf-converter-cargo-home",
+    "RUSTC": "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/rustc"
+  },
+  "cargo_version": "cargo 1.99.1 (5f94df478 2026-08-27)",
+  "rustc_version": "rustc 1.99.1 (58cf8f9c3 2026-10-13)\nbinary: rustc\ncommit-hash: 58cf8f9c35b355199727627d07ae34a4e2846d67\ncommit-date: 2026-10-13\nhost: x86_64-unknown-linux-gnu\nrelease: 1.99.1\nLLVM version: 23.1.1",
+  "source_after": {
+    "files": 1959,
+    "bytes": 1662017343,
+    "all_bound_bytes_match": true
+  },
+  "source_unchanged": true,
+  "test_binaries_unchanged": true,
+  "passed_tests": 170,
+  "missing_source_accepted_f32_cases": 67,
+  "elapsed_seconds": 368.582
+}

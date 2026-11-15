@@ -1,0 +1,153 @@
+"""Pack only independently observed original Mamba recovery inputs and file hashes."""
+from pathlib import Path, PurePosixPath
+import hashlib, json, os, stat, sys
+sys.dont_write_bytecode = True
+BASE = Path(r"C:\Users\adyba\rust-llama-reference\mamba-recovery-20261115")
+NAMES = [
+    "tied-f16", "tied-signed-zero", "tied-nan-retained", "tied-equal-infinity",
+    "tied-cross-f32", "tied-cross-bf16", "tied-cross-f64", "tied-shape-mismatch-retained",
+    "conv-bias-rank-64", "conv-bias-rank-65", "conv-weight-rank-64", "conv-weight-rank-65",
+]
+def need(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+def identity(path):
+    data = path.read_bytes()
+    return {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+def safe_relative(text):
+    need(isinstance(text, str) and text and "\\" not in text and ":" not in text
+         and not text.startswith("/") and all(ord(c) >= 32 for c in text), "unsafe path")
+    parts = text.split("/")
+    need(all(p not in ("", ".", "..") for p in parts), "unsafe path components")
+    return PurePosixPath(text)
+def regular(path, root):
+    need(path.resolve().is_relative_to(root.resolve()), "path escaped original capture")
+    need(stat.S_ISREG(path.lstat().st_mode) and not path.is_symlink(), "nonregular capture file")
+    return path
+def main():
+    need(os.name == "nt", "packing controller must run on Windows")
+    capture = BASE / "original-recovery-v1"
+    output = BASE / "prepared" / "crates" / "convert" / "tests" / "fixtures" / "mamba-conversion"
+    output.mkdir(parents=True, exist_ok=True)
+    targets = [output / name for name in ("recovery.bin", "recovery.json", "recovery-provenance.json")]
+    need(not any(p.exists() for p in targets), "fresh recovery fixture paths required")
+    payload = bytearray()
+    blobs = {}
+    pins = {}
+    profiles, counts, provenance = {}, {}, {}
+    def pin(path, expected=None):
+        regular(path, capture)
+        actual = identity(path)
+        if expected is not None:
+            need(actual == expected, "original file identity differs: " + str(path))
+        pins[str(path)] = actual
+        return actual
+    def packed(path, expected):
+        pin(path, expected)
+        data = path.read_bytes()
+        key = (len(data), hashlib.sha256(data).hexdigest())
+        need(key == (expected["bytes"], expected["sha256"]), "input changed during packing")
+        if key not in blobs:
+            blobs[key] = len(payload)
+            payload.extend(data)
+        offset = blobs[key]
+        need(bytes(payload[offset:offset + len(data)]) == data, "deduplication byte disagreement")
+        return {"offset": offset, **expected}
+    for profile in ("windows", "linux"):
+        directory = capture / profile
+        report_path = directory / "report.json"
+        report_id = pin(report_path)
+        report = json.loads(report_path.read_bytes())
+        need(report["profile"] == profile and report["original_inputs_unchanged"] is True,
+             "invalid independent profile report")
+        need(report["driver"]["sha256"] == "bd3c7bb105ff79dca6f06f946dbf3a4158bf81b7c771a570487da5fc1d4185bd",
+             "capture driver differs")
+        expected_names = ["mamba-recovery-" + n for n in NAMES]
+        need([r["name"] for r in report["cases"]] == expected_names, "capture request set/order differs")
+        rows = []
+        for case in report["cases"]:
+            need(case["input_files_unchanged"] is True, "original input mutation")
+            need(case["status"] in ("accepted", "rejected"), "incomplete original observation")
+            name = case["name"]
+            folder = directory / "cases" / name
+            pin(folder / "case.json")
+            pin(folder / "native.log")
+            inputs = []
+            seen = set()
+            for record in case["input_files"]:
+                relative = safe_relative(record["path"])
+                need(str(relative) not in seen, "duplicate original input")
+                seen.add(str(relative))
+                expected = {key: record[key] for key in ("bytes", "sha256")}
+                inputs.append({"path": str(relative), **packed(folder / "model" / relative, expected)})
+            actual_paths = {
+                p.relative_to(folder / "model").as_posix()
+                for p in (folder / "model").rglob("*") if p.is_file()
+            }
+            need(actual_paths == seen, "unreported original input file")
+            row = {
+                "name": name, "ftype": case["ftype"], "fuse_qkv": case["fuse_qkv"],
+                "vocab_only": case["vocab_only"], "status": case["status"],
+                "model_name": case["options"]["model_name"], "requires_f32_vml": False,
+                "input_files": inputs,
+            }
+            need(row["ftype"] == "f16" and not row["fuse_qkv"] and not row["vocab_only"],
+                 "unexpected original recovery options")
+            if case["status"] == "accepted":
+                row["output"] = {key: case["output"][key] for key in ("bytes", "sha256")}
+                pin(folder / "converted.gguf", row["output"])
+                row["tensor_count"] = len(case["writer_tensors"])
+                row["writer_tensors"] = case["writer_tensors"]
+            else:
+                row["error_type"], row["error"] = case["error_type"], case["error"]
+            rows.append(row)
+        profiles[profile] = rows
+        counts[profile] = {
+            "requests": len(rows), "accepted": sum(r["status"] == "accepted" for r in rows),
+            "rejected": sum(r["status"] == "rejected" for r in rows),
+            "bytes": sum(r.get("output", {}).get("bytes", 0) for r in rows),
+        }
+        need(counts[profile] == report["counts"], "original reported counts differ")
+        provenance[profile] = {
+            "report": {"path": str(report_path), **report_id},
+            "capture_driver": report["driver"], "reference_helper": report["reference_helper"],
+            "original_source": report["source"], "environment": report["environment"],
+            "source_bytecode_policy": report["source_bytecode_policy"],
+            "python_source_inventory": report["python_source_inventory"],
+            "original_packed_inputs": report["original_packed_inputs"],
+            "original_inputs_unchanged": report["original_inputs_unchanged"],
+            "comparison_policy": report["comparison_policy"],
+        }
+    for path, expected in pins.items():
+        need(identity(Path(path)) == expected, "original changed while packing: " + path)
+    raw = bytes(payload)
+    manifest = {
+        "schema": 1, "payload": {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()},
+        "counts": counts, "profiles": profiles,
+    }
+    record = {
+        "schema": 1,
+        "baseline_archive_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+        "scope": "Additional independent F16 tying and rank-boundary original captures; existing 120/64/67 corpus unchanged.",
+        "comparison_policy": {"whole_file_exact": True, "accept_reject_exact": True,
+                              "absolute": 0, "relative": 0, "product_invoked": False},
+        "packer": identity(Path(__file__)), "profiles": provenance,
+        "original_files": pins, "counts": counts, "unique_input_blobs": len(blobs),
+    }
+    with targets[0].open("xb") as stream:
+        stream.write(raw)
+    with targets[1].open("x", encoding="utf8", newline="\n") as stream:
+        json.dump(manifest, stream, indent=2, ensure_ascii=True)
+        stream.write("\n")
+    with targets[2].open("x", encoding="utf8", newline="\n") as stream:
+        json.dump(record, stream, indent=2, ensure_ascii=True)
+        stream.write("\n")
+    result = {"status": "packed-original-only", "counts": counts,
+              "fixtures": {p.name: identity(p) for p in targets}, "unique_input_blobs": len(blobs)}
+    with (BASE / "pack-recovery-v1-report.json").open("x", encoding="utf8", newline="\n") as stream:
+        json.dump(result, stream, indent=2)
+        stream.write("\n")
+    print(json.dumps(result), flush=True)
+    return 0
+if __name__ == "__main__":
+    raise SystemExit(main())

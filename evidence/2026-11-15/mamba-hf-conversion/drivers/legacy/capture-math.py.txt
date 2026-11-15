@@ -1,0 +1,108 @@
+from pathlib import Path
+import os,sys,json,hashlib,struct,math,ctypes,platform,importlib.metadata,time
+HERE=Path(__file__).resolve().parent;REF=HERE.parents[1]
+HOST="windows" if os.name=="nt" else "linux"
+SHARED=REF/"hf-converter-port/capture-dense-v2.py"
+ns={"__file__":str(SHARED)}
+exec(compile(SHARED.read_text(encoding="utf8").split("\ncases=[]\n",1)[0],str(SHARED),"exec"),ns)
+torch=ns["torch"];np=ns["np"];gguf=ns["gguf"];ROOT=ns["root"]
+from conversion.mamba import MambaModel
+OUT=HERE/"math-v1"/HOST;OUT.mkdir(parents=True,exist_ok=False)
+def digest(p):
+ h=hashlib.sha256();n=0
+ with p.open("rb")as f:
+  while block:=f.read(1<<20):h.update(block);n+=len(block)
+ return {"bytes":n,"sha256":h.hexdigest()}
+def dump(p,v):p.write_text(json.dumps(v,indent=2,ensure_ascii=True)+"\n",encoding="utf8",newline="\n")
+def tensor_bytes(value):return value.detach().cpu().contiguous().reshape(-1).view(torch.uint8).numpy().tobytes()
+bootstrap=OUT/"bootstrap";bootstrap.mkdir()
+cfg={"architectures":["MambaForCausalLM"],"model_type":"mamba","vocab_size":320,"hidden_size":32,"num_hidden_layers":1,"intermediate_size":64,"state_size":16,"conv_kernel":4,"time_step_rank":2,"layer_norm_epsilon":1e-5}
+dump(bootstrap/"config.json",cfg)
+weights={"backbone.embeddings.weight":ns["raw_tensor"]("backbone.embeddings.weight",[320,32],1),"backbone.layers.0.mixer.A_log":ns["raw_tensor"]("backbone.layers.0.mixer.A_log",[64,16],2)}
+(bootstrap/"model.safetensors").write_bytes(ns["safefile"](weights))
+model=MambaModel(bootstrap,gguf.LlamaFileType.ALL_F32,OUT/"unused.gguf",eager=True)
+pack=bytearray();blobs={};cases=[];source_values=0
+def blob(raw):
+ sha=hashlib.sha256(raw).hexdigest()
+ if sha in blobs:
+  old=blobs[sha];assert pack[old["offset"]:old["offset"]+old["bytes"]]==raw
+  return old
+ v={"offset":len(pack),"bytes":len(raw),"sha256":sha};pack.extend(raw);blobs[sha]=v;return v
+DTYPES={"F16":torch.float16,"BF16":torch.bfloat16,"F32":torch.float32,"F64":torch.float64,"I8":torch.int8,"U8":torch.uint8,"I16":torch.int16,"I32":torch.int32,"I64":torch.int64,"BOOL":torch.bool}
+for key,name in [("F8_E4M3","float8_e4m3fn"),("F8_E5M2","float8_e5m2")]:
+ if hasattr(torch,name):DTYPES[key]=getattr(torch,name)
+def capture(name,source,raw,shape):
+ global source_values
+ dtype=DTYPES[source];count=math.prod(shape)
+ value=torch.frombuffer(bytearray(raw),dtype=dtype).reshape(shape) if count else torch.empty(shape,dtype=dtype)
+ assert tensor_bytes(value)==raw
+ prepared=value if dtype in (torch.float16,torch.float32) else value.to(torch.float32)
+ result=list(model.modify_tensors(prepared,"backbone.layers.0.mixer.A_log",0))
+ assert len(result)==1 and result[0][0]=="blk.0.ssm_a",[(n,list(t.shape))for n,t in result]
+ output=result[0][1]
+ assert output.dtype==prepared.dtype and list(output.shape)==shape
+ # Diagnostic operator is accepted only after byte equality with the original method.
+ direct=-torch.exp(prepared)
+ assert tensor_bytes(direct)==tensor_bytes(output)
+ floating=np.asarray(output.numpy(),dtype="<f4").tobytes()
+ cases.append({"name":name,"source":source,"shape":shape,"input":blob(raw),"prepared_dtype":"F16"if prepared.dtype==torch.float16 else"F32","prepared":blob(tensor_bytes(prepared)),"output":blob(tensor_bytes(output)),"gguf_f32":blob(floating)})
+ source_values+=count
+ if len(cases)%1000==0:print(json.dumps({"host":HOST,"cases":len(cases),"values":source_values}),flush=True)
+start=time.monotonic()
+# Exhaustive 16-bit encodings: complete vector blocks and only scalar-tail calls.
+for source,chunk in [("F16",63),("BF16",31)]:
+ words=np.arange(65536,dtype="<u2")
+ capture(source.lower()+"-all-vector",source,words.tobytes(),[65536])
+ for at in range(0,len(words),chunk):
+  part=words[at:at+chunk];capture(source.lower()+"-all-scalar-"+str(at),source,part.tobytes(),[len(part)])
+# Seeded raw F32 encodings and dense/transitional finite inputs are independent
+# input definitions; no product function participates in their expected values.
+rng=np.random.default_rng(0x4D414D424131)
+words=list(map(int,rng.integers(0,1<<32,65536,dtype=np.uint32)))
+words+=list(map(int,np.linspace(-110.0,100.0,42001,dtype=np.float32).view(np.uint32)))
+centers=[0.0,-0.0,1.0,-1.0,math.log(2.0),-math.log(2.0),-104.0,-103.97208404541016,-87.3365478515625,88.72283935546875,10.0,11.089866638183594]
+for value in centers:
+ center=struct.unpack("<I",struct.pack("<f",value))[0]
+ words.extend((center+delta)&0xffffffff for delta in range(-512,513))
+for pattern in [0,0x80000000,1,0x80000001,0x007fffff,0x00800000,0x7f7fffff,0x7f800000,0xff800000,0x7f800001,0xff800001,0x7fc00000,0xffc00000,0x7fffffff,0xffffffff]:
+ words.append(pattern)
+words=np.array(list(dict.fromkeys(words)),dtype="<u4")
+capture("f32-seeded-dense-vector","F32",words.tobytes(),[len(words)])
+for at in range(0,len(words),31):
+ part=words[at:at+31];capture("f32-seeded-dense-scalar-"+str(at),"F32",part.tobytes(),[len(part)])
+# Adjacent full-array lengths and physical shape changes retain whole-tensor
+# vector/tail semantics, including TensorIterator's common grain boundary.
+for source in ["F16","BF16","F32"]:
+ width=2 if source in ["F16","BF16"] else 4
+ seed=np.array([0,1,0x8000,0x3c00,0xbc00,0x7bff,0x7c00,0xfc00,0x7c01,0x7e55,0xfe55],dtype="<u2").tobytes()if width==2 else np.array([0,1,0x80000000,0x3f800000,0xbf800000,0x42b17218,0xc2cff1b4,0x7f800000,0xff800000,0x7f800001,0x7fc12345,0xffc12345],dtype="<u4").tobytes()
+ for count in [0,1,2,15,16,17,31,32,33,47,63,64,65,95,127,128,129,255,256,257,1023,1024,1025,32767,32768,32769]:
+  raw=(seed*((count*width+len(seed)-1)//len(seed)))[:count*width]
+  capture(source.lower()+"-length-"+str(count),source,raw,[count])
+  if count in [0,1,32,64,128,1024]:
+   capture(source.lower()+"-column-"+str(count),source,raw,[count,1])
+   capture(source.lower()+"-row-"+str(count),source,raw,[1,count])
+for source,dtype in [("F64","<f8"),("I8","i1"),("U8","u1"),("I16","<i2"),("I32","<i4"),("I64","<i8"),("BOOL","?")]:
+ values=np.array([-110,-104,-87,-3,-1,0,1,3,10,88,89,100],dtype="<f8")if source=="F64"else np.array([0,1,2,3,10,80,100],dtype=np.int64)
+ raw=values.astype(dtype).tobytes()
+ capture("prepared-source-"+source.lower(),source,raw,[len(values)])
+ if source=="F64":
+  raw=np.array([0,0x8000000000000000,1,0x7fefffffffffffff,0xffefffffffffffff,0x7ff0000000000000,0xfff0000000000000,0x7ff0000000000001,0xfff8000000012345],dtype="<u8").tobytes()
+  capture("prepared-source-f64-special","F64",raw,[9])
+for source in ["F8_E4M3","F8_E5M2"]:
+ if source in DTYPES:
+  capture(source.lower()+"-all",""+source,bytes(range(256)),[256])
+  for at in range(0,256,31):
+   raw=bytes(range(at,min(at+31,256)));capture(source.lower()+"-scalar-"+str(at),source,raw,[len(raw)])
+(OUT/"math.bin").write_bytes(pack)
+lib=ctypes.CDLL("ucrtbase.dll"if os.name=="nt"else"libm.so.6");fn=lib.expf
+if os.name=="nt":
+ kernel=ctypes.WinDLL("kernel32",use_last_error=True);get=kernel.GetModuleFileNameW;get.argtypes=[ctypes.c_void_p,ctypes.c_wchar_p,ctypes.c_uint32];get.restype=ctypes.c_uint32
+ buf=ctypes.create_unicode_buffer(32768);assert get(lib._handle,buf,len(buf));provider=Path(buf.value)
+else:
+ class DlInfo(ctypes.Structure):_fields_=[("dli_fname",ctypes.c_char_p),("dli_fbase",ctypes.c_void_p),("dli_sname",ctypes.c_char_p),("dli_saddr",ctypes.c_void_p)]
+ libc=ctypes.CDLL(None);dladdr=libc.dladdr;dladdr.argtypes=[ctypes.c_void_p,ctypes.POINTER(DlInfo)];dladdr.restype=ctypes.c_int
+ info=DlInfo();assert dladdr(ctypes.cast(fn,ctypes.c_void_p),ctypes.byref(info));provider=Path(info.dli_fname.decode()).resolve()
+torch_cpu=Path(torch.__file__).parent/"lib"/("torch_cpu.dll"if os.name=="nt"else"libtorch_cpu.so")
+report={"schema":1,"host":HOST,"baseline_archive_sha256":"2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122","authority":"Unmodified MambaModel.modify_tensors after the exact original preparation dtype rule; independent Torch expression is diagnostic only and must match the method.","cases":cases,"case_count":len(cases),"source_values":source_values,"binary":digest(OUT/"math.bin"),"source_files":{name:digest(ROOT/name)for name in ["conversion/mamba.py","conversion/base.py","gguf-py/gguf/tensor_mapping.py","gguf-py/gguf/constants.py"]},"capture_program":digest(Path(__file__)),"reused_prelude":digest(SHARED),"environment":{"python":sys.version,"platform":platform.platform(),"torch_commit":torch.version.git_version,"packages":{name:importlib.metadata.version(name)for name in ["torch","numpy","transformers","tokenizers","sentencepiece","safetensors"]},"threads":torch.get_num_threads(),"interop_threads":torch.get_num_interop_threads(),"cpu_capability":torch.backends.cpu.get_cpu_capability(),"torch_config":torch.__config__.show(),"torch_parallel":torch.__config__.parallel_info(),"runtime_files":[{"path":str(p),**digest(p)}for p in [provider,torch_cpu]]},"seconds":time.monotonic()-start,"comparison_policy":{"raw_bits":True,"absolute":0,"relative":0,"declared_before_product_implementation":True},"qualification":"Contiguous CPU tensors, one native intra-op/inter-op thread, nearest-even and gradual underflow. Operator method corpus is separate from complete converter files."}
+dump(OUT/"report.json",report)
+print(json.dumps({k:report[k]for k in ["host","case_count","source_values","binary","seconds"]}),flush=True)
