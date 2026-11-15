@@ -1,0 +1,63 @@
+"""Build the unchanged frozen-header caller and capture the original GGUF API."""
+from pathlib import Path
+import datetime
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import time
+
+BASE = Path(__file__).resolve().parent
+WINDOWS = sys.platform == "win32"
+PROFILE = "msvc" if WINDOWS else "gnu"
+FROZEN = Path(r"C:\Users\adyba\Downloads\llama.cpp-master (4)\llama.cpp-master") if WINDOWS else Path("/mnt/c/Users/adyba/Downloads/llama.cpp-master (4)/llama.cpp-master")
+LIBRARY = Path(r"C:\Users\adyba\rust-llama-reference\abi-evening-20261114\reference-msvc-native\bin\Release\ggml-base.dll") if WINDOWS else Path("/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so")
+OUT = BASE / (sys.argv[1] if len(sys.argv) > 1 else "original-" + PROFILE + "-v1")
+OUT.mkdir(exist_ok=False)
+BUILD = BASE / ("build-" + PROFILE)
+STEPS = []
+
+def identity(path):
+    data = path.read_bytes()
+    return {"path": str(path), "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+
+def step(name, args, timeout):
+    start = time.monotonic()
+    p = subprocess.run([str(arg) for arg in args], cwd=BASE, stdout=subprocess.PIPE,
+                       stderr=subprocess.PIPE, timeout=timeout)
+    (OUT / (name + ".stdout.bin")).write_bytes(p.stdout)
+    (OUT / (name + ".stderr.bin")).write_bytes(p.stderr)
+    STEPS.append({"name": name, "argv": [str(arg) for arg in args], "exit": p.returncode,
+                  "seconds": time.monotonic() - start})
+    (OUT / "steps.json").write_text(json.dumps(STEPS, indent=2) + "\n")
+    if p.returncode:
+        raise RuntimeError(name + " failed: " + p.stderr.decode("utf8", "replace")[-4000:])
+
+assert not sys.flags.optimize
+source = [BASE / "oracle/gguf-metadata-oracle.cpp", BASE / "oracle/CMakeLists.txt", BASE / "requests.tsv",
+          FROZEN / "ggml/include/gguf.h", FROZEN / "ggml/include/ggml.h", FROZEN / "ggml/src/gguf.cpp"]
+before = [identity(path) for path in source]
+original = identity(LIBRARY)
+configure = ["cmake", "-S", BASE / "oracle", "-B", BUILD, "-DFROZEN_ROOT=" + str(FROZEN)]
+if WINDOWS:
+    configure.extend(["-G", "Visual Studio 18 2026", "-A", "x64"])
+else:
+    configure.extend(["-DCMAKE_BUILD_TYPE=Release"])
+step("configure", configure, 35)
+step("compile", ["cmake", "--build", BUILD, "--config", "Release", "--parallel", "1"], 45)
+caller = BUILD / ("Release/gguf-metadata-oracle.exe" if WINDOWS else "gguf-metadata-oracle")
+step("original-capture", [caller, LIBRARY, BASE / "requests.tsv", OUT / "reference.json"], 15)
+result = json.loads((OUT / "reference.json").read_text())
+assert result["helpers"] == 45
+assert before == [identity(path) for path in source]
+assert original == identity(LIBRARY)
+report = {"profile": PROFILE, "status": "passed", "utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+          "frozen_zip_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+          "sources": before, "sources_unchanged": True, "library": original, "library_unchanged": True,
+          "caller": identity(caller), "cmake_cache": identity(BUILD / "CMakeCache.txt"),
+          "capture": identity(OUT / "reference.json"), "requests": result["requests"],
+          "records": len(result["records"]), "snapshots": sum("entries" in row for row in result["records"]),
+          "helpers": 45, "steps": STEPS}
+(OUT / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+print(json.dumps({key: report[key] for key in ["profile", "status", "requests", "records", "snapshots", "helpers", "capture"]}), flush=True)

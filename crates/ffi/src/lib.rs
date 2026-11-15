@@ -24,6 +24,8 @@ mod context;
 mod context_perf;
 mod enum_names;
 mod file_pointer;
+mod gguf;
+pub use gguf::GgufContext;
 mod logging;
 mod memory;
 mod model;

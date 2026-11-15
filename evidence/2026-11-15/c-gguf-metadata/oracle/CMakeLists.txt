@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.20)
+project(gguf_metadata_oracle LANGUAGES CXX)
+add_executable(gguf-metadata-oracle gguf-metadata-oracle.cpp)
+target_compile_features(gguf-metadata-oracle PRIVATE cxx_std_17)
+target_include_directories(gguf-metadata-oracle PRIVATE "${FROZEN_ROOT}/ggml/include")
+if(UNIX)
+  target_link_libraries(gguf-metadata-oracle PRIVATE dl)
+endif()

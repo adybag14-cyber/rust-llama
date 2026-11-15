@@ -2,6 +2,7 @@
 //! Tensor payloads remain on disk until explicitly requested. No native code is linked.
 #![forbid(unsafe_code)]
 
+pub mod context;
 mod model_metadata;
 mod raw;
 mod shards;

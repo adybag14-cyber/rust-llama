@@ -1,0 +1,257 @@
+{
+  "profile": "msvc",
+  "phase": "release",
+  "revision": "abf824e45bb559917fc9a8a354594318e7b6bb0a",
+  "started_utc": "2026-11-15T01:14:54.946501+00:00",
+  "source_count": 486,
+  "scripts": [
+    {
+      "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-metadata-20261115\\validate-gguf-context.py",
+      "bytes": 7363,
+      "sha256": "51f64ce143928cbe4685f4a6973f85bfc1e9d43c249edb5c38b92c26c2cb4d59"
+    },
+    {
+      "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-metadata-20261115\\replay-metadata-libraries.py",
+      "bytes": 7966,
+      "sha256": "b4831112bafb609d7ed1972a9d733c9f6113b3e8dd2e99e57f99b11da32bc64c"
+    }
+  ],
+  "steps": [
+    {
+      "name": "rust-version",
+      "argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\rustc.exe",
+        "-Vv"
+      ],
+      "memory_before": {
+        "length": 64,
+        "load": 77,
+        "total_physical": 67736338432,
+        "available_physical": 15499063296,
+        "total_commit": 93362962432,
+        "available_commit": 21964513280,
+        "total_virtual": 140737488224256,
+        "available_virtual": 140733077409792,
+        "extended": 0
+      },
+      "started_utc": "2026-11-15T01:14:54.947942+00:00",
+      "exit": 0,
+      "seconds": 0.01545530000294093,
+      "memory_after": {
+        "length": 64,
+        "load": 77,
+        "total_physical": 67736338432,
+        "available_physical": 15512186880,
+        "total_commit": 93362962432,
+        "available_commit": 21967622144,
+        "total_virtual": 140737488224256,
+        "available_virtual": 140733077409792,
+        "extended": 0
+      }
+    },
+    {
+      "name": "format",
+      "argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "fmt",
+        "-p",
+        "llama-gguf",
+        "-p",
+        "llama-ffi",
+        "--check"
+      ],
+      "memory_before": {
+        "length": 64,
+        "load": 77,
+        "total_physical": 67736338432,
+        "available_physical": 15513575424,
+        "total_commit": 93362962432,
+        "available_commit": 21969924096,
+        "total_virtual": 140737488224256,
+        "available_virtual": 140733077409792,
+        "extended": 0
+      },
+      "started_utc": "2026-11-15T01:14:54.964308+00:00",
+      "exit": 0,
+      "seconds": 0.3036303999979282,
+      "memory_after": {
+        "length": 64,
+        "load": 77,
+        "total_physical": 67736338432,
+        "available_physical": 15502290944,
+        "total_commit": 93362962432,
+        "available_commit": 21962571776,
+        "total_virtual": 140737488224256,
+        "available_virtual": 140733077409792,
+        "extended": 0
+      }
+    },
+    {
+      "name": "gguf-release",
+      "argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "test",
+        "--release",
+        "--offline",
+        "--locked",
+        "-j1",
+        "-p",
+        "llama-gguf",
+        "--lib"
+      ],
+      "memory_before": {
+        "length": 64,
+        "load": 77,
+        "total_physical": 67736338432,
+        "available_physical": 15499698176,
+        "total_commit": 93362962432,
+        "available_commit": 21963804672,
+        "total_virtual": 140737488224256,
+        "available_virtual": 140733077409792,
+        "extended": 0
+      },
+      "started_utc": "2026-11-15T01:14:55.268707+00:00",
+      "exit": 0,
+      "seconds": 12.79737309999473,
+      "memory_after": {
+        "length": 64,
+        "load": 76,
+        "total_physical": 67736338432,
+        "available_physical": 15697113088,
+        "total_commit": 93362962432,
+        "available_commit": 22210682880,
+        "total_virtual": 140737488224256,
+        "available_virtual": 140733077409792,
+        "extended": 0
+      }
+    },
+    {
+      "name": "ffi-release",
+      "argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "test",
+        "--release",
+        "--offline",
+        "--locked",
+        "-j1",
+        "-p",
+        "llama-ffi",
+        "--lib",
+        "gguf::"
+      ],
+      "memory_before": {
+        "length": 64,
+        "load": 76,
+        "total_physical": 67736338432,
+        "available_physical": 15697166336,
+        "total_commit": 93362962432,
+        "available_commit": 22211637248,
+        "total_virtual": 140737488224256,
+        "available_virtual": 140733077409792,
+        "extended": 0
+      },
+      "started_utc": "2026-11-15T01:15:08.067114+00:00",
+      "exit": 0,
+      "seconds": 81.70886690000043,
+      "memory_after": {
+        "length": 64,
+        "load": 77,
+        "total_physical": 67736338432,
+        "available_physical": 15313948672,
+        "total_commit": 93362962432,
+        "available_commit": 21882028032,
+        "total_virtual": 140737488224256,
+        "available_virtual": 140733086453760,
+        "extended": 0
+      }
+    },
+    {
+      "name": "build-release",
+      "argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "build",
+        "--release",
+        "--offline",
+        "--locked",
+        "-j1",
+        "-p",
+        "llama-ffi",
+        "--lib"
+      ],
+      "memory_before": {
+        "length": 64,
+        "load": 77,
+        "total_physical": 67736338432,
+        "available_physical": 15314042880,
+        "total_commit": 93362962432,
+        "available_commit": 21883256832,
+        "total_virtual": 140737488224256,
+        "available_virtual": 140733086453760,
+        "extended": 0
+      },
+      "started_utc": "2026-11-15T01:16:29.778009+00:00",
+      "exit": 0,
+      "seconds": 54.87789039999916,
+      "memory_after": {
+        "length": 64,
+        "load": 77,
+        "total_physical": 67736338432,
+        "available_physical": 15166132224,
+        "total_commit": 93362962432,
+        "available_commit": 21846753280,
+        "total_virtual": 140737488224256,
+        "available_virtual": 140733086453760,
+        "extended": 0
+      }
+    },
+    {
+      "name": "native-c-replay",
+      "argv": [
+        "C:\\Python314\\python.exe",
+        "C:\\Users\\adyba\\rust-llama-reference\\gguf-metadata-20261115\\replay-metadata-libraries.py",
+        "--repository",
+        "C:\\Users\\adyba\\rust-llama-worktrees\\ffi-prerequisites-20261115",
+        "--output",
+        "C:\\Users\\adyba\\rust-llama-reference\\gguf-metadata-20261115\\msvc-release-v1\\native-c",
+        "--revision",
+        "abf824e45bb559917fc9a8a354594318e7b6bb0a",
+        "C:\\Users\\adyba\\rust-llama-reference\\gguf-metadata-20261115\\target-msvc\\release\\llama_ffi.dll"
+      ],
+      "memory_before": {
+        "length": 64,
+        "load": 77,
+        "total_physical": 67736338432,
+        "available_physical": 15166091264,
+        "total_commit": 93362962432,
+        "available_commit": 21846827008,
+        "total_virtual": 140737488224256,
+        "available_virtual": 140733086453760,
+        "extended": 0
+      },
+      "started_utc": "2026-11-15T01:17:24.657918+00:00",
+      "exit": 0,
+      "seconds": 0.10969859999750042,
+      "memory_after": {
+        "length": 64,
+        "load": 77,
+        "total_physical": 67736338432,
+        "available_physical": 15128522752,
+        "total_commit": 93362962432,
+        "available_commit": 21819060224,
+        "total_virtual": 140737488224256,
+        "available_virtual": 140733086453760,
+        "extended": 0
+      }
+    }
+  ],
+  "passed": true,
+  "libraries": [
+    {
+      "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-metadata-20261115\\target-msvc\\release\\llama_ffi.dll",
+      "bytes": 3924480,
+      "sha256": "d62722e59d48917d3e220151eb7c171e91876813ebcedd873726fe3a6f170028"
+    }
+  ],
+  "source_unchanged": true,
+  "completed_utc": "2026-11-15T01:17:25.534074+00:00"
+}

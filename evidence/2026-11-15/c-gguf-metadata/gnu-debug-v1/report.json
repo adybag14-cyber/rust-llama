@@ -1,0 +1,213 @@
+{
+  "profile": "gnu",
+  "phase": "debug",
+  "revision": "abf824e45bb559917fc9a8a354594318e7b6bb0a",
+  "started_utc": "2026-11-15T01:07:42.600274+00:00",
+  "source_count": 486,
+  "scripts": [
+    {
+      "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-metadata-20261115/validate-gguf-context-gnu.py",
+      "bytes": 7784,
+      "sha256": "f7efe0db4136d3f98ebe9dbb3dd10c230110574e407d7decbaf12e5d6fb15e6e"
+    },
+    {
+      "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-metadata-20261115/replay-metadata-libraries.py",
+      "bytes": 7966,
+      "sha256": "b4831112bafb609d7ed1972a9d733c9f6113b3e8dd2e99e57f99b11da32bc64c"
+    }
+  ],
+  "steps": [
+    {
+      "name": "rust-version",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/rustc",
+        "-Vv"
+      ],
+      "memory_before": {
+        "available_physical": 59252326400,
+        "total_physical": 61083910144,
+        "available_commit": 234631274496
+      },
+      "started_utc": "2026-11-15T01:07:42.610872+00:00",
+      "exit": 0,
+      "seconds": 0.018821271994966082,
+      "memory_after": {
+        "available_physical": 59225079808,
+        "total_physical": 61083910144,
+        "available_commit": 234631274496
+      }
+    },
+    {
+      "name": "format",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "fmt",
+        "-p",
+        "llama-gguf",
+        "-p",
+        "llama-ffi",
+        "--check"
+      ],
+      "memory_before": {
+        "available_physical": 59221983232,
+        "total_physical": 61083910144,
+        "available_commit": 234631274496
+      },
+      "started_utc": "2026-11-15T01:07:42.635117+00:00",
+      "exit": 0,
+      "seconds": 1.3704157889951603,
+      "memory_after": {
+        "available_physical": 58803642368,
+        "total_physical": 61083910144,
+        "available_commit": 234312474624
+      }
+    },
+    {
+      "name": "gguf-debug",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-j1",
+        "-p",
+        "llama-gguf",
+        "--lib"
+      ],
+      "memory_before": {
+        "available_physical": 58803642368,
+        "total_physical": 61083910144,
+        "available_commit": 234312474624
+      },
+      "started_utc": "2026-11-15T01:07:44.011714+00:00",
+      "exit": 0,
+      "seconds": 2.874958455999149,
+      "memory_after": {
+        "available_physical": 57679253504,
+        "total_physical": 61083910144,
+        "available_commit": 233304907776
+      }
+    },
+    {
+      "name": "ffi-debug",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-j1",
+        "-p",
+        "llama-ffi",
+        "--lib",
+        "gguf::"
+      ],
+      "memory_before": {
+        "available_physical": 57679253504,
+        "total_physical": 61083910144,
+        "available_commit": 233304907776
+      },
+      "started_utc": "2026-11-15T01:07:46.893111+00:00",
+      "exit": 0,
+      "seconds": 19.515096675997484,
+      "memory_after": {
+        "available_physical": 51854057472,
+        "total_physical": 61083910144,
+        "available_commit": 227977670656
+      }
+    },
+    {
+      "name": "clippy",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "clippy",
+        "--offline",
+        "--locked",
+        "-j1",
+        "-p",
+        "llama-gguf",
+        "-p",
+        "llama-ffi",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "memory_before": {
+        "available_physical": 51854057472,
+        "total_physical": 61083910144,
+        "available_commit": 227977670656
+      },
+      "started_utc": "2026-11-15T01:08:06.414291+00:00",
+      "exit": 0,
+      "seconds": 12.898741876000713,
+      "memory_after": {
+        "available_physical": 51840978944,
+        "total_physical": 61083910144,
+        "available_commit": 227987279872
+      }
+    },
+    {
+      "name": "build-debug",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "build",
+        "--offline",
+        "--locked",
+        "-j1",
+        "-p",
+        "llama-ffi",
+        "--lib"
+      ],
+      "memory_before": {
+        "available_physical": 51840978944,
+        "total_physical": 61083910144,
+        "available_commit": 227987279872
+      },
+      "started_utc": "2026-11-15T01:08:19.318802+00:00",
+      "exit": 0,
+      "seconds": 3.925758390003466,
+      "memory_after": {
+        "available_physical": 51854180352,
+        "total_physical": 61083910144,
+        "available_commit": 227987279872
+      }
+    },
+    {
+      "name": "native-c-replay",
+      "argv": [
+        "/usr/bin/python3",
+        "/mnt/c/Users/adyba/rust-llama-reference/gguf-metadata-20261115/replay-metadata-libraries.py",
+        "--repository",
+        "/mnt/c/Users/adyba/rust-llama-worktrees/ffi-prerequisites-20261115",
+        "--output",
+        "/mnt/c/Users/adyba/rust-llama-reference/gguf-metadata-20261115/gnu-debug-v1/native-c",
+        "--revision",
+        "abf824e45bb559917fc9a8a354594318e7b6bb0a",
+        "/home/tdamre/rust-llama-gguf-c-context-target/debug/libllama_ffi.so"
+      ],
+      "memory_before": {
+        "available_physical": 51854180352,
+        "total_physical": 61083910144,
+        "available_commit": 227987279872
+      },
+      "started_utc": "2026-11-15T01:08:23.250212+00:00",
+      "exit": 0,
+      "seconds": 0.36806946699653054,
+      "memory_after": {
+        "available_physical": 51857846272,
+        "total_physical": 61083910144,
+        "available_commit": 227987279872
+      }
+    }
+  ],
+  "passed": true,
+  "libraries": [
+    {
+      "path": "/home/tdamre/rust-llama-gguf-c-context-target/debug/libllama_ffi.so",
+      "bytes": 54708168,
+      "sha256": "64e664031631b04244e2a8fc22cfff6a768e5399cb143b3ebb2a2de30a40d22c"
+    }
+  ],
+  "source_unchanged": true,
+  "completed_utc": "2026-11-15T01:08:31.647197+00:00"
+}

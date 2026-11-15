@@ -1,0 +1,140 @@
+"""Scoped one-worker validation of the native Rust GGUF metadata C owner."""
+from pathlib import Path
+import argparse
+import ctypes
+import datetime
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import time
+
+BASE = Path(__file__).resolve().parent
+WINDOWS = os.name == "nt"
+PROFILE = "msvc" if WINDOWS else "gnu"
+ROOT = Path(r"C:\Users\adyba\rust-llama-worktrees\ffi-prerequisites-20261115") if WINDOWS else Path("/mnt/c/Users/adyba/rust-llama-worktrees/ffi-prerequisites-20261115")
+TOOLCHAIN = Path(r"C:\Users\adyba\.rustup\toolchains\1.99.1-x86_64-pc-windows-msvc\bin") if WINDOWS else Path("/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin")
+TARGET = BASE / "target-msvc" if WINDOWS else Path("/home/tdamre/rust-llama-gguf-c-context-target")
+
+
+def identity(path):
+    digest = hashlib.sha256()
+    count = 0
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+            count += len(block)
+    return {"bytes": count, "sha256": digest.hexdigest()}
+
+
+def git_command():
+    if WINDOWS:
+        return ["git", "--no-optional-locks"]
+    # Explicit per-worktree paths bypass the Windows-owned .git link without
+    # editing it or requiring Windows interop from the clean GNU environment.
+    return ["/usr/bin/git", "--no-optional-locks",
+            "--git-dir=/mnt/c/Users/adyba/rust-llama/.git/worktrees/ffi-prerequisites-20261115",
+            "--work-tree=" + str(ROOT)]
+
+
+def inputs():
+    result = subprocess.run([*git_command(), "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=True)
+    paths = sorted({path.decode("utf-8") for path in result.stdout.split(b"\0") if path})
+    paths = [path for path in paths if path.endswith(".rs") or Path(path).name in ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml"] or path.startswith(".cargo/") or path in ["fixtures/ffi/gguf-metadata/requests.tsv", "fixtures/ffi/gguf-metadata/reference.json", "fixtures/ffi/gguf-metadata/provenance.json"]]
+    return [{"path": path, **identity(ROOT / path)} for path in paths]
+
+
+class Memory(ctypes.Structure):
+    _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [(name, ctypes.c_ulonglong) for name in ["total_physical", "available_physical", "total_commit", "available_commit", "total_virtual", "available_virtual", "extended"]]
+
+
+def memory():
+    if WINDOWS:
+        value = Memory()
+        value.length = ctypes.sizeof(value)
+        assert ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(value))
+        return {name: getattr(value, name) for name, _ in value._fields_}
+    values = {}
+    for line in Path("/proc/meminfo").read_text().splitlines():
+        name, rest = line.split(":", 1)
+        values[name] = int(rest.split()[0]) * 1024
+    return {"available_physical": values["MemAvailable"], "total_physical": values["MemTotal"], "available_commit": values["CommitLimit"] - values["Committed_AS"]}
+
+
+def main():
+    assert __debug__
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output")
+    parser.add_argument("--phase", choices=["all", "debug", "release"], default="all")
+    args = parser.parse_args()
+    out = BASE / args.output
+    out.mkdir(exist_ok=False)
+    env = os.environ.copy()
+    env["PATH"] = str(TOOLCHAIN) + os.pathsep + env.get("PATH", "")
+    env["CARGO_BUILD_JOBS"] = "1"
+    env["RUST_TEST_THREADS"] = "1"
+    env["CARGO_TARGET_DIR"] = str(TARGET)
+    if not WINDOWS:
+        env["CARGO_HOME"] = "/home/tdamre/rust-llama-hf-converter-cargo-home"
+    cargo = TOOLCHAIN / ("cargo.exe" if WINDOWS else "cargo")
+    before = inputs()
+    (out / "inputs-before.json").write_text(json.dumps(before, indent=2) + "\n")
+    revision = subprocess.check_output([*git_command(), "rev-parse", "HEAD"], cwd=ROOT, timeout=15).decode("ascii").strip()
+    report = {"profile": PROFILE, "phase": args.phase, "revision": revision, "started_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(), "source_count": len(before), "scripts": [{"path": str(path), **identity(path)} for path in [Path(__file__).resolve(), BASE / "replay-metadata-libraries.py"]], "steps": [], "passed": False}
+    def save():
+        (out / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+    save()
+
+    def run(name, argv, seconds):
+        available = memory()
+        assert available["available_physical"] >= 2 * 1024**3, available
+        if WINDOWS:
+            assert available["available_commit"] >= 2 * 1024**3, available
+        step = {"name": name, "argv": [str(arg) for arg in argv], "memory_before": available, "started_utc": datetime.datetime.now(datetime.timezone.utc).isoformat()}
+        report["steps"].append(step)
+        save()
+        start = time.monotonic()
+        with (out / (name + ".stdout.bin")).open("wb") as stdout, (out / (name + ".stderr.bin")).open("wb") as stderr:
+            try:
+                result = subprocess.run(step["argv"], cwd=ROOT, env=env, stdout=stdout, stderr=stderr, timeout=seconds)
+                step["exit"] = result.returncode
+            except subprocess.TimeoutExpired:
+                step["timed_out"] = True
+                raise
+            finally:
+                step.update(seconds=time.monotonic() - start, memory_after=memory())
+                save()
+        print(json.dumps({key: step[key] for key in ["name", "exit", "seconds"]}), flush=True)
+        if step["exit"]:
+            print((out / (name + ".stderr.bin")).read_bytes().decode("utf-8", "replace")[-6000:], flush=True)
+            raise RuntimeError(f"{name} failed")
+
+    try:
+        run("rust-version", [TOOLCHAIN / ("rustc.exe" if WINDOWS else "rustc"), "-Vv"], 20)
+        run("format", [cargo, "fmt", "-p", "llama-gguf", "-p", "llama-ffi", "--check"], 60)
+        if args.phase in ["all", "debug"]:
+            run("gguf-debug", [cargo, "test", "--offline", "--locked", "-j1", "-p", "llama-gguf", "--lib"], 240)
+            run("ffi-debug", [cargo, "test", "--offline", "--locked", "-j1", "-p", "llama-ffi", "--lib", "gguf::"], 300)
+            run("clippy", [cargo, "clippy", "--offline", "--locked", "-j1", "-p", "llama-gguf", "-p", "llama-ffi", "--all-targets", "--", "-D", "warnings"], 300)
+            run("build-debug", [cargo, "build", "--offline", "--locked", "-j1", "-p", "llama-ffi", "--lib"], 300)
+        if args.phase in ["all", "release"]:
+            run("gguf-release", [cargo, "test", "--release", "--offline", "--locked", "-j1", "-p", "llama-gguf", "--lib"], 300)
+            run("ffi-release", [cargo, "test", "--release", "--offline", "--locked", "-j1", "-p", "llama-ffi", "--lib", "gguf::"], 1200)
+            run("build-release", [cargo, "build", "--release", "--offline", "--locked", "-j1", "-p", "llama-ffi", "--lib"], 900)
+        profiles = ["debug", "release"] if args.phase == "all" else [args.phase]
+        libraries = [TARGET / profile / ("llama_ffi.dll" if WINDOWS else "libllama_ffi.so") for profile in profiles]
+        run("native-c-replay", [sys.executable, BASE / "replay-metadata-libraries.py", "--repository", ROOT, "--output", out / "native-c", "--revision", revision, *libraries], 90)
+        report["libraries"] = [{"path": str(path), **identity(path)} for path in libraries]
+        report["passed"] = True
+    finally:
+        after = inputs()
+        (out / "inputs-after.json").write_text(json.dumps(after, indent=2) + "\n")
+        report["source_unchanged"] = after == before
+        report["completed_utc"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        save()
+        assert after == before, "source or fixture changed during scoped validation"
+
+
+if __name__ == "__main__":
+    main()

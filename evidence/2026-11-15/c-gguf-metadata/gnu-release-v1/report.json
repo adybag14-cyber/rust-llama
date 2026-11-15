@@ -1,0 +1,185 @@
+{
+  "profile": "gnu",
+  "phase": "release",
+  "revision": "abf824e45bb559917fc9a8a354594318e7b6bb0a",
+  "started_utc": "2026-11-15T01:24:02.794201+00:00",
+  "source_count": 486,
+  "scripts": [
+    {
+      "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-metadata-20261115/validate-gguf-context-gnu.py",
+      "bytes": 7784,
+      "sha256": "f7efe0db4136d3f98ebe9dbb3dd10c230110574e407d7decbaf12e5d6fb15e6e"
+    },
+    {
+      "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-metadata-20261115/replay-metadata-libraries.py",
+      "bytes": 7966,
+      "sha256": "b4831112bafb609d7ed1972a9d733c9f6113b3e8dd2e99e57f99b11da32bc64c"
+    }
+  ],
+  "steps": [
+    {
+      "name": "rust-version",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/rustc",
+        "-Vv"
+      ],
+      "memory_before": {
+        "available_physical": 59789426688,
+        "total_physical": 61083910144,
+        "available_commit": 235315470336
+      },
+      "started_utc": "2026-11-15T01:24:02.807105+00:00",
+      "exit": 0,
+      "seconds": 0.019252101999882143,
+      "memory_after": {
+        "available_physical": 59787055104,
+        "total_physical": 61083910144,
+        "available_commit": 235315470336
+      }
+    },
+    {
+      "name": "format",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "fmt",
+        "-p",
+        "llama-gguf",
+        "-p",
+        "llama-ffi",
+        "--check"
+      ],
+      "memory_before": {
+        "available_physical": 59787055104,
+        "total_physical": 61083910144,
+        "available_commit": 235315470336
+      },
+      "started_utc": "2026-11-15T01:24:02.831836+00:00",
+      "exit": 0,
+      "seconds": 1.320459271002619,
+      "memory_after": {
+        "available_physical": 59790573568,
+        "total_physical": 61083910144,
+        "available_commit": 235315470336
+      }
+    },
+    {
+      "name": "gguf-release",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "test",
+        "--release",
+        "--offline",
+        "--locked",
+        "-j1",
+        "-p",
+        "llama-gguf",
+        "--lib"
+      ],
+      "memory_before": {
+        "available_physical": 59790573568,
+        "total_physical": 61083910144,
+        "available_commit": 235315470336
+      },
+      "started_utc": "2026-11-15T01:24:04.158247+00:00",
+      "exit": 0,
+      "seconds": 9.13878245599335,
+      "memory_after": {
+        "available_physical": 59767201792,
+        "total_physical": 61083910144,
+        "available_commit": 235325530112
+      }
+    },
+    {
+      "name": "ffi-release",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "test",
+        "--release",
+        "--offline",
+        "--locked",
+        "-j1",
+        "-p",
+        "llama-ffi",
+        "--lib",
+        "gguf::"
+      ],
+      "memory_before": {
+        "available_physical": 59767201792,
+        "total_physical": 61083910144,
+        "available_commit": 235325530112
+      },
+      "started_utc": "2026-11-15T01:24:13.303069+00:00",
+      "exit": 0,
+      "seconds": 58.76044823200209,
+      "memory_after": {
+        "available_physical": 58731679744,
+        "total_physical": 61083910144,
+        "available_commit": 233973874688
+      }
+    },
+    {
+      "name": "build-release",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "build",
+        "--release",
+        "--offline",
+        "--locked",
+        "-j1",
+        "-p",
+        "llama-ffi",
+        "--lib"
+      ],
+      "memory_before": {
+        "available_physical": 58730647552,
+        "total_physical": 61083910144,
+        "available_commit": 233973542912
+      },
+      "started_utc": "2026-11-15T01:25:12.070140+00:00",
+      "exit": 0,
+      "seconds": 39.61598662599863,
+      "memory_after": {
+        "available_physical": 58628198400,
+        "total_physical": 61083910144,
+        "available_commit": 233898029056
+      }
+    },
+    {
+      "name": "native-c-replay",
+      "argv": [
+        "/usr/bin/python3",
+        "/mnt/c/Users/adyba/rust-llama-reference/gguf-metadata-20261115/replay-metadata-libraries.py",
+        "--repository",
+        "/mnt/c/Users/adyba/rust-llama-worktrees/ffi-prerequisites-20261115",
+        "--output",
+        "/mnt/c/Users/adyba/rust-llama-reference/gguf-metadata-20261115/gnu-release-v1/native-c",
+        "--revision",
+        "abf824e45bb559917fc9a8a354594318e7b6bb0a",
+        "/home/tdamre/rust-llama-gguf-c-context-target/release/libllama_ffi.so"
+      ],
+      "memory_before": {
+        "available_physical": 58627166208,
+        "total_physical": 61083910144,
+        "available_commit": 233895743488
+      },
+      "started_utc": "2026-11-15T01:25:51.693369+00:00",
+      "exit": 0,
+      "seconds": 0.3683072049971088,
+      "memory_after": {
+        "available_physical": 58576314368,
+        "total_physical": 61083910144,
+        "available_commit": 233829740544
+      }
+    }
+  ],
+  "passed": true,
+  "libraries": [
+    {
+      "path": "/home/tdamre/rust-llama-gguf-c-context-target/release/libllama_ffi.so",
+      "bytes": 4152312,
+      "sha256": "cbc6e5a37c5c0eef54a3086a68e6f8707b1ec52286f7969e9fefe1e77ff6735a"
+    }
+  ],
+  "source_unchanged": true,
+  "completed_utc": "2026-11-15T01:26:02.361101+00:00"
+}

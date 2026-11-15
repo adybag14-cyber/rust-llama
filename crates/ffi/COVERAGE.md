@@ -5,7 +5,7 @@ those 255 unmangled symbols. Its 39 additional mangled C++ exports are outside
 this public C-header inventory. The Rust library implements **252**, leaves
 **3 unexported**, and adds **4 diagnostic/layout extensions**. This is symbol
 coverage; accepted configurations and behavioral limits remain in README.md,
-SAMPLERS.md, STATE.md, EXECUTION.md, SPLITS.md, ENUMS.md, METADATA.md, CHAT.md, BATCH_EXT.md, PERFORMANCE.md, CONTEXT_PERFORMANCE.md, FILE_POINTER.md, ADAPTERS.md, ENCODER.md, BACKEND_SAMPLING.md, MODEL_SAVE.md, THREADPOOL.md and NUMA.md.
+SAMPLERS.md, STATE.md, EXECUTION.md, SPLITS.md, ENUMS.md, METADATA.md, CHAT.md, BATCH_EXT.md, PERFORMANCE.md, CONTEXT_PERFORMANCE.md, FILE_POINTER.md, ADAPTERS.md, ENCODER.md, BACKEND_SAMPLING.md, MODEL_SAVE.md, THREADPOOL.md, NUMA.md and GGUF_CONTEXT.md.
 
 The context-performance and FILE-pointer checkpoint adds seven real exports.
 CONTEXT_PERFORMANCE.md records measured context timing, synchronization/reset
@@ -389,6 +389,69 @@ These nine symbols are outside the 255-function llama C-header inventory.
 `ggml_threadpool_get_n_threads` is declared in the frozen header but is undefined
 in the original source and unexported by both original native CPU libraries.
 
+## Implemented frozen GGUF metadata helpers
+
+These 45 symbols are outside the 255-function llama C-header inventory. They
+implement Rust-owned empty metadata contexts, typed values/arrays, ordered
+mutation/copying and complete padded metadata output. GGUF_CONTEXT.md records
+the independent original MSVC/GNU corpus, ownership and bounded-error contract.
+They do not export `llama_model_init_from_user` or supply GGML tensor storage.
+
+| Symbol |
+|---|
+| `gguf_find_key` |
+| `gguf_free` |
+| `gguf_get_alignment` |
+| `gguf_get_arr_data` |
+| `gguf_get_arr_n` |
+| `gguf_get_arr_str` |
+| `gguf_get_arr_type` |
+| `gguf_get_data_offset` |
+| `gguf_get_key` |
+| `gguf_get_kv_type` |
+| `gguf_get_meta_data` |
+| `gguf_get_meta_size` |
+| `gguf_get_n_kv` |
+| `gguf_get_val_bool` |
+| `gguf_get_val_data` |
+| `gguf_get_val_f32` |
+| `gguf_get_val_f64` |
+| `gguf_get_val_i16` |
+| `gguf_get_val_i32` |
+| `gguf_get_val_i64` |
+| `gguf_get_val_i8` |
+| `gguf_get_val_str` |
+| `gguf_get_val_u16` |
+| `gguf_get_val_u32` |
+| `gguf_get_val_u64` |
+| `gguf_get_val_u8` |
+| `gguf_get_version` |
+| `gguf_init_empty` |
+| `gguf_remove_key` |
+| `gguf_set_arr_data` |
+| `gguf_set_arr_str` |
+| `gguf_set_kv` |
+| `gguf_set_val_bool` |
+| `gguf_set_val_f32` |
+| `gguf_set_val_f64` |
+| `gguf_set_val_i16` |
+| `gguf_set_val_i32` |
+| `gguf_set_val_i64` |
+| `gguf_set_val_i8` |
+| `gguf_set_val_str` |
+| `gguf_set_val_u16` |
+| `gguf_set_val_u32` |
+| `gguf_set_val_u64` |
+| `gguf_set_val_u8` |
+| `gguf_type_name` |
+
+Sixteen other frozen GGUF helpers remain absent: `gguf_init_from_file_ptr`,
+`gguf_init_from_file`, `gguf_init_from_buffer`, `gguf_init_from_callback`,
+`gguf_get_n_tensors`, `gguf_find_tensor`, `gguf_get_tensor_offset`,
+`gguf_get_tensor_name`, `gguf_get_tensor_ne`, `gguf_get_tensor_type`,
+`gguf_get_tensor_size`, `gguf_add_tensor`, `gguf_set_tensor_type`,
+`gguf_set_tensor_data`, `gguf_write_to_file_ptr` and `gguf_write_to_file`.
+
 ## Rust extensions
 
 | Symbol |
@@ -410,8 +473,9 @@ in the original source and unexported by both original native CPU libraries.
 
 `llama_model_init_from_user` takes a caller-supplied `gguf_context` and a
 callback receiving live `ggml_tensor` objects with backend-owned storage.
-A complete implementation needs a Rust GGUF C-context API, tensor descriptors,
-allocation/backend ownership and initialization callback behavior. Treating an
+The Rust-owned GGUF metadata C-context foundation is now present, with its
+45 helpers and boundaries recorded separately above. A complete implementation
+still needs tensor descriptors, allocation/backend ownership, the model's
+expected tensor inventory and initialization callback behavior. Treating an
 original C++ GGUF object's opaque storage as a guessed Rust structure, or
-linking its implementation, would violate the native Rust boundary. The current
-safe GGUF parser/writer does not itself supply that C ABI.
+linking its implementation, would violate the native Rust boundary. The metadata context does not by itself supply those remaining interfaces.
