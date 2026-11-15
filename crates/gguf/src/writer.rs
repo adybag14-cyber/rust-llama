@@ -24,6 +24,15 @@ impl<N: ?Sized> Clone for TensorDescription<'_, N> {
 pub type TensorDescriptor<'a> = TensorDescription<'a, str>;
 pub type RawTensorDescriptor<'a> = TensorDescription<'a, [u8]>;
 
+/// Native descriptors retain their signed dimensions and explicitly stored
+/// offsets. Recomputing them from logical shapes would lose strided spans and
+/// the source's omitted trailing zero dimensions.
+pub(crate) struct NativeTensorDescriptor<'a> {
+    pub name: &'a [u8],
+    pub geometry: &'a crate::tensor::TensorGeometry,
+    pub offset: u64,
+}
+
 pub(crate) trait WireBytes {
     fn wire_bytes(&self) -> &[u8];
 }
@@ -579,21 +588,74 @@ pub(crate) fn native_raw_header<W: Write>(
 pub(crate) fn native_context_header<W: Write>(
     out: &mut W,
     metadata: &[(&[u8], &RawValue)],
-    tensors: &[RawTensorDescriptor<'_>],
+    tensors: &[NativeTensorDescriptor<'_>],
     limits: &Limits,
     version: u32,
     alignment: u32,
-) -> Result<WriteLayout> {
-    raw_header_with_policy(
+) -> Result<()> {
+    let policy = HeaderPolicy {
+        owned_context: true,
+        ..HeaderPolicy::native(version, alignment)
+    };
+    // Reuse the metadata encoder and its complete preflight. Payload layout is
+    // intentionally absent: a metadata-only native write accepts strided and
+    // empty-span tensors without interpreting their eventual storage.
+    let mut header = layout_inner(metadata, &[], limits, policy)?.encoded_header_bytes;
+    if tensors.len() > limits.max_tensors {
+        return Err(Error::Limit("encoded tensor count budget".into()));
+    }
+    // Parsing checks complete wire names before truncating them to C strings.
+    // Distinct accepted names can therefore share a native prefix; preserve
+    // every descriptor in order, just as the frozen context writer does.
+    for tensor in tensors {
+        if tensor.name.len() >= 64 || tensor.name.contains(&0) {
+            return Err(invalid("invalid native tensor name"));
+        }
+        add(
+            &mut header,
+            string_size(tensor.name, limits, policy)?,
+            limits.max_metadata_bytes,
+        )?;
+        add(
+            &mut header,
+            16 + tensor.geometry.rank() as u64 * 8,
+            limits.max_metadata_bytes,
+        )?;
+    }
+    let data_offset = align(header, alignment as u64)?;
+    if data_offset > limits.max_metadata_bytes {
+        return Err(Error::Limit(
+            "encoded native header including padding exceeds budget".into(),
+        ));
+    }
+    let mut encoder = Encoder {
         out,
-        metadata,
-        tensors,
-        limits,
-        HeaderPolicy {
-            owned_context: true,
-            ..HeaderPolicy::native(version, alignment)
-        },
-    )
+        bytes: 0,
+        policy,
+    };
+    encoder.raw(b"GGUF")?;
+    encoder.raw(&version.to_le_bytes())?;
+    encoder.raw(&(tensors.len() as u64).to_le_bytes())?;
+    encoder.raw(&(metadata.len() as u64).to_le_bytes())?;
+    for &(key, value) in metadata {
+        encoder.string(key)?;
+        encoder.raw(&value.type_id().to_le_bytes())?;
+        encoder.value(value)?;
+    }
+    for tensor in tensors {
+        encoder.string(tensor.name)?;
+        let rank = tensor.geometry.rank();
+        encoder.raw(&(rank as u32).to_le_bytes())?;
+        for dimension in &tensor.geometry.dimensions()[..rank] {
+            encoder.raw(&dimension.to_le_bytes())?;
+        }
+        encoder.raw(&tensor.geometry.dtype().id().to_le_bytes())?;
+        encoder.raw(&tensor.offset.to_le_bytes())?;
+    }
+    let padding = data_offset
+        .checked_sub(encoder.bytes)
+        .ok_or_else(|| invalid("native header preflight and encoding disagree"))?;
+    zeros(encoder.out, padding)
 }
 
 /// Write a little-endian v3 header in the caller's metadata order, without

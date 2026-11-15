@@ -5,7 +5,9 @@
 //! Numeric C views use initialized eight-byte-aligned storage; string views
 //! include a terminator. Borrowed views expire on context mutation or release.
 
-use crate::{Endian, Error, Limits, RawGguf, RawTensorDescriptor, RawTensorInfo, RawValue, Result};
+use crate::tensor::TensorGeometry;
+use crate::writer::NativeTensorDescriptor;
+use crate::{Endian, Error, Limits, RawGguf, RawTensorInfo, RawValue, Result};
 use std::io::{self, Cursor, Read, Seek};
 use std::ptr;
 
@@ -216,6 +218,10 @@ impl MetadataEntry {
     pub fn key_c_bytes(&self) -> &[u8] {
         &self.key
     }
+    /// Retained wire value, including complete byte strings and typed arrays.
+    pub fn value(&self) -> &RawValue {
+        &self.value
+    }
     pub fn kind(&self) -> u32 {
         self.value.type_id()
     }
@@ -397,13 +403,11 @@ fn clone_value(value: &RawValue) -> Result<RawValue> {
     })
 }
 
-/// An owned descriptor, without a fabricated `ggml_tensor` or tensor payload.
+/// An owned descriptor with exact native geometry and no payload pointer.
 pub struct TensorEntry {
-    info: RawTensorInfo,
     name: Vec<u8>,
-    dimensions: [i64; 4],
+    geometry: TensorGeometry,
     offset: usize,
-    size: usize,
 }
 impl TensorEntry {
     fn new(info: RawTensorInfo, limits: &Limits) -> Result<Self> {
@@ -415,56 +419,45 @@ impl TensorEntry {
         }
         let offset = usize::try_from(info.offset)
             .map_err(|_| limit("tensor offset exceeds address space"))?;
-        let size = usize::try_from(info.byte_len)
-            .map_err(|_| limit("tensor size exceeds address space"))?;
+        let geometry = TensorGeometry::contiguous(info.dtype, dimensions)?;
+        if geometry.bytes() as u64 != info.byte_len {
+            return Err(invalid(
+                "parsed tensor geometry disagrees with its byte span",
+            ));
+        }
         Ok(Self {
-            info,
             name,
-            dimensions,
+            geometry,
             offset,
-            size,
         })
     }
     fn try_clone(&self, limits: &Limits) -> Result<Self> {
-        let mut dimensions = Vec::new();
-        reserve(&mut dimensions, self.info.dimensions.len())?;
-        dimensions.extend_from_slice(&self.info.dimensions);
-        Self::new(
-            RawTensorInfo {
-                name: copy_bytes(&self.info.name)?,
-                dimensions,
-                dtype: self.info.dtype,
-                offset: self.info.offset,
-                byte_len: self.info.byte_len,
-            },
-            limits,
-        )
+        Ok(Self {
+            name: c_bytes(&self.name, limits)?,
+            geometry: self.geometry,
+            offset: self.offset,
+        })
     }
     fn wire_bytes(&self) -> usize {
-        let rank = self
-            .dimensions
-            .iter()
-            .enumerate()
-            .rev()
-            .find(|&(i, &dimension)| i > 0 && dimension > 1)
-            .map_or(1, |(i, _)| i + 1);
-        // Parsed names are shorter than 64 bytes and the rank is at most four.
-        24 + self.name.len() - 1 + 8 * rank
+        24 + self.name.len() - 1 + 8 * self.geometry.rank()
     }
     pub fn name_c_bytes(&self) -> &[u8] {
         &self.name
     }
     pub fn dimensions(&self) -> &[i64; 4] {
-        &self.dimensions
+        self.geometry.dimensions()
     }
     pub fn dtype(&self) -> crate::DType {
-        self.info.dtype
+        self.geometry.dtype()
     }
     pub fn offset(&self) -> usize {
         self.offset
     }
     pub fn size(&self) -> usize {
-        self.size
+        self.geometry.bytes()
+    }
+    pub fn geometry(&self) -> &TensorGeometry {
+        &self.geometry
     }
 }
 
@@ -669,6 +662,70 @@ impl MetadataContext {
             .iter()
             .position(|tensor| prefix(&tensor.name) == name)
     }
+    /// Append a copied native descriptor. Caller payload ownership is separate.
+    /// Validation and allocation failures leave all existing entries intact.
+    pub fn add_tensor(&mut self, name: &[u8], geometry: TensorGeometry) -> Result<usize> {
+        let name = prefix(name);
+        if name.len() >= 64 {
+            return Err(invalid("GGML tensor name must terminate within 64 bytes"));
+        }
+        if self.find_tensor(name).is_some() {
+            return Err(invalid("duplicate tensor name"));
+        }
+        if self.tensors.len() >= self.limits.max_tensors {
+            return Err(limit("metadata context exceeds tensor count budget"));
+        }
+        let offset = match self.tensors.last() {
+            Some(previous) => self.next_tensor_offset(previous.offset(), previous.size())?,
+            None => 0,
+        };
+        let entry = TensorEntry {
+            name: c_bytes(name, &self.limits)?,
+            geometry,
+            offset,
+        };
+        let wire_bytes = self
+            .wire_bytes
+            .checked_add(entry.wire_bytes())
+            .ok_or_else(|| limit("tensor directory size overflow"))?;
+        self.checked_size(wire_bytes)?;
+        reserve(&mut self.tensors, 1)?;
+        let index = self.tensors.len();
+        self.tensors.push(entry);
+        self.wire_bytes = wire_bytes;
+        Ok(index)
+    }
+    fn next_tensor_offset(&self, offset: usize, size: usize) -> Result<usize> {
+        let padded = size
+            .checked_add(self.alignment - 1)
+            .map(|value| value / self.alignment * self.alignment)
+            .ok_or_else(|| limit("tensor aligned size overflow"))?;
+        offset
+            .checked_add(padded)
+            .ok_or_else(|| limit("tensor data offset overflow"))
+    }
+    /// Reset the selected tensor's strides, then update every following offset.
+    /// Its own offset and all earlier tensor descriptors remain unchanged.
+    pub fn set_tensor_type(&mut self, name: &[u8], dtype: crate::DType) -> Result<usize> {
+        let index = self
+            .find_tensor(name)
+            .ok_or_else(|| invalid("tensor not found"))?;
+        let geometry = TensorGeometry::contiguous(dtype, *self.tensors[index].dimensions())?;
+        let mut offsets = Vec::new();
+        reserve(&mut offsets, self.tensors.len() - index - 1)?;
+        let mut offset = self.tensors[index].offset();
+        let mut size = geometry.bytes();
+        for tensor in &self.tensors[index + 1..] {
+            offset = self.next_tensor_offset(offset, size)?;
+            offsets.push(offset);
+            size = tensor.size();
+        }
+        self.tensors[index].geometry = geometry;
+        for (tensor, offset) in self.tensors[index + 1..].iter_mut().zip(offsets) {
+            tensor.offset = offset;
+        }
+        Ok(index)
+    }
     pub fn entry(&self, index: usize) -> Result<&MetadataEntry> {
         self.entries
             .get(index)
@@ -769,10 +826,10 @@ impl MetadataContext {
         let mut tensors = Vec::new();
         reserve(&mut tensors, self.tensors.len())?;
         for tensor in &self.tensors {
-            tensors.push(RawTensorDescriptor {
-                name: &tensor.info.name,
-                dimensions: &tensor.info.dimensions,
-                dtype: tensor.info.dtype,
+            tensors.push(NativeTensorDescriptor {
+                name: prefix(&tensor.name),
+                geometry: &tensor.geometry,
+                offset: tensor.offset as u64,
             });
         }
         let mut bytes = Vec::new();

@@ -9,7 +9,7 @@ use std::{
     collections::BTreeMap,
     ffi::OsString,
     fs::File,
-    io::{self, Read, Seek, SeekFrom},
+    io::{self, Cursor, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
 };
 
@@ -99,13 +99,38 @@ impl Seek for FileRegion {
         Ok(relative as u64)
     }
 }
-fn read_file(path: &Path, limits: Limits) -> Result<RawGguf<FileRegion>> {
-    RawGguf::read(FileRegion::new(File::open(path)?, 0)?, limits)
+/// Sources stay owned for the complete lifetime of the parsed shard. In-memory
+/// construction never writes model data to a temporary file or reopens a path.
+enum OwnedSource {
+    File(FileRegion),
+    Memory(Cursor<Vec<u8>>),
+}
+impl Read for OwnedSource {
+    fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {
+        match self {
+            Self::File(file) => file.read(output),
+            Self::Memory(bytes) => bytes.read(output),
+        }
+    }
+}
+impl Seek for OwnedSource {
+    fn seek(&mut self, position: SeekFrom) -> io::Result<u64> {
+        match self {
+            Self::File(file) => file.seek(position),
+            Self::Memory(bytes) => bytes.seek(position),
+        }
+    }
+}
+fn read_file(path: &Path, limits: Limits) -> Result<RawGguf<OwnedSource>> {
+    RawGguf::read(
+        OwnedSource::File(FileRegion::new(File::open(path)?, 0)?),
+        limits,
+    )
 }
 
 struct Shard {
     info: ShardInfo,
-    file: RawGguf<FileRegion>,
+    file: RawGguf<OwnedSource>,
 }
 
 /// A complete validated model-file set, retaining the handles that were parsed.
@@ -172,7 +197,26 @@ impl GgufSet {
         if limits.max_shards == 0 {
             return Err(Error::Limit("maximum GGUF shard count is zero".into()));
         }
-        let file = RawGguf::read(FileRegion::new(file, origin)?, limits.gguf)?;
+        Self::from_source(OwnedSource::File(FileRegion::new(file, origin)?), limits)
+    }
+
+    /// Parse one complete, owned in-memory GGUF stream without filesystem I/O.
+    /// The byte vector is moved into the source and retained until this set is
+    /// dropped. The same bounded header and tensor-range validation used for
+    /// files applies. Split fields remain metadata and do not open other files.
+    pub fn from_bytes(bytes: Vec<u8>) -> Result<Self> {
+        Self::from_bytes_with_limits(bytes, ShardLimits::default())
+    }
+
+    pub fn from_bytes_with_limits(bytes: Vec<u8>, limits: ShardLimits) -> Result<Self> {
+        Self::from_source(OwnedSource::Memory(Cursor::new(bytes)), limits)
+    }
+
+    fn from_source(source: OwnedSource, limits: ShardLimits) -> Result<Self> {
+        if limits.max_shards == 0 {
+            return Err(Error::Limit("maximum GGUF shard count is zero".into()));
+        }
+        let file = RawGguf::read(source, limits.gguf)?;
         let mut set = Self::new(&file, limits.max_metadata_storage_bytes, 1)?;
         set.append(Path::new(""), file)?;
         set.index_names()?;
@@ -180,7 +224,7 @@ impl GgufSet {
     }
 
     fn new(
-        first: &RawGguf<FileRegion>,
+        first: &RawGguf<OwnedSource>,
         metadata_storage_limit: usize,
         count: usize,
     ) -> Result<Self> {
@@ -310,7 +354,7 @@ impl GgufSet {
         Ok(set)
     }
 
-    fn append(&mut self, path: &Path, mut file: RawGguf<FileRegion>) -> Result<()> {
+    fn append(&mut self, path: &Path, mut file: RawGguf<OwnedSource>) -> Result<()> {
         let shard_index = self.shards.len();
         self.usage = add_usage(self.usage, file.header_usage())?;
         self.file_bytes = self
@@ -449,7 +493,7 @@ impl GgufSet {
     }
 }
 
-fn u16_key(file: &RawGguf<FileRegion>, key: &str, default: Option<u16>) -> Result<u16> {
+fn u16_key(file: &RawGguf<OwnedSource>, key: &str, default: Option<u16>) -> Result<u16> {
     match file.metadata_native(key.as_bytes()) {
         Some(RawValue::U16(value)) => Ok(*value),
         Some(_) => Err(invalid(format!("{key} must be UINT16"))),

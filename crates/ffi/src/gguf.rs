@@ -4,11 +4,47 @@ use llama_gguf::RawValue;
 use llama_gguf::context::{
     MetadataContext, MetadataEntry, TensorEntry, numeric_array, numeric_width,
 };
+use llama_gguf::tensor::TensorGeometry;
 use std::ffi::c_void;
 
 /// Opaque context produced only by this Rust library's GGUF constructors.
 pub struct GgufContext {
     inner: MetadataContext,
+    // One owned descriptor per directory entry, with borrowed payload storage.
+    // Parsed entries start fully initialized with null data/backend pointers.
+    borrowed: Vec<GgmlTensor>,
+}
+
+impl GgufContext {
+    fn new(inner: MetadataContext) -> Result<Self> {
+        let mut borrowed = Vec::new();
+        borrowed
+            .try_reserve_exact(inner.tensors().len())
+            .map_err(|_| "GGUF tensor descriptor allocation failed")?;
+        for entry in inner.tensors() {
+            let mut descriptor = GgmlTensor {
+                type_: entry.dtype().id() as i32,
+                ne: *entry.dimensions(),
+                nb: *entry.geometry().strides(),
+                ..GgmlTensor::default()
+            };
+            let name = entry.name_c_bytes();
+            if name.len() > descriptor.name.len() {
+                return Err("GGML tensor name must terminate within 64 bytes".into());
+            }
+            for (destination, &byte) in descriptor.name.iter_mut().zip(name) {
+                *destination = byte as c_char;
+            }
+            borrowed.push(descriptor);
+        }
+        // The frozen parser leaves its private backend pointer indeterminate.
+        // Rust initializes it, so attaching live caller data to parsed tensors
+        // also has a deterministic, checked full-write contract.
+        Ok(Self { inner, borrowed })
+    }
+    pub(crate) fn metadata(&self) -> &MetadataContext {
+        &self.inner
+    }
 }
 
 /// Frozen `gguf_init_params` layout. The byte representation of C `bool` permits
@@ -68,9 +104,7 @@ unsafe fn owned_string(value: *const c_char) -> Result<Vec<u8>> {
 }
 
 ffi!(gguf_init_empty() -> *mut GgufContext, ptr::null_mut(), {
-    Ok(Box::into_raw(Box::new(GgufContext {
-        inner: MetadataContext::new(),
-    })))
+    Ok(Box::into_raw(Box::new(GgufContext::new(MetadataContext::new())?)))
 });
 ffi!(
     gguf_init_from_buffer(
@@ -93,7 +127,7 @@ ffi!(
         // SAFETY: size is addressable; the caller supplies that many live bytes.
         let bytes = unsafe { slice::from_raw_parts(data.cast::<u8>(), size) };
         let inner = gguf(MetadataContext::from_buffer(bytes))?;
-        Ok(Box::into_raw(Box::new(GgufContext { inner })))
+        Ok(Box::into_raw(Box::new(GgufContext::new(inner)?)))
     }
 );
 ffi!(
@@ -118,7 +152,7 @@ ffi!(
             max_expected_size,
             0,
         ))?;
-        Ok(Box::into_raw(Box::new(GgufContext { inner })))
+        Ok(Box::into_raw(Box::new(GgufContext::new(inner)?)))
     }
 );
 ffi!(
@@ -128,7 +162,7 @@ ffi!(
         header_params(params)?;
         // SAFETY: the caller supplies an exclusive live FILE from this CRT.
         let inner = unsafe { crate::gguf_io::Stream::borrow(file)? }.read_header()?;
-        Ok(Box::into_raw(Box::new(GgufContext { inner })))
+        Ok(Box::into_raw(Box::new(GgufContext::new(inner)?)))
     }
 );
 ffi!(
@@ -140,28 +174,101 @@ ffi!(
         // SAFETY: string_bytes checked null/length; the caller owns termination.
         let name = unsafe { CStr::from_ptr(fname) };
         let inner = crate::gguf_io::Stream::open(name, false)?.read_header()?;
-        Ok(Box::into_raw(Box::new(GgufContext { inner })))
+        Ok(Box::into_raw(Box::new(GgufContext::new(inner)?)))
     }
 );
 
-unsafe fn write_metadata(ctx: *const GgufContext, only_meta: u8) -> Result<Vec<u8>> {
-    let only_meta = boolean(only_meta)?;
-    let context = &unsafe { reference(ctx)? }.inner;
-    if !only_meta && !context.tensors().is_empty() {
-        return Err(
-            "full GGUF tensor writes require payload-backed tensor storage, which is unsupported"
-                .into(),
-        );
+pub(crate) struct PreparedWrite<'a> {
+    header: Vec<u8>,
+    tensors: &'a [GgmlTensor],
+    entries: &'a [TensorEntry],
+    alignment: usize,
+}
+
+impl PreparedWrite<'_> {
+    /// The foreign payload spans must remain live and immutable for the call.
+    pub(crate) unsafe fn emit(&self, mut write: impl FnMut(&[u8]) -> Result<()>) -> Result<()> {
+        write(&self.header)?;
+        const ZERO: [u8; 4096] = [0; 4096];
+        for (tensor, entry) in self.tensors.iter().zip(self.entries) {
+            // SAFETY: prepare_write checked a non-null addressable positive
+            // span; the foreign caller owns its allocation and lifetime.
+            let bytes = unsafe { slice::from_raw_parts(tensor.data.cast::<u8>(), entry.size()) };
+            write(bytes)?;
+            let mut padding = (self.alignment - entry.size() % self.alignment) % self.alignment;
+            while padding != 0 {
+                let count = padding.min(ZERO.len());
+                write(&ZERO[..count])?;
+                padding -= count;
+            }
+        }
+        Ok(())
     }
-    gguf(context.metadata_bytes())
+}
+
+pub(crate) fn prepare_write(context: &GgufContext, only_meta: bool) -> Result<PreparedWrite<'_>> {
+    let metadata = context.metadata();
+    let mut tensors = &[][..];
+    let mut entries = &[][..];
+    if !only_meta && !metadata.tensors().is_empty() {
+        if context.borrowed.len() != metadata.tensors().len() {
+            return Err("GGUF tensor descriptor inventory disagrees with its metadata".into());
+        }
+        let mut offset = 0usize;
+        for (tensor, entry) in context.borrowed.iter().zip(metadata.tensors()) {
+            if entry.offset() != offset {
+                return Err("GGUF tensor storage offset disagrees with the writer position".into());
+            }
+            if !gguf(entry.geometry().is_contiguous())? {
+                return Err("full GGUF writes require contiguous tensor storage".into());
+            }
+            if !tensor.buffer.is_null() {
+                return Err("GGUF writes from non-null backend buffers are unsupported".into());
+            }
+            if tensor.data.is_null() {
+                return Err("full GGUF tensor writes require initialized payload-backed tensor storage with non-null data".into());
+            }
+            let size = entry.size();
+            if size == 0 {
+                return Err(
+                    "zero-length full GGUF tensor writes are outside the defined storage contract"
+                        .into(),
+                );
+            }
+            if size > isize::MAX as usize || (tensor.data as usize).checked_add(size).is_none() {
+                return Err("GGUF tensor data exceeds the addressable span".into());
+            }
+            let padded = size
+                .checked_add(metadata.alignment() - 1)
+                .map(|value| value / metadata.alignment() * metadata.alignment())
+                .ok_or("GGUF tensor padding overflow")?;
+            offset = offset
+                .checked_add(padded)
+                .ok_or("GGUF tensor writer offset overflow")?;
+        }
+        metadata
+            .metadata_size()
+            .checked_add(offset)
+            .ok_or("GGUF output size overflow")?;
+        tensors = &context.borrowed;
+        entries = metadata.tensors();
+    }
+    Ok(PreparedWrite {
+        header: gguf(metadata.metadata_bytes())?,
+        tensors,
+        entries,
+        alignment: metadata.alignment(),
+    })
 }
 ffi!(
     gguf_write_to_file_ptr(ctx: *const GgufContext, file: *mut c_void, only_meta: u8) -> bool,
     false,
     {
-        // Reject absent tensor storage before touching the caller's stream.
-        let bytes = unsafe { write_metadata(ctx, only_meta)? };
-        unsafe { crate::gguf_io::Stream::borrow(file)? }.write_header(&bytes)?;
+        // Validate every storage span before touching the caller's stream.
+        let context = unsafe { reference(ctx)? };
+        let prepared = prepare_write(context, boolean(only_meta)?)?;
+        let mut stream = unsafe { crate::gguf_io::Stream::borrow(file)? };
+        unsafe { prepared.emit(|bytes| stream.write_bytes(bytes))? };
         Ok(true)
     }
 );
@@ -169,14 +276,89 @@ ffi!(
     gguf_write_to_file(ctx: *const GgufContext, fname: *const c_char, only_meta: u8) -> bool,
     false,
     {
-        // Reject absent tensor storage before opening/truncating a filename.
-        let bytes = unsafe { write_metadata(ctx, only_meta)? };
+        // Reject absent/unsupported storage before opening or truncating.
+        let context = unsafe { reference(ctx)? };
+        let prepared = prepare_write(context, boolean(only_meta)?)?;
         unsafe { string_bytes(fname)? };
         let name = unsafe { CStr::from_ptr(fname) };
-        crate::gguf_io::Stream::open(name, true)?.write_header(&bytes)?;
+        let mut stream = crate::gguf_io::Stream::open(name, true)?;
+        unsafe { prepared.emit(|bytes| stream.write_bytes(bytes))? };
         Ok(true)
     }
 );
+ffi!(
+    gguf_add_tensor(ctx: *mut GgufContext, tensor: *const GgmlTensor) -> (),
+    (),
+    {
+        let descriptor = *unsafe { reference(tensor)? };
+        let length = descriptor
+            .name
+            .iter()
+            .position(|&byte| byte == 0)
+            .ok_or("GGML tensor name must terminate within 64 bytes")?;
+        // SAFETY: c_char is one byte and the checked fixed public array is live.
+        let name = unsafe { slice::from_raw_parts(descriptor.name.as_ptr().cast::<u8>(), length) };
+        let dtype = llama_quant::DType::from_id(
+            u32::try_from(descriptor.type_).map_err(|_| "negative GGML tensor type")?,
+        )
+        .map_err(|error| error.to_string())?;
+        let geometry = gguf(TensorGeometry::new(dtype, descriptor.ne, descriptor.nb))?;
+        let context = unsafe { reference_mut(ctx)? };
+        context
+            .borrowed
+            .try_reserve_exact(1)
+            .map_err(|_| "GGUF tensor descriptor allocation failed")?;
+        gguf(context.inner.add_tensor(name, geometry))?;
+        context.borrowed.push(descriptor);
+        Ok(())
+    }
+);
+
+ffi!(
+    gguf_set_tensor_type(ctx: *mut GgufContext, name: *const c_char, kind: i32) -> (),
+    (),
+    {
+        let name = unsafe { owned_string(name)? };
+        let context = unsafe { reference_mut(ctx)? };
+        if context.inner.find_tensor(&name).is_none() {
+            return Err("tensor not found".into());
+        }
+        let dtype = llama_quant::DType::from_id(
+            u32::try_from(kind).map_err(|_| "negative GGML tensor type")?,
+        )
+        .map_err(|error| error.to_string())?;
+        let index = gguf(context.inner.set_tensor_type(&name, dtype))?;
+        let stored = context
+            .borrowed
+            .get_mut(index)
+            .expect("every directory entry has an owned descriptor");
+        stored.type_ = kind;
+        stored.nb = *context
+            .inner
+            .tensor(index)
+            .expect("updated tensor index remains valid")
+            .geometry()
+            .strides();
+        Ok(())
+    }
+);
+
+ffi!(
+    gguf_set_tensor_data(ctx: *mut GgufContext, name: *const c_char, data: *const c_void) -> (),
+    (),
+    {
+        let name = unsafe { owned_string(name)? };
+        let context = unsafe { reference_mut(ctx)? };
+        let index = context.inner.find_tensor(&name).ok_or("tensor not found")?;
+        let stored = context
+            .borrowed
+            .get_mut(index)
+            .expect("every directory entry has an owned descriptor");
+        stored.data = data.cast_mut();
+        Ok(())
+    }
+);
+
 ffi!(gguf_free(ctx: *mut GgufContext) -> (), (), {
     if !ctx.is_null() {
         // Validate non-null/alignment before reclaiming the once-owned handle.
@@ -509,3 +691,7 @@ mod buffer_reference_tests;
 #[cfg(test)]
 #[path = "gguf_io_reference_tests.rs"]
 mod io_reference_tests;
+
+#[cfg(test)]
+#[path = "gguf_tensor_reference_tests.rs"]
+mod tensor_reference_tests;

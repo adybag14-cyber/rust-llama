@@ -179,6 +179,25 @@ pub(super) fn bias(
     }
 }
 
+fn llama_scales(
+    g: &mut GgufSet,
+    used: &mut BTreeSet<String>,
+    scales: &mut BTreeMap<String, f32>,
+    stem: &str,
+) -> Result<()> {
+    for suffix in ["scale", "input_scale"] {
+        let name = format!("{stem}.{suffix}");
+        if let Some(tensor) = g.tensor(&name) {
+            if tensor.dtype.id() != 0 {
+                return Err(unsupported(format!("non-F32 Llama scalar tensor {name}")));
+            }
+            let value = vector(g, used, &name, 1)?;
+            scales.insert(name, value[0]);
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn details(
     g: &GgufSet,
     path: &Path,
@@ -423,6 +442,8 @@ pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> 
     } else {
         None
     };
+    let mut tensor_scales = BTreeMap::new();
+    llama_scales(&mut g, &mut used, &mut tensor_scales, "output")?;
     let mut weights = Vec::with_capacity(layers);
     for i in 0..layers {
         let key = |s: &str| format!("blk.{i}.{s}");
@@ -462,6 +483,17 @@ pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> 
             up_bias: bias(&mut g, &mut used, &key("ffn_up.bias"), feed_forward)?,
             down_bias: bias(&mut g, &mut used, &key("ffn_down.bias"), width)?,
         });
+        for stem in [
+            "attn_q",
+            "attn_k",
+            "attn_v",
+            "attn_output",
+            "ffn_gate",
+            "ffn_up",
+            "ffn_down",
+        ] {
+            llama_scales(&mut g, &mut used, &mut tensor_scales, &key(stem))?;
+        }
     }
     if let Some(t) = g.tensor("rope_freqs.weight") {
         let n = t.elements()?;
@@ -491,7 +523,8 @@ pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> 
             output_norm,
             output,
         },
-    )?;
+    )?
+    .with_tensor_scales(tensor_scales)?;
     Ok(Model {
         runtime: Executor::Decoder(Arc::new(llama_model_runtime::Model::Llama(llama))),
         tokenizer,

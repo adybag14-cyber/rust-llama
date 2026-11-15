@@ -237,12 +237,15 @@ fn load_files(data: Arc<ModelData>, mut files: GgufSet) -> Result<*mut AdapterHa
         )?;
         require(owned)?;
     }
-    let runtime = data
-        .model
-        .as_ref()
-        .map(|model| model.runtime_model())
-        .transpose()
-        .map_err(|e| e.to_string())?;
+    let runtime = if data.vocab_only {
+        None
+    } else {
+        Some(
+            data.current_model()?
+                .runtime_model()
+                .map_err(|e| e.to_string())?,
+        )
+    };
     let mut weights = reserve(pairs.len())?;
     for (target, (a, b)) in pairs {
         let a = a.ok_or_else(|| format!("missing A component for {target}"))?;

@@ -1,4 +1,4 @@
-//! Anonymous owned-file offsets, retained identity and resource regressions.
+//! Anonymous owned sources, retained identity and resource regressions.
 use llama_gguf::{GgufSet, ShardLimits, TensorData, Value};
 use llama_quant::DType;
 use std::collections::BTreeMap;
@@ -103,6 +103,63 @@ fn anonymous_stream_does_not_discover_sibling_paths() {
         set.read_tensor("b").unwrap(),
         (33_u8..96).collect::<Vec<_>>()
     );
+}
+
+#[test]
+fn owned_bytes_preserve_anonymous_metadata_and_payload_ranges() {
+    let bytes = input(true);
+    let byte_count = bytes.len() as u64;
+    let mut set = GgufSet::from_bytes(bytes).unwrap();
+    assert_eq!(set.primary_path(), Path::new(""));
+    assert_eq!(set.shard_count(), 1);
+    assert_eq!(set.file_bytes(), byte_count);
+    assert_eq!(set.metadata().get("split.count"), Some(&Value::U16(3)));
+    assert_eq!(set.metadata().get("split.no"), Some(&Value::U16(2)));
+    assert_eq!(set.shard_info(0).unwrap().data_offset % 32, 0);
+    assert_eq!(
+        set.read_tensor("a").unwrap(),
+        (0_u8..33).collect::<Vec<_>>()
+    );
+    assert_eq!(
+        set.read_tensor("b").unwrap(),
+        (33_u8..96).collect::<Vec<_>>()
+    );
+    let mut region = [0; 17];
+    set.read_tensor_range("b", 19, &mut region).unwrap();
+    assert_eq!(&region, &(52_u8..69).collect::<Vec<_>>()[..]);
+    assert!(set.read_tensor_range("b", 62, &mut [0; 2]).is_err());
+    assert!(set.read_tensor_range("b", u64::MAX, &mut [0; 1]).is_err());
+    assert!(set.read_tensor("missing").is_err());
+}
+
+#[test]
+fn owned_bytes_retain_validation_and_resource_limits() {
+    let bytes = input(false);
+    for end in [0, 4, bytes.len() - 9] {
+        assert!(GgufSet::from_bytes(bytes[..end].to_vec()).is_err());
+    }
+    for limits in [
+        ShardLimits {
+            max_shards: 0,
+            ..ShardLimits::default()
+        },
+        ShardLimits {
+            max_metadata_storage_bytes: 1,
+            ..ShardLimits::default()
+        },
+        {
+            let mut limits = ShardLimits::default();
+            limits.gguf.max_tensors = 1;
+            limits
+        },
+        {
+            let mut limits = ShardLimits::default();
+            limits.gguf.max_metadata_bytes = 24;
+            limits
+        },
+    ] {
+        assert!(GgufSet::from_bytes_with_limits(bytes.clone(), limits).is_err());
+    }
 }
 
 #[test]

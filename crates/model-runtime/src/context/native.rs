@@ -545,6 +545,40 @@ impl NativeContext {
     pub fn model(&self) -> &Arc<Model> {
         &self.model
     }
+
+    /// Observe a new immutable weight snapshot while retaining resident K/V,
+    /// sequence positions, pending copies, adapters, and execution settings.
+    /// Replacements must keep the complete native attention/cache geometry.
+    pub fn replace_model_weights(&mut self, replacement: Arc<Model>) -> Result<()> {
+        if Arc::ptr_eq(&self.model, &replacement) {
+            return Ok(());
+        }
+        let current = NativeModel::new(self.model.as_ref())?;
+        let next = NativeModel::new(replacement.as_ref())?;
+        let a = current.config();
+        let b = next.config();
+        if std::mem::discriminant(self.model.as_ref())
+            != std::mem::discriminant(replacement.as_ref())
+            || current.layer_count() != next.layer_count()
+            || a.width != b.width
+            || a.query_width != b.query_width
+            || a.kv_width != b.kv_width
+            || a.head_dim != b.head_dim
+            || a.heads != b.heads
+            || a.kv_heads != b.kv_heads
+            || a.feed_forward != b.feed_forward
+            || a.vocabulary != b.vocabulary
+            || a.rope_base.to_bits() != b.rope_base.to_bits()
+            || a.attention_scale.to_bits() != b.attention_scale.to_bits()
+            || a.neox != b.neox
+            || a.rotary != b.rotary
+            || a.max_alibi_bias.to_bits() != b.max_alibi_bias.to_bits()
+        {
+            return Err(invalid("replacement model changes native context geometry"));
+        }
+        self.model = replacement;
+        Ok(())
+    }
     /// Logical channels in one resident K or V row.
     pub fn kv_width(&self) -> usize {
         self.width

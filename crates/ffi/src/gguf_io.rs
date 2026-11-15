@@ -82,7 +82,7 @@ impl Stream {
         )
         .map_err(|error| error.to_string())
     }
-    pub(crate) fn write_header(&mut self, bytes: &[u8]) -> Result<()> {
+    pub(crate) fn write_bytes(&mut self, bytes: &[u8]) -> Result<()> {
         // SAFETY: this stream is live and exclusive; bytes remain live. A short
         // write is an error, without retrying, seeking, flushing or closing it.
         unsafe { platform::write(self.pointer, bytes) }

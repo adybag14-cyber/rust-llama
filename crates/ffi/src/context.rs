@@ -39,10 +39,7 @@ pub struct ContextHandle {
 unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut ContextHandle> {
     let data = unsafe { reference(model)? }.data.clone();
     let is_encoder = data.architecture == "bert";
-    let loaded = data
-        .model
-        .as_ref()
-        .ok_or("vocabulary-only model cannot create a decoding context")?;
+    let loaded = data.current_model()?;
     for value in [
         p.embeddings,
         p.offload_kqv,
@@ -100,7 +97,7 @@ unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut 
         return Err("invalid context sequence/batch limits".into());
     }
     let n_ctx = if p.n_ctx == 0 {
-        data.train_context as u32
+        data.train_context() as u32
     } else {
         p.n_ctx
     };
@@ -538,6 +535,13 @@ pub(crate) fn execute_native_batch(
     c: &mut ContextHandle,
     runtime_batch: &[NativeBatchToken],
 ) -> Result<i32> {
+    if c.model_handle.data.user_model.get().is_some() {
+        let loaded = c.model_handle.data.current_model()?;
+        let replacement = loaded.runtime_model().map_err(|e| e.to_string())?;
+        c.decoder_mut()?
+            .replace_model_weights(replacement)
+            .map_err(|e| e.to_string())?;
+    }
     let n = runtime_batch.len();
     if runtime_batch.iter().any(|row| matches!(row.input, Input::Token(token) if token as usize >= c.model_handle.data.vocab.texts.len())) {
         return Err("decode token ID is outside the vocabulary".into());

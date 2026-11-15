@@ -10,19 +10,49 @@ The product's maintained implementation is Rust. Frozen C/C++ reference builds, 
 
 The merged workspace has local path dependencies plus five exactly reviewed Rust registry packages for converter YAML parsing. Locked dependency acquisition precedes offline gates; the audit verifies the actual archives, extracted source, versions, features and licenses. Optional OS/driver/vendor interfaces remain named external boundaries. They do not import the original llama.cpp implementation. See `release/dependency-inventory.tsv`.
 
-## Current continuation - MPT, GGUF I/O, Qwen saving, Mamba conversion and GNU math
+## Current continuation - user-model initialization and MPT native contexts
+
+The admitted dense Llama user-model factory now owns stable Rust tensor
+descriptors and caller-initialized storage. It observes retained weight writes
+in existing and new contexts and model saving, preserving callback order,
+actual scalar types and owner lifetimes. Four MSVC/GNU debug/release libraries
+pass 252 independent requests: 240 complete exact replays and 12 checked
+source boundaries. The selected Rust tests total 776 passes, with scoped
+strict Clippy and source/process guards. The source-bound report and complete
+portable archives are in [user-model evidence](../evidence/2026-11-15/c-user-model-init/README.md);
+[the contract](../crates/ffi/USER_MODEL.md) records dense Llama, dtype,
+resource and live-pointer boundaries.
+
+The current combined inventory is 327 exports: **253 of 255 frozen llama
+functions**, four diagnostic extensions, nine GGML CPU helpers and 61 GGUF
+helpers. `llama_opt_init` and `llama_opt_epoch` remain unexported. The separate
+complete GGUF tensor-writer replay has its own qualification boundary; the
+user-model qualification does not close it or the broader GGML backend and
+optimizer contracts. **All twenty mandatory full-port gates remain open.**
+
+MPT native C model/context, paged memory, state and session handling is also
+implemented within the admitted strict CPU domain. Its four libraries replay
+760 requests: 616 exact executions and 144 explicit checked boundaries; 588
+focused test invocations passed. It retains the 2 GiB decoded weight cap,
+32 MiB temporary bound, single-worker nonflash policy and the one-token,
+one-sequence Q/K normalization boundary. Native pretrained MPT, model saving,
+noncausal and GPU execution remain separate requirements. CPU flash ON/AUTO
+is covered by the native component within its stated cache and model limits. See
+[MPT native contexts](mpt-native-context.md).
+
+## Earlier continuation - MPT, GGUF I/O, Qwen saving, Mamba conversion and GNU math
 
 The integration preserves the completed newer Devbox work through abf824e4,
 the standalone tokenizer, the native NUMA delta, the later GGUF metadata
 commit 56eaf888, Qwen native-context commit 2a66c2fb, the GGUF buffer component
 b37abfae and Qwen saver component cf973cb3. It now also includes the GGUF I/O
 component ed0ccb46, bounded Mamba conversion component 8a01aa24 and GNU math
-component 247c7f86. The current executable inventory includes sixteen
+component 247c7f86. At that checkpoint, the executable inventory included sixteen
 high-level CPU model families and 252 of 255 frozen llama exports. Four
 diagnostic extensions, nine GGML CPU helpers and 58 GGUF helpers are counted
-separately, giving 323 names in the combined export inventory. The remaining
-frozen llama exports are `llama_model_init_from_user`, `llama_opt_init` and
-`llama_opt_epoch`. The remaining GGUF functions are `gguf_add_tensor`,
+separately, giving 323 names in that export inventory. The then-remaining
+frozen llama exports were `llama_model_init_from_user`, `llama_opt_init` and
+`llama_opt_epoch`. The then-remaining GGUF functions were `gguf_add_tensor`,
 `gguf_set_tensor_type` and `gguf_set_tensor_data`; broader GGML/backend and
 semantic scope remains.
 All twenty mandatory full-port gates remain open.
@@ -60,8 +90,9 @@ All twenty mandatory full-port gates remain open.
   hishab/titulm-mpt-1b-v1.0 F16 and Q8_0 models each compare 60 rows,
   1,849,152 exact F32 values and 12 greedy IDs on MSVC and GNU. The original
   Q8_0 continuations differ across hosts; Rust matches the corresponding
-  independently captured profile. MPT native C paged contexts, flash,
-  noncausal graphs and GPU execution remain unsupported. See
+  independently captured profile. The later native C paged-context component
+  and CPU flash coverage is recorded above. Noncausal graphs and GPU
+  execution remain unsupported. See
   docs/mpt-inference-port.md and evidence/2026-11-14/mpt-inference.
 * **MPT conversion:** the frozen configuration/default/alias behavior,
   nested and raw fallback paths, tensor mapping and GPT2-to-SentencePiece

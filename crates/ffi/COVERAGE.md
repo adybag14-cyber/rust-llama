@@ -2,10 +2,21 @@
 
 The frozen header declares 255 llama C functions, and the original DLL contains
 those 255 unmangled symbols. Its 39 additional mangled C++ exports are outside
-this public C-header inventory. The Rust library implements **252**, leaves
-**3 unexported**, and adds **4 diagnostic/layout extensions**. This is symbol
+this public C-header inventory. The Rust library implements **253**, leaves
+**2 unexported**, and adds **4 diagnostic/layout extensions**. This is symbol
 coverage; accepted configurations and behavioral limits remain in README.md,
-SAMPLERS.md, STATE.md, EXECUTION.md, SPLITS.md, ENUMS.md, METADATA.md, CHAT.md, BATCH_EXT.md, PERFORMANCE.md, CONTEXT_PERFORMANCE.md, FILE_POINTER.md, ADAPTERS.md, ENCODER.md, BACKEND_SAMPLING.md, MODEL_SAVE.md, THREADPOOL.md, NUMA.md, GGUF_CONTEXT.md, GGUF_BUFFER.md and GGUF_IO.md.
+SAMPLERS.md, STATE.md, EXECUTION.md, SPLITS.md, ENUMS.md, METADATA.md, CHAT.md, BATCH_EXT.md, PERFORMANCE.md, CONTEXT_PERFORMANCE.md, FILE_POINTER.md, ADAPTERS.md, ENCODER.md, BACKEND_SAMPLING.md, MODEL_SAVE.md, THREADPOOL.md, NUMA.md, GGUF_CONTEXT.md, GGUF_BUFFER.md, GGUF_IO.md and USER_MODEL.md.
+
+The user-model checkpoint adds `llama_model_init_from_user` with actual
+Rust-owned tensor descriptors, caller-initialized payloads and retained
+mutable weights. [USER_MODEL.md](USER_MODEL.md) records the admitted dense
+Llama contract, callback order, lifetime rules and checked boundaries. Four
+native libraries pass 252 requests: 240 complete exact replays and 12 checked
+source boundaries. The selected Rust test census is 776 passes. Each library
+exposes 327 symbols: 253 llama, four diagnostics, nine GGML and 61 GGUF.
+The separate complete GGUF tensor-writer qualification has its own evidence
+boundary; user-model acceptance does not establish the remaining optimizer
+or full-port requirements.
 
 The Qwen native-context checkpoint expands existing decode and state functions
 without adding symbols. [Its contract](../../docs/qwen-native-context.md)
@@ -219,6 +230,7 @@ remain open.
 | `llama_model_get_vocab` |
 | `llama_model_has_decoder` |
 | `llama_model_has_encoder` |
+| `llama_model_init_from_user` |
 | `llama_model_is_diffusion` |
 | `llama_model_is_hybrid` |
 | `llama_model_is_recurrent` |
@@ -407,14 +419,16 @@ in the original source and unexported by both original native CPU libraries.
 
 ## Implemented frozen GGUF metadata, descriptor and I/O helpers
 
-These 58 symbols are outside the 255-function llama C-header inventory. They
+These 61 symbols are outside the 255-function llama C-header inventory. They
 implement Rust-owned empty/loaded metadata contexts, typed values/arrays,
-ordered mutation/copying, complete padded metadata output and seven tensor
-descriptor queries. Buffer loading requires `params.ctx == NULL`; it does not
-create a GGML context or tensor allocation. GGUF_CONTEXT.md, GGUF_BUFFER.md and
-GGUF_IO.md record the independent original MSVC/GNU corpus, ownership and
-bounded-error contract.
-They do not export `llama_model_init_from_user` or supply GGML tensor storage.
+ordered mutation/copying, padded metadata output, tensor descriptor queries,
+caller-backed tensor entries and defined tensor-payload writing. Buffer loading
+still requires `params.ctx == NULL`; that reader does not create a general
+GGML context or tensor allocation. GGUF_CONTEXT.md, GGUF_BUFFER.md and
+GGUF_IO.md preserve the earlier component contracts and independent original
+corpora. USER_MODEL.md covers the later Rust-owned model tensor factory.
+The standalone complete tensor-writer qualification is recorded separately;
+the user-model component does not imply that broader replay has completed.
 
 The buffer/descriptor checkpoint passed focused debug/release qualification on
 both MSVC and GNU/Linux. Each actual library exposes exactly 318 names
@@ -434,6 +448,7 @@ rejection of full tensor writes without defined payload storage.
 
 | Symbol |
 |---|
+| `gguf_add_tensor` |
 | `gguf_find_key` |
 | `gguf_find_tensor` |
 | `gguf_free` |
@@ -477,6 +492,8 @@ rejection of full tensor writes without defined payload storage.
 | `gguf_set_arr_data` |
 | `gguf_set_arr_str` |
 | `gguf_set_kv` |
+| `gguf_set_tensor_data` |
+| `gguf_set_tensor_type` |
 | `gguf_set_val_bool` |
 | `gguf_set_val_f32` |
 | `gguf_set_val_f64` |
@@ -493,8 +510,9 @@ rejection of full tensor writes without defined payload storage.
 | `gguf_write_to_file` |
 | `gguf_write_to_file_ptr` |
 
-Three frozen GGUF helpers remain absent: `gguf_add_tensor`,
-`gguf_set_tensor_type` and `gguf_set_tensor_data`.
+All 61 frozen GGUF helper names are exported. General GGML allocation,
+unsupported foreign descriptor layouts and the stated resource and ownership
+boundaries remain separate from symbol availability.
 
 ## Rust extensions
 
@@ -509,17 +527,13 @@ Three frozen GGUF helpers remain absent: `gguf_add_tensor`,
 
 | Symbol |
 |---|
-| `llama_model_init_from_user` |
 | `llama_opt_epoch` |
 | `llama_opt_init` |
 
-## Remaining model construction prerequisites
+## Remaining optimizer and construction scope
 
-`llama_model_init_from_user` takes a caller-supplied `gguf_context` and a
-callback receiving live `ggml_tensor` objects with backend-owned storage.
-The Rust-owned GGUF metadata C-context foundation is now present, with its
-58 helpers and boundaries recorded separately above. A complete implementation
-still needs live GGML tensor descriptors, allocation/backend ownership, the model's
-expected tensor inventory and initialization callback behavior. Treating an
-original C++ GGUF object's opaque storage as a guessed Rust structure, or
-linking its implementation, would violate the native Rust boundary. The metadata context does not by itself supply those remaining interfaces.
+`llama_opt_init` and `llama_opt_epoch` remain unexported. Their graph, mutable
+storage, backward execution, dataset and callback contracts require separate
+implementation and independent original replay. The admitted user-model factory
+does not enable those interfaces. Its other architecture, packed tensor and
+resource boundaries remain explicit in USER_MODEL.md.

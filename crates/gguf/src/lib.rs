@@ -1,5 +1,6 @@
 //! Bounded, seekable GGUF v2/v3 I/O, derived from the frozen `ggml/src/gguf.cpp`.
-//! Tensor payloads remain on disk until explicitly requested. No native code is linked.
+//! Payloads stay in their owned file or byte buffer until explicitly requested.
+//! No native code is linked.
 #![forbid(unsafe_code)]
 
 pub mod context;
@@ -7,6 +8,7 @@ mod model_metadata;
 mod raw;
 mod shards;
 mod source;
+pub mod tensor;
 pub use raw::{RawGguf, RawTensorInfo};
 pub mod split;
 mod writer;

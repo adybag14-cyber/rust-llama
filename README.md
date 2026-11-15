@@ -260,7 +260,7 @@ See the [server behavior and supported options](crates/llama-server/README.md). 
 | Tensors | Checked four-dimensional layouts, immutable shared views, a CPU DAG evaluator, 100 executable operation IDs plus NONE input leaves, scalar unary/GLU formulas for supported typed families, convolution/pooling/resize, recurrent and gated-delta operators, hyper-connections, Lightning Indexer, extended forward/backward RoPE, masked/sink/ALiBi softmax, owned SGD/AdamW state, threaded custom callbacks, vision/loss kernels, and a checked FLASH_ATTN_EXT adapter over the shared native CPU flash kernel. |
 | Formats and vocabulary | Bounded shared raw/text GGUF v2/v3 reader and owned shard sets, byte-preserving ordered little-endian streaming writer, bounded split/merge executable, raw/indexed Safetensors reading with retained file capabilities, scalar endian conversion, Llama SPM, BERT WordPiece, BPE with all 64 reachable metadata-selected profiles / 99 aliases, Unigram, RWKV, PLaMo2/PLaMo3, explicit no-vocabulary mode, and exhaustive frozen Unicode/UTF-8 behavior. |
 | Model runtime | Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, MPT, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Gemma, Gemma2, Mamba and BERT Rust model graphs from typed weights; contexts, KV/recurrent state, transactions, adapters and state serialization. The GGUF facade loads dense Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, MPT, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Gemma, Gemma2, Mamba-1 and dense BERT. The distinct dense Llama/Gemma-1/Qwen2/Qwen3 NativeContext supports independent F32/F16 K/V, source CPU flash/AUTO resolution, actual configured workers and unified row maps within its documented model and cache limits. Explicit nonflash execution remains single-worker. Strict contexts account for owned state and retained checkpoints before mutation. |
-| Inference and applications | Pretrained GGUF generation and BERT embeddings, CLI, real-model HTTP/SSE and embedding endpoints, and 252 implemented frozen C API exports, including native NUMA initialization, persistent CPU threadpool attachment/detachment, canonical model saving and the all-parameter optimizer filter, context-attached sampler chains and sampled-output accessors, LoRA adapters, control vectors, native BERT encoding, model-file quantization, context performance/warmup/system information, and caller-owned FILE model/LoRA loading within documented cursor and ownership boundaries. |
+| Inference and applications | Pretrained GGUF generation and BERT embeddings, CLI, real-model HTTP/SSE and embedding endpoints, and 253 implemented frozen C API exports, including native NUMA initialization, persistent CPU threadpool attachment/detachment, canonical model saving and the all-parameter optimizer filter, context-attached sampler chains and sampled-output accessors, LoRA adapters, control vectors, native BERT encoding, model-file quantization, context performance/warmup/system information, and caller-owned FILE model/LoRA loading within documented cursor and ownership boundaries. |
 | Checkpoint conversion | Native dense Llama/Qwen2/Qwen3/GPT2/GPTNeoX/BLOOM/MPT/Falcon/StarCoder/StarCoder2/Phi2/Phi3/Gemma/Gemma2/BERT HF Safetensors to GGUF conversion and the documented Mamba-1 subset, bounded sidecars and tensor working sets, source tokenizer/metadata behavior including the Qwen Split expression, Falcon punctuation and digit-triple stages, pinned NFC and class resolution, seven output type selections and complete-file publication. |
 | Devices | Persistent native Rust dense Llama/Qwen2/Qwen3 CUDA model execution, retained weights/KV/scratch and typed PTX kernels; generated OpenCL kernel execution and other backend foundations. Full architecture, format, scheduler, hardware and performance coverage remains open. |
 | Other imported functionality | Selected native media processing, samplers, chat formatters, separate raw-byte native GBNF and safe character grammar APIs, RPC/CBLAS/DSP utilities and Rust audit/packaging tools. |
@@ -277,12 +277,13 @@ Detailed support boundaries are in the crate READMEs and [PORT_STATUS.md](docs/P
 The 15 November continuation adds native MPT conversion and strict CPU
 generation, standalone `llama-tokenize`, native NUMA initialization,
 Qwen2/Qwen3 native C contexts and canonical model saving, bounded Mamba-1 HF
-conversion, stable GNU scalar arithmetic, and 58 GGUF metadata, buffer and
-file/callback functions. The current inventory is **sixteen admitted
-CPU model families** and **252 of 255 frozen llama exports**, plus four diagnostic
-extensions, nine GGML CPU helpers and 58 GGUF helpers, for **323 exports** in
-the combined inventory. Three llama functions, three GGUF tensor mutation
-functions and the broader interface semantics remain open. All twenty broad
+conversion, stable GNU scalar arithmetic, native MPT C contexts and
+[dense Llama user-model construction](crates/ffi/USER_MODEL.md) with live
+caller-filled tensors. The current inventory is **sixteen admitted
+CPU model families** and **253 of 255 frozen llama exports**, plus four diagnostic
+extensions, nine GGML CPU helpers and 61 GGUF helpers, for **327 exports** in
+the combined inventory. The two llama optimizer functions and the broader
+interface semantics remain open. All twenty broad
 full-port gates remain open; the [current status](docs/PORT_STATUS.md) records
 the remaining scope.
 

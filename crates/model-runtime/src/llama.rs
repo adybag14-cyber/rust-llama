@@ -1,6 +1,7 @@
 //! Dense F32 Llama graph slice translated from `src/models/llama.cpp`.
 use crate::context::NativeKvType;
 use crate::{AdapterSet, Error, Fingerprint, Matrix, Result, check_epsilon, check_positive, math};
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone)]
 pub struct LlamaConfig {
@@ -128,6 +129,7 @@ pub struct LlamaWeights {
 pub struct LlamaModel {
     config: LlamaConfig,
     weights: LlamaWeights,
+    tensor_scales: BTreeMap<String, f32>,
     fingerprint: u64,
 }
 
@@ -163,6 +165,7 @@ impl LlamaModel {
         let mut result = Self {
             config,
             weights,
+            tensor_scales: BTreeMap::new(),
             fingerprint: 0,
         };
         result.fingerprint = result.calculate_fingerprint();
@@ -179,6 +182,81 @@ impl LlamaModel {
     }
     pub fn weights(&self) -> &LlamaWeights {
         &self.weights
+    }
+    /// Retained optional F32 scalar tensors under their canonical GGUF names.
+    /// Dense Llama uses `.scale` in its graph; `.input_scale` remains dormant.
+    pub fn tensor_scales(&self) -> &BTreeMap<String, f32> {
+        &self.tensor_scales
+    }
+    /// Replace optional per-matrix scalars without changing the public weight
+    /// structures. Input-scale bits are retained even when nonfinite because
+    /// the frozen dense graph never reads them. Active scales must be finite.
+    pub fn with_tensor_scales(mut self, scales: BTreeMap<String, f32>) -> Result<Self> {
+        if scales.is_empty() && self.tensor_scales.is_empty() {
+            return Ok(self);
+        }
+        for (name, value) in &scales {
+            if name.len() >= 64 {
+                return Err(Error::InvalidConfig(
+                    "Llama scalar tensor name too long".into(),
+                ));
+            }
+            let (stem, suffix) = name.rsplit_once('.').ok_or_else(|| {
+                Error::InvalidConfig(format!("invalid Llama scalar tensor {name}"))
+            })?;
+            if !matches!(suffix, "scale" | "input_scale")
+                || (stem != "output" && !stem.starts_with("blk."))
+                || self.weight(&format!("{stem}.weight")).is_none()
+            {
+                return Err(Error::InvalidConfig(format!(
+                    "unknown Llama scalar tensor {name}"
+                )));
+            }
+            if suffix == "scale" && !value.is_finite() {
+                return Err(Error::InvalidConfig(format!(
+                    "active Llama scalar tensor {name} must be finite"
+                )));
+            }
+        }
+        for (index, layer) in self.weights.layers.iter().enumerate() {
+            for (stem, weight, bias) in [
+                ("ffn_gate", &layer.gate, &layer.gate_bias),
+                ("ffn_up", &layer.up, &layer.up_bias),
+                ("ffn_down", &layer.down, &layer.down_bias),
+            ] {
+                if bias.is_some()
+                    && scales.contains_key(&format!("blk.{index}.{stem}.scale"))
+                    && scaled_low_precision(weight)
+                {
+                    return Err(Error::Unsupported(
+                        "scaled low-precision Llama FFN bias".into(),
+                    ));
+                }
+            }
+        }
+        self.tensor_scales = scales;
+        self.fingerprint = self.calculate_fingerprint();
+        Ok(self)
+    }
+    pub(crate) fn validate_lora_target_scales(&self, name: &str, weight: &Matrix) -> Result<()> {
+        if let Some(stem) = name.strip_suffix(".weight")
+            && matches!(
+                stem.rsplit('.').next(),
+                Some("ffn_gate" | "ffn_up" | "ffn_down")
+            )
+            && self.tensor_scales.contains_key(&format!("{stem}.scale"))
+            && scaled_low_precision(weight)
+        {
+            return Err(Error::InvalidAdapter(
+                "scaled low-precision Llama FFN LoRA".into(),
+            ));
+        }
+        Ok(())
+    }
+    fn layer_scale(&self, index: usize, stem: &str) -> Option<f32> {
+        self.tensor_scales
+            .get(&format!("blk.{index}.{stem}.scale"))
+            .copied()
     }
     pub fn weight(&self, name: &str) -> Option<&Matrix> {
         if name == "token_embd.weight" {
@@ -321,11 +399,24 @@ impl LlamaModel {
             Error::InvalidState("Llama layer projection index is outside the model".into())
         })?;
         let norm = math::rms_norm(hidden, &layer.attention_norm, c.rms_epsilon)?;
-        let mut q =
-            adapters.multiply(&format!("blk.{index}.attn_q.weight"), &layer.query, &norm)?;
-        let mut k = adapters.multiply(&format!("blk.{index}.attn_k.weight"), &layer.key, &norm)?;
-        let mut v =
-            adapters.multiply(&format!("blk.{index}.attn_v.weight"), &layer.value, &norm)?;
+        let mut q = adapters.multiply_scaled(
+            &format!("blk.{index}.attn_q.weight"),
+            &layer.query,
+            &norm,
+            self.layer_scale(index, "attn_q"),
+        )?;
+        let mut k = adapters.multiply_scaled(
+            &format!("blk.{index}.attn_k.weight"),
+            &layer.key,
+            &norm,
+            self.layer_scale(index, "attn_k"),
+        )?;
+        let mut v = adapters.multiply_scaled(
+            &format!("blk.{index}.attn_v.weight"),
+            &layer.value,
+            &norm,
+            self.layer_scale(index, "attn_v"),
+        )?;
         math::bias(&mut q, &layer.query_bias);
         math::bias(&mut k, &layer.key_bias);
         math::bias(&mut v, &layer.value_bias);
@@ -349,10 +440,11 @@ impl LlamaModel {
         let layer = self.weights.layers.get(index).ok_or_else(|| {
             Error::InvalidState("Llama layer finish index is outside the model".into())
         })?;
-        let mut projected = adapters.multiply(
+        let mut projected = adapters.multiply_scaled(
             &format!("blk.{index}.attn_output.weight"),
             &layer.attention_output,
             attention,
+            self.layer_scale(index, "attn_output"),
         )?;
         math::bias(&mut projected, &layer.attention_output_bias);
         math::add(&mut hidden, &projected);
@@ -362,6 +454,8 @@ impl LlamaModel {
         let mut up = adapters.multiply(&format!("blk.{index}.ffn_up.weight"), &layer.up, &norm)?;
         math::bias(&mut gate, &layer.gate_bias);
         math::bias(&mut up, &layer.up_bias);
+        scale_values(&mut gate, self.layer_scale(index, "ffn_gate"));
+        scale_values(&mut up, self.layer_scale(index, "ffn_up"));
         math::native_rows::silu_f32_in_place(&mut gate);
         for (gate, up) in gate.iter_mut().zip(up) {
             *gate *= up;
@@ -369,6 +463,7 @@ impl LlamaModel {
         let mut ffn =
             adapters.multiply(&format!("blk.{index}.ffn_down.weight"), &layer.down, &gate)?;
         math::bias(&mut ffn, &layer.down_bias);
+        scale_values(&mut ffn, self.layer_scale(index, "ffn_down"));
         math::add(&mut hidden, &ffn);
         adapters.control(index, &mut hidden);
         math::finite(&hidden, "Llama layer output")?;
@@ -387,7 +482,12 @@ impl LlamaModel {
             .output
             .as_ref()
             .unwrap_or(&self.weights.token_embedding);
-        let logits = adapters.multiply("output.weight", output, &embedding)?;
+        let logits = adapters.multiply_scaled(
+            "output.weight",
+            output,
+            &embedding,
+            self.tensor_scales.get("output.scale").copied(),
+        )?;
         Ok((embedding, logits))
     }
     fn calculate_fingerprint(&self) -> u64 {
@@ -441,6 +541,31 @@ impl LlamaModel {
                 }
             }
         }
+        // Preserve existing checkpoint identities for models without scalars.
+        if !self.tensor_scales.is_empty() {
+            h.bytes(b"llama-tensor-scales-f32-v1");
+            h.usize(self.tensor_scales.len());
+            for (name, value) in &self.tensor_scales {
+                h.usize(name.len());
+                h.bytes(name.as_bytes());
+                h.floats(&[*value]);
+            }
+        }
         h.finish()
     }
+}
+
+fn scale_values(values: &mut [f32], scale: Option<f32>) {
+    if let Some(scale) = scale {
+        for value in values {
+            *value *= scale;
+        }
+    }
+}
+
+fn scaled_low_precision(weight: &Matrix) -> bool {
+    matches!(
+        weight.storage_dtype(),
+        llama_quant::DType::NVFP4 | llama_quant::DType::F8_E4M3
+    )
 }

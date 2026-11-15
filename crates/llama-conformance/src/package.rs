@@ -22,8 +22,8 @@ pub struct AuditReport {
 }
 
 // Exact immutable evidence archives. Every regular member was independently
-// checked against its preserved manifest; these contain only captured data and
-// logs. Review receipts live under evidence/2026-11-15 in the
+// checked against its preserved manifest; these contain captured data, logs
+// and reviewed source provenance retained as inert .txt members. Review receipts live under evidence/2026-11-15 in the
 // continuation-integration and merged-native-acceptance directories.
 // Unknown compressed paths remain unclassified.
 const REVIEWED_EVIDENCE_ARCHIVES: &[(&str, &str)] = &[
@@ -222,6 +222,14 @@ const REVIEWED_EVIDENCE_ARCHIVES: &[(&str, &str)] = &[
     (
         "evidence/2026-11-15/c-gguf-io/candidate-captures.tar.gz",
         "bc9b07eb44ad51ea91484ef0b19592c28f012ad69222e0c2b495969f72199b04",
+    ),
+    (
+        "evidence/2026-11-15/c-user-model-init/original-fixtures.tar.gz",
+        "69d1163831b550b6f67f6592148a6e2935bbf7e84d1e6e7d43ae5c63102c8b1f",
+    ),
+    (
+        "evidence/2026-11-15/c-user-model-init/qualification-evidence.tar.gz",
+        "9ee62741cfdd908d6fa6acd2a56da252cadc4456a422a290b4755793470a2231",
     ),
 ];
 

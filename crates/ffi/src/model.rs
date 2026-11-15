@@ -4,7 +4,8 @@ use llama_inference::{LoadOptions, Model};
 use llama_tokenizer::Tokenizer;
 use std::collections::BTreeMap;
 use std::ffi::c_char;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::{Arc, OnceLock};
 
 pub struct VocabHandle {
     pub(crate) tokenizer: Tokenizer,
@@ -21,10 +22,12 @@ pub struct ModelHandle {
 pub(crate) struct ModelData {
     pub t_start_us: i64,
     pub t_load_us: i64,
-    pub model: Option<Model>,
+    pub model: Option<Arc<Model>>,
+    pub user_model: OnceLock<Arc<crate::user_model::UserModel>>,
+    pub vocab_only: bool,
     pub architecture: String,
     pub vocab: VocabHandle,
-    pub train_context: i32,
+    pub train_context: AtomicI32,
     pub width: i32,
     pub layers: i32,
     pub heads: i32,
@@ -39,7 +42,75 @@ pub(crate) struct ModelData {
     pub metadata: crate::model_metadata::MetadataCache,
     pub adapters: std::sync::Mutex<BTreeMap<usize, usize>>,
     pub tensor_names: std::collections::BTreeSet<String>,
-    pub save: Result<crate::model_save::SaveState>,
+    pub save: Result<Arc<crate::model_save::SaveState>>,
+}
+impl ModelData {
+    pub(crate) fn train_context(&self) -> i32 {
+        self.train_context.load(Ordering::Acquire)
+    }
+
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "Consumed by the separately integrated training API."
+        )
+    )]
+    pub(crate) fn set_train_context(&self, value: i32) -> Result<()> {
+        if value <= 0 {
+            return Err("training context must be positive".into());
+        }
+        self.train_context.store(value, Ordering::Release);
+        Ok(())
+    }
+
+    /// Promote an ordinary loaded model to the same stable tensor owner used by
+    /// user callbacks. The original source path is never reopened. Callers must
+    /// exclude concurrent training/mutation of this model and its contexts.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "Consumed by the separately integrated training API."
+        )
+    )]
+    pub(crate) fn ensure_tensor_arena(&self) -> Result<&Arc<crate::user_model::UserModel>> {
+        if self.user_model.get().is_none() {
+            let model = self
+                .model
+                .clone()
+                .ok_or("model has no allocated training weights")?;
+            let save = self.save.as_ref().map_err(Clone::clone)?.clone();
+            let files = save.owned_gguf(&model, &self.architecture)?;
+            let arena = crate::user_model::UserModel::from_loaded(
+                files,
+                model,
+                save,
+                self.train_context(),
+            )?;
+            // Another initializer may already have published an equivalent
+            // owner. Never replace pointers which a callback could have retained.
+            let _ = self.user_model.set(Arc::new(arena));
+        }
+        self.user_model
+            .get()
+            .ok_or_else(|| "model tensor owner publication failed".into())
+    }
+
+    /// Return an immutable execution owner. User tensors remain live in their
+    /// arena; writes through retained pointers are observed at this boundary.
+    pub(crate) fn current_model(&self) -> Result<Arc<Model>> {
+        if let Some(user) = self.user_model.get() {
+            return Ok(user.snapshot(self.train_context())?.model.clone());
+        }
+        self.model.clone().ok_or_else(|| {
+            if self.vocab_only {
+                "vocabulary-only model has no decoding weights".into()
+            } else {
+                "model has no allocated decoding weights".into()
+            }
+        })
+    }
 }
 impl Drop for ModelData {
     fn drop(&mut self) {
@@ -290,9 +361,26 @@ unsafe fn load_splits(
     unsafe { load_set(files, p, vocab_only) }
 }
 unsafe fn load_set(
+    files: GgufSet,
+    p: LlamaModelParams,
+    vocab_only: bool,
+) -> Result<*mut ModelHandle> {
+    unsafe { load_set_inner(files, p, vocab_only, false) }
+}
+
+pub(crate) unsafe fn load_user_set(
+    files: GgufSet,
+    p: LlamaModelParams,
+    vocab_only: bool,
+) -> Result<*mut ModelHandle> {
+    unsafe { load_set_inner(files, p, vocab_only, true) }
+}
+
+unsafe fn load_set_inner(
     mut files: GgufSet,
     p: LlamaModelParams,
     vocab_only: bool,
+    virtual_model: bool,
 ) -> Result<*mut ModelHandle> {
     let t_start_us = monotonic_time_us();
     // Vocabulary-only loading also validates every declared shard. Metadata is
@@ -461,12 +549,30 @@ unsafe fn load_set(
             }
         }
     };
-    let bytes = files.tensor_bytes();
-    let parameters = files.tensor_elements();
+    // The frozen user loader has no file-backed weights_map. Its load_stats
+    // counters stay zero even though virtual tensor allocations exist.
+    let bytes = if virtual_model {
+        0
+    } else {
+        files.tensor_bytes()
+    };
+    let parameters = if virtual_model {
+        0
+    } else {
+        files.tensor_elements()
+    };
     let ftype = if vocab_only {
         0
     } else {
-        integer(m, "general.file_type", guess_ftype(&files))?
+        integer(
+            m,
+            "general.file_type",
+            if virtual_model {
+                1024
+            } else {
+                guess_ftype(&files)
+            },
+        )?
     };
     let family = if architecture == "bert" {
         match (layers, width) {
@@ -541,9 +647,14 @@ unsafe fn load_set(
         .map(|tensor| tensor.name.clone())
         .collect();
     let architecture = architecture.to_owned();
-    let save =
-        crate::model_save::SaveState::capture(&mut files, &tokenizer, &architecture, vocab_only);
-    let model = if vocab_only {
+    let no_alloc = virtual_model && p.no_alloc != 0;
+    let save = if no_alloc {
+        Err("model has no allocated payloads to save".into())
+    } else {
+        crate::model_save::SaveState::capture(&mut files, &tokenizer, &architecture, vocab_only)
+            .map(Arc::new)
+    };
+    let model = if vocab_only || no_alloc {
         None
     } else {
         if train_context <= 0 {
@@ -570,10 +681,10 @@ unsafe fn load_set(
         } else {
             Model::load_from_gguf(files, &options)
         };
-        Some(loaded.map_err(|e| e.to_string())?)
+        Some(Arc::new(loaded.map_err(|e| e.to_string())?))
     };
-    unsafe {
-        progress(&p, 1.0)?;
+    if !virtual_model {
+        unsafe { progress(&p, 1.0)? };
     }
     let data = Arc::new(ModelData {
         t_start_us,
@@ -581,6 +692,8 @@ unsafe fn load_set(
             .checked_sub(t_start_us)
             .ok_or("model load timer overflow")?,
         model,
+        user_model: OnceLock::new(),
+        vocab_only,
         architecture,
         vocab: VocabHandle {
             add_sep: tokenizer.add_sep,
@@ -590,7 +703,7 @@ unsafe fn load_set(
             attrs,
             special,
         },
-        train_context,
+        train_context: AtomicI32::new(train_context),
         width,
         layers,
         heads,
@@ -668,13 +781,19 @@ macro_rules! dimension {
         });
     };
 }
-dimension!(llama_model_n_ctx_train, train_context);
+ffi!(
+    llama_model_n_ctx_train(model: *const ModelHandle) -> i32,
+    0,
+    { Ok(unsafe { reference(model)? }.data.train_context()) }
+);
 dimension!(llama_model_n_embd, width);
 dimension!(llama_model_n_embd_inp, width);
 dimension!(llama_model_n_embd_out, width);
 dimension!(llama_model_n_layer, layers);
 
-dimension!(llama_n_ctx_train, train_context);
+ffi!(llama_n_ctx_train(model: *const ModelHandle) -> i32, 0, {
+    Ok(unsafe { reference(model)? }.data.train_context())
+});
 dimension!(llama_n_embd, width);
 dimension!(llama_n_layer, layers);
 
@@ -682,7 +801,7 @@ macro_rules! attention_dimension {
     ($name:ident,$field:ident) => {
         ffi!($name(model: *const ModelHandle) -> i32, 0, {
             let data = &unsafe { reference(model)? }.data;
-            if data.model.is_none() {
+            if data.vocab_only {
                 return Err(
                     "attention head dimensions are unavailable on a vocabulary-only model".into(),
                 );
@@ -731,7 +850,7 @@ ffi!(
     llama_model_rope_freq_scale_train(model: *const ModelHandle) -> f32,
     0.0,
     {
-        Ok(if unsafe { reference(model)? }.data.model.is_none() {
+        Ok(if unsafe { reference(model)? }.data.vocab_only {
             0.0
         } else {
             1.0

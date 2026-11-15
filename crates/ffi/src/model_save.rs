@@ -4,7 +4,7 @@
 //! from immutable runtime weights. Only vector encodings otherwise discarded by
 //! the runtime (and optional RoPE data) need a small additional owned capture.
 //! Saving never reopens the input model, including models loaded from FILE/splits.
-use crate::{ModelHandle, Result, ffi, model::ModelData};
+use crate::{ModelHandle, Result, ffi};
 use llama_gguf::{GgufSet, Limits, RawTensorDescriptor, TensorInfo, write_tool_header};
 use llama_model_runtime::{
     BertModel, LlamaModel, Matrix, Qwen2Model, Qwen2Qkv, Qwen3Model, Qwen3Qkv,
@@ -55,6 +55,8 @@ impl SaveState {
             .iter()
             .filter(|t| {
                 t.name == "rope_freqs.weight"
+                    || (arch == "llama"
+                        && (t.name.ends_with(".scale") || t.name.ends_with(".input_scale")))
                     || (t.dtype != DType::F32
                         && (t.name.ends_with(".bias") || t.name.ends_with("_norm.weight")))
             })
@@ -117,35 +119,36 @@ impl SaveState {
         write_tool_header(out, &metadata, &descriptors, &Limits::default())
             .map_err(|e| e.to_string())
     }
-    fn save(&self, model: &ModelData, path: &Path) -> Result<()> {
-        let runtime = model
-            .model
-            .as_ref()
-            .ok_or("cannot save a vocabulary-only model")?;
+    pub(crate) fn save_runtime(
+        &self,
+        runtime: &llama_inference::Model,
+        architecture: &str,
+        path: &Path,
+    ) -> Result<()> {
         let mut tensors = Tensors {
             state: self,
             values: Vec::new(),
         };
         // Arc owners outlive every borrowed payload until publication finishes.
-        if model.architecture == "llama" {
+        if architecture == "llama" {
             let owner = runtime.runtime_model().map_err(|e| e.to_string())?;
             let llama_model_runtime::Model::Llama(model) = owner.as_ref() else {
                 return Err("model saver architecture/runtime mismatch".into());
             };
             tensors.llama(model);
             self.publish(path, &tensors.values)
-        } else if model.architecture == "bert" {
+        } else if architecture == "bert" {
             let owner = runtime.bert_model().map_err(|e| e.to_string())?;
             tensors.bert(&owner);
             self.publish(path, &tensors.values)
-        } else if model.architecture == "qwen2" {
+        } else if architecture == "qwen2" {
             let owner = runtime.runtime_model().map_err(|e| e.to_string())?;
             let llama_model_runtime::Model::Qwen2(model) = owner.as_ref() else {
                 return Err("model saver architecture/runtime mismatch".into());
             };
             tensors.qwen2(model);
             self.publish(path, &tensors.values)
-        } else if model.architecture == "qwen3" {
+        } else if architecture == "qwen3" {
             let owner = runtime.runtime_model().map_err(|e| e.to_string())?;
             let llama_model_runtime::Model::Qwen3(model) = owner.as_ref() else {
                 return Err("model saver architecture/runtime mismatch".into());
@@ -156,6 +159,77 @@ impl SaveState {
             Err("unsupported model saver architecture".into())
         }
     }
+
+    /// Copy owned runtime weights into a bounded anonymous GGUF image when a
+    /// loaded model first enters mutable training. No source file is reopened.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "Consumed by the separately integrated training API."
+        )
+    )]
+    pub(crate) fn owned_gguf(
+        &self,
+        runtime: &llama_inference::Model,
+        architecture: &str,
+    ) -> Result<GgufSet> {
+        if architecture != "llama" {
+            return Err("mutable training storage currently supports dense Llama".into());
+        }
+        let owner = runtime.runtime_model().map_err(|e| e.to_string())?;
+        let llama_model_runtime::Model::Llama(model) = owner.as_ref() else {
+            return Err("training storage architecture/runtime mismatch".into());
+        };
+        let mut tensors = Tensors {
+            state: self,
+            values: Vec::new(),
+        };
+        tensors.llama(model);
+        let layout = self.write_header(&mut std::io::sink(), &tensors.values)?;
+        let size =
+            usize::try_from(layout.file_bytes).map_err(|_| "training image size overflow")?;
+        if size > llama_inference::LoadOptions::default().max_decoded_weight_bytes {
+            return Err("training image exceeds the 2 GiB storage budget".into());
+        }
+        let mut bytes = Vec::new();
+        bytes
+            .try_reserve_exact(size)
+            .map_err(|_| "training image allocation failed")?;
+        self.write_header(&mut bytes, &tensors.values)?;
+        bytes.resize(size, 0);
+        for (index, tensor) in tensors.values.iter().enumerate() {
+            let start = layout
+                .data_offset
+                .checked_add(layout.tensor_offsets[index])
+                .and_then(|n| usize::try_from(n).ok())
+                .ok_or("training image offset overflow")?;
+            let length = usize::try_from(layout.tensor_bytes[index])
+                .map_err(|_| "training tensor size overflow")?;
+            let target = bytes
+                .get_mut(
+                    start
+                        ..start
+                            .checked_add(length)
+                            .ok_or("training image extent overflow")?,
+                )
+                .ok_or("training image extent exceeds its allocation")?;
+            match tensor.payload {
+                Payload::Bytes(source) if source.len() == target.len() => {
+                    target.copy_from_slice(source)
+                }
+                Payload::F32(source) if source.len().checked_mul(4) == Some(target.len()) => {
+                    for (destination, value) in target.as_chunks_mut::<4>().0.iter_mut().zip(source)
+                    {
+                        destination.copy_from_slice(&value.to_le_bytes());
+                    }
+                }
+                _ => return Err("training tensor payload/geometry mismatch".into()),
+            }
+        }
+        GgufSet::from_bytes(bytes).map_err(|e| e.to_string())
+    }
+
     fn publish(&self, destination: &Path, tensors: &[TensorView<'_>]) -> Result<()> {
         // Layout/size errors must precede any destination or staging side effects.
         let layout = self.write_header(&mut std::io::sink(), tensors)?;
@@ -278,6 +352,16 @@ impl<'a> Tensors<'a> {
             self.vector(name, values);
         }
     }
+    fn retained(&mut self, name: &str) {
+        if let Some(extra) = self.state.extra.get(name) {
+            self.values.push(TensorView {
+                name: extra.info.name.clone(),
+                dimensions: extra.info.dimensions.clone(),
+                dtype: extra.info.dtype,
+                payload: Payload::Bytes(&extra.bytes),
+            });
+        }
+    }
     fn llama(&mut self, model: &'a LlamaModel) {
         let w = model.weights();
         if w.output.is_some() {
@@ -289,6 +373,8 @@ impl<'a> Tensors<'a> {
         } else {
             self.matrix("token_embd.weight", &w.token_embedding);
         }
+        self.retained("output.scale");
+        self.retained("output.input_scale");
         for (i, layer) in w.layers.iter().enumerate() {
             let key = |suffix: &str| format!("blk.{i}.{suffix}");
             // Order is the frozen llama_layer struct, not input file order.
@@ -317,6 +403,21 @@ impl<'a> Tensors<'a> {
                     dtype: extra.info.dtype,
                     payload: Payload::Bytes(&extra.bytes),
                 });
+            }
+            // Frozen llama_layer places all output scales after RoPE, followed
+            // by input scales. Its FFN field order is gate, up, down here.
+            for suffix in ["scale", "input_scale"] {
+                for tensor in [
+                    "attn_q",
+                    "attn_k",
+                    "attn_v",
+                    "attn_output",
+                    "ffn_gate",
+                    "ffn_up",
+                    "ffn_down",
+                ] {
+                    self.retained(&key(&format!("{tensor}.{suffix}")));
+                }
             }
         }
     }
@@ -533,8 +634,15 @@ ffi!(
         #[cfg(not(unix))]
         let path =
             Path::new(std::str::from_utf8(bytes).map_err(|_| "saved model path is not UTF-8")?);
-        let state = model.data.save.as_ref().map_err(Clone::clone)?;
-        state.save(&model.data, path)
+        if let Some(user) = model.data.user_model.get() {
+            let snapshot = user.snapshot(model.data.train_context())?;
+            let state = snapshot.save.as_ref().map_err(Clone::clone)?;
+            state.save_runtime(&snapshot.model, &model.data.architecture, path)
+        } else {
+            let state = model.data.save.as_ref().map_err(Clone::clone)?;
+            let runtime = model.data.current_model()?;
+            state.save_runtime(&runtime, &model.data.architecture, path)
+        }
     }
 );
 

@@ -3,7 +3,7 @@
 This crate builds a cdylib, staticlib and rlib. The Windows DLL is
 `target/release/llama_ffi.dll`; the import library is `llama_ffi.dll.lib`.
 It executes the Rust GGUF loader, all nine frozen vocabulary family identifiers,
-CPU samplers, dense CPU Llama/Gemma-1/Qwen2/Qwen3 decoding and complete-batch BERT encoding
+CPU samplers, dense CPU Llama/Gemma-1/Qwen2/Qwen3/MPT decoding and complete-batch BERT encoding
 from this workspace. No original llama/ggml library is linked or loaded by the product.
 
 **This is an operational subset, not full llama.cpp ABI compatibility.**
@@ -11,15 +11,22 @@ from this workspace. No original llama/ggml library is linked or loaded by the p
 Unavailable functions have no placeholder exports. The native reference DLL is
 used only by an external test process.
 
-The combined export inventory contains 252 frozen llama functions, four
-diagnostic extensions, nine GGML CPU helpers and 45 GGUF metadata helpers.
-[GGUF_CONTEXT.md](GGUF_CONTEXT.md) defines the separate owned metadata API:
-empty contexts, typed scalar and array values, ordered replacement/copy,
-borrowed native views and aligned GGUFv3 metadata serialization. Its four
-component libraries each reproduce 110 original operations, 26 observations
-and 16 complete snapshots in 157,854 exact bytes. Three frozen llama functions
-and sixteen additional GGUF functions remain absent; tensor descriptors,
-file/buffer loading and file writing are outside this metadata subset.
+The combined inventory contains 327 exports: 253 frozen llama functions, four
+diagnostic extensions, nine GGML CPU helpers and all 61 GGUF helper names.
+`llama_opt_init` and `llama_opt_epoch` remain unexported.
+
+[USER_MODEL.md](USER_MODEL.md) defines native dense Llama construction from
+Rust-owned metadata and caller-filled tensor storage, including retained writes,
+context ownership and exact save/reload behavior. Four native libraries pass
+252 original requests and 776 selected Rust tests for this component. The
+separate complete GGUF tensor-writer replay retains its own acceptance boundary.
+
+[GGUF_CONTEXT.md](GGUF_CONTEXT.md), [GGUF_BUFFER.md](GGUF_BUFFER.md) and
+[GGUF_IO.md](GGUF_IO.md) preserve the independently qualified metadata, buffer
+and file/callback components. Their historical export counts bind their own
+source revisions. Reader allocation through a non-null `params.ctx`, general
+GGML execution and the remaining full-port semantics are not inferred from
+the complete GGUF symbol inventory.
 
 ## Static enum names and mode parsing
 
