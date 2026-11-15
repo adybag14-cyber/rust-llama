@@ -6,7 +6,7 @@
 //! include a terminator. Borrowed views expire on context mutation or release.
 
 use crate::{Endian, Error, Limits, RawGguf, RawTensorDescriptor, RawTensorInfo, RawValue, Result};
-use std::io::Cursor;
+use std::io::{self, Cursor, Read, Seek};
 use std::ptr;
 
 const HEADER_BYTES: usize = 24;
@@ -518,7 +518,7 @@ impl MetadataContext {
                 "native GGUF buffer contexts require a little-endian host".into(),
             ));
         }
-        let mut raw = RawGguf::read_header(Cursor::new(bytes), limits.clone())?;
+        let raw = RawGguf::read_header(Cursor::new(bytes), limits.clone())?;
         if raw.endian != Endian::Little {
             return Err(Error::Unsupported(
                 "native GGUF buffer endianness differs from the host".into(),
@@ -529,6 +529,45 @@ impl MetadataContext {
                 "GGUF buffer is missing data-section alignment padding",
             ));
         }
+        Self::from_raw_header(raw, limits, 0)
+    }
+    /// Own a native header while retaining the frozen scalar/chunk source reads.
+    /// Offsets passed to `source` are relative to this GGUF's start. `origin` is
+    /// added only to the reported data offset, for a FILE with a nonzero start.
+    /// A zero maximum denotes an empty source; a zero chunk cap means unlimited.
+    pub fn from_source<F>(source: F, max_chunk: usize, maximum: u64, origin: u64) -> Result<Self>
+    where
+        F: FnMut(u64, &mut [u8]) -> io::Result<usize>,
+    {
+        Self::from_source_with_limits(source, max_chunk, maximum, origin, Limits::default())
+    }
+    pub fn from_source_with_limits<F>(
+        source: F,
+        max_chunk: usize,
+        maximum: u64,
+        origin: u64,
+        limits: Limits,
+    ) -> Result<Self>
+    where
+        F: FnMut(u64, &mut [u8]) -> io::Result<usize>,
+    {
+        if cfg!(target_endian = "big") {
+            return Err(Error::Unsupported(
+                "native GGUF source contexts require a little-endian host".into(),
+            ));
+        }
+        let reader = crate::source::SourceReader::new(source, max_chunk, maximum);
+        let raw = RawGguf::read_native_header(reader, limits.clone())?;
+        Self::from_raw_header(raw, limits, origin)
+    }
+    fn from_raw_header<R: Read + Seek>(
+        mut raw: RawGguf<R>,
+        limits: Limits,
+        origin: u64,
+    ) -> Result<Self> {
+        let data_offset = origin
+            .checked_add(raw.data_offset)
+            .ok_or_else(|| limit("GGUF absolute data offset overflow"))?;
         let mut result = Self {
             entries: Vec::new(),
             tensors: Vec::new(),
@@ -537,7 +576,7 @@ impl MetadataContext {
             value_count: 0,
             version: raw.version,
             alignment: raw.alignment as usize,
-            data_offset: usize::try_from(raw.data_offset)
+            data_offset: usize::try_from(data_offset)
                 .map_err(|_| limit("GGUF data offset exceeds address space"))?,
         };
         reserve(&mut result.entries, raw.metadata_order.len())?;

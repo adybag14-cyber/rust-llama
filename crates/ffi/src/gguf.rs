@@ -19,6 +19,18 @@ pub struct GgufInitParams {
     pub ctx: *mut *mut c_void,
 }
 
+/// Frozen reader callback. The caller owns `userdata` and the callback must
+/// return the number of bytes placed in the requested output span.
+pub type GgufReaderCallback = unsafe extern "C" fn(*mut c_void, *mut c_void, u64, usize) -> usize;
+
+fn header_params(params: GgufInitParams) -> Result<()> {
+    boolean(params.no_alloc)?;
+    if !params.ctx.is_null() {
+        return Err("GGUF GGML context allocation is unsupported; params.ctx must be null".into());
+    }
+    Ok(())
+}
+
 fn gguf<T>(result: llama_gguf::Result<T>) -> Result<T> {
     result.map_err(|error| error.to_string())
 }
@@ -68,12 +80,7 @@ ffi!(
     ) -> *mut GgufContext,
     ptr::null_mut(),
     {
-        boolean(params.no_alloc)?;
-        if !params.ctx.is_null() {
-            return Err(
-                "GGUF GGML context allocation is unsupported; params.ctx must be null".into(),
-            );
-        }
+        header_params(params)?;
         if data.is_null() || size == 0 {
             return Err("GGUF buffer must be non-null and nonempty".into());
         }
@@ -87,6 +94,87 @@ ffi!(
         let bytes = unsafe { slice::from_raw_parts(data.cast::<u8>(), size) };
         let inner = gguf(MetadataContext::from_buffer(bytes))?;
         Ok(Box::into_raw(Box::new(GgufContext { inner })))
+    }
+);
+ffi!(
+    gguf_init_from_callback(
+        callback: Option<GgufReaderCallback>,
+        userdata: *mut c_void,
+        max_chunk_read: usize,
+        max_expected_size: u64,
+        params: GgufInitParams,
+    ) -> *mut GgufContext,
+    ptr::null_mut(),
+    {
+        header_params(params)?;
+        let callback = callback.ok_or("null GGUF reader callback")?;
+        let inner = gguf(MetadataContext::from_source(
+            |offset, output| {
+                // SAFETY: the caller supplies a live C callback/userdata pair.
+                // The output span is writable and valid only for this call.
+                Ok(unsafe { callback(userdata, output.as_mut_ptr().cast(), offset, output.len()) })
+            },
+            max_chunk_read,
+            max_expected_size,
+            0,
+        ))?;
+        Ok(Box::into_raw(Box::new(GgufContext { inner })))
+    }
+);
+ffi!(
+    gguf_init_from_file_ptr(file: *mut c_void, params: GgufInitParams) -> *mut GgufContext,
+    ptr::null_mut(),
+    {
+        header_params(params)?;
+        // SAFETY: the caller supplies an exclusive live FILE from this CRT.
+        let inner = unsafe { crate::gguf_io::Stream::borrow(file)? }.read_header()?;
+        Ok(Box::into_raw(Box::new(GgufContext { inner })))
+    }
+);
+ffi!(
+    gguf_init_from_file(fname: *const c_char, params: GgufInitParams) -> *mut GgufContext,
+    ptr::null_mut(),
+    {
+        header_params(params)?;
+        unsafe { string_bytes(fname)? };
+        // SAFETY: string_bytes checked null/length; the caller owns termination.
+        let name = unsafe { CStr::from_ptr(fname) };
+        let inner = crate::gguf_io::Stream::open(name, false)?.read_header()?;
+        Ok(Box::into_raw(Box::new(GgufContext { inner })))
+    }
+);
+
+unsafe fn write_metadata(ctx: *const GgufContext, only_meta: u8) -> Result<Vec<u8>> {
+    let only_meta = boolean(only_meta)?;
+    let context = &unsafe { reference(ctx)? }.inner;
+    if !only_meta && !context.tensors().is_empty() {
+        return Err(
+            "full GGUF tensor writes require payload-backed tensor storage, which is unsupported"
+                .into(),
+        );
+    }
+    gguf(context.metadata_bytes())
+}
+ffi!(
+    gguf_write_to_file_ptr(ctx: *const GgufContext, file: *mut c_void, only_meta: u8) -> bool,
+    false,
+    {
+        // Reject absent tensor storage before touching the caller's stream.
+        let bytes = unsafe { write_metadata(ctx, only_meta)? };
+        unsafe { crate::gguf_io::Stream::borrow(file)? }.write_header(&bytes)?;
+        Ok(true)
+    }
+);
+ffi!(
+    gguf_write_to_file(ctx: *const GgufContext, fname: *const c_char, only_meta: u8) -> bool,
+    false,
+    {
+        // Reject absent tensor storage before opening/truncating a filename.
+        let bytes = unsafe { write_metadata(ctx, only_meta)? };
+        unsafe { string_bytes(fname)? };
+        let name = unsafe { CStr::from_ptr(fname) };
+        crate::gguf_io::Stream::open(name, true)?.write_header(&bytes)?;
+        Ok(true)
     }
 );
 ffi!(gguf_free(ctx: *mut GgufContext) -> (), (), {
@@ -417,3 +505,7 @@ mod reference_tests;
 #[cfg(test)]
 #[path = "gguf_buffer_reference_tests.rs"]
 mod buffer_reference_tests;
+
+#[cfg(test)]
+#[path = "gguf_io_reference_tests.rs"]
+mod io_reference_tests;

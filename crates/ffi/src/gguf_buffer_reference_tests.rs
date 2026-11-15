@@ -15,7 +15,7 @@ impl Drop for Owner {
         unsafe { gguf_free(self.0) };
     }
 }
-unsafe fn snapshot(ctx: *const GgufContext, label: &str, expected: &Value) {
+pub(super) unsafe fn snapshot(ctx: *const GgufContext, label: &str, expected: &Value) {
     unsafe { compare_snapshot(ctx, label, expected) };
     assert_eq!(
         unsafe { gguf_get_n_tensors(ctx) },
