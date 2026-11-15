@@ -3,7 +3,7 @@
 This crate builds a cdylib, staticlib and rlib. The Windows DLL is
 `target/release/llama_ffi.dll`; the import library is `llama_ffi.dll.lib`.
 It executes the Rust GGUF loader, all nine frozen vocabulary family identifiers,
-CPU samplers, dense CPU Llama/Gemma-1 decoding and complete-batch BERT encoding
+CPU samplers, dense CPU Llama/Gemma-1/Qwen2/Qwen3 decoding and complete-batch BERT encoding
 from this workspace. No original llama/ggml library is linked or loaded by the product.
 
 **This is an operational subset, not full llama.cpp ABI compatibility.**
@@ -46,17 +46,27 @@ workspace builds additionally check compilation on supported Rust targets.
 
 ## Model loading and execution
 
-The accepted execution paths are dense Llama decoding and BERT encoding, using
-the validated GGUF loader and tokenizer from `llama-inference`. Vocabulary-only loading covers the frozen
+The accepted execution paths are dense Llama, Gemma-1, Qwen2 and Qwen3 decoding
+and BERT encoding, using the validated GGUF loader and tokenizer from
+`llama-inference`. Vocabulary-only loading covers the frozen
 NONE, SPM, BPE, WordPiece, UGM, RWKV, PLaMo-2, test and PLaMo-3 identifiers.
 Admitted architecture metadata is llama, bert, gpt2, gptneox, mpt, falcon,
-command-r, refact, starcoder2, qwen2, gemma4, nomic-bert-moe, baichuan and phi3.
-Other architectures retain explicit vocabulary-only admission in this C layer.
+command-r, refact, starcoder2, qwen2, qwen3, gemma, gemma4, nomic-bert-moe,
+baichuan and phi3. The listed families without an admitted execution graph
+retain vocabulary-only loading in this C layer; other architecture names fail.
 Vocabulary-only loading retains the source's unloaded model-info defaults:
 context/embedding/layer dimensions are zero, description is empty and file type
 is F32. Attention-head queries return a diagnostic because the native source
 aborts when no model layers were loaded. BERT's public architecture routing flags and RoPE enum retain the frozen
 header/source values. ENCODER.md records its native context and output contract.
+
+The [Qwen native context contract](../../docs/qwen-native-context.md) covers
+independent head geometry, source projection/normalization order, physical KV
+cells, batching, state/session bytes and native rejection boundaries. Each
+component release profile checks 122 original requests, with 108 exact
+executions and 14 explicit rejections. Qwen retains the 2 GiB decoded-weight
+cap, one-worker nonflash limit and explicit unsupported model-save behavior.
+Cached public Qwen model acceptance remains a separate high-level API result.
 
 Weights use the same validated GGUF loader and its memory budget, numerical
 formats and explicit architecture restrictions. File loading automatically

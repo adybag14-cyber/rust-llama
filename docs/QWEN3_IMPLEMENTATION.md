@@ -65,6 +65,6 @@ The fixture test verifies the entire model hash before use. Provenance for the c
 
 Per-layer dimension arrays, unequal key/value head lengths, partial or scaled RoPE, nonunit attention gain, noncausal attention, sliding-window attention, MoE, classifier/reranker and additional embedding projections are outside this slice and return explicit unsupported errors when encountered. Qwen3 MoE, VL, Next and other separate architectures remain separate port work.
 
-The broader C NativeContext execution path remains Llama-only; adding a Rust inference architecture does not imply C execution parity. GPU execution and the original scheduler's full batching behavior remain separate work. Existing chat-template handling does not establish full Qwen3 thinking, tool-use or Jinja parity.
+The separate [Qwen native C contract](qwen-native-context.md) now admits dense Qwen2/Qwen3 physical caches, native batches and state/session behavior, with independent original captures and explicit rejection boundaries. Its unchanged 2 GiB decoded-weight cap excludes the cached official pretrained Qwen models; the high-level pretrained result above uses its explicit 3 GiB budget. The [CUDA contract](CUDA_RUNTIME.md) records the distinct supported device execution slice. Full backend scheduling, all native variants and complete Qwen3 thinking, tool-use or Jinja behavior remain open.
 
 The new storage preflight is specific to the Qwen3 loader. It does not claim that every other architecture's active vector storage acceptance has been audited.

@@ -13,8 +13,8 @@ The merged workspace has local path dependencies plus five exactly reviewed Rust
 ## Current continuation - MPT, NUMA, GGUF metadata and standalone tokenization
 
 The integration preserves the completed newer Devbox work through abf824e4,
-the standalone tokenizer, the native NUMA delta and the later GGUF metadata
-commit 56eaf888. The current executable inventory includes sixteen high-level
+the standalone tokenizer, the native NUMA delta, the later GGUF metadata
+commit 56eaf888 and Qwen native-context commit 2a66c2fb. The current executable inventory includes sixteen high-level
 CPU model families and 252 of 255 frozen llama exports. Four diagnostic
 extensions, nine GGML CPU helpers and 45 GGUF metadata helpers are counted
 separately, giving 310 names in the combined export inventory. The remaining
@@ -23,6 +23,19 @@ frozen llama exports are `llama_model_init_from_user`, `llama_opt_init` and
 functions are absent, and broader GGML/backend and semantic scope remains.
 All twenty mandatory full-port gates remain open.
 
+* **Qwen native C contexts:** dense Qwen2 and Qwen3 now share their exact
+  graph stages with the physical-cache executor, preserving independent head
+  widths, per-head normalization, bias order and NeoX rotary shifts. Each
+  native component release profile checks 122 original requests: 108 exact
+  executions and 14 explicit rejections. The complete outputs contain
+  901,120 logit words, 20,760 embedding words and 29,679,994 captured bytes,
+  including full/sequence state, sessions, cache geometry, native batches,
+  precision combinations and first-callback cancellation. The C API keeps its
+  2 GiB decoded-weight cap; cached public Qwen models exceed it. Their existing
+  high-level pretrained acceptance uses an explicit 3 GiB budget and is a
+  separate contract. Nonflash multiple workers, pooled/reranker execution and
+  Qwen model saving remain unsupported. No new exports are added. See
+  docs/qwen-native-context.md and evidence/2026-11-15/qwen-native-context.
 * **MPT runtime:** native causal strict CPU execution supports fused QKV,
   optional learned positions, ALiBi including non-power-of-two heads, QKV
   clamp, Q/K affine normalization, optional biases, grouped KV, activation
@@ -80,8 +93,10 @@ All twenty mandatory full-port gates remain open.
   and evidence/2026-11-15/c-gguf-metadata.
 * **Integration integrity:** reviewed legacy compressed and raw evidence is
   admitted only at exact paths with hard-coded complete-byte hashes.
-  All 25 archives and 823 regular members are independently checked, as
-  are the earlier 104 raw captures. The added GGUF evidence contributes
+  The earlier 25 archives and 823 regular members are independently checked,
+  as are the earlier 104 raw captures. Qwen adds 14 reviewed archives with
+  24,382 regular data/log members totaling 131,506,180 decoded bytes. All
+  39 archive paths have exact complete-byte pins. The added GGUF evidence contributes
   94 independently reviewed exact raw streams totaling 57,027 bytes; all
   198 raw captures have exact package-audit pins. The central fixture parser
   accepts Gemma's exact

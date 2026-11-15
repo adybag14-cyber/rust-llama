@@ -7,6 +7,13 @@ this public C-header inventory. The Rust library implements **252**, leaves
 coverage; accepted configurations and behavioral limits remain in README.md,
 SAMPLERS.md, STATE.md, EXECUTION.md, SPLITS.md, ENUMS.md, METADATA.md, CHAT.md, BATCH_EXT.md, PERFORMANCE.md, CONTEXT_PERFORMANCE.md, FILE_POINTER.md, ADAPTERS.md, ENCODER.md, BACKEND_SAMPLING.md, MODEL_SAVE.md, THREADPOOL.md, NUMA.md and GGUF_CONTEXT.md.
 
+The Qwen native-context checkpoint expands existing decode and state functions
+without adding symbols. [Its contract](../../docs/qwen-native-context.md)
+records dense Qwen2/Qwen3 physical caches, independent head geometry, native
+batch/state/session comparisons and explicit unsupported domains. The unchanged
+2 GiB C weight cap excludes the cached public Qwen models; high-level pretrained
+acceptance does not establish native C pretrained acceptance.
+
 The context-performance and FILE-pointer checkpoint adds seven real exports.
 CONTEXT_PERFORMANCE.md records measured context timing, synchronization/reset
 boundaries, dense warmup behavior and truthful runtime feature information.

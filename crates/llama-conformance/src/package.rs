@@ -126,6 +126,62 @@ const REVIEWED_EVIDENCE_ARCHIVES: &[(&str, &str)] = &[
         "evidence/2026-11-14/gguf-hash-native-stdio/native-stdio-msvc-v6.tar.gz",
         "1ca41677b874a09c2597a51d1ef67238ad23ba820996e9d49f4ae28aa52e1055",
     ),
+    (
+        "evidence/2026-11-15/qwen-native-context/candidate-checks.tar.gz",
+        "9f03b384133c6b18b5e35e17b57fd9cd39813264b67c85bb215b8fd0f450db3e",
+    ),
+    (
+        "evidence/2026-11-15/qwen-native-context/metadata-original-gnu.tar.gz",
+        "f371ca263d1eb433fd527a7c2aed03c161d5afae2d483435e329adf5d6b85a27",
+    ),
+    (
+        "evidence/2026-11-15/qwen-native-context/metadata-original-msvc.tar.gz",
+        "ec64afd417dc3790408ce9203dbb21bc6be2121c892b0ed13e435d19558f6880",
+    ),
+    (
+        "evidence/2026-11-15/qwen-native-context/metadata-rust-gnu-release-v1.tar.gz",
+        "2f51695eecbc12821cfd0a95896c5826bb1a7fee6789bdfc0ae34236cab1b0ea",
+    ),
+    (
+        "evidence/2026-11-15/qwen-native-context/metadata-rust-msvc-release-v1.tar.gz",
+        "8fbb1d0ee34c13298401eb96f9beb1b3065bdb529ea2acb1618cf27e42bea20c",
+    ),
+    (
+        "evidence/2026-11-15/qwen-native-context/original-gnu.tar.gz",
+        "76b995af4cb167c8a149c65bddd6e617b0e89f2b1e9ad21cb1522e3a733f36ed",
+    ),
+    (
+        "evidence/2026-11-15/qwen-native-context/original-msvc.tar.gz",
+        "01f246915124568cc99928eb62c1d5386cb7e40ed85228b4a7c4cfef41dcdc73",
+    ),
+    (
+        "evidence/2026-11-15/qwen-native-context/original-requests.tar.gz",
+        "46270044bb34fad9c5a86c5b1bc69aa79ccf5e56d85af4c4632d6aeb4e2e0fe9",
+    ),
+    (
+        "evidence/2026-11-15/qwen-native-context/rust-gnu-release-v1.tar.gz",
+        "31ae16dd1da1a3717f2c4186688c6a4b9f350be2779242a42bff1ceeb70b35aa",
+    ),
+    (
+        "evidence/2026-11-15/qwen-native-context/rust-msvc-release-v1.tar.gz",
+        "9529bba4aa78a8d0f9cd231499d47cb6d194f06b4332e775f3e1be21c6bbf382",
+    ),
+    (
+        "evidence/2026-11-15/qwen-native-context/vectors-original-gnu.tar.gz",
+        "d2e1c9a1d859f67ddc44f310127885effc6202c6a74c01e6bcdf8b0b31969873",
+    ),
+    (
+        "evidence/2026-11-15/qwen-native-context/vectors-original-msvc.tar.gz",
+        "6e12a5f0ef340edd9511ec6d4d2a95cdf7423b63c1c83b96fe403d28cadc0a02",
+    ),
+    (
+        "evidence/2026-11-15/qwen-native-context/vectors-rust-gnu-release-v1.tar.gz",
+        "ad33dbbca0ea1b0252fd3f9d02a3940e65014e863947c4549aef1297593a0040",
+    ),
+    (
+        "evidence/2026-11-15/qwen-native-context/vectors-rust-msvc-release-v1.tar.gz",
+        "94783695575600a7be3344edf8340760d708189f255149253e691f1cb6ac1677",
+    ),
 ];
 
 // Reviewed raw stdout/stderr and HTTP observations, including native ANSI bytes.

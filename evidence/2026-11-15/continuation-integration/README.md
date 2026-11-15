@@ -88,3 +88,34 @@ The later gguf-pin-review-v1 receipt records the exact new pin inputs,
 formatting and all 19 conformance units passing on MSVC. It preserves its
 actual before/after file hashes, raw logs and inert external driver. This is
 a focused audit regression; full merged runtime acceptance is separate.
+
+## Latest Qwen native-context preservation
+
+The clean qualified Devbox commit
+2a66c2fbcfe8e58ba24fffaff5a9eaefe1bb753b is integrated without manual
+source conflict resolution as e2ea612e557bca52b3f60aacbad4cedbf3221cff.
+An independent read-only review matched all 468 guarded Rust/TOML/lockfile
+identities to the component worktree. The actual shared graph diff was also
+reviewed separately. Existing Gemma behavior, NUMA graph scopes, MPT admission
+boundaries and the 2 GiB C decoded-weight cap are preserved. There are no new
+exports in this component.
+
+The component's native release proofs retain 122 original requests per host:
+108 exact executions and 14 explicit rejections, 921,880 F32 output words and
+29,679,994 captured bytes. Its raw archives and source-bound receipts retain
+their original identities. The final merged debug/release C replay is separate.
+Public Qwen pretrained tests use the high-level API's explicit 3 GiB budget;
+those results do not imply native C pretrained admission.
+
+qwen-native-context-archive-review.json checks all fourteen Qwen archives,
+18,719,927 compressed bytes and 24,382 regular members totaling 131,506,180
+bytes. Every member matches its original/candidate manifest; paths are safe
+and unique, and no links, devices, sparse files or unclassified members are
+accepted. The root rechecks all archive and manifest identities before the
+focused pin regression. This brings the exact archive set to 39 alongside
+198 reviewed raw captures; the package policy grants no extension-wide role.
+
+The qwen-pin-review-v1 run verifies the root's exact archive and manifest
+bytes, unchanged audit inputs, formatting and all 19 conformance units. Its
+raw logs and inert driver are preserved here. The later combined matrix
+binds the complete source rather than inheriting component acceptance.
