@@ -11,6 +11,7 @@ mod gpt2_loader;
 mod gptneox_loader;
 mod loader;
 mod mamba_loader;
+mod mpt_loader;
 mod phi_loader;
 mod qwen2_loader;
 mod qwen3_loader;

@@ -1,0 +1,118 @@
+{
+  "status": "succeeded",
+  "profile": "msvc",
+  "started_utc": "2026-11-15T01:04:00.615302+00:00",
+  "steps": [
+    {
+      "action": "fmt",
+      "argv": [
+        "cargo",
+        "+1.99.1",
+        "fmt",
+        "--all"
+      ],
+      "started_utc": "2026-11-15T01:04:00.615361+00:00",
+      "finished_utc": "2026-11-15T01:04:03.187918+00:00",
+      "exit_code": 0
+    },
+    {
+      "action": "fmtcheck",
+      "argv": [
+        "cargo",
+        "+1.99.1",
+        "fmt",
+        "--all",
+        "--",
+        "--check"
+      ],
+      "started_utc": "2026-11-15T01:04:03.199749+00:00",
+      "finished_utc": "2026-11-15T01:04:05.233467+00:00",
+      "exit_code": 0
+    },
+    {
+      "action": "clippy",
+      "argv": [
+        "cargo",
+        "+1.99.1",
+        "clippy",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-inference",
+        "-p",
+        "llama-model-runtime",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "started_utc": "2026-11-15T01:04:05.233979+00:00",
+      "finished_utc": "2026-11-15T01:04:06.119941+00:00",
+      "exit_code": 0
+    },
+    {
+      "action": "test",
+      "argv": [
+        "cargo",
+        "+1.99.1",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-inference",
+        "--test",
+        "mpt",
+        "--",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "started_utc": "2026-11-15T01:04:06.120417+00:00",
+      "finished_utc": "2026-11-15T01:04:28.998422+00:00",
+      "exit_code": 0
+    },
+    {
+      "action": "release",
+      "argv": [
+        "cargo",
+        "+1.99.1",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-inference",
+        "--test",
+        "mpt",
+        "--release",
+        "--",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "started_utc": "2026-11-15T01:04:28.998899+00:00",
+      "finished_utc": "2026-11-15T01:04:50.121065+00:00",
+      "exit_code": 0
+    },
+    {
+      "action": "pretrained",
+      "argv": [
+        "cargo",
+        "+1.99.1",
+        "test",
+        "--offline",
+        "--locked",
+        "--release",
+        "-p",
+        "llama-inference",
+        "--test",
+        "mpt",
+        "--",
+        "--ignored",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "started_utc": "2026-11-15T01:04:50.121460+00:00",
+      "finished_utc": "2026-11-15T01:06:35.516433+00:00",
+      "exit_code": 0
+    }
+  ],
+  "finished_utc": "2026-11-15T01:06:35.517003+00:00"
+}

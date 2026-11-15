@@ -1,0 +1,464 @@
+{
+  "schema": 1,
+  "origin": "Actual pretrained MPT-1B original F16 and Q8_0; independent frozen original CPU C API on Windows MSVC and Linux GNU.",
+  "source_zip_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+  "packed_utc": "2026-11-15T01:04:00.502386+00:00",
+  "contract_before_comparison": {
+    "schema": 1,
+    "utc": "2026-11-14T23:44:45.766665+00:00",
+    "model": "hishab/titulm-mpt-1b-v1.0",
+    "revision": "f12166bd26a3097ef84c606b2e79827674d53869",
+    "safetensors_sha256": "fe658a88df6fccc8157cef995689ab92577f2960ad544c00eefe4ed198529b21",
+    "license": "Apache-2.0, full acquisition and original conversion provenance retained by MPT converter agent",
+    "profiles": [
+      "MSVC CPU one thread",
+      "GNU CPU one thread"
+    ],
+    "formats": [
+      "original F16",
+      "original Q8_0"
+    ],
+    "request": {
+      "n_ctx": 128,
+      "max_tokens": 4,
+      "kv_type": "F32",
+      "flash": false,
+      "prompts": [
+        "Hello",
+        "Once upon a time",
+        "def add(a, b):"
+      ]
+    },
+    "numeric_policy": {
+      "absolute_budget": 0.0002,
+      "relative_budget": 2e-05,
+      "measured_native_profiles": "exact F32 bits required; no tolerance changes after comparison"
+    },
+    "checks": [
+      "all prompt and generation full vocabulary logits",
+      "all prompt final embeddings",
+      "greedy IDs, piece bytes, detokenized bytes and generated output",
+      "strict Context direct embedding input, continuation, fork, truncate, serialized state and checkpoint restore"
+    ],
+    "decoded_weight_budget": 8589934592,
+    "scope": "Actual licensed pretrained model proof in the measured CPU profile; no complete family, backend or repository parity claim."
+  },
+  "input_checkpoints": {
+    "schema": 1,
+    "license": "Apache-2.0",
+    "repository": "hishab/titulm-mpt-1b-v1.0",
+    "revision": "f12166bd26a3097ef84c606b2e79827674d53869",
+    "cases": [
+      {
+        "name": "titulm-mpt-1b-f16",
+        "model": "C:\\Users\\adyba\\rust-llama-reference\\mpt-convert-night-20261114\\original-pretrained-v1\\windows\\f16.gguf",
+        "bytes": 2641861344,
+        "sha256": "236c819d8b3d7eab4a188ba0c5c7ce4ad5a527a541a4042d1bac9c8dfeabe205"
+      },
+      {
+        "name": "titulm-mpt-1b-q8_0",
+        "model": "C:\\Users\\adyba\\rust-llama-reference\\mpt-convert-night-20261114\\original-pretrained-v1\\windows\\q8_0.gguf",
+        "bytes": 1413399264,
+        "sha256": "91f448e00baace84efafd4cd9fe1b5264c08b4493346510d8ac04e9577325ac9"
+      }
+    ]
+  },
+  "profiles": {
+    "msvc": {
+      "schema": 1,
+      "profile": "msvc",
+      "status": "captured",
+      "started_utc": "2026-11-15T01:01:50.449181+00:00",
+      "kind": "pretrained",
+      "source_zip_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+      "harness": {
+        "bytes": 13616,
+        "sha256": "c57d9305f68abffd367fd76ffcf160edd8ba25df1a39afcad4edbc3c8695e021"
+      },
+      "executable": {
+        "bytes": 178176,
+        "sha256": "bee2ca36b70b9b75c1d553361023019fc077f1770e0c1f5218fa32fc8a70cd53"
+      },
+      "driver": {
+        "bytes": 5222,
+        "sha256": "07c6fd0b25722de9cc20f3e55b43e96e30cab85788c1b90e018324fdc4fd9c0f"
+      },
+      "cases": [
+        {
+          "name": "titulm-mpt-1b-f16",
+          "rust_scope": "supported",
+          "exit_code": 0,
+          "model": {
+            "bytes": 2641861344,
+            "sha256": "236c819d8b3d7eab4a188ba0c5c7ce4ad5a527a541a4042d1bac9c8dfeabe205"
+          },
+          "request": {
+            "bytes": 422,
+            "sha256": "faf7c19f6d5fd8b04a75fd0c24413bca936709550e1f91fee09d3694225925a7"
+          },
+          "argv": [
+            "C:\\Users\\adyba\\rust-llama-reference\\mpt-runtime-night-20261114\\native-build\\Release\\mpt-inference-oracle-v2.exe",
+            "C:\\Users\\adyba\\rust-llama-reference\\mpt-convert-night-20261114\\original-pretrained-v1\\windows\\f16.gguf",
+            "C:\\Users\\adyba\\rust-llama-reference\\mpt-runtime-night-20261114\\pretrained-native-msvc-v2\\titulm-mpt-1b-f16.request.json",
+            "C:\\Users\\adyba\\rust-llama-reference\\mpt-runtime-night-20261114\\pretrained-native-msvc-v2\\titulm-mpt-1b-f16.json"
+          ],
+          "started_utc": "2026-11-15T01:01:52.587432+00:00",
+          "finished_utc": "2026-11-15T01:02:19.917738+00:00",
+          "stdout": {
+            "bytes": 151,
+            "sha256": "1b9799d1fbd9aaf88c0dbed96d917a30bd96de3e897c41bc72475ee650527330"
+          },
+          "stderr": {
+            "bytes": 125423,
+            "sha256": "a438570c4db3decee6a9613225ca4fbfff35ad92d96ee0bd5367899c699ac81f"
+          },
+          "reference": {
+            "bytes": 31441526,
+            "sha256": "9d66724ec649080ad57a70bcf521587cc70323fbfa21f422b66ed4d476cf1de2"
+          }
+        },
+        {
+          "name": "titulm-mpt-1b-q8_0",
+          "rust_scope": "supported",
+          "exit_code": 0,
+          "model": {
+            "bytes": 1413399264,
+            "sha256": "91f448e00baace84efafd4cd9fe1b5264c08b4493346510d8ac04e9577325ac9"
+          },
+          "request": {
+            "bytes": 422,
+            "sha256": "faf7c19f6d5fd8b04a75fd0c24413bca936709550e1f91fee09d3694225925a7"
+          },
+          "argv": [
+            "C:\\Users\\adyba\\rust-llama-reference\\mpt-runtime-night-20261114\\native-build\\Release\\mpt-inference-oracle-v2.exe",
+            "C:\\Users\\adyba\\rust-llama-reference\\mpt-convert-night-20261114\\original-pretrained-v1\\windows\\q8_0.gguf",
+            "C:\\Users\\adyba\\rust-llama-reference\\mpt-runtime-night-20261114\\pretrained-native-msvc-v2\\titulm-mpt-1b-q8_0.request.json",
+            "C:\\Users\\adyba\\rust-llama-reference\\mpt-runtime-night-20261114\\pretrained-native-msvc-v2\\titulm-mpt-1b-q8_0.json"
+          ],
+          "started_utc": "2026-11-15T01:02:21.330034+00:00",
+          "finished_utc": "2026-11-15T01:02:33.274268+00:00",
+          "stdout": {
+            "bytes": 152,
+            "sha256": "194a2b4ab3bf074c31d11e8628125faf8d09d188976ca741bf85b6f9a3c9deef"
+          },
+          "stderr": {
+            "bytes": 125422,
+            "sha256": "6b43eb1d07132a05c1d011d03e099c42903e0ad0ec568ad404b090fa581d54c2"
+          },
+          "reference": {
+            "bytes": 31444698,
+            "sha256": "5602acc775aca5688780ffc6952876e8889b09865181da38083a090973138ed7"
+          }
+        }
+      ],
+      "libraries": {
+        "llama.dll": {
+          "bytes": 3211264,
+          "sha256": "42689f712beaaa3fbcada31b10a05e62730e6ca3e5f7e46a9d741cc5c41f63f3"
+        },
+        "ggml-base.dll": {
+          "bytes": 718336,
+          "sha256": "601b1ce74fd6ee86b597b2bce5665940f826f7c77a9d7c1e6b71e384aa750756"
+        },
+        "ggml-cpu.dll": {
+          "bytes": 878592,
+          "sha256": "21ff5c920ae9ab639830b3400eb1ce0f3b9ba8e6b607daf14099644f9547199f"
+        },
+        "ggml.dll": {
+          "bytes": 62464,
+          "sha256": "d82325253eaa91ee5d252b022c7f39ad9b34249a837656b9288d51d1d81f57b7"
+        }
+      },
+      "supported_failures": [],
+      "finished_utc": "2026-11-15T01:02:33.300443+00:00"
+    },
+    "gnu": {
+      "schema": 1,
+      "profile": "gnu",
+      "status": "captured",
+      "started_utc": "2026-11-15T01:02:33.481201+00:00",
+      "kind": "pretrained",
+      "source_zip_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+      "harness": {
+        "bytes": 13616,
+        "sha256": "c57d9305f68abffd367fd76ffcf160edd8ba25df1a39afcad4edbc3c8695e021"
+      },
+      "executable": {
+        "bytes": 270944,
+        "sha256": "7fa8d6858c26d52fe0a11b62b1a6af020337bdb6a7d19d78cc8a955668fe06a4"
+      },
+      "driver": {
+        "bytes": 5222,
+        "sha256": "07c6fd0b25722de9cc20f3e55b43e96e30cab85788c1b90e018324fdc4fd9c0f"
+      },
+      "cases": [
+        {
+          "name": "titulm-mpt-1b-f16",
+          "rust_scope": "supported",
+          "exit_code": 0,
+          "model": {
+            "bytes": 2641861344,
+            "sha256": "236c819d8b3d7eab4a188ba0c5c7ce4ad5a527a541a4042d1bac9c8dfeabe205"
+          },
+          "request": {
+            "bytes": 422,
+            "sha256": "faf7c19f6d5fd8b04a75fd0c24413bca936709550e1f91fee09d3694225925a7"
+          },
+          "argv": [
+            "/mnt/c/Users/adyba/rust-llama-reference/mpt-runtime-night-20261114/native-build-gnu/mpt-inference-oracle-v2",
+            "/mnt/c/Users/adyba/rust-llama-reference/mpt-convert-night-20261114/original-pretrained-v1/windows/f16.gguf",
+            "/mnt/c/Users/adyba/rust-llama-reference/mpt-runtime-night-20261114/pretrained-native-gnu-v2/titulm-mpt-1b-f16.request.json",
+            "/mnt/c/Users/adyba/rust-llama-reference/mpt-runtime-night-20261114/pretrained-native-gnu-v2/titulm-mpt-1b-f16.json"
+          ],
+          "started_utc": "2026-11-15T01:02:46.873622+00:00",
+          "finished_utc": "2026-11-15T01:03:33.519027+00:00",
+          "stdout": {
+            "bytes": 153,
+            "sha256": "f2c99182d7c6ed3d3c447ba29e318cffdb7e88d64846fb5a46f3dfe19bf3e258"
+          },
+          "stderr": {
+            "bytes": 124381,
+            "sha256": "33576265858051e1ee62966ee63b414e17d7e2e0678f0aeebeb0d9313612be69"
+          },
+          "reference": {
+            "bytes": 31441650,
+            "sha256": "7a8ed325a6046b44962ba8a98b9049fd24b5b8b49fe5db73a17a8eb23801338a"
+          }
+        },
+        {
+          "name": "titulm-mpt-1b-q8_0",
+          "rust_scope": "supported",
+          "exit_code": 0,
+          "model": {
+            "bytes": 1413399264,
+            "sha256": "91f448e00baace84efafd4cd9fe1b5264c08b4493346510d8ac04e9577325ac9"
+          },
+          "request": {
+            "bytes": 422,
+            "sha256": "faf7c19f6d5fd8b04a75fd0c24413bca936709550e1f91fee09d3694225925a7"
+          },
+          "argv": [
+            "/mnt/c/Users/adyba/rust-llama-reference/mpt-runtime-night-20261114/native-build-gnu/mpt-inference-oracle-v2",
+            "/mnt/c/Users/adyba/rust-llama-reference/mpt-convert-night-20261114/original-pretrained-v1/windows/q8_0.gguf",
+            "/mnt/c/Users/adyba/rust-llama-reference/mpt-runtime-night-20261114/pretrained-native-gnu-v2/titulm-mpt-1b-q8_0.request.json",
+            "/mnt/c/Users/adyba/rust-llama-reference/mpt-runtime-night-20261114/pretrained-native-gnu-v2/titulm-mpt-1b-q8_0.json"
+          ],
+          "started_utc": "2026-11-15T01:03:40.723913+00:00",
+          "finished_utc": "2026-11-15T01:03:58.319893+00:00",
+          "stdout": {
+            "bytes": 154,
+            "sha256": "abcc2dc0862aafba1ad881e5e279fa09a507df90b01a4043c3cb5c3dd60a6133"
+          },
+          "stderr": {
+            "bytes": 124380,
+            "sha256": "f0ea3de4704f8999d1a89fd5c16d7adb418315e1f6f90d1c4001cf3731574962"
+          },
+          "reference": {
+            "bytes": 31445403,
+            "sha256": "35dd8434e63ef093e190efdec60e1d987e9d340ca0702c720b9dd24568cf57e6"
+          }
+        }
+      ],
+      "libraries": {
+        "libllama.so.0.9.0": {
+          "bytes": 5499792,
+          "sha256": "9b1e5f5ab3fb33912903f035e0fbe018d18a2a78b20b56bce8100ba51b4b15b9"
+        },
+        "libggml-base.so.0.29.0": {
+          "bytes": 937384,
+          "sha256": "868d7c7020ac5e26210d83c469c8daf195d9612d3f005cdf7ccdf8870648024c"
+        },
+        "libggml-cpu.so.0.29.0": {
+          "bytes": 976464,
+          "sha256": "669c886fd7045bb8a4adcd7ff0c7e177f378e20db8b86edfefcfb9433697321b"
+        },
+        "libggml.so.0.29.0": {
+          "bytes": 55584,
+          "sha256": "e8ac2a97b67ad49f7bf22fdb572ac32bb40deab941ac0c09174f9b5f987321cd"
+        }
+      },
+      "supported_failures": [],
+      "finished_utc": "2026-11-15T01:03:58.518105+00:00"
+    }
+  },
+  "external_tools": {
+    "mpt-inference-oracle-v2.cpp": {
+      "bytes": 13616,
+      "sha256": "c57d9305f68abffd367fd76ffcf160edd8ba25df1a39afcad4edbc3c8695e021"
+    },
+    "capture-pretrained.py": {
+      "bytes": 5222,
+      "sha256": "07c6fd0b25722de9cc20f3e55b43e96e30cab85788c1b90e018324fdc4fd9c0f"
+    },
+    "capture-pretrained-serial.py": {
+      "bytes": 492,
+      "sha256": "f2ca4863afb3adc5ab2b64aea61ea77b060fc97dd89bb2e815fe0af9f3324357"
+    },
+    "pack-pretrained.py": {
+      "bytes": 7019,
+      "sha256": "bc14045c8ed15437e6ecf771cb78def25cada8e872b69d4252a95e14eb221ebc"
+    }
+  },
+  "source_and_synthetic_provenance": {
+    "path": "provenance.json",
+    "bytes": 206067,
+    "sha256": "bed1fc60c010ad47f6b20766630580f4bd91b559c873b0af456a8d3c05251ccf"
+  },
+  "packing_statistics": {
+    "msvc": {
+      "rows": 104,
+      "floats": 3281920,
+      "unique_bytes": 11511296
+    },
+    "gnu": {
+      "rows": 104,
+      "floats": 3281920,
+      "unique_bytes": 11511296
+    }
+  },
+  "packing": "Finite original JSON values cast to their original F32 and deduplicated losslessly by complete row bytes; Rust never provides expected outputs.",
+  "license": "Apache-2.0 pretrained checkpoint; original llama.cpp MIT. Model payloads retained only outside git.",
+  "scope": "Measured CPU nonflash, F32 KV, one thread; tokenizer byte outputs, all prompt/decode vocabulary rows, final token embeddings and greedy decoding. No GPU/NativeContext/complete family claim.",
+  "original_conversion_report": {
+    "path": "C:\\Users\\adyba\\rust-llama-reference\\mpt-convert-night-20261114\\original-pretrained-v1\\windows\\report.json",
+    "bytes": 5345,
+    "sha256": "b0e0f5c3644e1acaa1e91e82f6527b84a43cbc6dbf8c4bb126dd4e6e872ca593",
+    "report": {
+      "schema": 1,
+      "host": "windows",
+      "model": "hishab/titulm-mpt-1b-v1.0",
+      "revision": "f12166bd26a3097ef84c606b2e79827674d53869",
+      "license": "apache-2.0",
+      "model_name": "titulm-mpt-1b-v1.0",
+      "inputs": [
+        {
+          "path": "README.md",
+          "bytes": 2806,
+          "sha256": "1dd0e8b9de8a1528524c8fd447e861dd06bef9c51ecb35e51e5dd35d67082b50"
+        },
+        {
+          "path": "config.json",
+          "bytes": 1517,
+          "sha256": "12360e944292b01bbc0d83fa332088237198657c0a4cd23d24c4b577be64a55e"
+        },
+        {
+          "path": "generation_config.json",
+          "bytes": 91,
+          "sha256": "b7a9e3858379a6f17f72805bc0dab24b417ed7f4780bef77a215230c9e829b5c"
+        },
+        {
+          "path": "model.safetensors",
+          "bytes": 2630426560,
+          "sha256": "fe658a88df6fccc8157cef995689ab92577f2960ad544c00eefe4ed198529b21"
+        },
+        {
+          "path": "special_tokens_map.json",
+          "bytes": 548,
+          "sha256": "20e75e78a486a1282a8ff92cbfaa7ff23578e058419c516d86867b5f75588b2c"
+        },
+        {
+          "path": "tokenizer.model",
+          "bytes": 1426018,
+          "sha256": "73dd3624a773ec54ee181d1fdda980f520b2dc5dc4efafb43cc77b5d05746a7b"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "bytes": 903,
+          "sha256": "536c140c6780542e16b2fc3b2247cc34df4b124fece6ab512c7a774b651d6ae0"
+        }
+      ],
+      "outputs": [
+        {
+          "mode": "f16",
+          "bytes": 2641861344,
+          "sha256": "236c819d8b3d7eab4a188ba0c5c7ce4ad5a527a541a4042d1bac9c8dfeabe205",
+          "seconds": 18.32531476020813,
+          "detected_file_type": 1,
+          "tensors": 292
+        },
+        {
+          "mode": "q8_0",
+          "bytes": 1413399264,
+          "sha256": "91f448e00baace84efafd4cd9fe1b5264c08b4493346510d8ac04e9577325ac9",
+          "seconds": 16.744422912597656,
+          "detected_file_type": 7,
+          "tensors": 292
+        },
+        {
+          "mode": "auto",
+          "bytes": 2641861344,
+          "sha256": "43aedcaadf8da66a3653e33283f54bb3f141734fd1a24e759a1518111350320c",
+          "seconds": 18.214141607284546,
+          "detected_file_type": 32,
+          "tensors": 292
+        }
+      ],
+      "source_files": [
+        {
+          "path": "conversion/base.py",
+          "bytes": 179995,
+          "sha256": "3ac8c8eb7e02b9fbfa594e887160b7c45a906273f672d286e0e1a10f245a7d60"
+        },
+        {
+          "path": "conversion/mpt.py",
+          "bytes": 2098,
+          "sha256": "07513d08befc56233d5520714876bfcf43fdece0f8c8f934249db8dcfe2bae99"
+        },
+        {
+          "path": "gguf-py/gguf/constants.py",
+          "bytes": 286596,
+          "sha256": "8c1ddd5380a447340dce4d653e943668a2caa51e21e1ffce0efe81565d4b702f"
+        },
+        {
+          "path": "gguf-py/gguf/tensor_mapping.py",
+          "bytes": 155926,
+          "sha256": "4cc8ec9594512530ab44c21e4f844fdb74bb4c3d596458537d8da3dbd3e4c5e8"
+        },
+        {
+          "path": "gguf-py/gguf/gguf_writer.py",
+          "bytes": 82905,
+          "sha256": "a5c910b3a7181b0b94d6f838e5f183f3ecc2a5cec19249dfa10b1b33a15be372"
+        },
+        {
+          "path": "gguf-py/gguf/vocab.py",
+          "bytes": 44942,
+          "sha256": "e2ec00d37aa6e7b6237bc3949df9be3214a88e776bb1020c8b7ad61cbb353966"
+        }
+      ],
+      "environment": {
+        "python": "3.14.2 (tags/v3.14.2:df79316, Dec  5 2025, 17:18:21) [MSC v.1944 64 bit (AMD64)]",
+        "packages": {
+          "torch": "2.11.0+cpu",
+          "numpy": "2.4.6",
+          "transformers": "4.57.6",
+          "sentencepiece": "0.2.1",
+          "safetensors": "0.8.0",
+          "tokenizers": "0.22.2",
+          "protobuf": "4.25.8"
+        },
+        "torch_config": "PyTorch built with:\n  - C++ Version: 201703\n  - MSVC 194234444\n  - Intel(R) oneAPI Math Kernel Library Version 2025.3-Product Build 20251007 for Intel(R) 64 architecture applications\n  - Intel(R) MKL-DNN v3.10.2 (Git Hash f1d471933dc852f956fd05389f9313c7148783d5)\n  - OpenMP 2019\n  - LAPACK is enabled (usually provided by MKL)\n  - CPU capability usage: AVX512\n  - Build settings: BLAS_INFO=mkl, BUILD_TYPE=Release, COMMIT_SHA=70d99e998b4955e0049d13a98d77ae1b14db1f45, CXX_COMPILER=C:/actions-runner/_work/pytorch/pytorch/pytorch/.ci/pytorch/windows/tmp_bin/sccache-cl.exe, CXX_FLAGS=/DWIN32 /D_WINDOWS /EHsc /Zc:__cplusplus /bigobj /FS /utf-8 -DUSE_PTHREADPOOL -DNDEBUG -DUSE_KINETO -DLIBKINETO_NOCUPTI -DLIBKINETO_NOROCTRACER -DLIBKINETO_NOXPUPTI=ON -DUSE_XNNPACK -DSYMBOLICATE_MOBILE_DEBUG_HANDLE /wd4624 /wd4068 /wd4067 /wd4267 /wd4661 /wd4717 /wd4244 /wd4804 /wd4273, LAPACK_INFO=mkl, PERF_WITH_AVX=1, PERF_WITH_AVX2=1, TORCH_VERSION=2.11.0, USE_CUDA=0, USE_CUDNN=OFF, USE_CUSPARSELT=OFF, USE_GFLAGS=OFF, USE_GLOG=OFF, USE_GLOO=ON, USE_MKL=ON, USE_MKLDNN=ON, USE_MPI=OFF, USE_NCCL=OFF, USE_NNPACK=OFF, USE_OPENMP=ON, USE_ROCM=OFF, USE_ROCM_KERNEL_ASSERT=OFF, USE_XCCL=OFF, USE_XPU=OFF, \n",
+        "torch_parallel": "ATen/Parallel:\n\tat::get_num_threads() : 16\n\tat::get_num_interop_threads() : 16\nOpenMP 2019\n\tomp_get_max_threads() : 16\nIntel(R) oneAPI Math Kernel Library Version 2025.3-Product Build 20251007 for Intel(R) 64 architecture applications\n\tmkl_get_max_threads() : 16\nIntel(R) MKL-DNN v3.10.2 (Git Hash f1d471933dc852f956fd05389f9313c7148783d5)\nstd::thread::hardware_concurrency() : 32\nEnvironment variables:\n\tOMP_NUM_THREADS : [not set]\n\tMKL_NUM_THREADS : [not set]\nATen parallel backend: OpenMP\n"
+      },
+      "capture_script_sha256": "6625dc9f639898a553e90a2581c601450611226eff599bffd9d35e1076bb6e3c",
+      "inputs_unchanged": true
+    }
+  },
+  "acquisition": {
+    "download-manifest.json": {
+      "external_path": "C:\\Users\\adyba\\rust-llama-reference\\mpt-convert-night-20261114\\official-hf\\titulm-mpt-1b-v1.0\\download-manifest.json",
+      "bytes": 4281,
+      "sha256": "5b9bf1c49857c04d2c663639f3d9e50130186d062570d6cb285d8042608f800f"
+    },
+    "api-metadata.json": {
+      "external_path": "C:\\Users\\adyba\\rust-llama-reference\\mpt-convert-night-20261114\\official-hf\\titulm-mpt-1b-v1.0\\api-metadata.json",
+      "bytes": 5402,
+      "sha256": "77c8d8bf393491f0411241264ea02b8ed183f7192a41093c354a0bc4462feda0"
+    },
+    "README.md": {
+      "external_path": "C:\\Users\\adyba\\rust-llama-reference\\mpt-convert-night-20261114\\official-hf\\titulm-mpt-1b-v1.0\\README.md",
+      "bytes": 2806,
+      "sha256": "1dd0e8b9de8a1528524c8fd447e861dd06bef9c51ecb35e51e5dd35d67082b50"
+    }
+  },
+  "committed_converter_receipts": "crates/convert/tests/fixtures/mpt-conversion/{pretrained-acquisition.json,TITULM_MODEL_CARD.txt,pretrained-reference.json,LICENSE.APACHE-2.0.txt}"
+}

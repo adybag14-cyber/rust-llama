@@ -1,0 +1,172 @@
+{
+  "schema": 1,
+  "status": "succeeded",
+  "started_utc": "2026-11-15T01:01:20.470721+00:00",
+  "worktree": "C:\\Users\\adyba\\rust-llama-worktrees\\gptj-runtime-night-20261114",
+  "source_base": "c599691488f582e1b0795d46c86db0cfe18ba92f",
+  "scope": "Final MPT original/pretrained and focused qualification; central merged broad regression is parent-owned.",
+  "driver": {
+    "bytes": 3567,
+    "sha256": "f0a861cd731e51815c5ce24885a1a1a550efd905a0ae4fbf2e6b33b5fdccf7db"
+  },
+  "tools": {
+    "capture-pretrained-serial.py": {
+      "bytes": 492,
+      "sha256": "f2ca4863afb3adc5ab2b64aea61ea77b060fc97dd89bb2e815fe0af9f3324357"
+    },
+    "capture-pretrained.py": {
+      "bytes": 5222,
+      "sha256": "07c6fd0b25722de9cc20f3e55b43e96e30cab85788c1b90e018324fdc4fd9c0f"
+    },
+    "pack-pretrained.py": {
+      "bytes": 7019,
+      "sha256": "bc14045c8ed15437e6ecf771cb78def25cada8e872b69d4252a95e14eb221ebc"
+    },
+    "pretrained-tests.rs.txt": {
+      "bytes": 4464,
+      "sha256": "2f6c36c827ad520026e3bcc350f43c32d3a1a93b1dfa886bf4da3298c1c58b8e"
+    },
+    "run-rust.py": {
+      "bytes": 4264,
+      "sha256": "9e7c31431994d37e2542c05f83603dca30737eb6cd6f8769629316ed0a9aa4a8"
+    },
+    "launch-gnu.py": {
+      "bytes": 225,
+      "sha256": "a287a3f2f144e4636b522ecc3d7d24f5b973f13243e16180cffdb3544b5fa84a"
+    },
+    "collect-final-evidence.py": {
+      "bytes": 10060,
+      "sha256": "c87dd17e93dd03206e41e4095df4f1fc876aa8a4df04b24d67645f238b375277"
+    },
+    "fixture-README.md.txt": {
+      "bytes": 1721,
+      "sha256": "96e935fda84a20b57fd455e8c3c1e2b44a741af2efafd0336d266dee02007008"
+    },
+    "mpt-inference-port.md.txt": {
+      "bytes": 7472,
+      "sha256": "e9e3516a3a815f08252d7b3276d56410761863e4b0794722db4b9b51af409f7a"
+    }
+  },
+  "steps": [
+    {
+      "name": "guard-format-compile-tests",
+      "argv": [
+        "C:\\Python314\\python.exe",
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-runtime-night-20261114\\run-rust.py",
+        "guards-final-v1",
+        "fmt",
+        "fmtcheck",
+        "clippy",
+        "test"
+      ],
+      "started_utc": "2026-11-15T01:01:20.474753+00:00",
+      "status": "succeeded",
+      "exit_code": 0,
+      "finished_utc": "2026-11-15T01:01:50.344538+00:00",
+      "elapsed_seconds": 29.869767799995316,
+      "stdout": {
+        "bytes": 649,
+        "sha256": "892e29f2bf1f070eb7ba114852d420f80349ec72b99411f2439e67bd08ae881c"
+      },
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "original-pretrained",
+      "argv": [
+        "C:\\Python314\\python.exe",
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-runtime-night-20261114\\capture-pretrained-serial.py"
+      ],
+      "started_utc": "2026-11-15T01:01:50.345519+00:00",
+      "status": "succeeded",
+      "exit_code": 0,
+      "finished_utc": "2026-11-15T01:03:58.570247+00:00",
+      "elapsed_seconds": 128.22565330000361,
+      "stdout": {
+        "bytes": 427,
+        "sha256": "e8f505e0f9a384ec06acad44ee42b73bfedcb6010646fcb5b650d1b02b4d0cc7"
+      },
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "pack-independent-original",
+      "argv": [
+        "C:\\Python314\\python.exe",
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-runtime-night-20261114\\pack-pretrained.py"
+      ],
+      "started_utc": "2026-11-15T01:03:58.571753+00:00",
+      "status": "succeeded",
+      "exit_code": 0,
+      "finished_utc": "2026-11-15T01:04:00.563857+00:00",
+      "elapsed_seconds": 1.9917808000027435,
+      "stdout": {
+        "bytes": 184,
+        "sha256": "529114b79ef567397cf7e8f532411ba22b790fccedb34a68f6fb0f4bb1100217"
+      },
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "rust-msvc",
+      "argv": [
+        "C:\\Python314\\python.exe",
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-runtime-night-20261114\\run-rust.py",
+        "final-v1",
+        "fmt",
+        "fmtcheck",
+        "clippy",
+        "test",
+        "release",
+        "pretrained"
+      ],
+      "started_utc": "2026-11-15T01:04:00.565019+00:00",
+      "status": "succeeded",
+      "exit_code": 0,
+      "finished_utc": "2026-11-15T01:06:35.524540+00:00",
+      "elapsed_seconds": 154.95822140000382,
+      "stdout": {
+        "bytes": 1110,
+        "sha256": "73a3dcabe4f86ceeb3ad3fd17f5f0694bd12a1c2c745b3e00273ec3c1e72f25d"
+      },
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "rust-gnu",
+      "argv": [
+        "C:\\Python314\\python.exe",
+        "C:\\Users\\adyba\\rust-llama-reference\\mpt-runtime-night-20261114\\launch-gnu.py",
+        "run-rust.py",
+        "final-v1",
+        "fmtcheck",
+        "clippy",
+        "test",
+        "release",
+        "pretrained"
+      ],
+      "started_utc": "2026-11-15T01:06:35.526021+00:00",
+      "status": "succeeded",
+      "exit_code": 0,
+      "finished_utc": "2026-11-15T01:09:45.067887+00:00",
+      "elapsed_seconds": 189.53852539999934,
+      "stdout": {
+        "bytes": 1285,
+        "sha256": "270978005d481a439b7ae346461b3cc72feb8e54fdb95a020127ace9c5e46b2e"
+      },
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    }
+  ],
+  "finished_utc": "2026-11-15T01:09:45.070111+00:00"
+}

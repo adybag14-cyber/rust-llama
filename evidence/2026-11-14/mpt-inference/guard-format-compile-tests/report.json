@@ -1,0 +1,75 @@
+{
+  "status": "succeeded",
+  "profile": "msvc",
+  "started_utc": "2026-11-15T01:01:20.521579+00:00",
+  "steps": [
+    {
+      "action": "fmt",
+      "argv": [
+        "cargo",
+        "+1.99.1",
+        "fmt",
+        "--all"
+      ],
+      "started_utc": "2026-11-15T01:01:20.521651+00:00",
+      "finished_utc": "2026-11-15T01:01:22.886326+00:00",
+      "exit_code": 0
+    },
+    {
+      "action": "fmtcheck",
+      "argv": [
+        "cargo",
+        "+1.99.1",
+        "fmt",
+        "--all",
+        "--",
+        "--check"
+      ],
+      "started_utc": "2026-11-15T01:01:22.886823+00:00",
+      "finished_utc": "2026-11-15T01:01:24.854695+00:00",
+      "exit_code": 0
+    },
+    {
+      "action": "clippy",
+      "argv": [
+        "cargo",
+        "+1.99.1",
+        "clippy",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-inference",
+        "-p",
+        "llama-model-runtime",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "started_utc": "2026-11-15T01:01:24.855141+00:00",
+      "finished_utc": "2026-11-15T01:01:26.766724+00:00",
+      "exit_code": 0
+    },
+    {
+      "action": "test",
+      "argv": [
+        "cargo",
+        "+1.99.1",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-inference",
+        "--test",
+        "mpt",
+        "--",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "started_utc": "2026-11-15T01:01:26.767281+00:00",
+      "finished_utc": "2026-11-15T01:01:50.338764+00:00",
+      "exit_code": 0
+    }
+  ],
+  "finished_utc": "2026-11-15T01:01:50.339155+00:00"
+}

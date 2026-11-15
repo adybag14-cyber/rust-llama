@@ -309,6 +309,9 @@ pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> 
     if architecture == "bloom" {
         return crate::bloom_loader::load(g, path, options);
     }
+    if architecture == "mpt" {
+        return crate::mpt_loader::load(g, path, options);
+    }
     if architecture == "starcoder" {
         return crate::starcoder_loader::load(g, path, options);
     }
