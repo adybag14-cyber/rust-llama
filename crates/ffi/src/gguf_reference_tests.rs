@@ -6,19 +6,19 @@ use std::collections::BTreeMap;
 const REQUESTS: &str = include_str!("../../../fixtures/ffi/gguf-metadata/requests.tsv");
 const REFERENCE: &str = include_str!("../../../fixtures/ffi/gguf-metadata/reference.json");
 
-fn field<'a>(value: &'a Value, name: &str) -> &'a Value {
+pub(super) fn field<'a>(value: &'a Value, name: &str) -> &'a Value {
     value.get(name).unwrap()
 }
-fn array(value: &Value) -> &[Value] {
+pub(super) fn array(value: &Value) -> &[Value] {
     value.as_array().unwrap()
 }
-fn number(value: &Value, name: &str) -> i64 {
+pub(super) fn number(value: &Value, name: &str) -> i64 {
     field(value, name).as_i64().unwrap()
 }
-fn string<'a>(value: &'a Value, name: &str) -> &'a str {
+pub(super) fn string<'a>(value: &'a Value, name: &str) -> &'a str {
     field(value, name).as_str().unwrap()
 }
-fn unhex(value: &str) -> Vec<u8> {
+pub(super) fn unhex(value: &str) -> Vec<u8> {
     if value == "-" {
         return Vec::new();
     }
@@ -38,20 +38,20 @@ fn unhex(value: &str) -> Vec<u8> {
         })
         .collect()
 }
-fn cbytes(value: &str) -> Vec<u8> {
+pub(super) fn cbytes(value: &str) -> Vec<u8> {
     let mut bytes = unhex(value);
     bytes.push(0);
     bytes
 }
-fn clean() {
+pub(super) fn clean() {
     unsafe { llama_rust_clear_error() };
 }
-fn error() -> String {
+pub(super) fn error() -> String {
     unsafe { CStr::from_ptr(llama_rust_last_error()) }
         .to_string_lossy()
         .into_owned()
 }
-fn okay() {
+pub(super) fn okay() {
     assert!(error().is_empty(), "{}", error());
 }
 struct Owner(*mut GgufContext);
@@ -68,7 +68,7 @@ impl Drop for Owner {
     }
 }
 
-unsafe fn set(ctx: *mut GgufContext, key: *const c_char, kind: i32, bytes: &[u8]) {
+pub(super) unsafe fn set(ctx: *mut GgufContext, key: *const c_char, kind: i32, bytes: &[u8]) {
     macro_rules! scalar {
         ($function:ident, $ty:ty) => {
             unsafe { $function(ctx, key, <$ty>::from_ne_bytes(bytes.try_into().unwrap())) }
@@ -136,7 +136,7 @@ unsafe fn metadata(ctx: *const GgufContext) -> Vec<u8> {
     assert_eq!(&bytes[7 + size..], &[0xa5; 9]);
     bytes[7..7 + size].to_vec()
 }
-unsafe fn compare_snapshot(ctx: *const GgufContext, label: &str, expected: &Value) {
+pub(super) unsafe fn compare_snapshot(ctx: *const GgufContext, label: &str, expected: &Value) {
     assert_eq!(string(expected, "label"), label);
     assert_eq!(
         unsafe { gguf_get_version(ctx) } as i64,

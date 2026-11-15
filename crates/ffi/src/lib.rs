@@ -25,7 +25,7 @@ mod context_perf;
 mod enum_names;
 mod file_pointer;
 mod gguf;
-pub use gguf::GgufContext;
+pub use gguf::{GgufContext, GgufInitParams};
 mod logging;
 mod memory;
 mod model;

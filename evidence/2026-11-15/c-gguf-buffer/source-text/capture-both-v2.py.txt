@@ -1,0 +1,47 @@
+"""Serialize original-only captures under the pinned owned process supervisor."""
+from pathlib import Path
+import hashlib
+import importlib.util
+import json
+import subprocess
+import sys
+
+BASE=Path(__file__).resolve().parent
+CONTROLLER=BASE.parent/"continue-night-20261114/integration/launch-final-matrix-v1.py"
+CONTROLLER_SHA="c78d0661be1948a8642b56e7354691704a85ff3682b79327b909a2ecec47b091"
+assert __debug__
+assert hashlib.sha256(CONTROLLER.read_bytes()).hexdigest()==CONTROLLER_SHA
+spec=importlib.util.spec_from_file_location("gguf_buffer_capture_supervisor",CONTROLLER)
+control=importlib.util.module_from_spec(spec)
+spec.loader.exec_module(control)
+out=BASE/"capture-host-v2"
+out.mkdir(exist_ok=False)
+result=control.run_owned("generate-inputs",[sys.executable,str(BASE/"generate-requests-v2.py")],str(BASE),out,30)
+assert result["status"]=="passed",result
+result=control.run_owned("original-msvc",[sys.executable,str(BASE/"capture-original-v2.py")],str(BASE),out,300)
+assert result["status"]=="passed",result
+guest="/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115"
+controller="/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration/launch-final-matrix-v1.py"
+result=control.run_owned("original-gnu",["/usr/bin/python3",guest+"/capture-original-v2.py"],str(BASE),out,300,
+                        guest={"controller":controller,"cwd":guest,"output":guest+"/capture-host-v2"})
+assert result["status"]=="passed",result
+summary={"status":"passed","originals":{}}
+for label in ["requests","boundary"]:
+    a=(BASE/"original-msvc-v2"/(label+".json")).read_bytes()
+    b=(BASE/"original-gnu-v2"/(label+".json")).read_bytes()
+    if label=="requests":assert a==b,"supported header captures differ between original profiles"
+    summary["originals"][label]={"msvc":{"bytes":len(a),"sha256":hashlib.sha256(a).hexdigest()},"gnu":{"bytes":len(b),"sha256":hashlib.sha256(b).hexdigest()},"both_profiles_equal":a==b}
+abort_reports={}
+for profile in ["msvc","gnu"]:
+    path=BASE/("original-"+profile+"-v2/report.json")
+    report=json.loads(path.read_bytes())
+    assert report["status"]=="passed" and report["sources_unchanged"] and report["library_unchanged"]
+    assert len(report["aborts"])==5
+    abort_reports[profile]=report["aborts"]
+assert [v["label"] for v in abort_reports["msvc"]]==[v["label"] for v in abort_reports["gnu"]]
+summary["isolated_assertions_per_profile"]=5
+summary["allocation_boundary_note"]="Original characterization only; unsupported by the Rust component."
+assert hashlib.sha256(CONTROLLER.read_bytes()).hexdigest()==CONTROLLER_SHA
+summary["supervisor_sha256"]=CONTROLLER_SHA
+(out/"report.json").write_text(json.dumps(summary,indent=2)+"\n",encoding="utf8")
+print(json.dumps(summary),flush=True)

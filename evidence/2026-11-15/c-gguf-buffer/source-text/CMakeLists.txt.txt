@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.20)
+project(gguf_buffer_oracle LANGUAGES CXX)
+add_executable(gguf-buffer-oracle gguf-buffer-oracle.cpp)
+target_compile_features(gguf-buffer-oracle PRIVATE cxx_std_17)
+target_include_directories(gguf-buffer-oracle PRIVATE "${FROZEN_ROOT}/ggml/include")
+if(UNIX)
+  target_link_libraries(gguf-buffer-oracle PRIVATE dl)
+endif()

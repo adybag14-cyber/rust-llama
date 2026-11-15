@@ -1,6 +1,9 @@
 # Native GGUF metadata C contexts
 
-This checkpoint implements 45 functions from the frozen `gguf.h` using a
+This document records the original 45-function metadata checkpoint from the
+frozen `gguf.h`. The later [buffer/descriptor extension](GGUF_BUFFER.md) adds
+eight helpers and preserves the historical metadata qualification below.
+The metadata foundation uses a
 Rust-owned metadata context. It provides an empty GGUF v3 builder, typed metadata
 and array access, mutation/copying, and complete padded metadata serialization.
 The context owns all of its keys, strings and numeric storage. The implementation
@@ -10,8 +13,9 @@ opaque C++ objects.
 These helpers are separate from the 255-function `llama.h` inventory. They do not
 add a `llama_model_init_from_user` export. That constructor still needs real GGML
 tensor descriptors, allocation/backend storage, model tensor construction and
-the initialization callback contract. GGUF readers, tensor helpers and file
-writers also remain unexported in this checkpoint.
+the initialization callback contract. The buffer constructor and seven tensor descriptor queries are now implemented
+within the null-GGML-context boundary described in GGUF_BUFFER.md; the remaining
+file/callback readers, tensor mutations and file writers remain absent.
 
 ## Implemented surface
 
@@ -47,9 +51,11 @@ applies its keys in source order, retaining destination-only keys and moving
 replacements to the end. All copied data remains valid after the source is
 mutated or freed.
 
-Keys and strings are byte-oriented, NUL-terminated C strings. Input is copied
-through the first NUL without a UTF-8 conversion. Non-UTF-8 bytes and empty
-string values are retained. Empty keys are invalid. Numeric scalar/array views
+Setter keys and strings are byte-oriented, NUL-terminated C strings. Setter input
+is copied through the first NUL without a UTF-8 conversion. Loaded wire strings
+have a separate complete owned representation; GGUF_BUFFER.md records that
+additional contract. Non-UTF-8 bytes and empty
+string values are retained. Empty setter keys are invalid. Numeric scalar/array views
 use native byte order; serialization preserves the original floating-point
 bits, including negative zero and the captured quiet NaNs. Numeric arrays are
 homogeneous and cannot have the STRING or ARRAY element type; string arrays
@@ -161,6 +167,13 @@ scoped Clippy and formatting also passed. The same 486 source/fixture inputs
 were unchanged across all accepted runs. This is scoped component acceptance,
 not a new full-workspace matrix.
 
+The later buffer/descriptor checkpoint replays this unchanged 110-request
+metadata corpus against all four new 318-export libraries. Its six focused FFI
+tests include the historical metadata tests and the new buffer/descriptor
+tests. The measured results and artifact identities are recorded in
+[GGUF_BUFFER.md](GGUF_BUFFER.md); the 307-export counts above describe the
+earlier metadata-only checkpoint.
+
 The direct Rust corpus test checks the same independent observations; native
 library acceptance additionally checks the frozen C ABI and the exact export
 inventory. Earlier queue expirations performed no work. The first executed
@@ -170,8 +183,9 @@ No original source or binary is a runtime dependency of the product.
 
 ## Remaining prerequisites
 
-Sixteen other frozen GGUF functions remain absent: four file/buffer/callback
-readers, ten tensor descriptor/data functions and two file writers. The 45
-metadata functions do not provide a GGML context, a live `ggml_tensor`, a backend
-buffer, user-model initialization callbacks, training/autograd or NUMA behavior.
-Those remain separate implementations and acceptance requirements.
+The original metadata checkpoint left sixteen other GGUF functions absent.
+The buffer/descriptor extension implements eight of those; eight remain absent:
+three file/callback readers, three tensor mutation/data functions, and two file
+writers. The resulting 53 GGUF helpers still do not provide a GGML context, a
+live `ggml_tensor`, backend storage, user-model initialization callbacks, or
+training/autograd. Those require their own implementations and acceptance.

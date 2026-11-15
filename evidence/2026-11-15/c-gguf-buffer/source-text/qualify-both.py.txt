@@ -1,0 +1,38 @@
+"""Serialize qualified component profiles without touching shared target trees."""
+from pathlib import Path
+import hashlib
+import importlib.util
+import json
+import sys
+BASE=Path(__file__).resolve().parent
+CONTROLLER=BASE.parent/"continue-night-20261114/integration/launch-final-matrix-v1.py"
+SHA="c78d0661be1948a8642b56e7354691704a85ff3682b79327b909a2ecec47b091"
+assert __debug__ and hashlib.sha256(CONTROLLER.read_bytes()).hexdigest()==SHA
+spec=importlib.util.spec_from_file_location("gguf_buffer_host_supervisor",CONTROLLER)
+control=importlib.util.module_from_spec(spec);spec.loader.exec_module(control)
+tag=sys.argv[1] if len(sys.argv)>1 else "validation-v1"
+assert tag and all(c.isalnum() or c in "-_" for c in tag)
+out=BASE/(tag+"-host");out.mkdir(exist_ok=False)
+report={"status":"failed","profiles":{}}
+try:
+    windows=control.run_owned("msvc",[sys.executable,str(BASE/"qualify-profile.py"),tag+"-msvc"],str(BASE),out,6600)
+    report["profiles"]["msvc"]=windows
+    assert windows["status"]=="passed",windows
+    guest="/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115"
+    controller="/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration/launch-final-matrix-v1.py"
+    gnu=control.run_owned("gnu",["/usr/bin/python3",guest+"/qualify-profile.py",tag+"-gnu"],str(BASE),out,6600,
+                         guest={"controller":controller,"cwd":guest,"output":guest+"/"+out.name})
+    report["profiles"]["gnu"]=gnu
+    assert gnu["status"]=="passed",gnu
+    before=(BASE/(tag+"-msvc")/"inputs-before.json").read_bytes()
+    assert before==(BASE/(tag+"-gnu")/"inputs-before.json").read_bytes(),"profiles did not qualify identical source inputs"
+    for profile in ["msvc","gnu"]:
+        path=BASE/(tag+"-"+profile)/"report.json"
+        data=json.loads(path.read_bytes())
+        assert data["status"]=="passed" and all(data[k] for k in ["source_unchanged","scripts_unchanged","revision_unchanged"])
+        report["profiles"][profile]["report"]={"path":str(path),"bytes":path.stat().st_size,"sha256":hashlib.sha256(path.read_bytes()).hexdigest()}
+    assert hashlib.sha256(CONTROLLER.read_bytes()).hexdigest()==SHA
+    report["status"]="passed"
+finally:
+    (out/"report.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf8")
+    print(json.dumps({"status":report["status"],"output":str(out)}),flush=True)

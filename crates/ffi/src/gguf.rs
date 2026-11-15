@@ -1,12 +1,22 @@
-//! Frozen GGUF metadata context C helpers. This owner has no C++ object layout.
+//! Frozen GGUF owned header C helpers. This owner has no C++ object layout.
 use crate::*;
 use llama_gguf::RawValue;
-use llama_gguf::context::{MetadataContext, MetadataEntry, numeric_array, numeric_width};
+use llama_gguf::context::{
+    MetadataContext, MetadataEntry, TensorEntry, numeric_array, numeric_width,
+};
 use std::ffi::c_void;
 
-/// Opaque context produced only by this Rust library's `gguf_init_empty`.
+/// Opaque context produced only by this Rust library's GGUF constructors.
 pub struct GgufContext {
     inner: MetadataContext,
+}
+
+/// Frozen `gguf_init_params` layout. The byte representation of C `bool` permits
+/// checking an invalid foreign flag before converting it to a Rust boolean.
+#[repr(C)]
+pub struct GgufInitParams {
+    pub no_alloc: u8,
+    pub ctx: *mut *mut c_void,
 }
 
 fn gguf<T>(result: llama_gguf::Result<T>) -> Result<T> {
@@ -16,6 +26,11 @@ unsafe fn entry<'a>(ctx: *const GgufContext, key_id: i64) -> Result<&'a Metadata
     let ctx = unsafe { reference(ctx)? };
     let index = usize::try_from(key_id).map_err(|_| "negative GGUF key index")?;
     gguf(ctx.inner.entry(index))
+}
+unsafe fn tensor<'a>(ctx: *const GgufContext, tensor_id: i64) -> Result<&'a TensorEntry> {
+    let ctx = unsafe { reference(ctx)? };
+    let index = usize::try_from(tensor_id).map_err(|_| "negative GGUF tensor index")?;
+    gguf(ctx.inner.tensor(index))
 }
 unsafe fn string_bytes<'a>(value: *const c_char) -> Result<&'a [u8]> {
     if value.is_null() {
@@ -45,6 +60,35 @@ ffi!(gguf_init_empty() -> *mut GgufContext, ptr::null_mut(), {
         inner: MetadataContext::new(),
     })))
 });
+ffi!(
+    gguf_init_from_buffer(
+        data: *const c_void,
+        size: usize,
+        params: GgufInitParams,
+    ) -> *mut GgufContext,
+    ptr::null_mut(),
+    {
+        boolean(params.no_alloc)?;
+        if !params.ctx.is_null() {
+            return Err(
+                "GGUF GGML context allocation is unsupported; params.ctx must be null".into(),
+            );
+        }
+        if data.is_null() || size == 0 {
+            return Err("GGUF buffer must be non-null and nonempty".into());
+        }
+        if size > isize::MAX as usize {
+            return Err("GGUF buffer exceeds the addressable slice size".into());
+        }
+        // This API accepts a whole model buffer, whose payload can exceed the
+        // generic foreign-element limit. The safe parser separately bounds all
+        // header reads/allocations and does not materialize tensor payloads.
+        // SAFETY: size is addressable; the caller supplies that many live bytes.
+        let bytes = unsafe { slice::from_raw_parts(data.cast::<u8>(), size) };
+        let inner = gguf(MetadataContext::from_buffer(bytes))?;
+        Ok(Box::into_raw(Box::new(GgufContext { inner })))
+    }
+);
 ffi!(gguf_free(ctx: *mut GgufContext) -> (), (), {
     if !ctx.is_null() {
         // Validate non-null/alignment before reclaiming the once-owned handle.
@@ -81,6 +125,49 @@ ffi!(gguf_get_alignment(ctx: *const GgufContext) -> usize, 0, {
 ffi!(gguf_get_data_offset(ctx: *const GgufContext) -> usize, 0, {
     Ok(unsafe { reference(ctx)? }.inner.data_offset())
 });
+ffi!(gguf_get_n_tensors(ctx: *const GgufContext) -> i64, 0, {
+    i64::try_from(unsafe { reference(ctx)? }.inner.tensors().len())
+        .map_err(|_| "GGUF tensor count exceeds INT64_MAX".into())
+});
+ffi!(
+    gguf_find_tensor(ctx: *const GgufContext, name: *const c_char) -> i64,
+    -1,
+    {
+        let name = unsafe { string_bytes(name)? };
+        let found = unsafe { reference(ctx)? }.inner.find_tensor(name);
+        Ok(found.map_or(-1, |index| index as i64))
+    }
+);
+ffi!(
+    gguf_get_tensor_offset(ctx: *const GgufContext, tensor_id: i64) -> usize,
+    0,
+    { Ok(unsafe { tensor(ctx, tensor_id)? }.offset()) }
+);
+ffi!(
+    gguf_get_tensor_name(ctx: *const GgufContext, tensor_id: i64) -> *const c_char,
+    ptr::null(),
+    {
+        Ok(unsafe { tensor(ctx, tensor_id)? }
+            .name_c_bytes()
+            .as_ptr()
+            .cast())
+    }
+);
+ffi!(
+    gguf_get_tensor_ne(ctx: *const GgufContext, tensor_id: i64) -> *const i64,
+    ptr::null(),
+    { Ok(unsafe { tensor(ctx, tensor_id)? }.dimensions().as_ptr()) }
+);
+ffi!(
+    gguf_get_tensor_type(ctx: *const GgufContext, tensor_id: i64) -> i32,
+    44,
+    { Ok(unsafe { tensor(ctx, tensor_id)? }.dtype().id() as i32) }
+);
+ffi!(
+    gguf_get_tensor_size(ctx: *const GgufContext, tensor_id: i64) -> usize,
+    0,
+    { Ok(unsafe { tensor(ctx, tensor_id)? }.size()) }
+);
 ffi!(gguf_get_n_kv(ctx: *const GgufContext) -> i64, 0, {
     i64::try_from(unsafe { reference(ctx)? }.inner.entries().len())
         .map_err(|_| "GGUF key count exceeds INT64_MAX".into())
@@ -326,3 +413,7 @@ ffi!(
 #[cfg(test)]
 #[path = "gguf_reference_tests.rs"]
 mod reference_tests;
+
+#[cfg(test)]
+#[path = "gguf_buffer_reference_tests.rs"]
+mod buffer_reference_tests;

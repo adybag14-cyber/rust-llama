@@ -1,0 +1,351 @@
+// Independent frozen-header GGUF buffer/header caller. No implementation is linked.
+// Adapted from the qualified metadata caller; added buffer/descriptors exercised here.
+#include "gguf.h"
+#include <algorithm>
+#include <cstdint>
+#include <cstddef>
+#include <cstring>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
+
+#define API_LIST(X) \
+X(gguf_init_empty) X(gguf_init_from_buffer) X(gguf_free) X(gguf_type_name) \
+X(gguf_get_n_tensors) X(gguf_find_tensor) X(gguf_get_tensor_offset) \
+X(gguf_get_tensor_name) X(gguf_get_tensor_ne) X(gguf_get_tensor_type) X(gguf_get_tensor_size) \
+X(gguf_get_version) X(gguf_get_alignment) X(gguf_get_data_offset) \
+X(gguf_get_n_kv) X(gguf_find_key) X(gguf_get_key) \
+X(gguf_get_kv_type) X(gguf_get_arr_type) \
+X(gguf_get_val_u8) X(gguf_get_val_i8) X(gguf_get_val_u16) X(gguf_get_val_i16) \
+X(gguf_get_val_u32) X(gguf_get_val_i32) X(gguf_get_val_f32) X(gguf_get_val_u64) \
+X(gguf_get_val_i64) X(gguf_get_val_f64) X(gguf_get_val_bool) X(gguf_get_val_str) \
+X(gguf_get_val_data) X(gguf_get_arr_n) X(gguf_get_arr_data) X(gguf_get_arr_str) \
+X(gguf_remove_key) \
+X(gguf_set_val_u8) X(gguf_set_val_i8) X(gguf_set_val_u16) X(gguf_set_val_i16) \
+X(gguf_set_val_u32) X(gguf_set_val_i32) X(gguf_set_val_f32) X(gguf_set_val_u64) \
+X(gguf_set_val_i64) X(gguf_set_val_f64) X(gguf_set_val_bool) X(gguf_set_val_str) \
+X(gguf_set_arr_data) X(gguf_set_arr_str) X(gguf_set_kv) \
+X(gguf_get_meta_size) X(gguf_get_meta_data)
+
+struct Api {
+#define DECL(name) decltype(&::name) name;
+    API_LIST(DECL)
+#undef DECL
+#ifdef _WIN32
+    HMODULE library;
+    explicit Api(const char * path) : library(LoadLibraryA(path)) {
+        if (!library) throw std::runtime_error("LoadLibraryA failed");
+#define LOAD(name) name = reinterpret_cast<decltype(name)>(GetProcAddress(library, #name)); if (!name) throw std::runtime_error("missing " #name);
+#else
+    void * library;
+    explicit Api(const char * path) : library(dlopen(path, RTLD_NOW | RTLD_LOCAL)) {
+        if (!library) throw std::runtime_error(dlerror());
+#define LOAD(name) name = reinterpret_cast<decltype(name)>(dlsym(library, #name)); if (!name) throw std::runtime_error("missing " #name);
+#endif
+        API_LIST(LOAD)
+#undef LOAD
+    }
+    ~Api() {
+#ifdef _WIN32
+        FreeLibrary(library);
+#else
+        dlclose(library);
+#endif
+    }
+};
+
+static void check(bool condition, const char * message) {
+    if (!condition) throw std::runtime_error(message);
+}
+static std::vector<std::string> split(const std::string & text, char separator) {
+    std::vector<std::string> parts;
+    size_t begin = 0;
+    do {
+        const size_t end = text.find(separator, begin);
+        parts.push_back(text.substr(begin, end == std::string::npos ? end : end - begin));
+        if (end == std::string::npos) break;
+        begin = end + 1;
+    } while (true);
+    return parts;
+}
+static int digit(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    throw std::runtime_error("invalid hex");
+}
+static std::vector<uint8_t> unhex(const std::string & text) {
+    if (text == "-") return {};
+    check(text.size() % 2 == 0, "odd hex");
+    std::vector<uint8_t> result;
+    for (size_t i = 0; i < text.size(); i += 2) {
+        result.push_back(uint8_t((digit(text[i]) << 4) | digit(text[i + 1])));
+    }
+    return result;
+}
+static std::string hex(const void * data, size_t length) {
+    const auto * bytes = static_cast<const uint8_t *>(data);
+    const char * digits = "0123456789abcdef";
+    std::string result;
+    result.reserve(length * 2);
+    for (size_t i = 0; i < length; ++i) {
+        result += digits[bytes[i] >> 4];
+        result += digits[bytes[i] & 15];
+    }
+    return result;
+}
+static std::string string_hex(const char * text) {
+    check(text != nullptr, "unexpected null string");
+    return hex(text, strlen(text));
+}
+static std::vector<char> cbytes(const std::string & text) {
+    auto raw = unhex(text);
+    std::vector<char> result(raw.begin(), raw.end());
+    result.push_back(0);
+    return result;
+}
+template<class T> static T value(const std::vector<uint8_t> & bytes) {
+    check(bytes.size() == sizeof(T), "scalar size");
+    T result;
+    memcpy(&result, bytes.data(), sizeof(T));
+    return result;
+}
+template<class T> static std::string value_hex(T value) {
+    return hex(&value, sizeof(T));
+}
+static size_t type_size(int type) {
+    switch (type) {
+        case 0: case 1: case 7: return 1;
+        case 2: case 3: return 2;
+        case 4: case 5: case 6: return 4;
+        case 10: case 11: case 12: return 8;
+        default: throw std::runtime_error("non-numeric type");
+    }
+}
+static void set_scalar(Api & a, gguf_context * ctx, const char * key,
+        int type, const std::vector<uint8_t> & data) {
+    switch (type) {
+        case 0: a.gguf_set_val_u8(ctx, key, value<uint8_t>(data)); break;
+        case 1: a.gguf_set_val_i8(ctx, key, value<int8_t>(data)); break;
+        case 2: a.gguf_set_val_u16(ctx, key, value<uint16_t>(data)); break;
+        case 3: a.gguf_set_val_i16(ctx, key, value<int16_t>(data)); break;
+        case 4: a.gguf_set_val_u32(ctx, key, value<uint32_t>(data)); break;
+        case 5: a.gguf_set_val_i32(ctx, key, value<int32_t>(data)); break;
+        case 6: a.gguf_set_val_f32(ctx, key, value<float>(data)); break;
+        case 7: check(data.size() == 1 && data[0] <= 1, "boolean"); a.gguf_set_val_bool(ctx, key, data[0] != 0); break;
+        case 8: {
+            std::vector<char> string(data.begin(), data.end());
+            string.push_back(0);
+            a.gguf_set_val_str(ctx, key, string.data());
+            std::fill(string.begin(), string.end(), char(0xee));
+        } break;
+        case 10: a.gguf_set_val_u64(ctx, key, value<uint64_t>(data)); break;
+        case 11: a.gguf_set_val_i64(ctx, key, value<int64_t>(data)); break;
+        case 12: a.gguf_set_val_f64(ctx, key, value<double>(data)); break;
+        default: throw std::runtime_error("scalar type");
+    }
+}
+static std::string get_scalar(Api & a, gguf_context * ctx, int64_t id, int type) {
+    switch (type) {
+        case 0: return value_hex(a.gguf_get_val_u8(ctx, id));
+        case 1: return value_hex(a.gguf_get_val_i8(ctx, id));
+        case 2: return value_hex(a.gguf_get_val_u16(ctx, id));
+        case 3: return value_hex(a.gguf_get_val_i16(ctx, id));
+        case 4: return value_hex(a.gguf_get_val_u32(ctx, id));
+        case 5: return value_hex(a.gguf_get_val_i32(ctx, id));
+        case 6: return value_hex(a.gguf_get_val_f32(ctx, id));
+        case 7: return value_hex(a.gguf_get_val_bool(ctx, id));
+        case 8: return string_hex(a.gguf_get_val_str(ctx, id));
+        case 10: return value_hex(a.gguf_get_val_u64(ctx, id));
+        case 11: return value_hex(a.gguf_get_val_i64(ctx, id));
+        case 12: return value_hex(a.gguf_get_val_f64(ctx, id));
+        default: throw std::runtime_error("getter type");
+    }
+}
+static std::string snapshot(Api & a, gguf_context * ctx, const std::string & label) {
+    std::ostringstream out;
+    out << "{\"label\":\"" << label << "\",\"version\":" << a.gguf_get_version(ctx)
+        << ",\"alignment\":" << a.gguf_get_alignment(ctx)
+        << ",\"data_offset\":" << a.gguf_get_data_offset(ctx)
+        << ",\"n_kv\":" << a.gguf_get_n_kv(ctx) << ",\"entries\":[";
+    for (int64_t i = 0; i < a.gguf_get_n_kv(ctx); ++i) {
+        if (i) out << ',';
+        const char * key = a.gguf_get_key(ctx, i);
+        const int kind = int(a.gguf_get_kv_type(ctx, i));
+        const int element = kind == GGUF_TYPE_ARRAY ? int(a.gguf_get_arr_type(ctx, i)) : kind;
+        const size_t n = a.gguf_get_arr_n(ctx, i);
+        out << "{\"key\":\"" << string_hex(key) << "\",\"find\":" << a.gguf_find_key(ctx, key)
+            << ",\"kind\":" << kind << ",\"element\":" << element << ",\"n\":" << n;
+        if (element == GGUF_TYPE_STRING) {
+            out << ",\"strings\":[";
+            for (size_t j = 0; j < n; ++j) {
+                if (j) out << ',';
+                out << '"' << string_hex(a.gguf_get_arr_str(ctx, i, j)) << '"';
+            }
+            out << ']';
+        } else {
+            const void * data = a.gguf_get_arr_data(ctx, i);
+            const size_t length = n * type_size(element);
+            check(data || length == 0, "null nonempty array");
+            out << ",\"raw\":\"" << hex(data, length) << "\",\"null\":" << (data ? "false" : "true")
+                << ",\"aligned8\":" << ((reinterpret_cast<uintptr_t>(data) % 8 == 0) ? "true" : "false");
+            if (n == 1) out << ",\"val_raw\":\"" << hex(a.gguf_get_val_data(ctx, i), length) << '"';
+        }
+        if (n == 1) out << ",\"scalar\":\"" << get_scalar(a, ctx, i, element) << '"';
+        out << '}';
+    }
+    out << "],\"n_tensors\":" << a.gguf_get_n_tensors(ctx) << ",\"tensors\":[";
+    for (int64_t i = 0; i < a.gguf_get_n_tensors(ctx); ++i) {
+        if (i) out << ',';
+        const char * name = a.gguf_get_tensor_name(ctx, i);
+        const int64_t * ne = a.gguf_get_tensor_ne(ctx, i);
+        check(ne != nullptr, "null tensor dimensions");
+        out << "{\"name\":\"" << string_hex(name) << "\",\"find\":" << a.gguf_find_tensor(ctx, name)
+            << ",\"offset\":" << a.gguf_get_tensor_offset(ctx, i)
+            << ",\"type\":" << int(a.gguf_get_tensor_type(ctx, i))
+            << ",\"size\":" << a.gguf_get_tensor_size(ctx, i) << ",\"ne\":[";
+        for (int j = 0; j < GGML_MAX_DIMS; ++j) { if (j) out << ','; out << ne[j]; }
+        out << "],\"aligned8\":" << ((reinterpret_cast<uintptr_t>(ne) % 8 == 0) ? "true" : "false") << '}';
+    }
+    out << "],\"missing_tensor\":" << a.gguf_find_tensor(ctx, "__missing_tensor__");
+    const size_t length = a.gguf_get_meta_size(ctx);
+    std::vector<uint8_t> header(length + 16, 0xa5);
+    a.gguf_get_meta_data(ctx, header.data() + 7);
+    check(std::all_of(header.begin(), header.begin() + 7, [](uint8_t v){ return v == 0xa5; }), "metadata prefix overwrite");
+    check(std::all_of(header.begin() + 7 + length, header.end(), [](uint8_t v){ return v == 0xa5; }), "metadata suffix overwrite");
+    out << ",\"meta_size\":" << length << ",\"meta\":\"" << hex(header.data() + 7, length)
+        << "\",\"guard\":true}";
+    return out.str();
+}
+int main(int argc, char ** argv) {
+    try {
+        check(argc == 4, "usage: gguf-buffer-oracle library requests.tsv output.json");
+        Api a(argv[1]);
+        std::ifstream requests(argv[2], std::ios::binary);
+        check(requests.good(), "request open");
+        std::map<int, gguf_context *> contexts;
+        std::vector<std::string> records;
+        std::ostringstream types;
+        types << "{\"init_params_layout\":{\"size\":" << sizeof(gguf_init_params)
+            << ",\"alignment\":" << alignof(gguf_init_params)
+            << ",\"no_alloc\":" << offsetof(gguf_init_params, no_alloc)
+            << ",\"ctx\":" << offsetof(gguf_init_params, ctx)
+            << "},\"max_dims\":" << GGML_MAX_DIMS << ",\"type_count\":" << int(GGML_TYPE_COUNT) << ",\"types\":[";
+        for (int t = -1; t <= 14; ++t) {
+            if (t != -1) types << ',';
+            const char * name = a.gguf_type_name(static_cast<gguf_type>(t));
+            if (name) types << '"' << name << '"'; else types << "null";
+        }
+        types << "],\"records\":[";
+        std::string line;
+        size_t request_count = 0;
+        while (std::getline(requests, line)) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            if (line.empty() || line[0] == '#') continue;
+            const auto v = split(line, '\t');
+            check(v.size() >= 2, "request fields");
+            const int id = std::stoi(v[1]);
+            ++request_count;
+            if (v[0] == "load" || v[0] == "probe" || v[0] == "boundary") {
+                check(contexts.find(id) == contexts.end(), "duplicate context");
+                const bool no_alloc = std::stoi(v.at(2)) != 0;
+                auto bytes = unhex(v.at(3));
+                if (v.size() > 4) {
+                    const size_t padded = std::stoull(v.at(4));
+                    check(padded <= 64 * 1024 * 1024, "reference buffer bound");
+                    if (padded) { check(padded >= bytes.size(), "buffer shrink"); bytes.resize(padded, 0); }
+                }
+                const size_t prefix = v.size() > 5 ? std::stoull(v.at(5)) : 0;
+                check(prefix <= 1, "reference buffer offset");
+                if (prefix) bytes.insert(bytes.begin(), 0xab);
+                ggml_context * allocated = nullptr;
+                const bool boundary = v[0] == "boundary";
+                gguf_init_params params = {no_alloc, boundary ? &allocated : nullptr};
+                auto * ctx = a.gguf_init_from_buffer(bytes.empty() ? nullptr : bytes.data() + prefix, bytes.size() - prefix, params);
+                std::fill(bytes.begin(), bytes.end(), uint8_t(0xee));
+                records.push_back("{\"operation\":\"" + v[0] + "\",\"context\":" + std::to_string(id) +
+                    ",\"no_alloc\":" + (no_alloc ? "true" : "false") + ",\"accepted\":" + (ctx ? "true" : "false") +
+                    ",\"allocated_context\":" + (allocated ? "true" : "false") + "}");
+                if (ctx) {
+                    records.push_back(snapshot(a, ctx, "loaded-" + std::to_string(id)));
+                    if (v[0] == "load") contexts[id] = ctx;
+                    else a.gguf_free(ctx);
+                }
+                if (allocated) {
+#ifdef _WIN32
+                    auto release = reinterpret_cast<decltype(&::ggml_free)>(GetProcAddress(a.library, "ggml_free"));
+#else
+                    auto release = reinterpret_cast<decltype(&::ggml_free)>(dlsym(a.library, "ggml_free"));
+#endif
+                    check(release != nullptr, "missing ggml_free for boundary characterization");
+                    release(allocated);
+                }
+            } else if (v[0] == "new") {
+                check(contexts.find(id) == contexts.end(), "duplicate context");
+                contexts[id] = a.gguf_init_empty();
+                check(contexts[id], "context allocation");
+            } else if (v[0] == "free_null") {
+                a.gguf_free(nullptr);
+            } else {
+                auto * ctx = contexts.at(id);
+                if (v[0] == "free") {
+                    a.gguf_free(ctx); contexts.erase(id);
+                } else if (v[0] == "dump") {
+                    records.push_back(snapshot(a, ctx, v.at(2)));
+                } else if (v[0] == "copy") {
+                    a.gguf_set_kv(ctx, contexts.at(std::stoi(v.at(2))));
+                } else {
+                    auto key = cbytes(v.at(2));
+                    if (v[0] == "set") {
+                        auto data = unhex(v.at(4));
+                        set_scalar(a, ctx, key.data(), std::stoi(v.at(3)), data);
+                        std::fill(data.begin(), data.end(), uint8_t(0xee));
+                    } else if (v[0] == "array") {
+                        const int type = std::stoi(v.at(3));
+                        const size_t n = std::stoull(v.at(4));
+                        auto data = unhex(v.at(5));
+                        check(data.size() == n * type_size(type), "array bytes");
+                        a.gguf_set_arr_data(ctx, key.data(), static_cast<gguf_type>(type), data.empty() ? nullptr : data.data(), n);
+                        std::fill(data.begin(), data.end(), uint8_t(0xee));
+                    } else if (v[0] == "strings") {
+                        const size_t n = std::stoull(v.at(3));
+                        const auto encoded = n ? split(v.at(4), ',') : std::vector<std::string>{};
+                        check(encoded.size() == n, "string count");
+                        std::vector<std::vector<char>> storage;
+                        std::vector<const char *> pointers;
+                        for (const auto & item : encoded) storage.push_back(cbytes(item));
+                        for (auto & item : storage) pointers.push_back(item.data());
+                        a.gguf_set_arr_str(ctx, key.data(), pointers.empty() ? nullptr : pointers.data(), n);
+                        for (auto & item : storage) std::fill(item.begin(), item.end(), char(0xee));
+                    } else if (v[0] == "find" || v[0] == "remove") {
+                        const int64_t result = v[0] == "find" ? a.gguf_find_key(ctx, key.data()) : a.gguf_remove_key(ctx, key.data());
+                        records.push_back("{\"operation\":\"" + v[0] + "\",\"context\":" + std::to_string(id) +
+                            ",\"key\":\"" + string_hex(key.data()) + "\",\"result\":" + std::to_string(result) + "}");
+                    } else throw std::runtime_error("unknown operation");
+                    std::fill(key.begin(), key.end(), char(0xee));
+                }
+            }
+        }
+        check(contexts.empty(), "contexts not freed");
+        for (size_t i = 0; i < records.size(); ++i) {
+            if (i) types << ',';
+            types << records[i];
+        }
+        types << "],\"requests\":" << request_count << ",\"helpers\":53}\n";
+        std::ofstream output(argv[3], std::ios::binary);
+        output << types.str();
+        check(output.good(), "output write");
+        return 0;
+    } catch (const std::exception & error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}

@@ -1,0 +1,143 @@
+"""Package immutable original-only data and clearly inert provenance text."""
+from pathlib import Path
+import gzip,hashlib,importlib.util,io,json,tarfile
+BASE=Path(__file__).resolve().parent
+ROOT=Path(r"C:\Users\adyba\rust-llama-worktrees\gguf-buffer-20261115")
+DEST=ROOT/"evidence/2026-11-15/c-gguf-buffer"
+CONTROLLER=BASE.parent/"continue-night-20261114/integration/launch-final-matrix-v1.py"
+FROZEN=Path(r"C:\Users\adyba\Downloads\llama.cpp-master (4)\llama.cpp-master")
+spec=importlib.util.spec_from_file_location("original_evidence_counts",BASE/"replay-libraries.py")
+replay=importlib.util.module_from_spec(spec);spec.loader.exec_module(replay)
+def identity(path):return replay.identity(path)
+def checked(path,pin):
+    actual=identity(path)
+    assert all(actual[k]==pin[k] for k in ["bytes","sha256"]),str(path)
+    return actual
+def create(path,raw):
+    path.parent.mkdir(parents=True,exist_ok=True)
+    if path.exists():assert path.read_bytes()==raw,("refusing replacement",str(path))
+    else:path.write_bytes(raw)
+    assert path.read_bytes()==raw
+def encoded(value):return (json.dumps(value,indent=2,sort_keys=True)+"\n").encode()
+provenance=json.loads((ROOT/"fixtures/ffi/gguf-buffer/provenance.json").read_bytes())
+guards={}
+def pin(path,expected=None):
+    path=Path(path)
+    value=checked(path,expected) if expected else identity(path)
+    guards[str(path)]=value
+    return value
+pin(ROOT/"fixtures/ffi/gguf-buffer/provenance.json")
+for profile in ["msvc","gnu"]:
+    path=BASE/("original-"+profile+"-v2/report.json")
+    pin(path,provenance["original_reports"][profile])
+    report=json.loads(path.read_bytes())
+    assert report==provenance["profiles"][profile]
+    assert report["status"]=="passed" and all(report[k] for k in ["sources_unchanged","library_unchanged","caller_unchanged","cache_unchanged"])
+    for row in [*report["sources"],report["library"],report["caller"],report["cmake_cache"],report["requests"]["capture"],report["boundary"]["capture"]]:
+        pin(replay.native_path(row["path"]),row)
+    for abort in report["aborts"]:
+        for name in ["request","stdout","stderr"]:pin(replay.native_path(abort[name]["path"]),abort[name])
+inputs=(BASE/"inputs-v2/requests.tsv").read_bytes()
+reference=(BASE/"original-msvc-v2/requests.json").read_bytes()
+assert reference==(BASE/"original-gnu-v2/requests.json").read_bytes()
+counts=replay.corpus_counts(inputs,json.loads(reference))
+replay.validate_case_inputs(inputs,json.loads((BASE/"inputs-v2/cases.json").read_bytes()))
+assert counts==provenance["counts"]
+members={}
+def add(path,name):
+    assert path.is_file() and not path.is_symlink()
+    relative=Path(name)
+    assert not relative.is_absolute() and ".." not in relative.parts and "\\" not in name and ":" not in name
+    assert name not in members and len(name.encode())<100
+    raw=path.read_bytes()
+    assert path.suffix in [".json",".tsv",".bin",".log"]
+    assert not raw.startswith((b"MZ",b"\x7fELF")),("executable-looking data",name)
+    pin(path)
+    kind="structured capture/provenance" if path.suffix==".json" else "synthetic request data" if path.suffix==".tsv" else "raw process stream"
+    if path.suffix==".json":json.loads(raw)
+    if path.suffix==".tsv":raw.decode("ascii")
+    members[name]={"path":name,"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest(),"classification":kind,"origin":str(path),"raw":raw}
+for directory in ["inputs-v2","original-msvc-v2","original-gnu-v2","capture-host-v2"]:
+    for path in sorted((BASE/directory).rglob("*")):
+        if path.is_file():add(path,path.relative_to(BASE).as_posix())
+failed=BASE/"failed-capture-v1"
+for name in ["requests.tsv","cases.json","boundary.tsv","preservation.json"]:
+    add(failed/name,"failed-v1/"+name)
+for directory in ["original-msvc-v1","capture-host-v1"]:
+    for path in sorted((failed/directory).rglob("*")):
+        if path.is_file():add(path,"failed-v1/"+path.relative_to(failed).as_posix())
+archive=io.BytesIO()
+with gzip.GzipFile(filename="",mode="wb",fileobj=archive,mtime=0) as compressed:
+    with tarfile.open(fileobj=compressed,mode="w",format=tarfile.USTAR_FORMAT) as tar:
+        for name,row in sorted(members.items()):
+            info=tarfile.TarInfo(name);info.size=row["bytes"];info.mtime=0;info.mode=0o644;info.uid=info.gid=0;info.uname=info.gname=""
+            tar.addfile(info,io.BytesIO(row["raw"]))
+archive_path=DEST/"original-captures.tar.gz"
+create(archive_path,archive.getvalue())
+sources=[]
+source_files=[
+    ("capture-original-v2.py.txt",BASE/"capture-original-v2.py"),
+    ("capture-both-v2.py.txt",BASE/"capture-both-v2.py"),
+    ("generate-requests-v2.py.txt",BASE/"generate-requests-v2.py"),
+    ("gguf-buffer-oracle.cpp.txt",BASE/"oracle/gguf-buffer-oracle.cpp"),
+    ("CMakeLists.txt.txt",BASE/"oracle/CMakeLists.txt"),
+    ("owned-supervisor-v1.py.txt",CONTROLLER),
+    ("failed-v1-capture-original.py.txt",failed/"capture-original.py"),
+    ("failed-v1-capture-both.py.txt",failed/"capture-both.py"),
+    ("failed-v1-generate-requests.py.txt",failed/"generate-requests.py"),
+    ("pack-original-evidence.py.txt",Path(__file__).resolve()),
+    ("repository-MIT-LICENSE.txt",ROOT/"LICENSE"),
+    ("frozen-ggml-MIT-LICENSE.txt",FROZEN/"LICENSE"),
+]
+for name,path in source_files:
+    value=pin(path)
+    raw=path.read_bytes();raw.decode("utf8")
+    target=DEST/"source-text"/name
+    create(target,raw)
+    sources.append({"path":target.relative_to(ROOT).as_posix(),"bytes":value["bytes"],"sha256":value["sha256"],"origin":str(path),"classification":"inert provenance text; never executed from the product tree"})
+readme="""# Original GGUF buffer evidence
+
+original-captures.tar.gz contains only synthetic request data, complete captured
+JSON, raw process streams and owned-process receipts. Its exact regular members
+are declared by original-artifacts.json. No executable, shared library or object
+file is included.
+
+The successful v2 capture has independent MSVC and GNU outputs. The failed-v1
+members preserve the first original assertion and its exact inputs/receipts.
+The v1 preservation receipt also identifies externally retained source snapshots
+and a caller executable; those binaries and unqualified source snapshots are not
+members of this data archive.
+
+source-text contains byte-exact, deliberately inert .py.txt/.cpp.txt/CMake text
+copies of the executed external reference helpers, supervisor and evidence
+packager. They are provenance, not maintained product implementations or test
+runners. Their original absolute paths and SHA-256 identities are in the
+manifest. The maintained runtime and tests are Rust. Reproduction requires the
+separately pinned original archive/libraries; nothing here links original code
+into the Rust product.
+
+The frozen ggml source/header contract is from archive SHA-256
+2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122,
+Copyright (c) 2023-2026 The ggml authors, under its included MIT notice.
+The project/reference orchestration is under the repository MIT license,
+Copyright (c) 2026 adybag14-cyber. Both exact notices are retained in source-text.
+
+This index certifies the original-only captures. Candidate qualification remains
+a separate result and is not inferred from these originals.
+"""
+create(DEST/"ORIGINAL_EVIDENCE.md",readme.encode())
+manifest={"schema":1,"scope":"Original-only GGUF buffer/header proof and preserved failed v1 boundary",
+          "archive":{**identity(archive_path),"path":archive_path.relative_to(ROOT).as_posix()},
+          "members":[{k:v for k,v in row.items() if k!="raw"} for _,row in sorted(members.items())],
+          "source_text":sources,"regular_members_only":True,"executable_binaries_included":False}
+manifest_path=DEST/"original-artifacts.json"
+create(manifest_path,encoded(manifest))
+assert guards=={path:identity(Path(path)) for path in guards},"original evidence inputs changed during packaging"
+index={"status":"passed-original-only","counts":counts,"original_reference":identity(ROOT/"fixtures/ffi/gguf-buffer/reference.json"),
+       "original_reports":provenance["original_reports"],"allocation_boundaries":provenance["allocation_boundary_counts"],
+       "isolated_assertions_per_profile":5,"candidate_qualification_claimed":False,
+       "archive":manifest["archive"],"member_count":len(members),"member_bytes":sum(row["bytes"] for row in members.values()),
+       "manifest":{**identity(manifest_path),"path":manifest_path.relative_to(ROOT).as_posix()},
+       "source_text_files":len(sources),"guarded_inputs_unchanged":True}
+create(DEST/"original-index.json",encoded(index))
+print(json.dumps(index),flush=True)

@@ -65,6 +65,7 @@ pub struct WriteLayout {
 pub(crate) struct HeaderPolicy {
     frozen_tool: bool,
     native_header: bool,
+    owned_context: bool,
     raw_strings: bool,
     converter_arrays: bool,
     version: u32,
@@ -74,6 +75,7 @@ impl HeaderPolicy {
     const STANDARD: Self = Self {
         frozen_tool: false,
         native_header: false,
+        owned_context: false,
         raw_strings: false,
         converter_arrays: false,
         version: 3,
@@ -235,13 +237,21 @@ fn layout_inner<N: WireBytes + ?Sized, S: WireBytes>(
             "encoded metadata or tensor count budget".into(),
         ));
     }
-    let metadata_alignment = match metadata
-        .iter()
-        .find(|(key, _)| c_string(key.wire_bytes()) == b"general.alignment")
-    {
-        None => 32,
-        Some((_, MetadataValue::U32(value))) => *value,
-        _ => return Err(invalid("general.alignment must be UINT32")),
+    let metadata_alignment = if policy.owned_context {
+        // Native setters edit this metadata without changing the context's
+        // physical alignment. A loaded owner keeps its original layout.
+        policy
+            .physical_alignment
+            .ok_or_else(|| invalid("missing native context alignment"))?
+    } else {
+        match metadata
+            .iter()
+            .find(|(key, _)| c_string(key.wire_bytes()) == b"general.alignment")
+        {
+            None => 32,
+            Some((_, MetadataValue::U32(value))) => *value,
+            _ => return Err(invalid("general.alignment must be UINT32")),
+        }
     };
     if !metadata_alignment.is_power_of_two() || metadata_alignment > 1024 * 1024 {
         return Err(invalid("invalid alignment"));
@@ -263,7 +273,7 @@ fn layout_inner<N: WireBytes + ?Sized, S: WireBytes>(
         let key = key.wire_bytes();
         if key.is_empty()
             || (!policy.raw_strings && key.contains(&0))
-            || !keys.insert(policy.string(key))
+            || (!policy.owned_context && !keys.insert(policy.string(key)))
         {
             return Err(invalid("empty, NUL or duplicated metadata key"));
         }
@@ -530,6 +540,30 @@ pub(crate) fn native_raw_header<W: Write>(
         tensors,
         limits,
         HeaderPolicy::native(version, alignment),
+    )
+}
+
+/// Serialize a checked C context in its current native state. Native prefix
+/// lookup followed by setters can leave duplicate full metadata keys; the C
+/// writer preserves those ordered entries, even if a later reader rejects them.
+/// Generic constructed/raw writers keep their independent duplicate checks.
+pub(crate) fn native_context_header<W: Write>(
+    out: &mut W,
+    metadata: &[(&[u8], &RawValue)],
+    tensors: &[RawTensorDescriptor<'_>],
+    limits: &Limits,
+    version: u32,
+    alignment: u32,
+) -> Result<WriteLayout> {
+    raw_header_with_policy(
+        out,
+        metadata,
+        tensors,
+        limits,
+        HeaderPolicy {
+            owned_context: true,
+            ..HeaderPolicy::native(version, alignment)
+        },
     )
 }
 

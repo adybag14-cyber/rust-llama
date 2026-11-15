@@ -5,7 +5,7 @@ those 255 unmangled symbols. Its 39 additional mangled C++ exports are outside
 this public C-header inventory. The Rust library implements **252**, leaves
 **3 unexported**, and adds **4 diagnostic/layout extensions**. This is symbol
 coverage; accepted configurations and behavioral limits remain in README.md,
-SAMPLERS.md, STATE.md, EXECUTION.md, SPLITS.md, ENUMS.md, METADATA.md, CHAT.md, BATCH_EXT.md, PERFORMANCE.md, CONTEXT_PERFORMANCE.md, FILE_POINTER.md, ADAPTERS.md, ENCODER.md, BACKEND_SAMPLING.md, MODEL_SAVE.md, THREADPOOL.md, NUMA.md and GGUF_CONTEXT.md.
+SAMPLERS.md, STATE.md, EXECUTION.md, SPLITS.md, ENUMS.md, METADATA.md, CHAT.md, BATCH_EXT.md, PERFORMANCE.md, CONTEXT_PERFORMANCE.md, FILE_POINTER.md, ADAPTERS.md, ENCODER.md, BACKEND_SAMPLING.md, MODEL_SAVE.md, THREADPOOL.md, NUMA.md, GGUF_CONTEXT.md and GGUF_BUFFER.md.
 
 The Qwen native-context checkpoint expands existing decode and state functions
 without adding symbols. [Its contract](../../docs/qwen-native-context.md)
@@ -396,17 +396,28 @@ These nine symbols are outside the 255-function llama C-header inventory.
 `ggml_threadpool_get_n_threads` is declared in the frozen header but is undefined
 in the original source and unexported by both original native CPU libraries.
 
-## Implemented frozen GGUF metadata helpers
+## Implemented frozen GGUF metadata and buffer descriptor helpers
 
-These 45 symbols are outside the 255-function llama C-header inventory. They
-implement Rust-owned empty metadata contexts, typed values/arrays, ordered
-mutation/copying and complete padded metadata output. GGUF_CONTEXT.md records
+These 53 symbols are outside the 255-function llama C-header inventory. They
+implement Rust-owned empty/loaded metadata contexts, typed values/arrays,
+ordered mutation/copying, complete padded metadata output and seven tensor
+descriptor queries. Buffer loading requires `params.ctx == NULL`; it does not
+create a GGML context or tensor allocation. GGUF_CONTEXT.md and GGUF_BUFFER.md record
 the independent original MSVC/GNU corpus, ownership and bounded-error contract.
 They do not export `llama_model_init_from_user` or supply GGML tensor storage.
+
+The buffer/descriptor checkpoint passed focused debug/release qualification on
+both MSVC and GNU/Linux. Each actual library exposes exactly 318 names
+(252 llama, four diagnostics, nine GGML and 53 GGUF) and reproduces the complete
+384-request buffer corpus and 110-request historical metadata corpus.
+The four builds passed 104 focused unit-test invocations. GGUF_BUFFER.md links
+the exact source, native-library and capture identities; checked rejection of
+the separate GGML-allocation requests remains an explicit boundary.
 
 | Symbol |
 |---|
 | `gguf_find_key` |
+| `gguf_find_tensor` |
 | `gguf_free` |
 | `gguf_get_alignment` |
 | `gguf_get_arr_data` |
@@ -419,6 +430,12 @@ They do not export `llama_model_init_from_user` or supply GGML tensor storage.
 | `gguf_get_meta_data` |
 | `gguf_get_meta_size` |
 | `gguf_get_n_kv` |
+| `gguf_get_n_tensors` |
+| `gguf_get_tensor_name` |
+| `gguf_get_tensor_ne` |
+| `gguf_get_tensor_offset` |
+| `gguf_get_tensor_size` |
+| `gguf_get_tensor_type` |
 | `gguf_get_val_bool` |
 | `gguf_get_val_data` |
 | `gguf_get_val_f32` |
@@ -434,6 +451,7 @@ They do not export `llama_model_init_from_user` or supply GGML tensor storage.
 | `gguf_get_val_u8` |
 | `gguf_get_version` |
 | `gguf_init_empty` |
+| `gguf_init_from_buffer` |
 | `gguf_remove_key` |
 | `gguf_set_arr_data` |
 | `gguf_set_arr_str` |
@@ -452,12 +470,10 @@ They do not export `llama_model_init_from_user` or supply GGML tensor storage.
 | `gguf_set_val_u8` |
 | `gguf_type_name` |
 
-Sixteen other frozen GGUF helpers remain absent: `gguf_init_from_file_ptr`,
-`gguf_init_from_file`, `gguf_init_from_buffer`, `gguf_init_from_callback`,
-`gguf_get_n_tensors`, `gguf_find_tensor`, `gguf_get_tensor_offset`,
-`gguf_get_tensor_name`, `gguf_get_tensor_ne`, `gguf_get_tensor_type`,
-`gguf_get_tensor_size`, `gguf_add_tensor`, `gguf_set_tensor_type`,
-`gguf_set_tensor_data`, `gguf_write_to_file_ptr` and `gguf_write_to_file`.
+Eight other frozen GGUF helpers remain absent: `gguf_init_from_file_ptr`,
+`gguf_init_from_file`, `gguf_init_from_callback`, `gguf_add_tensor`,
+`gguf_set_tensor_type`, `gguf_set_tensor_data`, `gguf_write_to_file_ptr` and
+`gguf_write_to_file`.
 
 ## Rust extensions
 
@@ -481,8 +497,8 @@ Sixteen other frozen GGUF helpers remain absent: `gguf_init_from_file_ptr`,
 `llama_model_init_from_user` takes a caller-supplied `gguf_context` and a
 callback receiving live `ggml_tensor` objects with backend-owned storage.
 The Rust-owned GGUF metadata C-context foundation is now present, with its
-45 helpers and boundaries recorded separately above. A complete implementation
-still needs tensor descriptors, allocation/backend ownership, the model's
+53 helpers and boundaries recorded separately above. A complete implementation
+still needs live GGML tensor descriptors, allocation/backend ownership, the model's
 expected tensor inventory and initialization callback behavior. Treating an
 original C++ GGUF object's opaque storage as a guessed Rust structure, or
 linking its implementation, would violate the native Rust boundary. The metadata context does not by itself supply those remaining interfaces.

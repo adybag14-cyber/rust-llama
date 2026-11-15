@@ -1,11 +1,12 @@
-//! Owned metadata builder with the frozen GGUF C context's ordering and bytes.
+//! Owned GGUF headers with the frozen C context's ordering and byte views.
 //!
-//! This is a GGUF v3 metadata context created empty. It does not own tensor
-//! descriptors or implement the GGML allocation/context interfaces. Numeric C
-//! views use initialized eight-byte-aligned storage; string views include a
-//! terminator. Borrowed views expire when their context is mutated or freed.
+//! Empty builders and parsed buffers own their metadata and tensor descriptors.
+//! They do not implement the separate GGML allocation/context interfaces.
+//! Numeric C views use initialized eight-byte-aligned storage; string views
+//! include a terminator. Borrowed views expire on context mutation or release.
 
-use crate::{Error, Limits, RawValue, Result, write_tool_header};
+use crate::{Endian, Error, Limits, RawGguf, RawTensorDescriptor, RawTensorInfo, RawValue, Result};
+use std::io::Cursor;
 use std::ptr;
 
 const HEADER_BYTES: usize = 24;
@@ -143,17 +144,75 @@ impl NativeBytes {
     }
 }
 
-/// One ordered entry. Strings and keys own a trailing NUL for native getters.
-/// The value representation is private so the sentinel is never exposed as a
-/// serialized payload; the established native copying writer projects it away.
+/// One ordered entry. The key owns one additional NUL; string C views are
+/// separate from the complete wire values so embedded NULs survive a rewrite.
 pub struct MetadataEntry {
     key: Vec<u8>,
     value: RawValue,
     native: Option<NativeBytes>,
+    strings: Vec<Vec<u8>>,
     wire_bytes: usize,
     value_count: usize,
 }
 impl MetadataEntry {
+    fn new(mut key: Vec<u8>, mut value: RawValue, limits: &Limits, project: bool) -> Result<Self> {
+        if project {
+            key.truncate(prefix(&key).len());
+        }
+        if key.len() > limits.max_string_bytes {
+            return Err(limit("metadata key exceeds byte limit"));
+        }
+        let (value_bytes, value_count) = normalize_value(&mut value, limits, project)?;
+        let wire_bytes = key
+            .len()
+            .checked_add(12)
+            .and_then(|bytes| bytes.checked_add(value_bytes))
+            .ok_or_else(|| limit("metadata entry size overflow"))?;
+        reserve(&mut key, 1)?;
+        key.push(0);
+        let native = native_bytes(&value)?;
+        let mut strings = Vec::new();
+        match &value {
+            RawValue::String(bytes) => {
+                reserve(&mut strings, 1)?;
+                strings.push(c_bytes(bytes, limits)?);
+            }
+            RawValue::Array {
+                element_type: 8,
+                values,
+            } => {
+                reserve(&mut strings, values.len())?;
+                for value in values {
+                    let RawValue::String(bytes) = value else {
+                        return Err(invalid(
+                            "normalized string array has incorrect element type",
+                        ));
+                    };
+                    strings.push(c_bytes(bytes, limits)?);
+                }
+            }
+            _ => {}
+        }
+        Ok(Self {
+            key,
+            value,
+            native,
+            strings,
+            wire_bytes,
+            value_count,
+        })
+    }
+    fn wire_key(&self) -> &[u8] {
+        &self.key[..self.key.len() - 1]
+    }
+    fn try_clone(&self, limits: &Limits) -> Result<Self> {
+        Self::new(
+            copy_bytes(self.wire_key())?,
+            clone_value(&self.value)?,
+            limits,
+            false,
+        )
+    }
     pub fn key_c_bytes(&self) -> &[u8] {
         &self.key
     }
@@ -200,16 +259,13 @@ impl MetadataEntry {
             .scalar()
     }
     pub fn string_c_bytes(&self, index: usize) -> Result<&[u8]> {
-        let value = match &self.value {
-            RawValue::Array { values, .. } => values.get(index),
-            value if index == 0 => Some(value),
-            _ => None,
+        if self.element_kind() != 8 {
+            return Err(invalid("metadata value is not a string"));
         }
-        .ok_or_else(|| invalid("metadata string index out of bounds"))?;
-        match value {
-            RawValue::String(bytes) => Ok(bytes),
-            _ => Err(invalid("metadata value is not a string")),
-        }
+        self.strings
+            .get(index)
+            .map(Vec::as_slice)
+            .ok_or_else(|| invalid("metadata string index out of bounds"))
     }
     pub fn scalar_string_c_bytes(&self) -> Result<&[u8]> {
         if self.elements() != 1 {
@@ -219,16 +275,18 @@ impl MetadataEntry {
     }
 }
 
-fn normalize_scalar(value: &mut RawValue, limits: &Limits) -> Result<usize> {
+fn normalize_scalar(value: &mut RawValue, limits: &Limits, project: bool) -> Result<usize> {
     match value {
         RawValue::String(bytes) | RawValue::ByteString(bytes) => {
-            let length = prefix(bytes).len();
+            let length = if project {
+                prefix(bytes).len()
+            } else {
+                bytes.len()
+            };
             if length > limits.max_string_bytes {
                 return Err(limit("metadata string exceeds byte limit"));
             }
             bytes.truncate(length);
-            reserve(bytes, 1)?;
-            bytes.push(0);
             // Normalize ByteString to the one owned native string form.
             let bytes = std::mem::take(bytes);
             *value = RawValue::String(bytes);
@@ -240,7 +298,7 @@ fn normalize_scalar(value: &mut RawValue, limits: &Limits) -> Result<usize> {
         value => numeric_width(value.type_id()),
     }
 }
-fn normalize_value(value: &mut RawValue, limits: &Limits) -> Result<(usize, usize)> {
+fn normalize_value(value: &mut RawValue, limits: &Limits, project: bool) -> Result<(usize, usize)> {
     if let RawValue::Array {
         element_type,
         values,
@@ -258,7 +316,7 @@ fn normalize_value(value: &mut RawValue, limits: &Limits) -> Result<(usize, usiz
                 return Err(invalid("metadata array has mixed element types"));
             }
             size = size
-                .checked_add(normalize_scalar(value, limits)?)
+                .checked_add(normalize_scalar(value, limits, project)?)
                 .ok_or_else(|| limit("metadata array size overflow"))?;
             if size as u64 > limits.max_metadata_bytes {
                 return Err(limit("metadata array exceeds byte budget"));
@@ -272,7 +330,7 @@ fn normalize_value(value: &mut RawValue, limits: &Limits) -> Result<(usize, usiz
                 .ok_or_else(|| limit("metadata array value count overflow"))?,
         ))
     } else {
-        Ok((normalize_scalar(value, limits)?, 1))
+        Ok((normalize_scalar(value, limits, project)?, 1))
     }
 }
 fn write_native(storage: &mut NativeBytes, offset: usize, value: &RawValue) {
@@ -339,9 +397,81 @@ fn clone_value(value: &RawValue) -> Result<RawValue> {
     })
 }
 
-/// A native GGUF metadata context, independent of the C++ opaque object layout.
+/// An owned descriptor, without a fabricated `ggml_tensor` or tensor payload.
+pub struct TensorEntry {
+    info: RawTensorInfo,
+    name: Vec<u8>,
+    dimensions: [i64; 4],
+    offset: usize,
+    size: usize,
+}
+impl TensorEntry {
+    fn new(info: RawTensorInfo, limits: &Limits) -> Result<Self> {
+        let name = c_bytes(info.native_name(), limits)?;
+        let mut dimensions = [1; 4];
+        for (destination, &value) in dimensions.iter_mut().zip(&info.dimensions) {
+            *destination =
+                i64::try_from(value).map_err(|_| invalid("tensor dimension exceeds INT64_MAX"))?;
+        }
+        let offset = usize::try_from(info.offset)
+            .map_err(|_| limit("tensor offset exceeds address space"))?;
+        let size = usize::try_from(info.byte_len)
+            .map_err(|_| limit("tensor size exceeds address space"))?;
+        Ok(Self {
+            info,
+            name,
+            dimensions,
+            offset,
+            size,
+        })
+    }
+    fn try_clone(&self, limits: &Limits) -> Result<Self> {
+        let mut dimensions = Vec::new();
+        reserve(&mut dimensions, self.info.dimensions.len())?;
+        dimensions.extend_from_slice(&self.info.dimensions);
+        Self::new(
+            RawTensorInfo {
+                name: copy_bytes(&self.info.name)?,
+                dimensions,
+                dtype: self.info.dtype,
+                offset: self.info.offset,
+                byte_len: self.info.byte_len,
+            },
+            limits,
+        )
+    }
+    fn wire_bytes(&self) -> usize {
+        let rank = self
+            .dimensions
+            .iter()
+            .enumerate()
+            .rev()
+            .find(|&(i, &dimension)| i > 0 && dimension > 1)
+            .map_or(1, |(i, _)| i + 1);
+        // Parsed names are shorter than 64 bytes and the rank is at most four.
+        24 + self.name.len() - 1 + 8 * rank
+    }
+    pub fn name_c_bytes(&self) -> &[u8] {
+        &self.name
+    }
+    pub fn dimensions(&self) -> &[i64; 4] {
+        &self.dimensions
+    }
+    pub fn dtype(&self) -> crate::DType {
+        self.info.dtype
+    }
+    pub fn offset(&self) -> usize {
+        self.offset
+    }
+    pub fn size(&self) -> usize {
+        self.size
+    }
+}
+
+/// A native GGUF header owner, independent of the C++ opaque object layout.
 pub struct MetadataContext {
     entries: Vec<MetadataEntry>,
+    tensors: Vec<TensorEntry>,
     limits: Limits,
     wire_bytes: usize,
     value_count: usize,
@@ -358,6 +488,7 @@ impl MetadataContext {
     pub fn new() -> Self {
         Self {
             entries: Vec::new(),
+            tensors: Vec::new(),
             limits: Limits::default(),
             wire_bytes: HEADER_BYTES,
             value_count: 0,
@@ -375,6 +506,101 @@ impl MetadataContext {
             ..Self::new()
         })
     }
+    /// Own a validated buffer header without allocating or borrowing any GGML
+    /// context, tensor or payload. Both native `no_alloc` values take this path
+    /// when the caller supplies no GGML context-output pointer.
+    pub fn from_buffer(bytes: &[u8]) -> Result<Self> {
+        Self::from_buffer_with_limits(bytes, Limits::default())
+    }
+    pub fn from_buffer_with_limits(bytes: &[u8], limits: Limits) -> Result<Self> {
+        if cfg!(target_endian = "big") {
+            return Err(Error::Unsupported(
+                "native GGUF buffer contexts require a little-endian host".into(),
+            ));
+        }
+        let mut raw = RawGguf::read_header(Cursor::new(bytes), limits.clone())?;
+        if raw.endian != Endian::Little {
+            return Err(Error::Unsupported(
+                "native GGUF buffer endianness differs from the host".into(),
+            ));
+        }
+        if raw.data_offset > bytes.len() as u64 {
+            return Err(invalid(
+                "GGUF buffer is missing data-section alignment padding",
+            ));
+        }
+        let mut result = Self {
+            entries: Vec::new(),
+            tensors: Vec::new(),
+            limits,
+            wire_bytes: HEADER_BYTES,
+            value_count: 0,
+            version: raw.version,
+            alignment: raw.alignment as usize,
+            data_offset: usize::try_from(raw.data_offset)
+                .map_err(|_| limit("GGUF data offset exceeds address space"))?,
+        };
+        reserve(&mut result.entries, raw.metadata_order.len())?;
+        for key in raw.metadata_order {
+            let value = raw
+                .metadata
+                .remove(&key)
+                .ok_or_else(|| invalid("parsed metadata order lost its value"))?;
+            let entry = MetadataEntry::new(key, value, &result.limits, false)?;
+            result.wire_bytes = result
+                .wire_bytes
+                .checked_add(entry.wire_bytes)
+                .ok_or_else(|| limit("loaded metadata size overflow"))?;
+            result.value_count = result
+                .value_count
+                .checked_add(entry.value_count)
+                .ok_or_else(|| limit("loaded metadata value count overflow"))?;
+            result.entries.push(entry);
+        }
+        reserve(&mut result.tensors, raw.tensors.len())?;
+        for tensor in raw.tensors {
+            let tensor = TensorEntry::new(tensor, &result.limits)?;
+            result.wire_bytes = result
+                .wire_bytes
+                .checked_add(tensor.wire_bytes())
+                .ok_or_else(|| limit("loaded tensor directory size overflow"))?;
+            result.tensors.push(tensor);
+        }
+        result.checked_size(result.wire_bytes)?;
+        Ok(result)
+    }
+    fn checked_size(&self, wire_bytes: usize) -> Result<usize> {
+        let size = wire_bytes
+            .checked_add(self.alignment - 1)
+            .map(|size| size / self.alignment * self.alignment)
+            .ok_or_else(|| limit("metadata context aligned size overflow"))?;
+        if size as u64 > self.limits.max_metadata_bytes {
+            return Err(limit("metadata context exceeds byte budget"));
+        }
+        Ok(size)
+    }
+    fn try_clone(&self) -> Result<Self> {
+        let mut entries = Vec::new();
+        reserve(&mut entries, self.entries.len())?;
+        for entry in &self.entries {
+            entries.push(entry.try_clone(&self.limits)?);
+        }
+        let mut tensors = Vec::new();
+        reserve(&mut tensors, self.tensors.len())?;
+        for tensor in &self.tensors {
+            tensors.push(tensor.try_clone(&self.limits)?);
+        }
+        Ok(Self {
+            entries,
+            tensors,
+            limits: self.limits.clone(),
+            wire_bytes: self.wire_bytes,
+            value_count: self.value_count,
+            version: self.version,
+            alignment: self.alignment,
+            data_offset: self.data_offset,
+        })
+    }
     pub fn limits(&self) -> &Limits {
         &self.limits
     }
@@ -389,6 +615,20 @@ impl MetadataContext {
     }
     pub fn entries(&self) -> &[MetadataEntry] {
         &self.entries
+    }
+    pub fn tensors(&self) -> &[TensorEntry] {
+        &self.tensors
+    }
+    pub fn tensor(&self, index: usize) -> Result<&TensorEntry> {
+        self.tensors
+            .get(index)
+            .ok_or_else(|| invalid("tensor index out of bounds"))
+    }
+    pub fn find_tensor(&self, name: &[u8]) -> Option<usize> {
+        let name = prefix(name);
+        self.tensors
+            .iter()
+            .position(|tensor| prefix(&tensor.name) == name)
     }
     pub fn entry(&self, index: usize) -> Result<&MetadataEntry> {
         self.entries
@@ -408,32 +648,27 @@ impl MetadataContext {
         self.value_count -= entry.value_count;
         Some(index)
     }
-    pub fn set(&mut self, key: &[u8], mut value: RawValue) -> Result<()> {
-        let key = c_bytes(key, &self.limits)?;
-        if key.len() == 1 {
+    pub fn set(&mut self, key: &[u8], value: RawValue) -> Result<()> {
+        let key = prefix(key);
+        if key.is_empty() {
             return Err(invalid("GGUF metadata key must not be empty"));
         }
-        if prefix(&key) == b"general.alignment"
+        if key == b"general.alignment"
             && !matches!(&value, RawValue::U32(value) if value.is_power_of_two())
         {
             return Err(invalid(
                 "general.alignment must be a nonzero power-of-two u32",
             ));
         }
-        let (value_bytes, value_count) = normalize_value(&mut value, &self.limits)?;
-        let wire_bytes = key.len() - 1;
-        let wire_bytes = wire_bytes
-            .checked_add(12)
-            .and_then(|size| size.checked_add(value_bytes))
-            .ok_or_else(|| limit("metadata entry size overflow"))?;
-        let previous = self.find(&key);
+        let entry = MetadataEntry::new(copy_bytes(key)?, value, &self.limits, true)?;
+        let previous = self.find(key);
         let old_wire = previous.map_or(0, |index| self.entries[index].wire_bytes);
         let old_values = previous.map_or(0, |index| self.entries[index].value_count);
         let new_wire = (self.wire_bytes - old_wire)
-            .checked_add(wire_bytes)
+            .checked_add(entry.wire_bytes)
             .ok_or_else(|| limit("metadata context size overflow"))?;
         let new_values = (self.value_count - old_values)
-            .checked_add(value_count)
+            .checked_add(entry.value_count)
             .ok_or_else(|| limit("metadata context value count overflow"))?;
         let new_entries = self
             .entries
@@ -445,24 +680,10 @@ impl MetadataContext {
         {
             return Err(limit("metadata context exceeds entry or value budget"));
         }
-        let size = new_wire
-            .checked_add(self.alignment - 1)
-            .map(|size| size / self.alignment * self.alignment)
-            .ok_or_else(|| limit("metadata context aligned size overflow"))?;
-        if size as u64 > self.limits.max_metadata_bytes {
-            return Err(limit("metadata context exceeds byte budget"));
-        }
-        let native = native_bytes(&value)?;
+        self.checked_size(new_wire)?;
         if previous.is_none() {
             reserve(&mut self.entries, 1)?;
         }
-        let entry = MetadataEntry {
-            key,
-            value,
-            native,
-            wire_bytes,
-            value_count,
-        };
         if let Some(index) = previous {
             self.entries.remove(index);
         }
@@ -474,10 +695,18 @@ impl MetadataContext {
     /// Copy values in source order, removing then appending matching keys.
     /// A bounded allocation/validation failure leaves the destination intact.
     pub fn copy_from(&mut self, source: &Self) -> Result<()> {
-        let mut next = Self::with_limits(self.limits.clone())?;
-        for entry in &self.entries {
-            next.set(&entry.key, clone_value(&entry.value)?)?;
+        // A nonempty wire key can expose an empty C prefix when loaded. The
+        // frozen setters assert on that prefix; reject before cloning or setting.
+        if source
+            .entries
+            .iter()
+            .any(|entry| prefix(&entry.key).is_empty())
+        {
+            return Err(invalid("GGUF metadata key must not be empty"));
         }
+        // Destination wire strings, tensor descriptors and physical layout are
+        // copied losslessly. Only incoming values pass through native setters.
+        let mut next = self.try_clone()?;
         for entry in &source.entries {
             next.set(&entry.key, clone_value(&entry.value)?)?;
         }
@@ -496,11 +725,27 @@ impl MetadataContext {
         let mut metadata = Vec::new();
         reserve(&mut metadata, self.entries.len())?;
         for entry in &self.entries {
-            metadata.push((entry.key.as_slice(), &entry.value));
+            metadata.push((entry.wire_key(), &entry.value));
+        }
+        let mut tensors = Vec::new();
+        reserve(&mut tensors, self.tensors.len())?;
+        for tensor in &self.tensors {
+            tensors.push(RawTensorDescriptor {
+                name: &tensor.info.name,
+                dimensions: &tensor.info.dimensions,
+                dtype: tensor.info.dtype,
+            });
         }
         let mut bytes = Vec::new();
         reserve(&mut bytes, self.metadata_size())?;
-        write_tool_header(&mut bytes, &metadata, &[], &self.limits)?;
+        crate::writer::native_context_header(
+            &mut bytes,
+            &metadata,
+            &tensors,
+            &self.limits,
+            self.version,
+            self.alignment as u32,
+        )?;
         if bytes.len() != self.metadata_size() {
             return Err(invalid(
                 "native metadata writer size disagrees with context",

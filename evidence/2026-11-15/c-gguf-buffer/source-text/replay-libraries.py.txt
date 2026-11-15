@@ -1,0 +1,278 @@
+"""Replay actual Rust libraries against unchanged independent GGUF callers."""
+from pathlib import Path
+import argparse
+import datetime
+import hashlib
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import time
+
+BASE=Path(__file__).resolve().parent
+INPUT=BASE/"inputs-v2"
+WINDOWS=os.name=="nt"
+PROFILE="msvc" if WINDOWS else "gnu"
+PREFIX=Path("C:/Users/adyba") if WINDOWS else Path("/mnt/c/Users/adyba")
+FROZEN=PREFIX/"Downloads/llama.cpp-master (4)/llama.cpp-master"
+OLD=BASE.parent/"gguf-metadata-20261115"
+OLD_DRIVER=OLD/"replay-metadata-libraries.py"
+OLD_DRIVER_SHA="b4831112bafb609d7ed1972a9d733c9f6113b3e8dd2e99e57f99b11da32bc64c"
+OLD_REFERENCE_SHA="fb64f382383b2494ffb18bc276d907fc3598037a04eede44fccb453701026dee"
+MISSING_LLAMA={"llama_model_init_from_user","llama_opt_init","llama_opt_epoch"}
+MISSING_GGUF={"gguf_init_from_file_ptr","gguf_init_from_file","gguf_init_from_callback",
+              "gguf_add_tensor","gguf_set_tensor_type","gguf_set_tensor_data",
+              "gguf_write_to_file_ptr","gguf_write_to_file"}
+DIAGNOSTICS={"llama_rust_abi_layout","llama_rust_clear_error","llama_rust_last_error","llama_rust_sampler_abi_layout"}
+POOL={"ggml_numa_init","ggml_is_numa","ggml_threadpool_free","ggml_threadpool_new",
+      "ggml_threadpool_params_default","ggml_threadpool_params_init","ggml_threadpool_params_match",
+      "ggml_threadpool_pause","ggml_threadpool_resume"}
+TYPES=[None,"u8","i8","u16","i16","u32","i32","f32","bool","str","arr","u64","i64","f64",None,None]
+
+def identity(path):
+    path=Path(path)
+    h=hashlib.sha256()
+    n=0
+    with path.open("rb") as source:
+        for block in iter(lambda:source.read(1048576),b""):
+            h.update(block);n+=len(block)
+    return {"path":str(path),"bytes":n,"sha256":h.hexdigest()}
+def native_path(name):
+    name=str(name).replace("\\","/")
+    for prefix in ["C:/Users/adyba/","/mnt/c/Users/adyba/"]:
+        if name.startswith(prefix):
+            suffix=name[len(prefix):]
+            assert ".." not in Path(suffix).parts
+            return PREFIX/suffix
+    if not WINDOWS and name.startswith("/home/tdamre/"):return Path(name)
+    raise AssertionError(("unsupported pinned path",name))
+def read(path):return json.loads(Path(path).read_bytes())
+def save(path,content):Path(path).write_text(json.dumps(content,indent=2)+"\n",encoding="utf8")
+def check_identity(path,expected):
+    found=identity(path)
+    assert found["bytes"]==expected["bytes"] and found["sha256"]==expected["sha256"],("changed bytes",str(path))
+    return found
+
+def corpus_counts(request_bytes,data,allocation_boundary=False):
+    assert data["helpers"]==53 and data["types"]==TYPES
+    assert data["init_params_layout"]=={"size":16,"alignment":8,"no_alloc":0,"ctx":8}
+    assert data["max_dims"]==4 and data["type_count"]==44
+    rows=[line.split("\t") for line in request_bytes.decode("ascii").splitlines() if line and not line.startswith("#")]
+    records=data["records"]
+    index=0; contexts=set(); loads=accepted=rejected=snapshots=metadata_bytes=tensor_views=0
+    def snapshot(label):
+        nonlocal index,snapshots,metadata_bytes,tensor_views
+        value=records[index];index+=1
+        assert value["label"]==label and value["guard"] is True
+        assert value["n_kv"]==len(value["entries"])
+        assert value["n_tensors"]==len(value["tensors"])
+        assert len(bytes.fromhex(value["meta"]))==value["meta_size"]
+        for tensor in value["tensors"]:
+            assert len(tensor["ne"])==4 and tensor["aligned8"] is True
+            assert all(isinstance(v,int) and v>=0 for v in tensor["ne"])
+            assert tensor["offset"]>=0 and tensor["size"]>=0
+        for entry in value["entries"]:
+            bytes.fromhex(entry["key"])
+            if entry["element"]==8:
+                assert entry["n"]==len(entry["strings"])
+                for item in entry["strings"]:bytes.fromhex(item)
+            else:bytes.fromhex(entry["raw"])
+        snapshots+=1;metadata_bytes+=value["meta_size"];tensor_views+=value["n_tensors"]
+    for v in rows:
+        op=v[0];context=int(v[1])
+        if op in ["load","probe","boundary"]:
+            assert context not in contexts
+            assert len(v) in [4,6] and int(v[2]) in [0,1]
+            assert allocation_boundary==(op=="boundary")
+            row=records[index];index+=1
+            assert set(row)=={"operation","context","no_alloc","accepted","allocated_context"}
+            assert row["operation"]==op and row["context"]==context
+            assert row["no_alloc"] is bool(int(v[2]))
+            assert isinstance(row["accepted"],bool) and isinstance(row["allocated_context"],bool)
+            if not allocation_boundary:assert row["allocated_context"] is False
+            loads+=1
+            if row["accepted"]:
+                accepted+=1
+                snapshot("loaded-"+str(context))
+                if op=="load":contexts.add(context)
+            else:rejected+=1
+        elif op=="new":
+            assert len(v)==2 and context not in contexts;contexts.add(context)
+        else:
+            assert context in contexts
+            if op=="free":
+                assert len(v)==2;contexts.remove(context)
+            elif op=="dump":
+                assert len(v)==3;snapshot(v[2])
+            elif op=="copy":
+                assert len(v)==3 and int(v[2]) in contexts and int(v[2])!=context
+            elif op=="set":
+                assert len(v)==5;bytes.fromhex(v[2]);bytes.fromhex(v[4])
+            elif op=="remove":
+                assert len(v)==3
+                row=records[index];index+=1
+                assert row["operation"]==op and row["context"]==context
+                assert row["key"]==bytes.fromhex(v[2]).split(b"\0")[0].hex()
+            else:raise AssertionError(("unexpected request",v))
+    assert not contexts and index==len(records) and data["requests"]==len(rows)
+    return {"requests":len(rows),"loads":loads,"accepted":accepted,"rejected":rejected,
+            "records":index,"snapshots":snapshots,"metadata_bytes":metadata_bytes,"tensor_views":tensor_views}
+
+def validate_case_inputs(request_bytes,cases):
+    rows=[line.split("\t") for line in request_bytes.decode("ascii").splitlines() if line and not line.startswith("#")]
+    assert cases["requests"]==len(rows)
+    loads=[row for row in rows if row[0] in ["load","probe"]]
+    assert len(loads)==len(cases["cases"])
+    seen=set()
+    for row,case in zip(loads,cases["cases"],strict=True):
+        ident=int(row[1]);raw=b"" if row[3]=="-" else bytes.fromhex(row[3])
+        assert ident not in seen and ident==case["id"];seen.add(ident)
+        assert bool(int(row[2])) is case["no_alloc"]
+        assert len(raw)==case["bytes"] and hashlib.sha256(raw).hexdigest()==case["sha256"]
+        assert isinstance(case["label"],str) and case["label"]
+
+def main():
+    assert __debug__
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repository",type=Path,required=True)
+    parser.add_argument("--output",type=Path,required=True)
+    parser.add_argument("--revision",required=True)
+    parser.add_argument("libraries",type=Path,nargs="+")
+    args=parser.parse_args()
+    args.output.mkdir(parents=True,exist_ok=False)
+    report={"status":"failed","profile":PROFILE,"revision":args.revision,"libraries":[]}
+    guards={}
+    def pin(path,expected=None):
+        path=Path(path)
+        value=check_identity(path,expected) if expected else identity(path)
+        guards[str(path)]=value
+        return value
+    def original(profile):
+        path=BASE/("original-"+profile+"-v2/report.json")
+        pin(path,provenance["original_reports"][profile])
+        value=read(path)
+        assert value==provenance["profiles"][profile]
+        assert value["status"]=="passed" and all(value[k] for k in ["sources_unchanged","library_unchanged","caller_unchanged","cache_unchanged"])
+        for item in [*value["sources"],value["library"],value["caller"],value["cmake_cache"],
+                     value["requests"]["capture"],value["boundary"]["capture"]]:
+            pin(native_path(item["path"]),item)
+        assert len(value["aborts"])==5
+        for row in value["aborts"]:
+            assert row["assertion"]=="GGML_ASSERT(!key.empty()) failed"
+            assert row["exit"]== (3221226505 if profile=="msvc" else -6)
+            for name in ["request","stdout","stderr"]:pin(native_path(row[name]["path"]),row[name])
+        return value
+    try:
+        assert identity(OLD_DRIVER)["sha256"]==OLD_DRIVER_SHA
+        pin(OLD_DRIVER)
+        spec=importlib.util.spec_from_file_location("qualified_metadata_inventory",OLD_DRIVER)
+        old=importlib.util.module_from_spec(spec);spec.loader.exec_module(old)
+        pin(Path(__file__).resolve())
+        fixture=args.repository/"fixtures/ffi/gguf-buffer"
+        provenance=read(fixture/"provenance.json")
+        for name in ["requests.tsv","reference.json","provenance.json","boundary.tsv","boundary-original-msvc.json","boundary-original-gnu.json"]:
+            pin(fixture/name)
+        originals={p:original(p) for p in ["msvc","gnu"]}
+        abort_cases=read(INPUT/"abort-cases.json")["cases"]
+        assert len(abort_cases)==5 and len({v["label"] for v in abort_cases})==5
+        assert read(fixture/"abort-reference.json")=={p:originals[p]["aborts"] for p in ["msvc","gnu"]}
+        for name in ["abort-cases.json","abort-reference.json",*[v["request_file"] for v in abort_cases]]:
+            pin(fixture/name)
+            if name!="abort-reference.json":assert (fixture/name).read_bytes()==(INPUT/name).read_bytes()
+        assert [v["label"] for v in abort_cases]==[v["label"] for v in originals["msvc"]["aborts"]]==[v["label"] for v in originals["gnu"]["aborts"]]
+        capture=native_path(originals[PROFILE]["requests"]["capture"]["path"])
+        expected=capture.read_bytes()
+        requests=(INPUT/"requests.tsv").read_bytes()
+        boundary=(INPUT/"boundary.tsv").read_bytes()
+        assert (fixture/"reference.json").read_bytes()==expected
+        assert (fixture/"requests.tsv").read_bytes()==requests
+        assert (fixture/"boundary.tsv").read_bytes()==boundary
+        counts=corpus_counts(requests,json.loads(expected))
+        assert counts==provenance["counts"]
+        validate_case_inputs(requests,read(INPUT/"cases.json"))
+        assert counts["loads"]==len(read(INPUT/"cases.json")["cases"])
+        assert counts["accepted"]>0 and counts["rejected"]>0
+        assert (fixture/("boundary-original-"+PROFILE+".json")).read_bytes()==native_path(originals[PROFILE]["boundary"]["capture"]["path"]).read_bytes()
+        old_report_path=OLD/("original-"+PROFILE+"-v1/report.json")
+        old_report_pins={"msvc":{"bytes":4129,"sha256":"b6846675e9f0c9af52258f80c58458ce6bc53961c0ffad92eb452850b46a7326"},"gnu":{"bytes":3861,"sha256":"b8be9810b1627d058a72d5ba5fa5d1e2b563ffabc5d42d0454d3fa1195a7d7af"}}
+        pin(old_report_path,old_report_pins[PROFILE])
+        old_report=read(old_report_path)
+        assert old_report["status"]=="passed" and old_report["sources_unchanged"] and old_report["library_unchanged"]
+        for item in [*old_report["sources"],old_report["library"],old_report["caller"],old_report["cmake_cache"],old_report["capture"]]:
+            pin(native_path(item["path"]),item)
+        old_expected=native_path(old_report["capture"]["path"]).read_bytes()
+        assert hashlib.sha256(old_expected).hexdigest()==OLD_REFERENCE_SHA
+        for name in ["requests.tsv","reference.json","provenance.json"]:
+            pin(args.repository/"fixtures/ffi/gguf-metadata"/name)
+        assert (args.repository/"fixtures/ffi/gguf-metadata/reference.json").read_bytes()==old_expected
+        assert (args.repository/"fixtures/ffi/gguf-metadata/requests.tsv").read_bytes()==(OLD/"requests.tsv").read_bytes()
+        pin(FROZEN/"include/llama.h")
+        llama=old.header_symbols(FROZEN/"include/llama.h","LLAMA_API","llama_")
+        gguf=old.header_symbols(FROZEN/"ggml/include/gguf.h","GGML_API","gguf_")
+        assert len(llama)==255 and len(gguf)==61 and len(gguf-MISSING_GGUF)==53
+        exports_expected=(llama-MISSING_LLAMA)|(gguf-MISSING_GGUF)|DIAGNOSTICS|POOL
+        assert len(exports_expected)==318
+        report.update(before=guards,original_counts=counts,expected_exports=sorted(exports_expected))
+        for ordinal,library in enumerate(args.libraries):
+            library=library.resolve(strict=True)
+            library_before=pin(library)
+            tag=str(ordinal)+"-"+library.parent.name
+            if WINDOWS:exports=old.pe_exports(library)
+            else:
+                symbols=subprocess.run(["/usr/bin/nm","-D","--defined-only",str(library)],stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=20)
+                (args.output/(tag+".nm.stdout.bin")).write_bytes(symbols.stdout)
+                (args.output/(tag+".nm.stderr.bin")).write_bytes(symbols.stderr)
+                assert symbols.returncode==0
+                exports={line.split()[-1].split("@")[0] for line in symbols.stdout.decode().splitlines() if line.split()}
+            assert exports==exports_expected,{"missing":sorted(exports_expected-exports),"extra":sorted(exports-exports_expected)}
+            entry={"library":library_before,"exports":sorted(exports),"replays":[]}
+            report["libraries"].append(entry)
+            for name,caller,input_file,reference in [
+                ("buffer",native_path(originals[PROFILE]["caller"]["path"]),INPUT/"requests.tsv",expected),
+                ("metadata",native_path(old_report["caller"]["path"]),OLD/"requests.tsv",old_expected),
+                ("allocation-rejection",native_path(originals[PROFILE]["caller"]["path"]),INPUT/"boundary.tsv",None),
+            ]:
+                output=args.output/(tag+"-"+name+".json")
+                command=[str(caller),str(library),str(input_file),str(output)]
+                start=time.monotonic()
+                result=subprocess.run(command,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=60)
+                (args.output/(tag+"-"+name+".stdout.bin")).write_bytes(result.stdout)
+                (args.output/(tag+"-"+name+".stderr.bin")).write_bytes(result.stderr)
+                row={"name":name,"argv":command,"exit":result.returncode,"seconds":time.monotonic()-start}
+                entry["replays"].append(row)
+                assert result.returncode==0,row
+                actual=output.read_bytes()
+                row["capture"]=identity(output)
+                if reference is not None:
+                    row["complete_bytes_equal"]=actual==reference
+                    assert actual==reference,("complete original capture differs",tag,name)
+                    if name=="buffer":
+                        row["counts"]=corpus_counts(requests,json.loads(actual))
+                        assert row["counts"]==counts
+                    else:
+                        observed=json.loads(actual)
+                        row["counts"]={"requests":observed["requests"],"records":len(observed["records"]),"snapshots":sum("entries" in v for v in observed["records"])}
+                        assert row["counts"]=={"requests":110,"records":26,"snapshots":16}
+                else:
+                    row["counts"]=corpus_counts(boundary,json.loads(actual),True)
+                    assert row["counts"]["loads"]==6 and row["counts"]["accepted"]==0 and row["counts"]["rejected"]==6
+                    assert not any(v["allocated_context"] for v in json.loads(actual)["records"])
+                    row["scope"]="Explicit checked rejection of unsupported GGML allocation; not original allocation parity"
+                save(args.output/"report.json",report)
+            assert identity(library)==library_before
+            print(json.dumps({"profile":PROFILE,"library":str(library),"exports":len(exports),"buffer_counts":counts,"metadata_requests":110,"unsupported_allocation_rejections":6}),flush=True)
+        report["status"]="passed"
+    except BaseException as error:
+        report["error"]=repr(error)
+        raise
+    finally:
+        after={path:identity(Path(path)) for path in guards}
+        report["after"]=after
+        report["guarded_inputs_unchanged"]=after==guards
+        report["completed_utc"]=datetime.datetime.now(datetime.timezone.utc).isoformat()
+        if after!=guards:report["status"]="failed"
+        save(args.output/"report.json",report)
+        assert after==guards,"pinned input changed during native replay"
+
+if __name__=="__main__":main()
