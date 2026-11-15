@@ -24,6 +24,7 @@ pub(crate) enum Architecture {
     Gemma,
     Gemma2,
     Bert,
+    Mpt,
 }
 impl Architecture {
     pub fn name(self) -> &'static str {
@@ -42,6 +43,7 @@ impl Architecture {
             Self::Gemma => "gemma",
             Self::Gemma2 => "gemma2",
             Self::Bert => "bert",
+            Self::Mpt => "mpt",
         }
     }
     pub fn tensor_names(self) -> &'static [crate::frozen::TensorName] {
@@ -60,6 +62,7 @@ impl Architecture {
             Self::Gemma => crate::gemma_tables::GEMMA_TENSOR_NAMES,
             Self::Gemma2 => crate::gemma_tables::GEMMA2_TENSOR_NAMES,
             Self::Bert => crate::bert_tables::BERT_TENSOR_NAMES,
+            Self::Mpt => crate::mpt_tables::MPT_TENSOR_NAMES,
         }
     }
 }
@@ -126,6 +129,7 @@ impl Config {
                     | "gemma"
                     | "gemma2"
                     | "bert"
+                    | "mpt"
             ) && AUTO_CONFIG_PATTERNS.contains(&name)
         }) {
             return Err(Error::Unsupported(
@@ -149,6 +153,7 @@ impl Config {
                     | "gemma"
                     | "gemma2"
                     | "bert"
+                    | "mpt"
             )
         );
         let mut head = None;
@@ -194,6 +199,7 @@ impl Config {
                         Some("gemma") => crate::gemma_tables::GEMMA_DEFAULTS,
                         Some("gemma2") => crate::gemma_tables::GEMMA2_DEFAULTS,
                         Some("bert") => crate::bert_tables::BERT_DEFAULTS,
+                        Some("mpt") => crate::mpt_tables::MPT_DEFAULTS,
                         _ => LLAMA_DEFAULTS,
                     }
                     .as_bytes(),
@@ -258,6 +264,7 @@ impl Config {
             "GemmaForCausalLM" => Architecture::Gemma,
             "Gemma2ForCausalLM" => Architecture::Gemma2,
             "BertModel" | "BertForMaskedLM" | "BertForSequenceClassification" => Architecture::Bert,
+            "MPTForCausalLM" => Architecture::Mpt,
             "PhiForCausalLM" => Architecture::Phi2,
             "Phi3ForCausalLM" | "Phi4ForCausalLMV" => Architecture::Phi3,
             _ => {
@@ -318,7 +325,7 @@ impl Config {
             Some("gemma" | "gemma2") => Ok("GemmaTokenizerFast"),
             Some("bert") => Ok("BertTokenizerFast"),
             Some("gpt2" | "gpt_bigcode" | "starcoder2") => Ok("GPT2TokenizerFast"),
-            Some("gpt_neox") => Ok("GPTNeoXTokenizerFast"),
+            Some("gpt_neox" | "mpt") => Ok("GPTNeoXTokenizerFast"),
             Some("bloom") => Ok("BloomTokenizerFast"),
             Some("falcon") => Ok("PreTrainedTokenizerFast"),
             _ => Err(Error::Unsupported("AutoTokenizer root configuration class")),
@@ -333,6 +340,18 @@ impl Config {
             .as_str()
     }
     fn root_value(&self, key: &str) -> Option<&Json> {
+        if self.root_value_model_type() == Some("mpt") {
+            let alias = match key {
+                "d_model" => Some("hidden_size"),
+                "n_heads" => Some("num_attention_heads"),
+                "n_layers" => Some("num_hidden_layers"),
+                "hidden_size" | "num_attention_heads" | "num_hidden_layers" => return None,
+                _ => None,
+            };
+            if let Some(value) = alias.and_then(|name| self.root().get(name)) {
+                return Some(value);
+            }
+        }
         if self.root_value_model_type() == Some("falcon") {
             // FalconConfig consumes n_embed but retains the legacy head/layer
             // keys as independent attributes. None KV heads resolve to the
@@ -443,6 +462,20 @@ impl Config {
             .and_then(|o| o.get(key))
             .or_else(|| self.root_value(key)))
     }
+    pub fn mpt_attention(&self, key: &str) -> Result<Option<&Json>> {
+        if let Some(value) = self.nested()?.and_then(|nested| nested.get("attn_config")) {
+            return crate::mpt::attention(Some(value), None, key);
+        }
+        let defaults = if self.root_value_model_type() == Some("mpt") {
+            self.defaults
+                .as_ref()
+                .and_then(Json::as_object)
+                .and_then(|v| v.get("attn_config"))
+        } else {
+            None
+        };
+        crate::mpt::attention(self.root().get("attn_config"), defaults, key)
+    }
     pub fn find(&self, names: &[&str]) -> Result<Option<&Json>> {
         for name in names {
             if let Some(value) = self.get(name)? {
@@ -500,6 +533,9 @@ impl Config {
         })
     }
     pub fn metadata(&self, out: &mut Metadata, output: OutputType) -> Result<()> {
+        if self.family == Architecture::Mpt {
+            return crate::mpt::metadata(self, out);
+        }
         if matches!(self.family, Architecture::Gemma | Architecture::Gemma2) {
             return crate::gemma::metadata(self, out, output);
         }
@@ -789,6 +825,9 @@ fn auto_config_valid(
         )
     {
         return false;
+    }
+    if selected == Some("mpt") {
+        return crate::mpt::valid_auto_config(root);
     }
     if matches!(selected, Some("gemma" | "gemma2")) {
         return crate::gemma::valid_auto_config(root, selected == Some("gemma2"));

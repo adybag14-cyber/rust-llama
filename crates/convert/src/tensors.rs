@@ -1010,3 +1010,36 @@ mod bert_alias_reference {
         }
     }
 }
+
+#[cfg(test)]
+mod mpt_alias_reference {
+    use super::map_name;
+    use crate::util::{JsonBudget, integer, object, text};
+    use llama_checkpoint::Value as Json;
+
+    #[test]
+    fn frozen_mpt_alias_lookup() {
+        let root = JsonBudget::new(llama_checkpoint::Limits::default())
+            .parse(include_bytes!(
+                "../tests/fixtures/mpt-conversion/aliases.json"
+            ))
+            .unwrap();
+        let root = object(&root).unwrap();
+        let families = root.get("families").unwrap().as_array().unwrap();
+        assert_eq!(families.len(), 1);
+        let family = object(&families[0]).unwrap();
+        assert_eq!(text(family.get("architecture").unwrap()).unwrap(), "mpt");
+        let layers = integer(family.get("layers").unwrap()).unwrap() as usize;
+        let cases = family.get("cases").unwrap().as_array().unwrap();
+        for case in cases {
+            let row = object(case).unwrap();
+            let name = text(row.get("name").unwrap()).unwrap();
+            let actual = map_name(name, layers, crate::mpt_tables::MPT_TENSOR_NAMES).unwrap();
+            match row.get("result").unwrap() {
+                Json::Null => assert!(actual.is_none(), "{name}"),
+                expected => assert_eq!(actual.unwrap().name, text(expected).unwrap(), "{name}"),
+            }
+        }
+        assert_eq!(cases.len(), 630);
+    }
+}
