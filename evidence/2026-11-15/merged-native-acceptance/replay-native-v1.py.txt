@@ -1,0 +1,322 @@
+"""Bind the merged native replay to immutable matrix inputs and artifact bytes."""
+import argparse
+import importlib.util
+import json
+from pathlib import Path
+import subprocess
+import sys
+import traceback
+
+
+CONTROLLER = Path(__file__).resolve().with_name('launch-final-matrix-v1.py')
+_spec = importlib.util.spec_from_file_location('acceptance_controller', CONTROLLER)
+control = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(control)
+sha = control.sha
+read_pinned_json = control.read_pinned_json
+write_json = control.write_json
+
+
+def bind_matrix(matrix):
+    report, digest = read_pinned_json(matrix / 'report.json')
+    pins = {str(matrix / 'report.json'): digest}
+    assert report['status'] == 'passed'
+    head = report['revision']
+    launch, launch_digest = read_pinned_json(matrix / 'launch.json', report['launch_sha256'])
+    pins[str(matrix / 'launch.json')] = launch_digest
+    assert launch['revision'] == head
+    assert launch['drivers'] == report['drivers']
+    assert launch['launcher_sha256'] == sha(CONTROLLER)
+    assert launch['drivers'][str(CONTROLLER)] == launch['launcher_sha256']
+    driver = CONTROLLER.with_name('final-platform-matrix-v1.py')
+    assert launch['drivers'][str(driver)] == launch['driver_sha256']
+    pins.update(launch['drivers'])
+    expected = report['input_manifest_sha256']
+    assert launch['input_manifest_sha256'] == expected
+    manifest, manifest_digest = read_pinned_json(matrix / 'execution-inputs.json', expected)
+    pins[str(matrix / 'execution-inputs.json')] = manifest_digest
+    assert report['execution_inputs'] == launch['source_files'] == len(manifest)
+    profiles = {}
+    assert set(report['profile_reports']) == {'msvc', 'gnu'}
+    for profile in ('msvc', 'gnu'):
+        binding = report['profile_reports'][profile]
+        assert binding['path'] == profile + '/report.json'
+        path = matrix / binding['path']
+        current, profile_digest = read_pinned_json(path, binding['sha256'])
+        assert path.stat().st_size == binding['bytes']
+        pins[str(path)] = profile_digest
+        assert current['status'] == 'passed' and current['revision'] == head and current['profile'] == profile
+        assert current['execution_inputs'] == len(manifest) and current['input_manifest_sha256'] == expected
+        assert current['driver_sha256'] == launch['driver_sha256'], 'profile platform driver differs'
+        local_manifest, local_digest = read_pinned_json(matrix / profile / 'execution-inputs.json', expected)
+        assert local_manifest == manifest
+        pins[str(matrix / profile / 'execution-inputs.json')] = local_digest
+        profiles[profile] = current
+    control.verify_pins(pins)
+    return report, head, manifest, profiles, pins
+
+
+def scheduling_totals(folder, receipt):
+    """Measure the actual original-compared outputs; do not infer words from case counts."""
+    measurements = []
+    pins = {}
+    assert len(receipt['runs']) == 2
+    for index, run in enumerate(receipt['runs']):
+        assert run['name'] == 'library-' + str(index)
+        cases = run['cases']
+        assert len(cases) == 19 and sorted(case['index'] for case in cases) == list(range(19))
+        words = 0
+        outputs = []
+        for case in cases:
+            assert case['mode'] == 'llama' and case['matches'] and case['exit'] == 0
+            path = folder / run['name'] / 'llama' / (str(case['index']) + '.json')
+            observed, digest = read_pinned_json(path, case['json_sha256'])
+            assert observed['mode'] == 'llama'
+            assert isinstance(observed['work'], list)
+            count = 0
+            for stage in observed['work']:
+                assert isinstance(stage['words'], list)
+                assert all(type(word) is int and 0 <= word <= 0xffffffff for word in stage['words'])
+                count += len(stage['words'])
+            words += count
+            pins[str(path)] = digest
+            outputs.append({'path': str(path), 'sha256': digest, 'float32_words': count})
+        assert words == 48640, ('scheduling float32 word total', run['name'], words)
+        measurements.append({'library': run['libraries'][0]['path'], 'cases': len(cases),
+                             'float32_words': words, 'outputs': outputs})
+    return measurements, pins
+
+
+def pin_numa_references(driver):
+    # The qualified driver resolves root=Path(__file__).resolve().parent and
+    # refpath=root/(profile+'-native-original.json') on both native platforms.
+    case_ids = [(api, first, second) for api in ('llama', 'ggml')
+                for first in range(5) for second in range(5)]
+    references, pins = {}, {}
+    for profile in ('msvc', 'gnu'):
+        path = driver.resolve().parent / (profile + '-native-original.json')
+        original, digest = read_pinned_json(path)
+        assert original['profile'] == profile and len(original['cases']) == 50
+        assert [(case['api'], case['first'], case['second']) for case in original['cases']] == case_ids
+        references[profile] = {'path': str(path), 'sha256': digest, 'cases': 50, 'case_ids': case_ids}
+        pins[str(path)] = digest
+    return references, pins
+
+
+def validate_numa_replay(receipt, reference):
+    assert receipt['passed'] and receipt['reference_sha256'] == reference['sha256']
+    assert len(receipt['runs']) == 2 and [run['mode'] for run in receipt['runs']] == ['debug', 'release']
+    for run in receipt['runs']:
+        assert run['passed'] and len(run['cases']) == reference['cases'] == 50
+        assert [(case['api'], case['first'], case['second']) for case in run['cases']] == reference['case_ids']
+
+
+def metadata_totals(folder, receipt, binding, metadata, profile, revision, libraries):
+    """Re-read both complete captures and derive totals from their request stream."""
+    assert receipt['passed'] and receipt['status'] == 'passed'
+    assert receipt['profile'] == profile and receipt['revision'] == revision
+    assert receipt['inputs_unchanged'] and receipt['libraries_unchanged']
+    assert receipt['counts'] == binding['counts']
+    for name in ('qualified_driver', 'requests'):
+        assert receipt['reference_binding'][name]['sha256'] == binding[name]['sha256']
+    for platform in ('msvc', 'gnu'):
+        for name in ('report', 'reference', 'caller', 'original_library', 'cmake_cache'):
+            assert receipt['reference_binding']['profiles'][platform][name]['sha256'] == binding['profiles'][platform][name]['sha256']
+    assert len(receipt['libraries']) == len(libraries) == 2
+    expected = Path(binding['profiles'][profile]['reference']['path']).read_bytes()
+    requests = Path(binding['requests']['path']).read_bytes()
+    exports, _, _ = metadata.expected_exports()
+    measurements, pins = [], {}
+    for index, entry in enumerate(receipt['libraries']):
+        assert entry['passed'] and entry['complete_bytes_equal'] and entry['library_unchanged']
+        assert entry['llama_count'] == 252 and entry['gguf_count'] == 45
+        assert set(entry['exports']) == exports and len(entry['exports']) == 310
+        mode = ('debug', 'release')[index]
+        normalize = (lambda name: name.replace('\\', '/').lower()) if profile == 'msvc' else (lambda name: name)
+        assert normalize(entry['library']['path']) == normalize(libraries[index])
+        path = folder / (str(index) + '-' + mode + '.json')
+        assert path == metadata.native_path(entry['capture']['path'])
+        captured, digest = read_pinned_json(path, entry['capture']['sha256'])
+        assert path.stat().st_size == entry['capture']['bytes'] == len(expected)
+        assert path.read_bytes() == expected
+        counts = metadata.corpus_counts(requests, captured)
+        assert entry['counts'] == counts == binding['counts']
+        pins[str(path)] = digest
+        measurements.append({'library': entry['library'], 'capture': entry['capture'], 'counts': counts})
+    totals = {key: sum(entry['counts'][key] for entry in measurements)
+              for key in ('requests', 'records', 'snapshots')}
+    assert totals == receipt['totals'] == {'requests': 220, 'records': 52, 'snapshots': 32}
+    return measurements, totals, pins
+
+
+def main(argv):
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--matrix-tag', required=True)
+    parser.add_argument('--tag', required=True)
+    args = parser.parse_args(argv)
+    assert all(tag and all(c.isalnum() or c in '-_' for c in tag) for tag in (args.matrix_tag, args.tag))
+    root = Path(r'C:\Users\adyba\rust-llama-worktrees\integration-night-20261114')
+    base = Path(__file__).resolve().parent
+    matrix = base / args.matrix_tag
+    output = base / args.tag
+    output.mkdir(exist_ok=False)
+    steps = []
+    profiles = {}
+    report = {'status': 'failed', 'steps': steps, 'profiles': profiles}
+    try:
+        matrix_report, head, manifest, matrix_profiles, pins = bind_matrix(matrix)
+        report.update(revision=head, execution_inputs=len(manifest),
+                      matrix_report_sha256=pins[str(matrix / 'report.json')],
+                      input_manifest_sha256=matrix_report['input_manifest_sha256'])
+        prefix = Path(r'C:\Users\adyba')
+        reference = prefix / 'rust-llama-reference'
+        scheduling = reference / 'abi-evening-20261114/scheduling-v1'
+        numa = reference / 'numa-night-20261114/native_replay.py'
+        pool = base / 'replay-pool-libraries-v1.py'
+        metadata_driver = base / 'replay-metadata-libraries-v1.py'
+        drivers = [Path(__file__).resolve(), CONTROLLER, pool, numa, metadata_driver,
+                   scheduling / 'scheduling_matrix.py', scheduling / 'stdio_matrix.py']
+        driver_pins = {str(path): sha(path) for path in drivers}
+        for path, digest in driver_pins.items():
+            assert pins.get(path, digest) == digest, ('matrix driver changed before replay', path)
+            pins[path] = digest
+        report['drivers'] = driver_pins
+        numa_references, reference_pins = pin_numa_references(numa)
+        pins.update(reference_pins)
+        report['numa_reference_inputs'] = numa_references
+        metadata_spec = importlib.util.spec_from_file_location('merged_metadata_replay', metadata_driver)
+        metadata = importlib.util.module_from_spec(metadata_spec)
+        metadata_spec.loader.exec_module(metadata)
+        metadata_binding, metadata_pins = metadata.bind_originals()
+        pins.update(metadata_pins)
+        report['gguf_metadata_reference_inputs'] = metadata_binding
+        initial_pins = dict(pins)
+        write_json(output / 'replay-inputs.json', initial_pins)
+        pins[str(output / 'replay-inputs.json')] = sha(output / 'replay-inputs.json')
+        gnu_base = '/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration'
+        gnu_root = '/mnt/c/Users/adyba/rust-llama-worktrees/integration-night-20261114'
+        gnu_scheduling = '/mnt/c/Users/adyba/rust-llama-reference/abi-evening-20261114/scheduling-v1'
+        target = root / 'target-tokenize'
+        gnu_target = '/home/tdamre/rust-llama-tokenize-night-target'
+        guest = {'controller': gnu_base + '/' + CONTROLLER.name, 'cwd': gnu_root,
+                 'output': gnu_base + '/' + args.tag}
+
+        def verify():
+            assert subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip() == head
+            control.verify_pins({str(root / name): digest for name, digest in manifest.items()})
+            control.verify_pins(pins)
+
+        def run(name, command, limit=900, gnu=False):
+            control.verify_pins(driver_pins)
+            step = control.run_owned(name, command, root, output, limit, guest if gnu else None)
+            steps.append(step)
+            write_json(output / 'steps.json', steps)
+            assert step['status'] == 'passed', (name, step)
+
+        def check_artifacts(label):
+            control.verify_artifacts('msvc', matrix_profiles['msvc'])
+            run('gnu-artifacts-' + label, [
+                '/usr/bin/python3', guest['controller'], '--verify-artifacts', '--report',
+                gnu_base + '/' + args.matrix_tag + '/gnu/report.json', '--sha256',
+                pins[str(matrix / 'gnu/report.json')]], limit=180, gnu=True)
+
+        verify()
+        check_artifacts('before')
+        run('frozen-source-ledger', [str(target / 'release/xtask.exe'), 'verify-source',
+                                   str(prefix / 'Downloads/llama.cpp-master (4)/llama.cpp-master')], 1800)
+        for profile in ('msvc', 'gnu'):
+            windows = profile == 'msvc'
+            folder = output / profile
+            folder.mkdir()
+            output_name = str(folder) if windows else gnu_base + '/' + args.tag + '/' + profile
+            fixtures = str(root / 'fixtures/ffi') if windows else gnu_root + '/fixtures/ffi'
+            libraries = [str(target / mode / 'llama_ffi.dll') if windows else
+                         gnu_target + '/' + mode + '/libllama_ffi.so' for mode in ('debug', 'release')]
+            python = sys.executable if windows else '/usr/bin/python3'
+            pool_script = str(pool) if windows else gnu_base + '/' + pool.name
+            scheduling_script = str(scheduling / 'scheduling_matrix.py') if windows else gnu_scheduling + '/scheduling_matrix.py'
+            stdio_script = str(scheduling / 'stdio_matrix.py') if windows else gnu_scheduling + '/stdio_matrix.py'
+            numa_script = str(numa) if windows else '/mnt/c/Users/adyba/rust-llama-reference/numa-night-20261114/native_replay.py'
+            metadata_script = str(metadata_driver) if windows else gnu_base + '/' + metadata_driver.name
+            scheduling_oracle = str(scheduling / 'build-msvc/Release/scheduling-oracle.exe') if windows else gnu_scheduling + '/build-gnu/scheduling-oracle'
+            stdio_oracle = str(scheduling / 'build-stdio-msvc/Release/scheduling-stdio-oracle.exe') if windows else gnu_scheduling + '/build-stdio-gnu/scheduling-stdio-oracle'
+            original = str(scheduling / 'original-msvc-v2') if windows else gnu_scheduling + '/original-gnu'
+            original_stdio = str(scheduling / 'msvc-stdio-original') if windows else gnu_scheduling + '/gnu-stdio-original'
+            run(profile + '-pool', [python, pool_script, '--fixtures', fixtures, '--output', output_name + '/pool',
+                                   '--revision', head, *libraries], gnu=not windows)
+            run(profile + '-scheduling', [python, scheduling_script, '--oracle', scheduling_oracle, '--fixtures', fixtures,
+                '--output', output_name + '/scheduling', '--reference', original, '--revision', head,
+                '--library', libraries[0], '--library', libraries[1]], gnu=not windows)
+            run(profile + '-stdio', [python, stdio_script, '--oracle', stdio_oracle, '--output', output_name + '/stdio',
+                '--reference', original_stdio, '--library', libraries[0], '--library', libraries[1]], gnu=not windows)
+            run(profile + '-numa', [python, numa_script, '--replay', '--debug-library', libraries[0],
+                '--release-library', libraries[1], '--output', output_name + '/numa.json'], gnu=not windows)
+            run(profile + '-gguf-metadata', [python, metadata_script, '--repository', str(root) if windows else gnu_root,
+                '--output', output_name + '/gguf-metadata', '--revision', head, *libraries], gnu=not windows)
+            records = {}
+            for kind in ('pool', 'scheduling', 'stdio', 'numa'):
+                path = folder / ('numa.json' if kind == 'numa' else kind + '/receipt.json')
+                records[kind], digest = read_pinned_json(path)
+                pins[str(path)] = digest
+            metadata_report = folder / 'gguf-metadata/report.json'
+            records['gguf-metadata'], digest = read_pinned_json(metadata_report)
+            pins[str(metadata_report)] = digest
+            assert records['pool']['passed'] and len(records['pool']['libraries']) == 2
+            assert all(entry['frozen_count'] == 252 and len(entry['exports']) == 310 and entry['cases'] == 25 and
+                       entry['stages'] == 125 and entry['float32_words'] == 73744 and entry['complete_json_equal']
+                       for entry in records['pool']['libraries'])
+            assert records['scheduling']['ok'] and len(records['scheduling']['runs']) == 2
+            measurements, output_pins = scheduling_totals(folder / 'scheduling', records['scheduling'])
+            pins.update(output_pins)
+            assert records['stdio']['ok'] and len(records['stdio']['runs']) == 2
+            assert all(len(run_record['cases']) == 6 and all(case['matches'] and case['exit'] == 0
+                       for case in run_record['cases']) for run_record in records['stdio']['runs'])
+            validate_numa_replay(records['numa'], numa_references[profile])
+            metadata_measurements, metadata_counts, metadata_output_pins = metadata_totals(
+                folder / 'gguf-metadata', records['gguf-metadata'], metadata_binding, metadata, profile, head, libraries)
+            pins.update(metadata_output_pins)
+            normalize = (lambda name: name.replace('\\', '/').lower()) if windows else (lambda name: name)
+            binaries = {normalize(path): value['sha256'] for path, value in matrix_profiles[profile]['binaries'].items()}
+            for kind, entries in [('pool', records['pool']['libraries']), ('numa', records['numa']['runs'])]:
+                for entry in entries:
+                    assert entry['sha256'] == binaries[normalize(entry['library'])], (profile, kind, entry['library'])
+            for kind in ('scheduling', 'stdio'):
+                for run_record in records[kind]['runs']:
+                    for entry in run_record['libraries']:
+                        assert entry['sha256'] == binaries[normalize(entry['path'])], (profile, kind, entry['path'])
+            for entry in records['gguf-metadata']['libraries']:
+                library = entry['library']
+                assert library['sha256'] == binaries[normalize(library['path'])], (profile, 'gguf-metadata', library['path'])
+            cases = [records['pool']['libraries'][i]['cases'] + len(records['scheduling']['runs'][i]['cases']) +
+                     len(records['stdio']['runs'][i]['cases']) + len(records['numa']['runs'][i]['cases']) for i in range(2)]
+            assert cases == [100, 100]
+            profiles[profile] = {'libraries': len(libraries), 'cases_per_library': cases[0], 'total_cases': sum(cases),
+                'frozen_exports': 252, 'diagnostic_extensions': 4, 'separate_ggml_helpers': 9,
+                'separate_gguf_helpers': 45, 'total_exports': 310,
+                'gguf_metadata_totals': metadata_counts, 'gguf_metadata_measurements': metadata_measurements,
+                'pool_words_per_library': records['pool']['libraries'][0]['float32_words'],
+                'scheduling_words_per_library': measurements[0]['float32_words'],
+                'scheduling_measurements': measurements, 'artifact_bindings_match_matrix': True}
+        check_artifacts('after')
+        verify()
+        total_cases = sum(profile['total_cases'] for profile in profiles.values())
+        assert total_cases == 400
+        metadata_totals_all = {key: sum(profile['gguf_metadata_totals'][key] for profile in profiles.values())
+                              for key in ('requests', 'records', 'snapshots')}
+        assert metadata_totals_all == {'requests': 440, 'records': 104, 'snapshots': 64}
+        report.update(status='passed', execution_inputs_unchanged=True, matrix_inputs_unchanged=True,
+                      artifact_bytes_match_matrix_before_and_after=True, total_c_cases=total_cases,
+                      gguf_metadata_totals=metadata_totals_all,
+                      pinned_files=pins,
+                      scope='Actual merged debug/release Windows and GNU libraries; original-header persistent-pool, scheduling, native stdio, NUMA and GGUF metadata replays. The 400 classic cases and 440 metadata requests are counted separately. Physical multi-node NUMA and full C ABI semantics remain separate.')
+    except BaseException as error:
+        report.update(error=repr(error), traceback=traceback.format_exc())
+    write_json(output / 'report.json', report)
+    print(json.dumps(report), flush=True)
+    return 0 if report['status'] == 'passed' else 1
+
+
+if __name__ == '__main__':
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf8', errors='backslashreplace')
+    raise SystemExit(main(sys.argv[1:]))

@@ -1,0 +1,108 @@
+"""Publish already reviewed acceptance data, without compiling or executing code."""
+import hashlib
+import json
+import os
+import pathlib
+import subprocess
+
+BASE = pathlib.Path(__file__).resolve().parent
+ROOT = pathlib.Path(r"C:\Users\adyba\rust-llama-worktrees\integration-night-20261114")
+HEAD = "f136a26ac296f20938a5321fc2b3d7949862ceaf"
+COLLECTION = "b7e6487d1bc0ce090fdb33d3faabbbfd8c9874b0142835e81715521b25fa2c6e"
+AUDIT = "b357e6754c9634f98c32fe5f84c12af2086389f3500c839aebaa92eb7cac364f"
+GGUF_AUDIT = "1c1a5d0b87b9df46710b2d2c2d3ac4e62547f94950e79a2aeb9504ea09a9f884"
+AUDITOR = "5c67d295481e2283d38410ab055fe81e7dc6f387b713729fb340a88ffac90ec5"
+PACKAGE = "245f7360cc0cde6f492ce0e55482682b504d7ae8cd41349a6a46c8e1d7402c3b"
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def identity(data):
+    return {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+
+
+def read(path, expected=None):
+    require(path.is_file() and not path.is_symlink() and not path.is_junction(), "not a regular source " + str(path))
+    data = path.read_bytes()
+    if expected is not None:
+        require(identity(data)["sha256"] == expected, "source pin " + str(path))
+    return data
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=ROOT).decode("utf8").strip()
+
+
+def root_guard():
+    require(git("rev-parse", "HEAD") == HEAD, "integration HEAD changed")
+    require(git("branch", "--show-current") == "work/continue-port-20261114-night", "integration branch changed")
+    require(not git("status", "--porcelain=v1", "--untracked-files=all"), "integration worktree changed")
+    read(ROOT / "crates/llama-conformance/src/package.rs", PACKAGE)
+
+
+def main():
+    source = BASE / "merged-acceptance-v2"
+    destination = ROOT / "evidence/2026-11-15/merged-native-acceptance"
+    output = BASE / "import-merged-acceptance-v1"
+    require(not destination.exists() and not output.exists(), "create-only destination exists")
+    root_guard()
+    raw = read(source / "collection-report.json", COLLECTION)
+    collection = json.loads(raw)
+    reviewed = read(BASE / "merged-acceptance-archive-review-v1.json", AUDIT)
+    audit = json.loads(reviewed)
+    require(collection["status"] == audit["status"] == "passed", "collection/audit status")
+    names = {"collection-report.json", collection["parser_check"]["copy"]}
+    names.update(v["inert_copy"] for v in collection["drivers"].values())
+    for label, binding in collection["archives"].items():
+        names.update((binding["path"], label + "-manifest.json", label + "-report.json"))
+        require({k: binding[k] for k in ("bytes", "sha256")} == {k: audit["archives"][label][k] for k in ("bytes", "sha256")}, "reviewed archive pin")
+    require({p.name for p in source.iterdir()} == names, "collection inventory differs")
+    items = {name: (source / name, read(source / name)) for name in sorted(names)}
+    items["archive-review.json"] = (BASE / "merged-acceptance-archive-review-v1.json", reviewed)
+    items["gguf-buffer-archive-review.json"] = (BASE / "gguf-buffer-archive-review-v1.json", read(BASE / "gguf-buffer-archive-review-v1.json", GGUF_AUDIT))
+    items["audit-acceptance-archives-v1.py.txt"] = (BASE / "audit-acceptance-archives-v1.py", read(BASE / "audit-acceptance-archives-v1.py", AUDITOR))
+    items["import-merged-acceptance-v1.py.txt"] = (pathlib.Path(__file__), read(pathlib.Path(__file__)))
+    items["README.md"] = (BASE / "merged-acceptance-README.md", read(BASE / "merged-acceptance-README.md"))
+    for label, binding in collection["archives"].items():
+        require(identity(items[binding["path"]][1]) == {k: binding[k] for k in ("bytes", "sha256")}, "archive bytes changed")
+        require(identity(items[label + "-manifest.json"][1]) == {k: audit["archives"][label]["manifest"][k] for k in ("bytes", "sha256")}, "manifest bytes changed")
+    for entry in collection["drivers"].values():
+        require(identity(items[entry["inert_copy"]][1]) == {k: entry[k] for k in ("bytes", "sha256")}, "driver bytes changed")
+    output.mkdir()
+    staging = output / "staging"
+    staging.mkdir()
+    records = {}
+    try:
+        for name, (origin, data) in items.items():
+            require(pathlib.PurePosixPath(name).name == name, "unexpected nested name")
+            with (staging / name).open("xb") as stream:
+                stream.write(data)
+                stream.flush()
+                os.fsync(stream.fileno())
+            require(read(staging / name) == data and read(origin) == data, "copy/source changed")
+            records[name] = identity(data)
+        root_guard()
+        require({p.name for p in source.iterdir()} == names, "source inventory changed before publication")
+        require(not destination.exists(), "destination appeared")
+        staging.rename(destination)
+        for name, (origin, data) in items.items():
+            require(read(destination / name) == data and read(origin) == data, "post-publication bytes changed")
+        require(git("rev-parse", "HEAD") == HEAD, "HEAD changed during publication")
+        read(ROOT / "crates/llama-conformance/src/package.rs", PACKAGE)
+        report = {"schema": 1, "status": "passed", "integration_revision": HEAD,
+                  "tested_revision": collection["revision"], "destination": str(destination),
+                  "files": records, "file_count": len(records), "bytes": sum(v["bytes"] for v in records.values()),
+                  "scope": "Exact reviewed evidence import only; Rust implementation and prior sealed build artifacts unchanged."}
+    except BaseException as error:
+        report = {"schema": 1, "status": "failed", "error": repr(error), "staging": str(staging), "destination": str(destination), "copied": records}
+        (output / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf8", newline="\n")
+        raise
+    (output / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf8", newline="\n")
+    print(json.dumps({k: report[k] for k in ("status", "integration_revision", "tested_revision", "file_count", "bytes")}))
+
+
+if __name__ == "__main__":
+    main()

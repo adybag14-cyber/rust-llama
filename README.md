@@ -267,10 +267,11 @@ Detailed support boundaries are in the crate READMEs and [PORT_STATUS.md](docs/P
 
 The 15 November continuation adds native MPT conversion and strict CPU
 generation, standalone `llama-tokenize`, native NUMA initialization,
-Qwen2/Qwen3 native C contexts, and 45 GGUF metadata functions. The current inventory is **sixteen admitted CPU
-model families** and **252 of 255 frozen llama exports**, plus four diagnostic
-extensions, nine GGML CPU helpers and 45 GGUF helpers, for **310 exports** in
-the combined inventory. Three llama functions, sixteen additional GGUF
+Qwen2/Qwen3 native C contexts and canonical model saving, plus 53 GGUF
+metadata and buffer-reader functions. The current inventory is **sixteen admitted
+CPU model families** and **252 of 255 frozen llama exports**, plus four diagnostic
+extensions, nine GGML CPU helpers and 53 GGUF helpers, for **318 exports** in
+the combined inventory. Three llama functions, eight additional GGUF
 functions and the broader interface semantics remain open. All twenty broad
 full-port gates remain open; the [current status](docs/PORT_STATUS.md) records
 the remaining scope.
@@ -300,8 +301,20 @@ adds physical caches, state/session compatibility and native batch execution:
 each component release profile checks 122 requests, including 108 exact
 executions and 14 explicit rejections. Its cached public pretrained models
 exceed the unchanged C weight cap; their high-level acceptance is separate.
-Combined-source validation is recorded in
-[continuation integration evidence](evidence/2026-11-15/continuation-integration/README.md).
+The [Qwen saver evidence](evidence/2026-11-15/qwen-model-save/README.md) adds
+272 actual C cases across four Rust builds and 196,880,128 exact saved bytes.
+The [GGUF buffer contract](crates/ffi/GGUF_BUFFER.md) adds bounded buffer parsing
+and seven tensor descriptor queries, with 384 original requests per library.
+It does not yet allocate caller-visible GGML tensors or supply file/callback I/O.
+
+The [merged native acceptance](evidence/2026-11-15/merged-native-acceptance/README.md)
+binds the earlier `74cc3335` checkpoint to complete native debug/release matrices,
+actual C callers and MPT/BERT/Qwen pretrained comparisons. Those receipts precede
+the later GGUF buffer and Qwen saver commits, whose component proofs retain their
+own identities. The original [continuation integration evidence](evidence/2026-11-15/continuation-integration/README.md)
+remains preserved. Hosted GNU CI at `74cc3335` exposed three exact-bit Gemma
+failures on Ubuntu 26.04; controlled math-provider diagnosis is in progress,
+and its original expectations remain unchanged.
 
 The 14 November evening checkpoint preserves the newer Devbox commit 5c40584 and adds
 Gemma/Gemma2 graphs, compact application storage, their native HF converters,

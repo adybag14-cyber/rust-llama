@@ -1,0 +1,440 @@
+"""Replay exactly two existing high-level Qwen pretrained tests on one native host.
+
+Invoked by replay-qwen-pretrained-v2.py under the shared owned-process supervisor.
+No reference data, product source, model, native C budget or existing driver changes.
+"""
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import math
+import os
+import pathlib
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import time
+import traceback
+
+sys.dont_write_bytecode = True
+BASE = pathlib.Path(__file__).resolve().parent
+GIB = 1024 ** 3
+HELPER_SHA256 = "c78d0661be1948a8642b56e7354691704a85ff3682b79327b909a2ecec47b091"
+COMMON_SHA256 = "ba63ebbd1b8f33bb716553dd564434dd4adbd59bf316e8a735800e91d4a5bfb6"
+NATIVE_SHA256 = "3070d779fd522762b177c033373590467807428f898d83cdcc5b6526333c5983"
+TESTS = {
+    "qwen2": ("native_reference", "crates/inference/tests/native_reference.rs",
+              "trained_qwen2_05b_q4_k_full_logits_greedy_ids_and_text",
+              "LLAMA_TEST_QWEN2_MODEL"),
+    "qwen3": ("qwen3", "crates/inference/tests/qwen3.rs",
+              "official_qwen3_q8_matches_original_native_profile",
+              "LLAMA_TEST_QWEN3_MODEL"),
+}
+MODELS = {
+    "qwen2": {"file": "qwen2.5-0.5b-instruct-q4_k_m.gguf", "bytes": 491400032,
+              "sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db"},
+    "qwen3": {"file": "qwen3-0.6b-q8_0.gguf", "bytes": 639446688,
+              "sha256": "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031"},
+}
+EXPECTED_METRICS = {
+    "qwen2": {"rows": 34, "floats": 5165824, "bitwise_equal": 5165824,
+              "greedy_ids": 24, "maximum_absolute": 0, "maximum_budget_fraction": 0},
+    "qwen3": {"rows": 36, "floats": 5469696, "bitwise_equal": 5469696,
+              "greedy_ids": 24, "maximum_absolute": 0, "maximum_budget_fraction": 0},
+}
+REQUIRED_SOURCE = {item[1] for item in TESTS.values()} | {
+    "Cargo.lock", "rust-toolchain.toml", "release/gates.tsv",
+    "crates/model-runtime/tests/data/ggml_reference.tsv", "ledger/baseline-files.tsv",
+    "crates/model-runtime/src/qwen2.rs", "crates/model-runtime/src/qwen3.rs",
+    "crates/inference/src/qwen2_loader.rs", "crates/inference/src/qwen3_loader.rs",
+    "crates/inference/tests/support/native_profile.rs",
+    "fixtures/inference/qwen2-05b-q4-k-m-logits.f32le.bin",
+    "fixtures/inference/qwen2-05b-q4-k-m-gnu-logits.f32le.bin",
+    "fixtures/inference/qwen2-05b-q4-k-m-metadata.json",
+    "fixtures/inference/qwen2-05b-q4-k-m-gnu-metadata.json",
+    "fixtures/inference/qwen3/pretrained-msvc-reference.json",
+    "fixtures/inference/qwen3/pretrained-gnu-reference.json",
+    "fixtures/inference/qwen3/pretrained-msvc-logits.f32le.bin",
+    "fixtures/inference/qwen3/pretrained-gnu-logits.f32le.bin",
+}
+
+
+def load_module(path, name):
+    spec = importlib.util.spec_from_file_location(name, str(path))
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def file_identity(path):
+    import hashlib
+    path = pathlib.Path(path)
+    digest = hashlib.sha256()
+    size = 0
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+            size += len(block)
+    return {"bytes": size, "sha256": digest.hexdigest()}
+
+
+def load_dependencies():
+    for name, digest in (
+        ("launch-final-matrix-v1.py", HELPER_SHA256),
+        ("pretrained-platform-v2.py", COMMON_SHA256),
+        ("replay-native-v1.py", NATIVE_SHA256),
+    ):
+        if file_identity(BASE / name)["sha256"] != digest:
+            raise ValueError("reviewed shared helper changed: " + name)
+    return (
+        load_module(BASE / "launch-final-matrix-v1.py", "_qwen_pretrained_owned"),
+        load_module(BASE / "pretrained-platform-v2.py", "_qwen_pretrained_common"),
+    )
+
+
+def verify_source(root, manifest, common):
+    if not isinstance(manifest, dict) or not REQUIRED_SOURCE.issubset(manifest):
+        raise ValueError("matrix omitted required Qwen source or fixed references")
+    for name, digest in manifest.items():
+        common.safe_relative(name)
+        if not isinstance(digest, str) or not re.fullmatch("[a-f0-9]{64}", digest):
+            raise ValueError("invalid selected-source digest: " + name)
+        if file_identity(root / name)["sha256"] != digest:
+            raise ValueError("selected input changed: " + name)
+    return {"files": len(manifest), "all_selected_bytes_match": True}
+
+
+def input_snapshot(paths, common):
+    if set(paths) != set(MODELS):
+        raise ValueError("exactly the two selected Qwen inputs are required")
+    result = {}
+    for name, expected in MODELS.items():
+        path = pathlib.Path(paths[name])
+        if not path.is_absolute() or path.is_symlink() or path.name != expected["file"]:
+            raise ValueError("unexpected cached input path: " + str(path))
+        result[name] = common.verify_expected(path, expected)
+    return result
+
+
+def parse_metrics(stdout, stderr, family, profile):
+    combined = stdout + "\n" + stderr
+    if family == "qwen2":
+        pattern = (
+            r"native [^\r\n]+ conformance: cases=(\d+) rows=(\d+) greedy_ids=(\d+) "
+            r"compared_logits=(\d+) max_abs=([0-9.eE+-]+) "
+            r"max_fraction_of_tolerance=([0-9.eE+-]+) bitwise_equal=(\d+)"
+        )
+        matches = re.findall(pattern, combined)
+        if len(matches) != 1:
+            raise ValueError("missing or duplicate Qwen2 numerical receipt")
+        cases, rows, greedy, floats, maximum, fraction, exact = matches[0]
+        if int(cases) != 3:
+            raise ValueError("Qwen2 prompt coverage changed")
+    elif family == "qwen3":
+        pattern = (
+            r"qwen3-native: official Qwen3-0\.6B Q8_0 host=" + re.escape(profile)
+            + r" rows=(\d+) floats=(\d+) bitwise_equal=(\d+) greedy_ids=(\d+)"
+            + r" maximum_absolute=([0-9.eE+-]+) maximum_budget_fraction=([0-9.eE+-]+)"
+        )
+        matches = re.findall(pattern, combined)
+        if len(matches) != 1:
+            raise ValueError("missing or duplicate native Qwen3 numerical receipt")
+        rows, floats, exact, greedy, maximum, fraction = matches[0]
+    else:
+        raise ValueError("unknown Qwen family")
+    measured = {
+        "rows": int(rows), "floats": int(floats), "bitwise_equal": int(exact),
+        "greedy_ids": int(greedy), "maximum_absolute": float(maximum),
+        "maximum_budget_fraction": float(fraction),
+    }
+    if not all(math.isfinite(measured[key]) for key in
+               ("maximum_absolute", "maximum_budget_fraction")):
+        raise ValueError("nonfinite numerical receipt")
+    if measured != EXPECTED_METRICS[family]:
+        raise ValueError("native Qwen coverage/exact result differs: " + repr(measured))
+    return measured
+
+
+def run_self_tests():
+    _, common = load_dependencies()
+    q2 = ("native Qwen2 conformance: cases=3 rows=34 greedy_ids=24 compared_logits=5165824 "
+          "max_abs=0.000000000e0 max_fraction_of_tolerance=0.000000000e0 bitwise_equal=5165824")
+    q3 = ("qwen3-native: official Qwen3-0.6B Q8_0 host=msvc rows=36 floats=5469696 "
+          "bitwise_equal=5469696 greedy_ids=24 maximum_absolute=0.000000000e0 "
+          "maximum_budget_fraction=0.000000000e0")
+    checks = 0
+    for family, text in (("qwen2", q2), ("qwen3", q3)):
+        assert parse_metrics("", text, family, "msvc") == EXPECTED_METRICS[family]
+        checks += 1
+        for broken in (text + "\n" + text, text.replace("greedy_ids=24", "greedy_ids=0"),
+                       re.sub(r"bitwise_equal=\d+", "bitwise_equal=0", text),
+                       text.replace("0.000000000e0", "1.000000000e0")):
+            try:
+                parse_metrics("", broken, family, "msvc")
+            except ValueError:
+                checks += 1
+            else:
+                raise AssertionError("unqualified metric receipt was accepted")
+    try:
+        parse_metrics("", q3, "qwen3", "gnu")
+    except ValueError:
+        checks += 1
+    else:
+        raise AssertionError("wrong native reference profile accepted")
+    target = BASE / "selftest-target"
+    source = BASE / "selftest-source.rs"
+    item = {
+        "reason": "compiler-artifact",
+        "target": {"name": "qwen3", "kind": ["test"], "src_path": str(source)},
+        "profile": {"test": True, "opt_level": "3"},
+        "executable": str(target / "release/deps/qwen3-test"),
+    }
+    finished = {"reason": "build-finished", "success": True}
+    encoded = json.dumps(item) + "\n" + json.dumps(finished)
+    chosen, _ = common.choose_artifact(encoded, "qwen3", source, target)
+    assert chosen == (target / "release/deps/qwen3-test").resolve()
+    checks += 1
+    for broken in (encoded + "\n" + json.dumps(item),
+                   encoded.replace('"success": true', '"success": false'),
+                   encoded.replace('"opt_level": "3"', '"opt_level": "0"'),
+                   encoded.replace('"name": "qwen3"', '"name": "other"')):
+        try:
+            common.choose_artifact(broken, "qwen3", source, target)
+        except ValueError:
+            checks += 1
+        else:
+            raise AssertionError("wrong Cargo artifact accepted")
+    good = ("running 1 test\ntest exact_case ... ok\n"
+            "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out;\n")
+    assert common.require_one_test(good, "", "exact_case")["passed"] == 1
+    checks += 1
+    for broken in (good.replace("1 passed", "0 passed"), good + good,
+                   good.replace("exact_case ... ok", "other_case ... ok")):
+        try:
+            common.require_one_test(broken, "", "exact_case")
+        except ValueError:
+            checks += 1
+        else:
+            raise AssertionError("wrong executed test accepted")
+    print(json.dumps({"status": "passed", "checks": checks,
+                      "scope": "Qwen parser and exact Cargo/test binding harness only"}))
+    return checks
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--self-test", action="store_true")
+    for key in ("profile", "root", "target", "output", "matrix", "binding", "binding-sha256"):
+        parser.add_argument("--" + key)
+    args = parser.parse_args()
+    if sys.flags.optimize:
+        raise ValueError("Python optimization is not admitted for acceptance")
+    if args.self_test:
+        run_self_tests()
+        return 0
+    if any(getattr(args, key.replace("-", "_")) is None for key in
+           ("profile", "root", "target", "output", "matrix", "binding", "binding-sha256")):
+        parser.error("all replay binding arguments are required")
+    if args.profile not in ("msvc", "gnu") or (
+            (args.profile == "msvc") != (os.name == "nt")):
+        raise ValueError("native profile and operating system disagree")
+    if sys.byteorder != "little" or platform.machine().lower() not in ("amd64", "x86_64"):
+        raise ValueError("only measured little-endian x64 profiles are admitted")
+    if args.profile == "gnu":
+        if sys.platform != "linux" or not os.environ.get("RUST_LLAMA_ACCEPTANCE_GROUP") \
+                or os.getpgrp() != os.getpid():
+            raise ValueError("GNU replay requires the shared private-group supervisor")
+    for name in ("root", "target", "output", "matrix", "binding"):
+        if not pathlib.Path(getattr(args, name)).is_absolute():
+            raise ValueError("absolute path required: " + name)
+    root, target, out, matrix = (
+        pathlib.Path(getattr(args, key)).resolve()
+        for key in ("root", "target", "output", "matrix")
+    )
+    if out.is_relative_to(root) or out.is_relative_to(target) or out == matrix:
+        raise ValueError("replay outputs must be fresh external artifacts")
+    helper, common = load_dependencies()
+    binding, binding_sha = helper.read_pinned_json(args.binding, args.binding_sha256)
+    if binding.get("schema") != 1 or binding.get("kind") != "merged-qwen-highlevel-pretrained":
+        raise ValueError("unexpected replay binding")
+    selected = binding["profiles"][args.profile]
+    if any(str(actual) != str(pathlib.Path(selected[key]).resolve())
+           for key, actual in (("root", root), ("target", target), ("matrix", matrix), ("output", out))):
+        raise ValueError("native paths differ from controller binding")
+    pins = {common.native_path(path, args.profile): digest
+            for path, digest in binding["pins"].items()}
+    helper.verify_pins(pins)
+    source, manifest_sha = helper.read_pinned_json(
+        matrix / "execution-inputs.json", binding["input_manifest_sha256"])
+    matrix_report, matrix_sha = helper.read_pinned_json(
+        matrix / args.profile / "report.json", binding["profile_reports"][args.profile]["sha256"])
+    if any(matrix_report.get(key) != value for key, value in {
+        "status": "passed", "profile": args.profile, "revision": binding["revision"],
+        "input_manifest_sha256": manifest_sha, "execution_inputs": len(source),
+    }.items()):
+        raise ValueError("native matrix does not match replay source")
+    helper.verify_artifacts(args.profile, matrix_report)
+    out.mkdir(parents=True, exist_ok=False)
+    (out / "execution-inputs.json").write_bytes((matrix / "execution-inputs.json").read_bytes())
+    report = {
+        "schema": 1, "status": "running", "profile": args.profile,
+        "revision": binding["revision"], "binding_sha256": binding_sha,
+        "input_manifest_sha256": manifest_sha, "matrix_profile_report_sha256": matrix_sha,
+        "selected_input_count": len(source), "steps": [], "test_binaries": {}, "metrics": {},
+        "scope": "Existing high-level Rust Qwen2/Qwen3 pretrained regressions only.",
+        "native_c_pretrained_claimed": False, "c_decoded_budget_changed": False,
+        "driver": file_identity(__file__),
+    }
+    helper.write_json(out / "report.json", report)
+    started_all = time.monotonic()
+    try:
+        report["source_before"] = verify_source(root, source, common)
+        report["input_before"] = input_snapshot(selected["models"], common)
+        if min(shutil.disk_usage(path).free for path in (out, target)) < 2 * GIB:
+            raise ValueError("Qwen replay requires 2 GiB free artifact and native target disk headroom")
+        os.environ["CARGO_TARGET_DIR"] = str(target)
+        os.environ["CARGO_BUILD_JOBS"] = "1"
+        os.environ["RUST_TEST_THREADS"] = "1"
+        os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+        if args.profile == "msvc":
+            tool = pathlib.Path(r"C:\Users\adyba\.rustup\toolchains\1.99.1-x86_64-pc-windows-msvc\bin")
+            cargo, rustc = str(tool / "cargo.exe"), str(tool / "rustc.exe")
+        else:
+            tool = pathlib.Path("/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin")
+            cargo, rustc = str(tool / "cargo"), str(tool / "rustc")
+            os.environ["PATH"] = str(tool) + ":/usr/bin:/bin"
+            os.environ["CARGO_HOME"] = "/home/tdamre/rust-llama-hf-converter-cargo-home"
+        os.environ["RUSTC"] = rustc
+        report["toolchain_binaries"] = {path: file_identity(path) for path in (cargo, rustc)}
+        report["build_environment"] = {key: value for key, value in os.environ.items()
+            if key in ("CARGO_TARGET_DIR", "CARGO_HOME", "CARGO_BUILD_JOBS", "RUSTC",
+                       "RUST_TEST_THREADS", "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS",
+                       "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "CARGO_BUILD_TARGET")
+            or key.startswith("CARGO_PROFILE_")}
+
+        def run_stage(name, argv, timeout=1800, min_memory=2 * GIB):
+            before = common.memory()
+            if min(before.values()) < min_memory:
+                raise ValueError("insufficient fresh headroom for " + name + ": " + repr(before))
+            stage = out / "stages" / name
+            stage.mkdir(parents=True, exist_ok=False)
+            started = time.monotonic()
+            if args.profile == "msvc":
+                record = helper.run_owned(name, argv, root, stage, timeout)
+                so, se = stage / (name + ".stdout.log"), stage / (name + ".stderr.log")
+            else:
+                # Inherit the owned group. The shared outer supervisor retains its
+                # group leader and cleans descendants on failure or deadline.
+                so, se = stage / "stdout.log", stage / "stderr.log"
+                timed_out = False
+                with so.open("xb") as stdout, se.open("xb") as stderr:
+                    child = subprocess.Popen(argv, cwd=root, stdout=stdout, stderr=stderr,
+                                             stdin=subprocess.DEVNULL)
+                    try:
+                        child.wait(timeout=timeout)
+                    except subprocess.TimeoutExpired:
+                        timed_out = True
+                    record = {"name": name, "argv": argv, "exit_code": child.poll(),
+                              "timed_out": timed_out,
+                              "cleanup_ok": None if timed_out else True,
+                              "cleanup_owner": "shared GNU private-group supervisor"}
+                record["status"] = "passed" if not timed_out and child.returncode == 0 else "failed"
+                if timed_out:
+                    record["failure"] = "stage deadline; exit for outer owned-group cleanup"
+                helper.write_json(stage / "completion.json", record)
+            record.update(name=name, argv=argv, memory_before=before,
+                          seconds=round(time.monotonic() - started, 3))
+            if record.get("timed_out") and args.profile == "gnu":
+                record.update(stdout={"path": str(so), "hash_deferred_until_cleanup": True},
+                              stderr={"path": str(se), "hash_deferred_until_cleanup": True})
+            else:
+                record.update(memory_after=common.memory(),
+                              stdout={"path": str(so), **file_identity(so)},
+                              stderr={"path": str(se), **file_identity(se)})
+            report["steps"].append(record)
+            helper.write_json(out / "report.json", report)
+            print(json.dumps({key: record.get(key) for key in
+                              ("name", "exit_code", "timed_out", "cleanup_ok", "seconds")}), flush=True)
+            if (record.get("status") != "passed" or record.get("exit_code") != 0
+                    or record.get("timed_out") or record.get("cleanup_ok") is not True):
+                raise RuntimeError("owned Qwen stage failed: " + name)
+            return so.read_text(encoding="utf8", errors="replace"), \
+                se.read_text(encoding="utf8", errors="replace"), record
+
+        cargo_version, _, _ = run_stage("cargo-version", [cargo, "--version"], 60)
+        rustc_version, _, _ = run_stage("rustc-version", [rustc, "-vV"], 60)
+        if "1.99.1" not in cargo_version or "1.99.1" not in rustc_version:
+            raise ValueError("unexpected Rust toolchain")
+        report["cargo_version"], report["rustc_version"] = cargo_version.strip(), rustc_version.strip()
+        artifacts = {}
+        for family, (test_target, source_path, test_name, _) in TESTS.items():
+            stdout, _, build = run_stage("build-" + test_target, [
+                cargo, "test", "--offline", "--locked", "--release", "-p", "llama-inference",
+                "--test", test_target, "--no-run", "--message-format=json"], 1800)
+            executable, artifact = common.choose_artifact(stdout, test_target, root / source_path, target)
+            artifacts[family] = executable
+            report["test_binaries"][test_target] = {
+                "path": str(executable), **file_identity(executable), "cargo_artifact": artifact,
+                "source_path": source_path, "source_sha256": source[source_path],
+                "build_stage": build["name"],
+            }
+            listed, _, _ = run_stage("list-" + test_target, [str(executable), "--list", "--ignored"], 60)
+            if (test_name + ": test") not in listed.splitlines():
+                raise ValueError("exact required ignored test missing: " + test_name)
+        report["test_environment"] = {TESTS[family][3]: selected["models"][family] for family in TESTS}
+        os.environ.update(report["test_environment"])
+        for family, (test_target, _, test_name, _) in TESTS.items():
+            executable = artifacts[family]
+            expected = report["test_binaries"][test_target]
+            common.verify_expected(executable, expected)
+            before_model = common.verify_expected(selected["models"][family], MODELS[family])
+            stdout, stderr, record = run_stage(family, [
+                str(executable), test_name, "--exact", "--ignored", "--nocapture",
+                "--test-threads=1"], 1800, 6 * GIB)
+            record["test_counts"] = common.require_one_test(stdout, stderr, test_name)
+            record["test_binary"] = common.verify_expected(executable, expected)
+            record["input_before"] = before_model
+            record["input_after"] = common.verify_expected(selected["models"][family], MODELS[family])
+            if record["input_after"] != before_model:
+                raise ValueError("cached pretrained input changed during test")
+            report["metrics"][family] = parse_metrics(stdout, stderr, family, args.profile)
+            helper.write_json(out / "report.json", report)
+        report["input_after"] = input_snapshot(selected["models"], common)
+        if report["input_after"] != report["input_before"]:
+            raise ValueError("cached Qwen input identities changed")
+        for entry in report["test_binaries"].values():
+            common.verify_expected(entry["path"], entry)
+        for path, identity in report["toolchain_binaries"].items():
+            common.verify_expected(path, identity)
+        helper.verify_artifacts(args.profile, matrix_report)
+        helper.verify_pins(pins)
+        if helper.sha(args.binding) != binding_sha:
+            raise ValueError("Qwen binding changed")
+        report["source_after"] = verify_source(root, source, common)
+        if file_identity(__file__) != report["driver"]:
+            raise ValueError("Qwen platform driver changed")
+        report.update(
+            status="passed", source_unchanged=True, input_files_unchanged=True,
+            test_binaries_unchanged=True, matrix_artifacts_unchanged=True,
+            passed_tests=2, compared_f32=10635520, bitwise_equal_f32=10635520,
+            greedy_ids=48, elapsed_seconds=round(time.monotonic() - started_all, 3),
+        )
+        helper.write_json(out / "report.json", report)
+        print(json.dumps({key: report[key] for key in
+                          ("status", "profile", "revision", "passed_tests", "compared_f32",
+                           "bitwise_equal_f32", "greedy_ids", "elapsed_seconds")}), flush=True)
+        return 0
+    except BaseException as error:
+        report.update(status="failed", error=repr(error), traceback=traceback.format_exc(),
+                      elapsed_seconds=round(time.monotonic() - started_all, 3))
+        helper.write_json(out / "report.json", report)
+        print(report["traceback"], file=sys.stderr, flush=True)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

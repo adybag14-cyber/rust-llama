@@ -23,7 +23,8 @@ pub struct AuditReport {
 
 // Exact immutable evidence archives. Every regular member was independently
 // checked against its preserved manifest; these contain only captured data and
-// logs. The review receipts live in evidence/2026-11-15/continuation-integration.
+// logs. Review receipts live under evidence/2026-11-15 in the
+// continuation-integration and merged-native-acceptance directories.
 // Unknown compressed paths remain unclassified.
 const REVIEWED_EVIDENCE_ARCHIVES: &[(&str, &str)] = &[
     (
@@ -181,6 +182,38 @@ const REVIEWED_EVIDENCE_ARCHIVES: &[(&str, &str)] = &[
     (
         "evidence/2026-11-15/qwen-native-context/vectors-rust-msvc-release-v1.tar.gz",
         "94783695575600a7be3344edf8340760d708189f255149253e691f1cb6ac1677",
+    ),
+    (
+        "evidence/2026-11-15/merged-native-acceptance/matrix.tar.gz",
+        "4af77e834e80b15263a84b5217b1a0f3d46b5095127bf1a78b7e6cf9b3ff5b6c",
+    ),
+    (
+        "evidence/2026-11-15/merged-native-acceptance/native.tar.gz",
+        "4461b7e168500453e9808672c96b2187687f312944cd7bc45007d09d8d06765c",
+    ),
+    (
+        "evidence/2026-11-15/merged-native-acceptance/qwen-native.tar.gz",
+        "2b3f0c6e28c8841650153e9fb88a1cdbfa8e514e8ed49dc15f0e4d72c1010759",
+    ),
+    (
+        "evidence/2026-11-15/merged-native-acceptance/pretrained.tar.gz",
+        "6d8c670298867d690fc67918db7d2ddc13a20f19facc700f128a675478e7bf40",
+    ),
+    (
+        "evidence/2026-11-15/merged-native-acceptance/qwen-pretrained.tar.gz",
+        "047d91ebc4756c6beedac25591a2ba0d98bf2cd796d40e82a475a0ed03fc26d3",
+    ),
+    (
+        "evidence/2026-11-15/merged-native-acceptance/pretrained-failed-v1.tar.gz",
+        "e0bef00e85a029d7c409cbb5dad6009f3760d9a25a821a44d9387f7ef40ac4d3",
+    ),
+    (
+        "evidence/2026-11-15/c-gguf-buffer/original-captures.tar.gz",
+        "6de9247be92793b1681ddb0528452eb4b110320d57a0cef0c5e17873115c1457",
+    ),
+    (
+        "evidence/2026-11-15/c-gguf-buffer/candidate-captures.tar.gz",
+        "463e764775dd2e42f7f3da1b4f14431fb49db686a666df5fc70b2eb39c04f7bd",
     ),
 ];
 

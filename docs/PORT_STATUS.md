@@ -10,17 +10,19 @@ The product's maintained implementation is Rust. Frozen C/C++ reference builds, 
 
 The merged workspace has local path dependencies plus five exactly reviewed Rust registry packages for converter YAML parsing. Locked dependency acquisition precedes offline gates; the audit verifies the actual archives, extracted source, versions, features and licenses. Optional OS/driver/vendor interfaces remain named external boundaries. They do not import the original llama.cpp implementation. See `release/dependency-inventory.tsv`.
 
-## Current continuation - MPT, NUMA, GGUF metadata and standalone tokenization
+## Current continuation - MPT, NUMA, GGUF buffers, Qwen saving and tokenization
 
 The integration preserves the completed newer Devbox work through abf824e4,
 the standalone tokenizer, the native NUMA delta, the later GGUF metadata
-commit 56eaf888 and Qwen native-context commit 2a66c2fb. The current executable inventory includes sixteen high-level
-CPU model families and 252 of 255 frozen llama exports. Four diagnostic
-extensions, nine GGML CPU helpers and 45 GGUF metadata helpers are counted
-separately, giving 310 names in the combined export inventory. The remaining
-frozen llama exports are `llama_model_init_from_user`, `llama_opt_init` and
-`llama_opt_epoch`. Sixteen additional GGUF reader, tensor and file-writer
-functions are absent, and broader GGML/backend and semantic scope remains.
+commit 56eaf888, Qwen native-context commit 2a66c2fb, the GGUF buffer component
+b37abfae and Qwen saver component cf973cb3. The current executable inventory
+includes sixteen high-level CPU model families and 252 of 255 frozen llama
+exports. Four diagnostic extensions, nine GGML CPU helpers and 53 GGUF helpers
+are counted separately, giving 318 names in the combined export inventory.
+The remaining frozen llama exports are `llama_model_init_from_user`,
+`llama_opt_init` and `llama_opt_epoch`. Eight additional GGUF file/callback,
+tensor-mutation and file-writer functions are absent; broader GGML/backend
+and semantic scope remains.
 All twenty mandatory full-port gates remain open.
 
 * **Qwen native C contexts:** dense Qwen2 and Qwen3 now share their exact
@@ -33,9 +35,18 @@ All twenty mandatory full-port gates remain open.
   precision combinations and first-callback cancellation. The C API keeps its
   2 GiB decoded-weight cap; cached public Qwen models exceed it. Their existing
   high-level pretrained acceptance uses an explicit 3 GiB budget and is a
-  separate contract. Nonflash multiple workers, pooled/reranker execution and
-  Qwen model saving remain unsupported. No new exports are added. See
+  separate contract. Nonflash multiple workers and pooled/reranker execution
+  remain unsupported. No new exports are added. See
   docs/qwen-native-context.md and evidence/2026-11-15/qwen-native-context.
+* **Qwen model saving:** owned Qwen2/Qwen3 models now produce canonical GGUF
+  files, including fused/separate projections, admitted biases, Q/K norms and
+  tied output. Four actual native Rust libraries complete 272 first-save,
+  reload and second-save cases with 196,880,128 exact original output bytes.
+  Typed pooling metadata preserves the frozen omitted/UINT32_MAX sentinel;
+  active pooling modes remain rejected. Source ownership, atomic destination
+  failures and live/reloaded logits are checked separately. The C decoded
+  weight cap remains 2 GiB; no pretrained C acceptance is claimed. See
+  crates/ffi/MODEL_SAVE.md and evidence/2026-11-15/qwen-model-save.
 * **MPT runtime:** native causal strict CPU execution supports fused QKV,
   optional learned positions, ALiBi including non-power-of-two heads, QKV
   clamp, Q/K affine normalization, optional biases, grouped KV, activation
@@ -91,12 +102,21 @@ All twenty mandatory full-port gates remain open.
   The historical component inventory contains 307 exports; integration with
   the preserved NUMA functions expects 310. See crates/ffi/GGUF_CONTEXT.md
   and evidence/2026-11-15/c-gguf-metadata.
+* **GGUF C buffer loading:** eight added exports provide bounded original-format
+  buffer parsing and seven tensor descriptor queries. Four actual native
+  libraries reproduce the 384-request buffer corpus and the historical
+  110-request metadata corpus; the focused component runs include 104 unit
+  test invocations. `params.ctx` must be null, including with `no_alloc`;
+  GGML allocation, tensor payload ownership and file/callback I/O remain open.
+  See crates/ffi/GGUF_BUFFER.md and evidence/2026-11-15/c-gguf-buffer.
 * **Integration integrity:** reviewed legacy compressed and raw evidence is
   admitted only at exact paths with hard-coded complete-byte hashes.
   The earlier 25 archives and 823 regular members are independently checked,
   as are the earlier 104 raw captures. Qwen adds 14 reviewed archives with
-  24,382 regular data/log members totaling 131,506,180 decoded bytes. All
-  39 archive paths have exact complete-byte pins. The added GGUF evidence contributes
+  24,382 regular data/log members totaling 131,506,180 decoded bytes. Those
+  39 archive paths have exact complete-byte pins. Six merged acceptance
+  archives and two GGUF buffer archives add eight independently reviewed pins,
+  for 47 total. The added GGUF evidence contributes
   94 independently reviewed exact raw streams totaling 57,027 bytes; all
   198 raw captures have exact package-audit pins. The central fixture parser
   accepts Gemma's exact
@@ -107,9 +127,25 @@ All twenty mandatory full-port gates remain open.
   merged workspace and native receipts have their own input bindings in
   evidence/2026-11-15/continuation-integration.
 
+The preserved `74cc3335` merged acceptance completes five source-bound stages:
+full ordinary release matrices (879 MSVC and 886 GNU tests), scoped debug
+matrices, native classic/GGUF callers, native Qwen contexts and high-level
+MPT/BERT/Qwen pretrained comparisons. The six archived stages include the
+separately labelled failed first pretrained wrapper attempt; its model conversion
+passed, while its output parser failed. All 25,337 regular archive members and
+215,691,267 decoded bytes were independently verified before import. Fifteen
+large generated models remain external. See
+[evidence/2026-11-15/merged-native-acceptance](../evidence/2026-11-15/merged-native-acceptance/README.md).
+
+Hosted GNU CI on Ubuntu 26.04 at `74cc3335` subsequently failed three exact-bit
+Gemma tests that passed on the measured Ubuntu 22.04 GNU profile. All ten
+separate conversion/inference jobs passed in each run. Math-provider diagnosis
+is in progress; fixture expectations and numerical budgets are unchanged.
+
 Component proofs above bind their own source and binary identities. They do
-not transfer earlier acceptance to later changed code. Final integration
-validation binds the actual combined inputs and executed artifacts.
+not transfer earlier acceptance to later changed code. The newly merged GGUF
+buffer and Qwen saver components still require combined-source qualification.
+Final integration validation binds the actual inputs and executed artifacts.
 
 ## 14 November evening continuation - Gemma, BERT, native scheduling and hashing
 

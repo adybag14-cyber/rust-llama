@@ -1,0 +1,89 @@
+import pathlib,subprocess,os,json,time,hashlib,argparse,re,sys,signal
+p=argparse.ArgumentParser()
+for name in ['profile','root','target','output','manifest','revision']:p.add_argument('--'+name,required=True)
+a=p.parse_args();root=pathlib.Path(a.root);target=pathlib.Path(a.target);out=pathlib.Path(a.output);out.mkdir(parents=True,exist_ok=False)
+manifest_raw=pathlib.Path(a.manifest).read_bytes();source=json.loads(manifest_raw);manifest_digest=hashlib.sha256(manifest_raw).hexdigest();(out/'execution-inputs.json').write_bytes(manifest_raw)
+driver_digest=hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest()
+assert a.profile in ['msvc','gnu']
+supervised_group=a.profile=='gnu' and bool(os.environ.get('RUST_LLAMA_ACCEPTANCE_GROUP'))
+if supervised_group:assert os.getpgrp()==os.getpid(),'guest supervisor must own the platform process group'
+env=os.environ.copy();env['RUST_TEST_THREADS']='1';env['CARGO_TARGET_DIR']=str(target)
+if a.profile=='msvc':
+ tool=pathlib.Path(r'C:\Users\adyba\.rustup\toolchains\1.99.1-x86_64-pc-windows-msvc\bin');cargo=str(tool/'cargo.exe');env['RUSTC']=str(tool/'rustc.exe')
+ import ctypes,psutil,importlib.util
+ cleanup_spec=importlib.util.spec_from_file_location('acceptance_cleanup',pathlib.Path(__file__).with_name('launch-final-matrix-v1.py'))
+ cleanup_controller=importlib.util.module_from_spec(cleanup_spec);cleanup_spec.loader.exec_module(cleanup_controller)
+ class M(ctypes.Structure):
+  _fields_=[('length',ctypes.c_uint32),('load',ctypes.c_uint32),('total_physical',ctypes.c_uint64),('available_physical',ctypes.c_uint64),('total_commit',ctypes.c_uint64),('available_commit',ctypes.c_uint64),('total_virtual',ctypes.c_uint64),('available_virtual',ctypes.c_uint64),('extended',ctypes.c_uint64)]
+ def memory():
+  m=M();m.length=ctypes.sizeof(m);assert ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m));return {'available_physical':m.available_physical,'available_commit':m.available_commit}
+else:
+ tool=pathlib.Path('/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin');cargo=str(tool/'cargo');env.update({'PATH':str(tool)+':/usr/bin:/bin','RUSTC':str(tool/'rustc'),'CARGO_HOME':'/home/tdamre/rust-llama-hf-converter-cargo-home'})
+ def memory():
+  entries={line.split(':')[0]:int(line.split()[1])*1024 for line in pathlib.Path('/proc/meminfo').read_text().splitlines()}
+  return {'available_guest':entries['MemAvailable']}
+def verify():
+ assert hashlib.sha256(pathlib.Path(a.manifest).read_bytes()).hexdigest()==manifest_digest,'input manifest bytes changed'
+ assert hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest()==driver_digest,'platform driver bytes changed'
+ for name,sha in source.items():assert hashlib.sha256((root/name).read_bytes()).hexdigest()==sha,('execution input changed',name)
+verify()
+steps=[]
+def run(name,args,expected=0,limit=3600):
+ before=memory();headroom=min(before.values());assert headroom>=1536*1024**2,(name,before)
+ jobs=2 if headroom>=4*1024**3 else 1;env['CARGO_BUILD_JOBS']=str(jobs)
+ start=time.monotonic();timed_out=False;cleanup_deferred=False;cleanup_ok=True;cleanup=None;owner=None;owner_capture_error=None;cleanup_wait_error=None
+ with (out/(name+'.stdout.log')).open('wb') as stdout,(out/(name+'.stderr.log')).open('wb') as stderr:
+  child=subprocess.Popen(args,cwd=root,env=env,stdout=stdout,stderr=stderr,start_new_session=a.profile=='gnu' and not supervised_group)
+  if a.profile=='msvc':
+   try:owner=psutil.Process(child.pid);owner.create_time()
+   except psutil.Error as error:owner=None;owner_capture_error=repr(error)
+  try:child.wait(timeout=limit)
+  except subprocess.TimeoutExpired:
+   timed_out=True
+   if a.profile=='gnu':
+    if supervised_group:cleanup_deferred=True;cleanup_ok=None
+    else:os.killpg(child.pid,signal.SIGKILL)
+   else:
+    try:cleanup=cleanup_controller._windows_cleanup(owner);cleanup_ok=cleanup['ok']
+    except BaseException as error:cleanup={'ok':False,'error':repr(error)};cleanup_ok=False
+   if not cleanup_deferred:
+    try:child.wait(timeout=10)
+    except subprocess.TimeoutExpired as error:cleanup_ok=False;cleanup_wait_error=repr(error)
+ record={'name':name,'argv':args,'exit_code':child.returncode,'expected_exit':expected,'timed_out':timed_out,'cleanup_deferred_to_guest_supervisor':cleanup_deferred,'cleanup_ok':cleanup_ok,'cleanup':cleanup,'owner_capture_error':owner_capture_error,'cleanup_wait_error':cleanup_wait_error,'seconds':round(time.monotonic()-start,3),'cargo_build_jobs':jobs,'rust_test_threads':1,'memory_before':before,'memory_after':memory()}
+ steps.append(record);(out/'steps.json').write_text(json.dumps(steps,indent=2)+'\n',encoding='utf8',newline='\n');print(json.dumps({k:record[k] for k in ['name','exit_code','seconds','cargo_build_jobs']}),flush=True)
+ if timed_out or cleanup_ok is False or child.returncode!=expected:
+  print((out/(name+'.stdout.log')).read_bytes()[-4000:].decode('utf8',errors='replace'));print((out/(name+'.stderr.log')).read_bytes()[-6000:].decode('utf8',errors='replace'));raise SystemExit(child.returncode or 1)
+run('format',[cargo,'fmt','--all','--','--check'],limit=180)
+run('debug-workspace-except-legacy-heavy',[cargo,'test','--workspace','--all-targets','--exclude','llama-quant','--exclude','llama-tensor','--exclude','llama-convert','--offline','--locked'])
+run('debug-quant-tensor-units',[cargo,'test','--offline','--locked','-p','llama-quant','-p','llama-tensor','--lib'])
+run('debug-converter-units-gemma-bert-mpt',[cargo,'test','--offline','--locked','-p','llama-convert','--lib','--test','gemma_conversion','--test','bert_conversion','--test','mpt_conversion'])
+run('release-workspace',[cargo,'test','--workspace','--all-targets','--release','--offline','--locked'])
+run('clippy',[cargo,'clippy','--workspace','--all-targets','--offline','--locked','--','-D','warnings'])
+run('debug-workspace-build',[cargo,'build','--workspace','--offline','--locked'])
+run('release-workspace-build',[cargo,'build','--workspace','--release','--offline','--locked'])
+xtask=str(target/'release'/('xtask.exe' if a.profile=='msvc' else 'xtask'))
+run('source-dependency-audit',[xtask,'audit'],limit=1800)
+run('fixture-integrity',[xtask,'fixtures'],limit=1800)
+run('release-gate-negative',[xtask,'release-check'],expected=1,limit=180)
+assert '20 mandatory gates remain open' in (out/'release-gate-negative.stderr.log').read_text(encoding='utf8',errors='replace')
+if a.profile=='msvc':
+ run('tokenize-ansi-debug',[cargo,'test','--offline','--locked','-p','rust-llama-cli','--test','tokenize_native','frozen_windows_narrow_prompt_arguments','--','--ignored','--exact','--nocapture'])
+ run('tokenize-console-debug',[cargo,'test','--offline','--locked','-p','rust-llama-cli','--test','tokenize_console','--','--ignored','--nocapture'])
+ run('tokenize-ansi-release',[cargo,'test','--release','--offline','--locked','-p','rust-llama-cli','--test','tokenize_native','frozen_windows_narrow_prompt_arguments','--','--ignored','--exact','--nocapture'])
+ run('tokenize-console-release',[cargo,'test','--release','--offline','--locked','-p','rust-llama-cli','--test','tokenize_console','--','--ignored','--nocapture'])
+ run('windows-ansi-release',[cargo,'test','--release','--offline','--locked','-p','rust-llama-cli','--test','gguf_hash_native','frozen_windows_ansi_arguments_and_labels','--','--ignored','--exact','--nocapture'])
+ run('windows-console-release',[cargo,'test','--release','--offline','--locked','-p','rust-llama-cli','--test','gguf_hash_console','frozen_windows_native_console_and_pipe_output','--','--ignored','--exact','--nocapture'])
+verify()
+counts={}
+for stage in steps:
+ content=(out/(stage['name']+'.stdout.log')).read_text(encoding='utf8',errors='replace')
+ matches=re.findall(r'test result: ok\. (\d+) passed; (\d+) failed; (\d+) ignored; (\d+) measured; (\d+) filtered out;',content)
+ if matches:counts[stage['name']]={'suites':len(matches),'passed':sum(int(v[0]) for v in matches),'failed':sum(int(v[1]) for v in matches),'ignored':sum(int(v[2]) for v in matches),'filtered':sum(int(v[4]) for v in matches)}
+report={'status':'passed','revision':a.revision,'profile':a.profile,'execution_inputs':len(source),'input_manifest_sha256':manifest_digest,'driver_sha256':driver_digest,'scope':'Every ordinary release workspace test, strict workspace Clippy and full debug/release workspace builds. Debug excludes unchanged expensive quant/tensor integration corpora and legacy converter integrations; the quant/tensor units and current Gemma/BERT/MPT converter integrations run. Merged source/fixture audits and explicit Windows native tokenizer/hash prerequisites are included. Native C clients and external pretrained acceptance have separate merged-source receipts.','steps':steps,'test_counts':counts,'binaries':{}}
+names=['llama_ffi.dll','llama-server.exe','rust-llama.exe','llama-gguf-hash.exe','llama-tokenize.exe','xtask.exe'] if a.profile=='msvc' else ['libllama_ffi.so','llama-server','rust-llama','llama-gguf-hash','llama-tokenize','xtask']
+for profile in ['debug','release']:
+ for name in names:
+  path=target/profile/name;assert path.is_file(),path
+  report['binaries'][str(path)]={'bytes':path.stat().st_size,'sha256':hashlib.sha256(path.read_bytes()).hexdigest()}
+(out/'report.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf8',newline='\n');print(json.dumps({'status':'passed','profile':a.profile,'revision':a.revision,'test_counts':counts}),flush=True)
+

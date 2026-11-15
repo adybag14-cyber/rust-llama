@@ -1,0 +1,394 @@
+"""Package completed, source-bound acceptance data; large pretrained models stay external."""
+from pathlib import Path, PurePosixPath
+import argparse
+import gzip
+import hashlib
+import importlib.util
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import tarfile
+
+BASE = Path(__file__).resolve().parent
+ROOT = Path(r"C:\Users\adyba\rust-llama-worktrees\integration-night-20261114")
+REVISION = "74cc3335747f5780daa9b4fa9134422e2131a572"
+MANIFEST_SHA = "a5fa16c7a276407da97c87c2eebacd369a8819811150cab6e09c1bcdadb56aec"
+TAGS = {
+    "matrix": "merged-final-v2",
+    "native": "merged-native-v1",
+    "qwen-native": "merged-qwen-native-v1",
+    "pretrained": "merged-pretrained-v2",
+    "qwen-pretrained": "merged-qwen-pretrained-v2",
+    "pretrained-failed-v1": "merged-pretrained-v1",
+}
+DRIVERS = (
+    "launch-final-matrix-v1.py", "final-platform-matrix-v1.py",
+    "replay-native-v1.py", "replay-pool-libraries-v1.py",
+    "replay-metadata-libraries-v1.py", "replay-qwen-merged-v1.py",
+    "replay-pretrained-v2.py", "pretrained-platform-v2.py",
+    "replay-qwen-pretrained-v2.py", "qwen-pretrained-platform-v2.py",
+)
+FAILED_LABEL = "pretrained-failed-v1"
+FAILED_DRIVERS = ("replay-pretrained-v1.py", "pretrained-platform-v1.py")
+PARSER_DRIVER = "check-pretrained-v2-parser.py"
+PARSER_REPORT = "pretrained-v2-parser-check-v1/report.json"
+PARSER_REPORT_ID = {"bytes": 3234, "sha256": "e39d4c48fc88e3e6e38b818b11e2a59795ce810af61b558979b7b065c6d8505f"}
+FAILED_REPORT_ID = {"bytes": 10772, "sha256": "2157691219440c175d0c39bb22b7bbd2bbc610a132e824ffe1ca7f2e40169185"}
+FAILED_NATIVE_ID = {"bytes": 28980, "sha256": "ee1e1e119e712a6a60290973d12b7a2e68965735fb4228df09d5332acf315d26"}
+FAILED_STDOUT = "msvc/stages/mpt-convert/mpt-convert.stdout.log"
+FAILED_STDOUT_ID = {"bytes": 633, "sha256": "45d212ab65b474f008ba28b98de9c1a89e22b8091c9b2cb80dd9cb4c29127825"}
+FAILED_MODEL_PREFIX = "msvc/models/mpt/titulm-mpt-1b-v1.0/"
+FAILED_MODELS = {
+    "f16": {"bytes": 2641861344, "sha256": "236c819d8b3d7eab4a188ba0c5c7ce4ad5a527a541a4042d1bac9c8dfeabe205"},
+    "q8_0": {"bytes": 1413399264, "sha256": "91f448e00baace84efafd4cd9fe1b5264c08b4493346510d8ac04e9577325ac9"},
+    "auto": {"bytes": 2641861344, "sha256": "43aedcaadf8da66a3653e33283f54bb3f141734fd1a24e759a1518111350320c"},
+}
+FORBIDDEN = {".exe", ".dll", ".so", ".a", ".lib", ".obj", ".o",
+             ".py", ".rs", ".c", ".cpp", ".h", ".sh", ".ps1", ".bat", ".cmd"}
+sys.dont_write_bytecode = True
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+def identity(path):
+    digest = hashlib.sha256()
+    size = 0
+    with path.open("rb") as stream:
+        while block := stream.read(1024 * 1024):
+            size += len(block)
+            digest.update(block)
+    return {"bytes": size, "sha256": digest.hexdigest()}
+
+def json_bytes(value):
+    return (json.dumps(value, indent=2, ensure_ascii=True) + "\n").encode("utf8")
+
+def read_json(path):
+    data = path.read_bytes()
+    return json.loads(data), {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+
+def regular_files(root):
+    result = []
+    require(root.is_dir() and not root.is_symlink() and not root.is_junction(), "missing or linked artifact root")
+    for directory, dirs, names in os.walk(root, followlinks=False):
+        for name in dirs + names:
+            path = Path(directory) / name
+            require(not path.is_symlink() and not path.is_junction(), "linked artifact is not admitted: " + str(path))
+        for name in names:
+            path = Path(directory) / name
+            require(path.is_file(), "nonregular artifact: " + str(path))
+            result.append(path)
+    return sorted(result, key=lambda item: item.relative_to(root).as_posix())
+
+def safe_name(name):
+    part = PurePosixPath(name)
+    require(not part.is_absolute() and bool(part.parts) and ".." not in part.parts
+            and "\\" not in name and ":" not in name, "unsafe archive member: " + name)
+    return name
+
+def add_bytes(archive, name, data):
+    info = tarfile.TarInfo(safe_name(name))
+    info.size = len(data)
+    info.mode = 0o644
+    info.mtime = 0
+    archive.addfile(info, io.BytesIO(data))
+
+def pack(output, label, root, report, report_id, excluded, failure_evidence=None):
+    expected_status = "failed" if label == FAILED_LABEL else "passed"
+    require(report["status"] == expected_status, "source stage status changed before packing")
+    require((failure_evidence is not None) == (label == FAILED_LABEL), "failure must be separately characterized")
+    entries = []
+    excluded_entries = []
+    original_paths = regular_files(root)
+    original_inventory = {path.relative_to(root).as_posix() for path in original_paths}
+    for path in original_paths:
+        name = safe_name(path.relative_to(root).as_posix())
+        current = identity(path)
+        if name in excluded:
+            require(current == excluded[name], "retained model identity changed: " + name)
+            excluded_entries.append({"path": name, **current})
+        else:
+            require(path.suffix.lower() not in FORBIDDEN, "executable/source artifact needs explicit inert provenance: " + name)
+            entries.append({"path": name, **current})
+    require({item["path"] for item in excluded_entries} == set(excluded), "retained model inventory differs")
+    require(sum(item["bytes"] for item in entries) <= 1024 ** 3, "acceptance data exceeds 1 GiB archive bound")
+    manifest = {
+        "schema": 1, "kind": "failed-acceptance-data" if failure_evidence else "completed-acceptance-data", "label": label,
+        "source_status": expected_status, "successful_acceptance_claimed": expected_status == "passed",
+        "revision": REVISION, "source_manifest_sha256": MANIFEST_SHA,
+        "source_directory": str(root), "source_report": report_id,
+        "members": entries, "excluded_large_models": excluded_entries,
+        "excluded_model_note": ("The failed native report has empty converted_outputs. These retained model files are bound to the exact successful conversion-test stdout and independently hashed before/after collection; the wrapper remains failed."
+                                if failure_evidence else "Complete output identities remain in the native pretrained reports; model bytes remain at the recorded external paths."),
+        "failed_attempt_evidence": failure_evidence,
+    }
+    target = output / (label + ".tar.gz")
+    with target.open("xb") as raw:
+        with gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0, compresslevel=6) as zipped:
+            with tarfile.open(fileobj=zipped, mode="w", format=tarfile.USTAR_FORMAT) as archive:
+                add_bytes(archive, "manifest.json", json_bytes(manifest))
+                for entry in entries:
+                    path = root / entry["path"]
+                    require(identity(path) == {key: entry[key] for key in ("bytes", "sha256")},
+                            "artifact changed before packing: " + entry["path"])
+                    data = path.read_bytes()
+                    require(len(data) == entry["bytes"] and hashlib.sha256(data).hexdigest() == entry["sha256"],
+                            "artifact changed during packing: " + entry["path"])
+                    add_bytes(archive, "data/" + entry["path"], data)
+    # Re-open the complete compressed stream, then independently consume every tar member.
+    expected = {"manifest.json": {"bytes": len(json_bytes(manifest)), "sha256": hashlib.sha256(json_bytes(manifest)).hexdigest()}}
+    expected.update({"data/" + item["path"]: {key: item[key] for key in ("bytes", "sha256")} for item in entries})
+    seen = set()
+    with gzip.open(target, "rb") as zipped:
+        with tarfile.open(fileobj=zipped, mode="r|") as archive:
+            for member in archive:
+                require(member.isfile() and not member.issparse() and member.name in expected
+                        and member.name.casefold() not in seen, "unexpected/duplicate tar member")
+                seen.add(member.name.casefold())
+                stream = archive.extractfile(member)
+                digest = hashlib.sha256()
+                size = 0
+                while block := stream.read(1024 * 1024):
+                    size += len(block)
+                    digest.update(block)
+                require({"bytes": size, "sha256": digest.hexdigest()} == expected[member.name],
+                        "archived member differs from source")
+            while block := archive.fileobj.read(1024 * 1024):
+                require(not any(block), "unexpected nonzero buffered tar trailer")
+        while block := zipped.read(1024 * 1024):
+            require(not any(block), "unexpected nonzero tar trailer")
+    require(seen == {name.casefold() for name in expected}, "archive lost a member")
+    require({path.relative_to(root).as_posix() for path in regular_files(root)} == original_inventory,
+            "artifact file inventory changed after packing")
+    for entry in entries + excluded_entries:
+        require(identity(root / entry["path"]) == {key: entry[key] for key in ("bytes", "sha256")},
+                "artifact changed after packing")
+    require(identity(root / "report.json") == report_id, "completion report changed")
+    (output / (label + "-report.json")).write_bytes(json_bytes(report))
+    (output / (label + "-manifest.json")).write_bytes(json_bytes(manifest))
+    return {"path": target.name, **identity(target), "members": len(expected),
+            "source_status": expected_status, "successful_acceptance_claimed": expected_status == "passed",
+            "payload_bytes": sum(item["bytes"] for item in expected.values()),
+            "excluded_model_files": len(excluded_entries),
+            "excluded_model_bytes": sum(item["bytes"] for item in excluded_entries),
+            "all_member_bytes_rechecked": True, "gzip_crc_and_end_checked": True}
+
+def failed_output_records(raw):
+    text = raw.decode("utf8")
+    rows = re.findall(r"windows titulm-mpt-1b-v1\.0 (f16|q8_0|auto): ([0-9]+) exact bytes, SHA-256 ([0-9a-f]{64})", text)
+    require(len(rows) == 3 and len({mode for mode, _, _ in rows}) == 3,
+            "retained failed conversion stdout lacks exactly three model identities")
+    parsed = {mode: {"bytes": int(size), "sha256": digest} for mode, size, digest in rows}
+    require(parsed == FAILED_MODELS and sum(value["bytes"] for value in parsed.values()) == 6697121952,
+            "retained failed conversion output identities differ")
+    require("test pretrained_mpt_native_files ... " in text
+            and text.count("test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;") == 1,
+            "retained conversion test did not report exactly one successful test")
+    return {FAILED_MODEL_PREFIX + mode + ".gguf": value for mode, value in parsed.items()}
+
+def failed_attempt(report, report_id, matrix_report, matrix_sha, source):
+    root = BASE / TAGS[FAILED_LABEL]
+    require(report_id == FAILED_REPORT_ID and report["status"] == "failed", "preserved failed controller report changed")
+    require(report["revision"] == REVISION and report["input_manifest_sha256"] == MANIFEST_SHA
+            and report["matrix_report_sha256"] == matrix_sha and report["matrix_tag"] == TAGS["matrix"],
+            "failed controller source/matrix binding differs")
+    require(report["profiles"] == {} and report["checkout_before"] == {
+                "head": REVISION, "clean": True, "selected_files": len(source), "all_selected_bytes_match": True},
+            "failed attempt has unexpected accepted-profile/source claims")
+    binding, binding_id = read_json(root / "binding.json")
+    require(binding_id["sha256"] == report["binding_sha256"] and binding["revision"] == REVISION
+            and binding["input_manifest_sha256"] == MANIFEST_SHA and binding["matrix_report_sha256"] == matrix_sha
+            and binding["matrix_tag"] == TAGS["matrix"] and binding["replay_tag"] == TAGS[FAILED_LABEL]
+            and binding["profile_reports"] == matrix_report["profile_reports"],
+            "failed pretrained binding differs from the frozen matrix")
+    native_report, native_id = read_json(root / "msvc/report.json")
+    require(native_id == FAILED_NATIVE_ID and native_report["status"] == "failed"
+            and native_report["profile"] == "msvc" and native_report["revision"] == REVISION
+            and native_report["input_manifest_sha256"] == MANIFEST_SHA
+            and native_report["binding_sha256"] == binding_id["sha256"]
+            and native_report["matrix_profile_report_sha256"] == matrix_report["profile_reports"]["msvc"]["sha256"],
+            "failed native report/source binding differs")
+    require(native_report["converted_outputs"] == {} and native_report["metrics"] == {},
+            "the failed wrapper must not be promoted to completed native acceptance")
+    require(native_report["source_before"] == {"files": len(source), "all_selected_bytes_match": True},
+            "failed native source-before binding differs")
+    require("requested test name absent from successful output: pretrained_mpt_native_files" in native_report["error"],
+            "unexpected failed wrapper reason")
+    steps = [step for step in native_report["steps"] if step["name"] == "mpt-convert"]
+    require(len(steps) == 1 and steps[0]["status"] == "passed" and steps[0]["exit_code"] == 0
+            and steps[0]["timed_out"] is False and steps[0]["cleanup_ok"] is True,
+            "retained conversion child did not complete cleanly")
+    step = steps[0]
+    binary = native_report["test_binaries"]["mpt_pretrained"]
+    require(step["argv"] == [binary["path"], "pretrained_mpt_native_files", "--ignored", "--exact",
+                             "--nocapture", "--test-threads=1"]
+            and binary["source_path"] == "crates/convert/tests/mpt_pretrained.rs"
+            and binary["source_sha256"] == source[binary["source_path"]],
+            "retained conversion source/executable invocation differs")
+    log = root / FAILED_STDOUT
+    require(step["stdout"] == {"path": str(log), **FAILED_STDOUT_ID}
+            and identity(log) == FAILED_STDOUT_ID, "retained conversion stdout changed")
+    stderr_path = root / "msvc/stages/mpt-convert/mpt-convert.stderr.log"
+    require(step["stderr"]["path"] == str(stderr_path)
+            and identity(stderr_path) == {key: step["stderr"][key] for key in ("bytes", "sha256")}
+            and step["stderr"]["bytes"] == 0, "retained conversion stderr differs")
+    excluded = failed_output_records(log.read_bytes())
+    evidence = {
+        "status": "failed", "controller_report": report_id, "native_report": native_id,
+        "binding": binding_id, "retained_conversion_stdout": {"path": FAILED_STDOUT, **FAILED_STDOUT_ID},
+        "retained_conversion_test_exit_code": 0, "retained_conversion_tests_passed": 1,
+        "wrapper_failure": native_report["error"], "native_converted_outputs_is_empty": True,
+        "models_bound_from_actual_stdout": sorted(excluded), "external_model_bytes": 6697121952,
+        "note": "The wrapper failed after its conversion child succeeded. No complete pretrained acceptance or failed-attempt after-source/input guard is claimed. Collection independently rehashes each actual retained model before and after packing.",
+    }
+    small_pins = {str(root / "report.json"): report_id["sha256"],
+                  str(root / "binding.json"): binding_id["sha256"],
+                  str(root / "msvc/report.json"): native_id["sha256"],
+                  str(log): FAILED_STDOUT_ID["sha256"],
+                  str(stderr_path): step["stderr"]["sha256"]}
+    return excluded, evidence, binding, small_pins
+
+def parser_receipt(driver_pins):
+    path = BASE / PARSER_REPORT
+    report, ident = read_json(path)
+    require(ident == PARSER_REPORT_ID and report["status"] == "passed"
+            and report["product_invocations"] == 0 and report["model_invocations"] == 0
+            and report["all_v1_drivers_unchanged"] is True and report["all_bound_drivers_unchanged"] is True,
+            "exact v2 parser-check receipt differs")
+    require(report["retained_log"]["path"] == str(BASE / TAGS[FAILED_LABEL] / FAILED_STDOUT)
+            and {key: report["retained_log"][key] for key in ("bytes", "sha256")} == FAILED_STDOUT_ID
+            and report["retained_log"]["parsed"] == {
+                "passed": 1, "failed": 0, "ignored": 0, "filtered": 0,
+                "exact_test": "pretrained_mpt_native_files"},
+            "parser receipt does not bind the exact failed-attempt stdout")
+    for name, digest in report["pins"].items():
+        require(identity(BASE / name)["sha256"] == digest, "parser-check input changed: " + name)
+        if str(BASE / name) in driver_pins:
+            require(driver_pins[str(BASE / name)] == digest, "executed v2/parser driver pins disagree")
+    require(identity(BASE / PARSER_DRIVER) == report["driver"], "parser-check driver changed")
+    pins = {str(BASE / name): digest for name, digest in report["pins"].items()}
+    pins[str(BASE / PARSER_DRIVER)] = report["driver"]["sha256"]
+    pins[str(path)] = ident["sha256"]
+    return report, ident, pins
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output-tag", required=True)
+    args = parser.parse_args()
+    require(sys.platform == "win32" and not sys.flags.optimize, "Windows unoptimized collector required")
+    require(args.output_tag and all(c.isascii() and (c.isalnum() or c in "-_") for c in args.output_tag), "simple output tag required")
+    output = BASE / args.output_tag
+    require(not output.exists(), "choose a fresh collection tag")
+    for name, expected in {
+        "replay-native-v1.py": "3070d779fd522762b177c033373590467807428f898d83cdcc5b6526333c5983",
+        "launch-final-matrix-v1.py": "c78d0661be1948a8642b56e7354691704a85ff3682b79327b909a2ecec47b091",
+    }.items():
+        require(identity(BASE / name)["sha256"] == expected, "imported acceptance driver changed: " + name)
+    spec = importlib.util.spec_from_file_location("_acceptance_collect_binding", BASE / "replay-native-v1.py")
+    native = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(native)
+    matrix_report, revision, source, profiles, pins = native.bind_matrix(BASE / TAGS["matrix"])
+    require(revision == REVISION and matrix_report["input_manifest_sha256"] == MANIFEST_SHA, "frozen acceptance source differs")
+    require(subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip() == REVISION, "root HEAD changed")
+    require(not subprocess.check_output(["git", "status", "--porcelain=v1", "-z"], cwd=ROOT), "root must remain clean")
+    native.control.verify_pins({str(ROOT / name): digest for name, digest in source.items()})
+    require(len(TAGS) == 6, "six separately labeled acceptance archives required")
+    records = {}
+    for label, tag in TAGS.items():
+        report, report_id = read_json(BASE / tag / "report.json")
+        expected_status = "failed" if label == FAILED_LABEL else "passed"
+        require(report["status"] == expected_status and report["revision"] == REVISION, "acceptance stage status/source differs: " + label)
+        require(report["input_manifest_sha256"] == MANIFEST_SHA, "acceptance source binding differs: " + label)
+        if label != "matrix":
+            require(report["matrix_report_sha256"] == pins[str(BASE / TAGS["matrix"] / "report.json")],
+                    "acceptance matrix report binding differs: " + label)
+        records[label] = (report, report_id)
+    failed_excluded, failed_evidence, failed_binding, failed_pins = failed_attempt(
+        *records[FAILED_LABEL], matrix_report, pins[str(BASE / TAGS["matrix"] / "report.json")], source)
+    wanted_drivers = {str(BASE / name) for name in (*DRIVERS, *FAILED_DRIVERS)}
+    driver_pins = {}
+    def absorb(mapping):
+        for path, digest in mapping.items():
+            if path in wanted_drivers:
+                require(path not in driver_pins or driver_pins[path] == digest,
+                        "executed driver bindings disagree: " + path)
+                driver_pins[path] = digest
+    absorb(pins)
+    absorb(failed_binding["pins"])
+    for label, (report, _) in records.items():
+        absorb(report.get("drivers", {}))
+        absorb(report.get("pinned_files", {}))
+        if label in {"pretrained", "qwen-pretrained"}:
+            binding, bound = read_json(BASE / TAGS[label] / "binding.json")
+            require(bound["sha256"] == report["binding_sha256"]
+                    and binding["revision"] == REVISION
+                    and binding["input_manifest_sha256"] == MANIFEST_SHA
+                    and binding["matrix_report_sha256"] == pins[str(BASE / TAGS["matrix"] / "report.json")],
+                    "pretrained driver binding changed")
+            absorb(binding["pins"])
+    require(set(driver_pins) == wanted_drivers, "one or more executed driver identities are missing")
+    parser_report, parser_id, parser_pins = parser_receipt(driver_pins)
+    collector_id = identity(Path(__file__).resolve())
+    native.control.verify_pins(driver_pins)
+    native.control.verify_pins(failed_pins)
+    native.control.verify_pins(parser_pins)
+    output.mkdir()
+    result = {"schema": 1, "status": "running", "revision": REVISION,
+              "source_manifest_sha256": MANIFEST_SHA, "source_inputs": len(source),
+              "scope": "Five successful native acceptance stages plus one separately preserved failed pretrained attempt, and inert external driver provenance; no full-port completion claim.",
+              "archives": {}, "drivers": {}, "failed_attempt": failed_evidence,
+              "parser_check": {"original_path": str(BASE / PARSER_REPORT), "copy": "pretrained-v2-parser-check-report.json", **parser_id}}
+    try:
+        (output / "pretrained-v2-parser-check-report.json").write_bytes((BASE / PARSER_REPORT).read_bytes())
+        require(identity(output / "pretrained-v2-parser-check-report.json") == parser_id, "parser-check receipt copy differs")
+        for label, tag in TAGS.items():
+            report, report_id = records[label]
+            excluded = failed_excluded if label == FAILED_LABEL else {}
+            if label == "pretrained":
+                for profile in ("msvc", "gnu"):
+                    native_report, native_id = read_json(BASE / tag / profile / "report.json")
+                    require(native_id["sha256"] == report["profiles"][profile]["sha256"], "native pretrained report changed")
+                    for family, files in native_report["converted_outputs"].items():
+                        require(family in {"mpt", "bert"} and len(files) == 3, "unexpected converted model inventory")
+                        for item in files:
+                            mode = Path(item["path"].replace("\\", "/")).name
+                            name = profile + "/models/" + ("mpt/titulm-mpt-1b-v1.0/" if family == "mpt" else "bert/") + mode
+                            require(mode in {"f16.gguf", "q8_0.gguf", "auto.gguf"} and name not in excluded, "unexpected converted model path")
+                            excluded[name] = {key: item[key] for key in ("bytes", "sha256")}
+                require(len(excluded) == 12 and sum(item["bytes"] for item in excluded.values()) == 13737952064,
+                        "pretrained output total differs")
+            result["archives"][label] = pack(output, label, BASE / tag, report, report_id, excluded,
+                                              failed_evidence if label == FAILED_LABEL else None)
+        require(set(result["archives"]) == set(TAGS) and len(result["archives"]) == 6, "six archives were not collected")
+        for name in (*DRIVERS, *FAILED_DRIVERS, PARSER_DRIVER, Path(__file__).name):
+            path = BASE / name
+            ident = identity(path)
+            expected = (collector_id["sha256"] if name == Path(__file__).name else
+                        parser_report["driver"]["sha256"] if name == PARSER_DRIVER else driver_pins[str(path)])
+            require(ident["sha256"] == expected, "inert copy differs from the executed driver: " + name)
+            data = path.read_bytes()
+            require(len(data) == ident["bytes"] and hashlib.sha256(data).hexdigest() == ident["sha256"], "driver changed")
+            (output / (name + ".txt")).write_bytes(data)
+            result["drivers"][name] = {"original_path": str(path), "inert_copy": name + ".txt", **ident}
+        native.control.verify_pins(pins)
+        native.control.verify_pins(driver_pins)
+        native.control.verify_pins(failed_pins)
+        native.control.verify_pins(parser_pins)
+        require(identity(output / "pretrained-v2-parser-check-report.json") == parser_id, "parser receipt output changed")
+        require(identity(Path(__file__).resolve()) == collector_id, "collector source changed")
+        native.control.verify_pins({str(ROOT / name): digest for name, digest in source.items()})
+        require(subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip() == REVISION, "root HEAD changed")
+        require(not subprocess.check_output(["git", "status", "--porcelain=v1", "-z"], cwd=ROOT), "root became dirty")
+        result["status"] = "passed"
+    except BaseException as error:
+        result.update(status="failed", error=repr(error))
+        raise
+    finally:
+        (output / "collection-report.json").write_bytes(json_bytes(result))
+        print(json.dumps(result), flush=True)
+
+if __name__ == "__main__":
+    main()

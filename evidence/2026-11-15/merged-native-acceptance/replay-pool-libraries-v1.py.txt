@@ -1,0 +1,99 @@
+"""Replay the unchanged frozen C caller against explicit Rust DLL/SO paths."""
+from pathlib import Path
+import argparse
+import hashlib
+import importlib.util
+import json
+import os
+import re
+import struct
+import subprocess
+import time
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+def pe_exports(path):
+    data = path.read_bytes()
+    def u16(offset): return struct.unpack_from("<H", data, offset)[0]
+    def u32(offset): return struct.unpack_from("<I", data, offset)[0]
+    pe = u32(0x3c)
+    assert data[pe:pe + 4] == b"PE\0\0"
+    optional = pe + 24
+    assert u16(optional) == 0x20b
+    sections = optional + u16(pe + 20)
+    def offset(rva):
+        for index in range(u16(pe + 6)):
+            section = sections + 40 * index
+            start = u32(section + 12)
+            if start <= rva < start + max(u32(section + 8), u32(section + 16)):
+                return u32(section + 20) + rva - start
+        raise ValueError(f"unmapped PE RVA {rva}")
+    exports = offset(u32(optional + 112))
+    names = offset(u32(exports + 32))
+    result = set()
+    for index in range(u32(exports + 24)):
+        start = offset(u32(names + 4 * index))
+        result.add(data[start:data.index(b"\0", start)].decode("ascii"))
+    return result
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--fixtures", required=True, type=Path)
+parser.add_argument("--output", required=True, type=Path)
+parser.add_argument("--revision", default="unspecified")
+parser.add_argument("libraries", nargs="+", type=Path)
+args = parser.parse_args()
+root = Path("C:/Users/adyba/rust-llama-reference/abi-evening-20261114") if os.name == "nt" else Path("/mnt/c/Users/adyba/rust-llama-reference/abi-evening-20261114")
+windows = os.name == "nt"
+profile = "msvc" if windows else "gnu"
+prefix = Path("C:/Users/adyba") if windows else Path("/mnt/c/Users/adyba")
+header_path = prefix / "Downloads/llama.cpp-master (4)/llama.cpp-master/include/llama.h"
+header = re.sub(r"/\*.*?\*/|//[^\n]*", "", header_path.read_text(encoding="utf-8"), flags=re.S)
+frozen = set(re.findall(r"LLAMA_API[^;]*?\b(llama_[A-Za-z0-9_]+)\s*\(", header, re.S))
+assert len(frozen) == 255
+missing = {"llama_model_init_from_user", "llama_opt_init", "llama_opt_epoch"}
+extensions = {"llama_rust_abi_layout", "llama_rust_clear_error", "llama_rust_last_error", "llama_rust_sampler_abi_layout"}
+ggml = {"ggml_numa_init", "ggml_is_numa", "ggml_threadpool_free", "ggml_threadpool_new", "ggml_threadpool_params_default", "ggml_threadpool_params_init", "ggml_threadpool_params_match", "ggml_threadpool_pause", "ggml_threadpool_resume"}
+metadata_driver = Path(__file__).resolve().with_name("replay-metadata-libraries-v1.py")
+metadata_spec = importlib.util.spec_from_file_location("pool_metadata_exports", metadata_driver)
+metadata = importlib.util.module_from_spec(metadata_spec)
+metadata_spec.loader.exec_module(metadata)
+all_exports, metadata_llama, _ = metadata.expected_exports()
+assert metadata_llama == frozen and metadata.POOL == ggml and metadata.DIAGNOSTICS == extensions
+assert all_exports == (frozen - missing) | extensions | ggml | metadata.GGUF_EXPORTS
+assert len(all_exports) == 310
+reference = root / f"reference-{profile}-v4.json"
+expected = json.loads(reference.read_text(encoding="utf-8"))
+oracle = root / ("build-msvc/Release/threadpool-oracle.exe" if windows else "build-gnu/threadpool-oracle")
+args.output.mkdir(parents=True, exist_ok=False)
+report = {"profile": profile, "revision": args.revision, "reference": str(reference), "reference_sha256": sha(reference), "header_sha256": sha(header_path), "caller": str(oracle), "caller_sha256": sha(oracle), "inputs": [{"path": str(args.fixtures / path), "sha256": sha(args.fixtures / path)} for path in ["native-context-model.gguf", "encoder/plain.gguf"]], "libraries": []}
+for index, library in enumerate(args.libraries):
+    library = library.resolve(strict=True)
+    if windows:
+        exports = pe_exports(library)
+    else:
+        text = subprocess.check_output(["/usr/bin/nm", "-D", "--defined-only", str(library)], text=True)
+        exports = {line.split()[-1].split("@")[0] for line in text.splitlines() if line.split()}
+    tag = f"{index}-{library.parent.name}"
+    entry = {"library": str(library), "sha256": sha(library), "exports": sorted(exports), "frozen_count": len(frozen & exports), "absent_frozen": sorted(frozen - exports)}
+    report["libraries"].append(entry)
+    assert frozen - exports == missing, entry
+    assert exports == all_exports, entry
+    output = args.output / f"{tag}.json"
+    command = [str(oracle), str(library), str(library), str(library), str(args.fixtures), str(output)]
+    started = time.monotonic()
+    with (args.output / f"{tag}.log").open("wb") as log:
+        result = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, timeout=30)
+    entry.update(command=command, exit=result.returncode, seconds=time.monotonic() - started)
+    assert result.returncode == 0, entry
+    actual = json.loads(output.read_text(encoding="utf-8"))
+    entry.update(complete_json_equal=actual == expected, output_sha256=sha(output), cases=len(actual["cases"]), stages=sum(len(case["stages"]) for case in actual["cases"]), float32_words=sum(len(stage["words"]) for case in actual["cases"] for stage in case["stages"]))
+    (args.output / "receipt.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    assert actual == expected, f"{library}: frozen caller output differs"
+    assert sha(library) == entry["sha256"], ("candidate library changed during replay", str(library))
+    print(f"{profile} {library}: 252 frozen exports + 4 diagnostics + 9 GGML helpers + 45 GGUF helpers; exact {entry['cases']} cases / {entry['stages']} stages / {entry['float32_words']} words", flush=True)
+report["driver_sha256"] = sha(Path(__file__))
+report["metadata_driver_sha256"] = sha(metadata_driver)
+report["scope"] = "Unchanged original-header persistent-pool caller with the merged NUMA and metadata export set; no source expectations regenerated."
+report["passed"] = True
+(args.output / "receipt.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
