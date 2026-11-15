@@ -215,6 +215,14 @@ const REVIEWED_EVIDENCE_ARCHIVES: &[(&str, &str)] = &[
         "evidence/2026-11-15/c-gguf-buffer/candidate-captures.tar.gz",
         "463e764775dd2e42f7f3da1b4f14431fb49db686a666df5fc70b2eb39c04f7bd",
     ),
+    (
+        "evidence/2026-11-15/c-gguf-io/original-captures.tar.gz",
+        "fa92cf3e33dd940120afc3c4983ea1750bb00cbe90fb28cd94f123427f4b3ba0",
+    ),
+    (
+        "evidence/2026-11-15/c-gguf-io/candidate-captures.tar.gz",
+        "bc9b07eb44ad51ea91484ef0b19592c28f012ad69222e0c2b495969f72199b04",
+    ),
 ];
 
 // Reviewed raw stdout/stderr and HTTP observations, including native ANSI bytes.
