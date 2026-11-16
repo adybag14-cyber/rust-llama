@@ -5,7 +5,7 @@ those 255 unmangled symbols. Its 39 additional mangled C++ exports are outside
 this public C-header inventory. The Rust library implements **253**, leaves
 **2 unexported**, and adds **4 diagnostic/layout extensions**. This is symbol
 coverage; accepted configurations and behavioral limits remain in README.md,
-SAMPLERS.md, STATE.md, EXECUTION.md, SPLITS.md, ENUMS.md, METADATA.md, CHAT.md, BATCH_EXT.md, PERFORMANCE.md, CONTEXT_PERFORMANCE.md, FILE_POINTER.md, ADAPTERS.md, ENCODER.md, BACKEND_SAMPLING.md, MODEL_SAVE.md, THREADPOOL.md, NUMA.md, GGUF_CONTEXT.md, GGUF_BUFFER.md, GGUF_IO.md and USER_MODEL.md.
+SAMPLERS.md, STATE.md, EXECUTION.md, SPLITS.md, ENUMS.md, METADATA.md, CHAT.md, BATCH_EXT.md, PERFORMANCE.md, CONTEXT_PERFORMANCE.md, FILE_POINTER.md, ADAPTERS.md, ENCODER.md, BACKEND_SAMPLING.md, MODEL_SAVE.md, THREADPOOL.md, NUMA.md, GGUF_CONTEXT.md, GGUF_BUFFER.md, GGUF_IO.md, GGUF_TENSOR_STORAGE.md and USER_MODEL.md.
 
 The user-model checkpoint adds `llama_model_init_from_user` with actual
 Rust-owned tensor descriptors, caller-initialized payloads and retained
@@ -14,9 +14,10 @@ Llama contract, callback order, lifetime rules and checked boundaries. Four
 native libraries pass 252 requests: 240 complete exact replays and 12 checked
 source boundaries. The selected Rust test census is 776 passes. Each library
 exposes 327 symbols: 253 llama, four diagnostics, nine GGML and 61 GGUF.
-The separate complete GGUF tensor-writer qualification has its own evidence
-boundary; user-model acceptance does not establish the remaining optimizer
-or full-port requirements.
+The independently qualified [GGUF tensor/storage component](GGUF_TENSOR_STORAGE.md)
+passes 144 focused test invocations and 29,556 native requests across four
+libraries. Its source and evidence remain separately identified; neither
+component establishes the remaining optimizer or full-port requirements.
 
 The Qwen native-context checkpoint expands existing decode and state functions
 without adding symbols. [Its contract](../../docs/qwen-native-context.md)
@@ -427,8 +428,16 @@ still requires `params.ctx == NULL`; that reader does not create a general
 GGML context or tensor allocation. GGUF_CONTEXT.md, GGUF_BUFFER.md and
 GGUF_IO.md preserve the earlier component contracts and independent original
 corpora. USER_MODEL.md covers the later Rust-owned model tensor factory.
-The standalone complete tensor-writer qualification is recorded separately;
-the user-model component does not imply that broader replay has completed.
+The later [tensor/storage qualification](GGUF_TENSOR_STORAGE.md) adds three
+tensor mutation APIs and complete initialized borrowed-payload writes. Across
+four MSVC/GNU debug/release libraries, its 144 focused test invocations and
+29,556 native requests pass: 25,640 added-tensor requests, 3,744 parsed-metadata
+requests and 172 boundary requests containing 44 checked invalid operations.
+Its standalone 326-export inventory belongs to that source revision; the
+combined user-model inventory above remains 327. Original full parsed-write
+parity, non-null backend buffers and general GGML allocation remain outside
+this component. Separate Rust parsed full-file roundtrips establish 32 complete
+writes and 48 no-touch preflight rejections, without original parity claims.
 
 The buffer/descriptor checkpoint passed focused debug/release qualification on
 both MSVC and GNU/Linux. Each actual library exposes exactly 318 names

@@ -1,0 +1,69 @@
+{
+  "checks": [
+    "ordered IDs and case census",
+    "all descriptor/payload/canary guards",
+    "all serialized metadata lengths and descriptor counts",
+    "complete original request bytes reconstructed from trace",
+    "all writer results and actual byte lengths",
+    "both native reports bind the same complete main bytes",
+    "all native cleanup/source/library/caller/binding flags",
+    "host source-before/source-after identity and cross-profile equality"
+  ],
+  "derived_main_counts": {
+    "cases": 588,
+    "failed_writers": 2,
+    "file_bytes": 1407622,
+    "metadata_bytes": 710561,
+    "operations": {
+      "add": 972,
+      "align": 30,
+      "drop": 324,
+      "free": 588,
+      "mutate": 648,
+      "new": 588,
+      "poison": 324,
+      "remove_alignment": 30,
+      "set_data": 332,
+      "set_type": 362,
+      "write_file": 1050,
+      "write_ptr": 1162
+    },
+    "requests": 6410,
+    "snapshots": 5822,
+    "successful_writers": 2210,
+    "tensor_views": 7406
+  },
+  "files": {
+    "gnu": {
+      "bytes": 339037,
+      "path": "gguf-tensor-storage-prep/observed-v1/original-v1-capture-gnu/report.json",
+      "sha256": "a621df1fffed5ac410509f9d172d2f8696dcfc5130c6483ab054200dd051f09b"
+    },
+    "host": {
+      "bytes": 1115920,
+      "path": "gguf-tensor-storage-prep/observed-v1/original-v1-capture-host/report.json",
+      "sha256": "f5a254583f278b19b835c8d5887477b8abd246fc79dedb4bb6c93ef84aa7f6a1"
+    },
+    "main": {
+      "bytes": 8879617,
+      "path": "gguf-tensor-storage-prep/observed-v1/original-v1-capture-msvc/requests.json",
+      "sha256": "666984335b49a7648ff6d62f7a0a80adef1918b433a8fb08e1a5aa3328375cb6"
+    },
+    "msvc": {
+      "bytes": 348087,
+      "path": "gguf-tensor-storage-prep/observed-v1/original-v1-capture-msvc/report.json",
+      "sha256": "ae6bacae66c9684665381299b668675a1cde46d4c46d8c47e292d0daa032fef2"
+    }
+  },
+  "native_assertions_per_profile": 11,
+  "native_profiles": 2,
+  "reconstructed_request": {
+    "bytes": 420243,
+    "sha256": "5fc3cd89d8c325b60e2f398591801f1e35e16cb02c347a7c00c18cc07b18bd28"
+  },
+  "review": "independent read-only schema and census rederivation",
+  "reviewer": "/root/mamba_finalize",
+  "schema": 1,
+  "scope": "No compilation, library/model execution, source change or remote output read. GNU full JSON identity is cross-bound by its exact native report and host report; the shared payload was read from the exact MSVC copy.",
+  "status": "passed"
+}

@@ -10,7 +10,7 @@ The product's maintained implementation is Rust. Frozen C/C++ reference builds, 
 
 The merged workspace has local path dependencies plus five exactly reviewed Rust registry packages for converter YAML parsing. Locked dependency acquisition precedes offline gates; the audit verifies the actual archives, extracted source, versions, features and licenses. Optional OS/driver/vendor interfaces remain named external boundaries. They do not import the original llama.cpp implementation. See `release/dependency-inventory.tsv`.
 
-## Current continuation - user-model initialization and MPT native contexts
+## Current continuation - user-model initialization, GGUF storage and MPT contexts
 
 The admitted dense Llama user-model factory now owns stable Rust tensor
 descriptors and caller-initialized storage. It observes retained weight writes
@@ -25,10 +25,23 @@ resource and live-pointer boundaries.
 
 The current combined inventory is 327 exports: **253 of 255 frozen llama
 functions**, four diagnostic extensions, nine GGML CPU helpers and 61 GGUF
-helpers. `llama_opt_init` and `llama_opt_epoch` remain unexported. The separate
-complete GGUF tensor-writer replay has its own qualification boundary; the
-user-model qualification does not close it or the broader GGML backend and
-optimizer contracts. **All twenty mandatory full-port gates remain open.**
+helpers. `llama_opt_init` and `llama_opt_epoch` remain unexported.
+**All twenty mandatory full-port gates remain open.**
+
+The separate [GGUF tensor/storage component](../crates/ffi/GGUF_TENSOR_STORAGE.md)
+now passes 144 focused test invocations and 29,556 native requests across four
+MSVC/GNU debug/release libraries. The requests comprise 25,640 added-tensor
+operations, 3,744 loaded-metadata operations and 172 boundary requests with
+44 checked invalid operations. Copied public descriptors retain live borrowed
+payload pointers. Original parsed-context full writes read an indeterminate
+backend pointer, so their preserved failure does not establish payload parity.
+Separate Rust tests perform 32 complete parsed-file writes and 48 no-touch
+preflight rejections. The 326 exports in the standalone GGUF qualification
+bind that component revision; they do not replace the combined 327 exports.
+[Its preserved publication](../evidence/2026-11-15/c-gguf-tensor-storage/publication/README.md)
+retains original captures, complete writer files, empty directories, failed
+attempts and exact source identities. General GGML allocation, non-null backend
+buffers and complete optimizer/backend integration remain open.
 
 MPT native C model/context, paged memory, state and session handling is also
 implemented within the admitted strict CPU domain. Its four libraries replay
@@ -914,7 +927,7 @@ See [extended attention](../crates/tensor/ATTENTION_EXT.md), [optimizers](../cra
 
 | Track | Current implementation and evidence | Requirements still open |
 | --- | --- | --- |
-| T01: ABI/platform/integration | Shared workspace/loader contracts, real system symbol loading and 252/255 frozen llama C exports with independent header, ownership, raw-tokenizer and real-context sampler checks, plus four diagnostics, nine GGML CPU helpers and 58 GGUF helpers for 323 total exports. | The remaining three llama exports and three GGUF tensor mutation functions, full semantics of every implemented export, all platform contracts and cross-platform ABI execution. |
+| T01: ABI/platform/integration | Shared workspace/loader contracts, real system symbol loading and 253/255 frozen llama C exports with independent header, ownership, user-model, raw-tokenizer and real-context sampler checks, plus four diagnostics, nine GGML CPU helpers and 61 GGUF helpers for 327 total exports. The GGUF tensor/storage domain has independent four-library qualification. | The two remaining llama optimizer exports, full semantics of every implemented export, general GGML/backend allocation, all platform contracts and cross-platform ABI execution. |
 | T02: tensor engine | Four-dimensional GGML layouts and strides, block-aware views, immutable storage lifetime, scalar DAG execution, cancellation, 100 executable operation IDs plus NONE leaves, including the checked shared CPU FLASH_ATTN_EXT adapter, extended forward/backward RoPE, masked/sink/ALiBi softmax, owned optimizer state and custom callbacks, Lightning Indexer, gated delta/hyper-connections and vision/loss kernels; earlier corpora remain preserved. | Complete dtype/shape/parameter and numerical domains; writable/imported/device buffers; scheduler, allocation planning/reuse, events; autodiff and complete optimizer/training integration. |
 | T03: CPU/quantization | All 36 active dtype decoders; all 29 source model quantizers with required/optional weights; 32 non-integer codec formats including activation/F64 helpers; three checked integer setters; all 29 scalar CPU weight-dot types; bounded file quantization across 35 modes and eight admitted metadata families. | General CPU operators and all ISA implementations; dispatch, numerical and performance parity across ISAs. Source-undefined codec paths have documented safe behavior. |
 | T04: formats/conversion/tokenizers | Bounded shared raw/text GGUF v2/v3 reader, native byte/NUL alias and nonzero-boolean semantics, owned automatic/explicit shard sets, cumulative parser limits, tensor validation, byte-preserving ordered streaming little-endian writer, bounded split/merge executable, scalar endian conversion, raw/indexed Safetensors reading with retained capabilities, native dense Llama/Qwen2/Qwen3/GPT2/GPTNeoX/BLOOM/MPT/Falcon/StarCoder/StarCoder2/Phi2/Phi3/Gemma/Gemma2/BERT HF conversion and the bounded Mamba-1 subset with checked publication, raw primary model metadata and native scalar C ordering, SPM, WordPiece, BPE with all 64 metadata-selected profiles / 99 aliases, Unigram, RWKV, PLaMo2/PLaMo3, explicit no-vocabulary mode, native raw-byte behavior and exhaustive Unicode checks. | Prepared F32 Mamba `A_log` transformation and other architecture checkpoint converters; remaining arbitrary-byte metadata semantics across model/vocabulary consumers; remaining metadata tools, file interfaces and quantization application semantics. Big-endian packed arithmetic and remaining platform-specific behavior. |

@@ -320,11 +320,19 @@ That component does not allocate caller-visible GGML tensors. The later
 [GGUF I/O contract](crates/ffi/GGUF_IO.md) adds five file/callback reader and
 writer exports. Its four native libraries pass 120 focused test invocations
 and 6,008 native requests, including 5,992 original main requests, eight
-invalid-callback cases and eight checked storage boundaries. Caller-visible
-GGML allocation and caller-backed tensor storage remain unsupported.
+invalid-callback cases and eight checked storage boundaries. The subsequent
+[GGUF tensor/storage contract](crates/ffi/GGUF_TENSOR_STORAGE.md) adds copied
+public descriptors, live borrowed payloads and three tensor mutation APIs.
+Four native libraries pass 144 focused test invocations and 29,556 native
+requests. Defined added-tensor and parsed-metadata behavior matches the
+frozen original; parsed full-file roundtrips are separately tested Rust safety
+properties. General GGML allocation and non-null backend buffers remain open.
 
-The integration audit now admits 49 exact archive pins. The two GGUF I/O
-archives add 381 independently reviewed members to the historical inventory.
+The integration audit admits 53 exact archive pins. The historical GGUF
+I/O pair contributed 381 independently reviewed members; two user-model
+archives and two tensor/storage archives add their exact content-bound
+provenance. The tensor/storage package preserves its original publication
+layout, including the parent terminal receipt and all failed-attempt evidence.
 These archive checks establish byte integrity and classification; executable
 component receipts retain their own source and artifact bindings.
 

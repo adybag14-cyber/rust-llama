@@ -231,6 +231,14 @@ const REVIEWED_EVIDENCE_ARCHIVES: &[(&str, &str)] = &[
         "evidence/2026-11-15/c-user-model-init/qualification-evidence.tar.gz",
         "9ee62741cfdd908d6fa6acd2a56da252cadc4456a422a290b4755793470a2231",
     ),
+    (
+        "evidence/2026-11-15/c-gguf-tensor-storage/publication/original-captures.tar.gz",
+        "3aa601451968039c98d86baaa156e160a202b69b07c66583ce50ad52f2fea4f1",
+    ),
+    (
+        "evidence/2026-11-15/c-gguf-tensor-storage/publication/candidate-captures.tar.gz",
+        "f5ffa76def9581d21ec87a19dc382adc5c13de2e764b0f8bc8c6736450897652",
+    ),
 ];
 
 // Reviewed raw stdout/stderr and HTTP observations, including native ANSI bytes.

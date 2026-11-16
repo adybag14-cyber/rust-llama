@@ -18,8 +18,11 @@ diagnostic extensions, nine GGML CPU helpers and all 61 GGUF helper names.
 [USER_MODEL.md](USER_MODEL.md) defines native dense Llama construction from
 Rust-owned metadata and caller-filled tensor storage, including retained writes,
 context ownership and exact save/reload behavior. Four native libraries pass
-252 original requests and 776 selected Rust tests for this component. The
-separate complete GGUF tensor-writer replay retains its own acceptance boundary.
+252 original requests and 776 selected Rust tests for this component.
+[GGUF_TENSOR_STORAGE.md](GGUF_TENSOR_STORAGE.md) records the separately
+qualified tensor mutation and borrowed-payload writer domain: 144 focused
+test invocations and 29,556 native requests across four libraries, with
+explicit parsed full-write and backend-buffer boundaries.
 
 [GGUF_CONTEXT.md](GGUF_CONTEXT.md), [GGUF_BUFFER.md](GGUF_BUFFER.md) and
 [GGUF_IO.md](GGUF_IO.md) preserve the independently qualified metadata, buffer
