@@ -103,7 +103,8 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         cpp_enum: "LLM_ARCH_GPTJ",
         name: "gptj",
         source_factory: None,
-        source_files: &["src/models/gptj.cpp"],
+        // The frozen archive retains this enum/name without a model factory or source file.
+        source_files: &[],
         executable_slice: None,
     },
     Architecture {
