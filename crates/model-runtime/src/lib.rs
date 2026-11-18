@@ -22,6 +22,7 @@ pub mod mamba;
 pub mod math;
 pub mod mpt;
 pub mod olmo;
+pub mod olmo2;
 pub mod phi;
 pub mod phi2;
 pub mod phi3;
@@ -52,6 +53,7 @@ pub use mamba::{MambaConfig, MambaLayer, MambaModel, MambaWeights};
 pub use math::Matrix;
 pub use mpt::{MptConfig, MptLayer, MptModel, MptWeights};
 pub use olmo::{OlmoConfig, OlmoLayer, OlmoModel, OlmoQkv, OlmoWeights};
+pub use olmo2::{Olmo2Config, Olmo2Layer, Olmo2Model, Olmo2Qkv, Olmo2Weights};
 pub use phi::{PhiConfig, PhiQkv, PhiRope};
 pub use phi2::{Phi2Layer, Phi2Model, Phi2Weights};
 pub use phi3::{Phi3Layer, Phi3Model, Phi3Weights};
@@ -121,6 +123,7 @@ pub enum Model {
     Llama(LlamaModel),
     Mamba(MambaModel),
     Olmo(OlmoModel),
+    Olmo2(Olmo2Model),
     Qwen2(Qwen2Model),
     Qwen3(Qwen3Model),
     Qwen3Moe(Qwen3MoeModel),
@@ -141,6 +144,7 @@ impl Model {
             Self::Llama(_) => &registry::ARCHITECTURES[1],
             Self::Mamba(_) => &registry::ARCHITECTURES[60],
             Self::Olmo(_) => &registry::ARCHITECTURES[70],
+            Self::Olmo2(_) => &registry::ARCHITECTURES[71],
             Self::Qwen2(_) => &registry::ARCHITECTURES[24],
             Self::Qwen3(_) => &registry::ARCHITECTURES[28],
             Self::Qwen3Moe(_) => &registry::ARCHITECTURES[29],
@@ -167,6 +171,7 @@ impl Model {
             Self::Llama(m) => m.config().width,
             Self::Mamba(m) => m.config().width,
             Self::Olmo(m) => m.config().width,
+            Self::Olmo2(m) => m.config().width,
             Self::Qwen2(m) => m.config().width,
             Self::Qwen3(m) => m.config().width,
             Self::Qwen3Moe(m) => m.config().attention.width,
@@ -187,6 +192,7 @@ impl Model {
             Self::Llama(m) => m.config().vocabulary,
             Self::Mamba(m) => m.config().vocabulary,
             Self::Olmo(m) => m.config().vocabulary,
+            Self::Olmo2(m) => m.config().vocabulary,
             Self::Qwen2(m) => m.config().vocabulary,
             Self::Qwen3(m) => m.config().vocabulary,
             Self::Qwen3Moe(m) => m.config().attention.vocabulary,
@@ -207,6 +213,7 @@ impl Model {
             Self::Llama(m) => m.config().max_context,
             Self::Mamba(m) => m.config().max_context,
             Self::Olmo(m) => m.config().max_context,
+            Self::Olmo2(m) => m.config().max_context,
             Self::Qwen2(m) => m.config().max_context,
             Self::Qwen3(m) => m.config().max_context,
             Self::Qwen3Moe(m) => m.config().attention.max_context,
@@ -227,6 +234,7 @@ impl Model {
             Self::Llama(m) => m.layer_count(),
             Self::Mamba(m) => m.layer_count(),
             Self::Olmo(m) => m.layer_count(),
+            Self::Olmo2(m) => m.layer_count(),
             Self::Qwen2(m) => m.layer_count(),
             Self::Qwen3(m) => m.layer_count(),
             Self::Qwen3Moe(m) => m.layer_count(),
@@ -247,6 +255,7 @@ impl Model {
             Self::Llama(m) => m.fingerprint(),
             Self::Mamba(m) => m.fingerprint(),
             Self::Olmo(m) => m.fingerprint(),
+            Self::Olmo2(m) => m.fingerprint(),
             Self::Qwen2(m) => m.fingerprint(),
             Self::Qwen3(m) => m.fingerprint(),
             Self::Qwen3Moe(m) => m.fingerprint(),
@@ -267,6 +276,7 @@ impl Model {
             Self::Llama(m) => m.weight(name),
             Self::Mamba(m) => m.weight(name),
             Self::Olmo(m) => m.weight(name),
+            Self::Olmo2(m) => m.weight(name),
             Self::Qwen2(m) => m.weight(name),
             Self::Qwen3(m) => m.weight(name),
             Self::Qwen3Moe(m) => m.weight(name),
@@ -287,6 +297,7 @@ impl Model {
             Self::Llama(m) => m.embedding(token),
             Self::Mamba(m) => m.embedding(token),
             Self::Olmo(m) => m.embedding(token),
+            Self::Olmo2(m) => m.embedding(token),
             Self::Qwen2(m) => m.embedding(token),
             Self::Qwen3(m) => m.embedding(token),
             Self::Qwen3Moe(m) => m.embedding(token),

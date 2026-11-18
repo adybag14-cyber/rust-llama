@@ -118,7 +118,7 @@ fn configuration_shapes_and_nonfinite_values_fail_before_decoding() {
 }
 
 #[test]
-fn olmo_registry_is_distinct_from_unimplemented_olmo2() {
+fn olmo_registry_remains_distinct_from_olmo2() {
     let model = Model::Olmo(ordinary());
     assert_eq!(model.architecture().id, 70);
     assert_eq!(model.architecture().name, "olmo");
@@ -126,7 +126,10 @@ fn olmo_registry_is_distinct_from_unimplemented_olmo2() {
         registry::require_execution_slice("olmo").unwrap(),
         registry::ExecutionSlice::OlmoDenseF32
     );
-    assert!(registry::require_execution_slice("olmo2").is_err());
+    assert_eq!(
+        registry::require_execution_slice("olmo2").unwrap(),
+        registry::ExecutionSlice::Olmo2DenseF32
+    );
     assert!(matches!(
         NativeContext::new(
             Arc::new(model),

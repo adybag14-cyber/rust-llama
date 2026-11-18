@@ -12,6 +12,7 @@ mod gptneox_loader;
 mod loader;
 mod mamba_loader;
 mod mpt_loader;
+mod olmo2_loader;
 mod olmo_loader;
 mod phi_loader;
 mod qwen2_loader;

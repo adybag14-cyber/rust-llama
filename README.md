@@ -259,7 +259,7 @@ See the [server behavior and supported options](crates/llama-server/README.md). 
 | Model-file quantization | Native bounded streaming conversion with 35 source file modes across eight admitted metadata families, a standalone quantize CLI, legacy/GGUF importance ingestion, mixed precision, ordered overrides, pruning, copy/requantization, split preservation and frozen C entrypoints. See [the complete contract](crates/model-quant/README.md). |
 | Tensors | Checked four-dimensional layouts, immutable shared views, a CPU DAG evaluator, 100 executable operation IDs plus NONE input leaves, scalar unary/GLU formulas for supported typed families, convolution/pooling/resize, recurrent and gated-delta operators, hyper-connections, Lightning Indexer, extended forward/backward RoPE, masked/sink/ALiBi softmax, owned SGD/AdamW state, threaded custom callbacks, vision/loss kernels, and a checked FLASH_ATTN_EXT adapter over the shared native CPU flash kernel. |
 | Formats and vocabulary | Bounded shared raw/text GGUF v2/v3 reader and owned shard sets, byte-preserving ordered little-endian streaming writer, bounded split/merge executable, raw/indexed Safetensors reading with retained file capabilities, scalar endian conversion, Llama SPM, BERT WordPiece, BPE with all 64 reachable metadata-selected profiles / 99 aliases, Unigram, RWKV, PLaMo2/PLaMo3, explicit no-vocabulary mode, and exhaustive frozen Unicode/UTF-8 behavior. |
-| Model runtime | Llama, Qwen2, Qwen3, Qwen3-MoE, OLMo, GPT-2, GPT-NeoX, BLOOM, MPT, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Gemma, Gemma2, Mamba and BERT Rust model graphs from typed weights; contexts, KV/recurrent state, transactions, adapters and state serialization. The GGUF facade loads dense Llama, Qwen2, Qwen3, Qwen3-MoE, OLMo, GPT-2, GPT-NeoX, BLOOM, MPT, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Gemma, Gemma2, Mamba-1 and dense BERT. The distinct dense Llama/Gemma-1/Qwen2/Qwen3 NativeContext supports independent F32/F16 K/V, source CPU flash/AUTO resolution, actual configured workers and unified row maps within its documented model and cache limits. Explicit nonflash execution remains single-worker. Strict contexts account for owned state and retained checkpoints before mutation. |
+| Model runtime | Llama, Qwen2, Qwen3, Qwen3-MoE, OLMo, OLMo2, GPT-2, GPT-NeoX, BLOOM, MPT, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Gemma, Gemma2, Mamba and BERT Rust model graphs from typed weights; contexts, KV/recurrent state, transactions, adapters and state serialization. The GGUF facade loads dense Llama, Qwen2, Qwen3, Qwen3-MoE, OLMo, OLMo2, GPT-2, GPT-NeoX, BLOOM, MPT, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Gemma, Gemma2, Mamba-1 and dense BERT. The distinct dense Llama/Gemma-1/Qwen2/Qwen3 NativeContext supports independent F32/F16 K/V, source CPU flash/AUTO resolution, actual configured workers and unified row maps within its documented model and cache limits. Explicit nonflash execution remains single-worker. Strict contexts account for owned state and retained checkpoints before mutation. |
 | Inference and applications | Pretrained GGUF generation and BERT embeddings, CLI, real-model HTTP/SSE and embedding endpoints, and 253 implemented frozen C API exports, including native NUMA initialization, persistent CPU threadpool attachment/detachment, canonical model saving and the all-parameter optimizer filter, context-attached sampler chains and sampled-output accessors, LoRA adapters, control vectors, native BERT encoding, model-file quantization, context performance/warmup/system information, and caller-owned FILE model/LoRA loading within documented cursor and ownership boundaries. |
 | Checkpoint conversion | Native dense Llama/Qwen2/Qwen3/GPT2/GPTNeoX/BLOOM/MPT/Falcon/StarCoder/StarCoder2/Phi2/Phi3/Gemma/Gemma2/BERT HF Safetensors to GGUF conversion and the documented Mamba-1 subset, bounded sidecars and tensor working sets, source tokenizer/metadata behavior including the Qwen Split expression, Falcon punctuation and digit-triple stages, pinned NFC and class resolution, seven output type selections and complete-file publication. |
 | Devices | Persistent native Rust dense Llama/Qwen2/Qwen3 CUDA model execution, retained weights/KV/scratch and typed PTX kernels; generated OpenCL kernel execution and other backend foundations. Full architecture, format, scheduler, hardware and performance coverage remains open. |
@@ -285,19 +285,21 @@ extensions, nine GGML CPU helpers and 61 GGUF helpers, for **327 exports** in
 its combined inventory. The two llama optimizer functions and broader
 interface semantics were then still open.
 
-The current registry includes **eighteen source-admitted CPU model families**
-with the [Qwen3-MoE strict-context slice](docs/QWEN3_MOE_IMPLEMENTATION.md)
-and [OLMo CPU loader and runtime](docs/OLMO_IMPLEMENTATION.md). Qwen3-MoE's
-uniform-layer routing/expert graph has 21 tiny common original models and
-separate MSVC/GNU captures. OLMo adds 23 common original models, exact original
-unweighted-normalization records and both complete-model cache schedules,
-with separate MSVC/GNU captures. Both corpora are hash-declared ordinary
-regressions. Source admission and original capture success do not establish
-the current Rust candidate's numerical qualification. Pretrained Qwen3-MoE
-and OLMo, their native physical contexts and CUDA admission, and OLMo2 remain
-separate work. All twenty broad full-port gates remain open; the
-[current status](docs/PORT_STATUS.md) records the earlier evidence and
-remaining scope.
+The current registry includes **nineteen source-admitted CPU model families**
+with the [Qwen3-MoE strict-context slice](docs/QWEN3_MOE_IMPLEMENTATION.md),
+[OLMo CPU loader and runtime](docs/OLMO_IMPLEMENTATION.md) and the distinct
+[OLMo2 graph](docs/OLMO2_IMPLEMENTATION.md). Qwen3-MoE's uniform-layer
+routing/expert graph has 21 tiny common original models and separate MSVC/GNU
+captures. OLMo adds 23 common original models, exact original unweighted-norm
+records and both complete-model cache schedules. OLMo2 adds 40 common original
+models, learned flat Q/K and post-branch RMS records, patterned sliding windows
+and per-layer scaled NeoX RoPE. Each corpus preserves separate MSVC/GNU
+captures as hash-declared ordinary regressions. Source admission and original
+capture success do not establish the current Rust candidate's numerical
+qualification. Pretrained Qwen3-MoE, OLMo and OLMo2, their native physical
+contexts and CUDA admission remain separate work. All twenty broad full-port
+gates remain open; the [current status](docs/PORT_STATUS.md) records the earlier
+evidence and remaining scope.
 
 MPT conversion reproduces 183 independent original outcomes per native host:
 126 exact complete files totaling 143,549,601 bytes and 57 rejections, plus

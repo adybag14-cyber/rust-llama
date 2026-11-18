@@ -185,7 +185,7 @@ fn uniform_layer_arrays_are_supported_and_varying_arrays_are_explicit() {
 #[test]
 fn unavailable_execution_modes_fail_before_generation() {
     for (key, value) in [
-        ("general.architecture", Value::String("olmo2".into())),
+        ("general.architecture", Value::String("olmoe".into())),
         ("general.type", Value::String("adapter".into())),
         ("olmo.attention.causal", Value::Bool(false)),
         ("olmo.rope.scaling.type", Value::String("yarn".into())),

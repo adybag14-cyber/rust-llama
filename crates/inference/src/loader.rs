@@ -358,6 +358,9 @@ pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> 
     if architecture == "olmo" {
         return crate::olmo_loader::load(g, path, options);
     }
+    if architecture == "olmo2" {
+        return crate::olmo2_loader::load(g, path, options);
+    }
     if architecture == "qwen2" {
         return crate::qwen2_loader::load(g, path, options);
     }

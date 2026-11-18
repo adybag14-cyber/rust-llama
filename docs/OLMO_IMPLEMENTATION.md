@@ -2,9 +2,10 @@
 
 This source slice implements the frozen `src/models/olmo.cpp` family through
 the Rust GGUF loader and owned CPU `Context`. Registry entry 70 selects
-`OlmoDenseF32`; OLMo2 entry 71 remains unadmitted. This raises the current
-source-admitted family count from 17 to 18. Original capture success and source
-admission are separate from the merged Rust source's native qualification.
+`OlmoDenseF32` and established the eighteenth source-admitted family.
+[OLMo2](OLMO2_IMPLEMENTATION.md), entry 71, now has a separate implementation.
+Original capture success and source admission are separate from the merged
+Rust source's native qualification.
 
 ## Source graph and ownership
 
@@ -67,8 +68,9 @@ Untied models retain both targets. This restriction is checked before adapter
 replacement clears any state; tests retain the original state and reservation
 after rejection. Ordinary tied inference remains admitted.
 
-OLMo2 has learned Q/K and post-branch RMS normalization and other distinct
-source behavior. It is not routed through the OLMo implementation. Native
+[OLMo2](OLMO2_IMPLEMENTATION.md) has learned Q/K and post-branch RMS
+normalization and other distinct source behavior. Its separate implementation
+does not route through OLMo. Native
 physical `NativeContext`, CUDA, conversion and pretrained OLMo acceptance are
 outside this slice. Existing adapter/control interfaces are connected and have
 synthetic state and rollback regressions; the tiny original corpus contains no
