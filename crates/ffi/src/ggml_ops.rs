@@ -318,6 +318,9 @@ pub(crate) unsafe fn lower(tensor: &GgmlTensor) -> Result<LoweredOp> {
         OpCode::FLASH_ATTN_EXT => {
             return unsafe { crate::ggml_flash_constructors::lower(tensor) };
         }
+        OpCode::ADD_REL_POS | OpCode::SOLVE_TRI | OpCode::LIGHTNING_INDEXER => {
+            return unsafe { crate::ggml_attention_aux::lower(tensor) };
+        }
         OpCode::DSV4_HC_COMB | OpCode::DSV4_HC_PRE | OpCode::DSV4_HC_POST => {
             return unsafe { crate::ggml_hyperconnection::lower(tensor) };
         }
@@ -574,6 +577,9 @@ pub(crate) unsafe fn from_core(
         Op::FlashAttnExt { .. } => {
             crate::ggml_flash_constructors::encode(tensor, op, sources)?;
         }
+        Op::AddRelativePosition => {
+            tensor.op_params[0] = i32::from(alias.is_some());
+        }
         Op::Dsv4HcComb {
             epsilon,
             iterations,
@@ -800,7 +806,9 @@ pub(crate) unsafe fn from_core(
         | Op::OptStepAdamW { .. }
         | Op::OptStepSgd { .. }
         | Op::SiluBack
-        | Op::Dsv4HcPost { .. } => {}
+        | Op::Dsv4HcPost { .. }
+        | Op::SolveTriangular
+        | Op::LightningIndexer => {}
         _ => {
             return Err(format!(
                 "public metadata construction for {:?} is unavailable",

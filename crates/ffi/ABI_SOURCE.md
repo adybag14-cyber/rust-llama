@@ -6,15 +6,17 @@ RoPE constructor family. It also includes 19 direct CPU backend/device APIs,
 two indexed MoE constructors, six forward flash-attention APIs and nine direct
 convolution, pooling and resize APIs, plus twelve composite-convolution and
 extraction/folding constructors, six recurrent/gated-delta constructors and
-four DSV4 hyper-connection constructors. The preceding 791-definition recurrent
-checkpoint has a separate 18 November 2026 read-only MSVC PE/GNU ELF debug
-export census. [Its receipt](README.md#current-source-qualification) pins those
-binaries and their 791-name result; it does not qualify the current 795-name
-source. Symbol presence does not establish full behavioral compatibility.
+four DSV4 hyper-connection constructors, plus four relative-position,
+triangular-solve and Lightning Indexer constructors. The preceding 795-definition
+checkpoint passed focused MSVC/GNU debug checks and all 108 public HC
+observations per host on 18 November 2026. Its measured PE/ELF export sets each
+contain exactly 795 names. [The receipts](README.md#current-source-qualification)
+pin that source and those binaries; they do not qualify the four later auxiliary
+definitions. Symbol presence does not establish full behavioral compatibility.
 Existing component evidence remains bound to its own source and binary revisions.
 
-The source defines **795 unique C ABI symbols**: 255 frozen llama functions,
-475 GGML names, 61 GGUF names and four Rust diagnostics. The census explicitly
+The source defines **799 unique C ABI symbols**: 255 frozen llama functions,
+479 GGML names, 61 GGUF names and four Rust diagnostics. The census explicitly
 expands the reviewed export macros, including both exports emitted by each GGUF
 `scalar_api!` invocation; it excludes test-only modules and finds no duplicate
 export definitions. [ffi-abi-source-inventory.tsv](../../docs/ffi-abi-source-inventory.tsv) records
@@ -25,8 +27,8 @@ original configurations are accepted by their implementations.
 
 ## Current backend and constructor source additions
 
-The following 58 definitions extend the previous 737-definition source census.
-Their seven test modules do not contribute exported definitions. The existing
+The following 62 definitions extend the previous 737-definition source census.
+Their eight test modules do not contribute exported definitions. The existing
 frozen-header and original-provider mappings are unchanged.
 
 | Source module | Added definitions | Implemented source scope |
@@ -38,6 +40,7 @@ frozen-header and original-provider mappings are unchanged.
 | `src/ggml_conv_composites.rs` | 12 | Ordinary/depthwise composite convolution graphs, 3D extraction, extraction backward and 1D column folding, using existing numeric loops |
 | `src/ggml_recurrent_constructors.rs` | 6 | SSM convolution/scan, RWKV6/7, gated linear attention and gated delta, using existing recurrent kernels |
 | `src/ggml_hyperconnection.rs` | 4 | DSV4 combination, weighted/gated preparation and residual postmix, using existing HC kernels |
+| `src/ggml_attention_aux.rs` | 4 | Regular/inplace relative-position addition, triangular solve and Lightning Indexer, using existing numerical kernels and key decoders |
 
 The direct backend executes one worker and its capability predicates cover a
 conservative descriptor-only subset. The indexed and flash constructors retain
@@ -95,15 +98,29 @@ nonfinite source-success rejections. A separate public original capture passed
 415 descriptors, 13,852 logical bytes and 2,784 physical destination bytes.
 [HYPERCONNECTION.md](HYPERCONNECTION.md) records raw parameter, graph-build
 metadata, aligned self-overlap, input/output alias and finite-value boundaries.
-The direct backend capability whitelist is unchanged. Original capture success
-and source presence do not establish current compiled or numerical qualification.
+The direct backend capability whitelist is unchanged. Focused MSVC/GNU debug
+qualification later passed 401/402 GGML tests, including these eight, and the
+public libraries matched all 108 observations per profile. The 795-checkpoint
+receipts below retain that bounded source and binary identity.
+
+The auxiliary addition maps four further `ggml.h` / `ggml-base.dll` names.
+Ten FFI tests reuse 639 relative-position/solve graphs and 1,406 Lightning
+controls, including 24 explicit nonfinite pre-score rejections. Fresh original
+MSVC/GNU public captures each passed 116 observations: 60 metadata, 56 numerical
+and nine empty no-allocation computes within the metadata cases. Each compact
+profile retains 492 descriptors, 23,686 initial physical bytes, 23,224 final
+logical bytes and 6,856 destination-span bytes. Six competing-NaN cases preserve
+the distinct MSVC/GNU results. [ATTENTION_AUX.md](ATTENTION_AUX.md) states the
+canonical inplace alias, destination layout/scatter, empty dispatch, IEEE and
+checked kernel boundaries. Actual candidate tests, public replay and compiled
+799-name export verification remain separate pending qualifications.
 
 ## Frozen public headers
 
 | Header | Declared functions | Source definitions | Missing definitions | Present in original CPU DLLs |
 |---|---:|---:|---:|---:|
 | `llama.h` | 255 | 255 | 0 | 255 |
-| `ggml.h` | 379 | 335 | 44 | 379 |
+| `ggml.h` | 379 | 339 | 40 | 379 |
 | `ggml-backend.h` | 122 | 66 | 56 | 122 |
 | `ggml-alloc.h` | 13 | 13 | 0 | 13 |
 | `ggml-opt.h` | 37 | 37 | 0 | 37 |
@@ -111,8 +128,8 @@ and source presence do not establish current compiled or numerical qualification
 | `gguf.h` | 61 | 61 | 0 | 61 |
 | Optional backend headers | 95 | 0 | 95 | 0 |
 
-Across the frozen public headers, **790 of 1,027** distinct names have
-source definitions and **237** do not. Optional backend declarations
+Across the frozen public headers, **794 of 1,027** distinct names have
+source definitions and **233** do not. Optional backend declarations
 remain part of the frozen full-port scope even though this CPU reference build
 does not export them. `ggml_threadpool_get_n_threads` is declared by `ggml-cpu.h`
 but is undefined in the frozen implementation and absent from the original
@@ -135,11 +152,11 @@ The function was extracted by AST without importing or running its driver.
 |---|---:|---:|---:|
 | `llama.dll` | 294 | 255 | 255 |
 | `ggml.dll` | 16 | 16 | 0 |
-| `ggml-base.dll` | 701 | 618 | 513 |
+| `ggml-base.dll` | 701 | 618 | 517 |
 | `ggml-cpu.dll` | 64 | 64 | 23 |
 
-The union contains **953** C symbol names with these prefixes; **791**
-have Rust source definitions and **162** are absent. This union also
+The union contains **953** C symbol names with these prefixes; **795**
+have Rust source definitions and **158** are absent. This union also
 includes original internal C exports outside the public headers. Mangled C++
 exports are recorded by the raw provider census but are outside the public C
 inventory. These original PE observations do not replace current Rust PE/ELF

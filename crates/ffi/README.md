@@ -11,8 +11,8 @@ from this workspace. No original llama/ggml library is linked or loaded by the p
 Unavailable functions have no placeholder exports. The native reference DLL is
 used only by an external test process.
 
-The current source inventory contains 795 C export definitions: all 255 frozen
-llama functions, four diagnostic extensions, 475 GGML names and all 61 GGUF
+The current source inventory contains 799 C export definitions: all 255 frozen
+llama functions, four diagnostic extensions, 479 GGML names and all 61 GGUF
 helper names. `llama_opt_init` and `llama_opt_epoch` have source implementations.
 [ABI_SOURCE.md](ABI_SOURCE.md) records the exact declaration census and comparison
 with existing original-provider export tables. Current compiled export presence,
@@ -326,10 +326,85 @@ source-success rejections. Fresh original MSVC/GNU public captures each passed
 within those observations. Their arrays agree exactly. The 135,646-byte compact
 fixture retains 415 descriptors, 13,852 logical bytes and 2,784 destination-span
 bytes, including graph-build flags/names, output padding and self-overlap. The
-catalogue/provenance pins both original reports and the lossless packer. Current
-Rust native replay and compiled export qualification remain separate checks.
+catalogue/provenance pins both original reports and the lossless packer. The
+795-source checkpoint later passed both native debug cohorts and all 108 public
+observations per host, with exact 795-name PE/ELF export sets. The next section
+keeps those results bound to their actual source and artifacts.
+
+### Relative-position, triangular-solve and Lightning constructors
+
+Four public functions reuse maintained scalar kernels: `ggml_add_rel_pos`,
+`ggml_add_rel_pos_inplace`, `ggml_solve_tri` and `ggml_lightning_indexer`.
+Construction preserves source assertions, source slots, raw inplace words,
+view ownership and deferred score/key dtype checks without reading payloads.
+Typed reverse metadata covers all three operation IDs. Empty results skip the
+kernel lowerers after common descriptor registration.
+
+Nonempty relative-position output is contiguous; inplace output must alias the
+complete score tensor and remain disjoint from both bias inputs. Triangular
+solve admits only left/lower/non-unit solves, flat distinct matrices and aligned
+batch strides. Lightning retains its 29 original key decoders and requires
+native innermost input strides and `nb[0] == 4` on output even for one key.
+All other output/input aliases reject before numerical evaluation or foreign
+writes; admitted solve batch overlap and Lightning destination self-overlap
+follow the one-worker source scatter order. Existing IEEE arithmetic, finite
+Lightning pre-mask score checks and resource limits are unchanged.
+[ATTENTION_AUX.md](ATTENTION_AUX.md) records the complete bounded contract.
+
+Ten FFI tests reuse 639 vision/loss graphs and 1,406 Lightning graph controls.
+The latter comprise 1,382 exact accepted outputs and 24 checked nonfinite
+pre-score rejections. Fresh public original captures each passed 116
+observations: 60 metadata, 56 numerical and nine empty no-allocation computes
+within the metadata observations. The two 182,558-byte compact fixtures retain
+492 descriptors, 23,686 initial physical bytes, 23,224 final logical bytes and
+6,856 destination-span bytes each. Six competing-NaN observations retain
+their measured per-host differences. The replay verifies initial inplace
+storage, allocation/graph metadata, views, complete logical/physical outputs
+and untouched input/guard bytes. Original capture success does not establish
+candidate native replay or a compiled 799-name export census.
 
 ### Current-source qualification
+
+On 18 November 2026, the 795-definition OLMo/HC checkpoint passed seven focused
+debug stages on each x86_64 host: offline locked Clippy with warnings denied,
+runtime/loader/original-corpus tests, GGML FFI tests and example/library builds.
+MSVC passed 506 tests with one ignored, including 401 GGML tests; GNU passed
+507 with one ignored, including 402 GGML tests. The same-profile tiny corpora
+matched all 188,416 logits from 23 OLMo models and 172,032 logits from 21
+Qwen3-MoE models, plus 14,148 expert trace words and 276 expert IDs per host.
+These synthetic-model checks do not qualify pretrained models.
+
+Each rebuilt public library also matched all 108 HC constructor observations
+from its pinned one-worker scalar original provider: 59 metadata and 49
+numerical, including four empty computes in the metadata cases. The four owner
+receipts bind the same selected-source map
+`29e8d58977a5acf71026bb58ade1dfa3911f785921ad03b4eb49ffee7773414d`
+(2,271 entries). Source bytes remained unchanged; all owned Windows jobs had
+zero active processes and every GNU process group closed with its leader reaped.
+
+| Retained 795-checkpoint owner receipt | SHA-256 |
+|---|---|
+| `resume1345-olmo-focused-msvc-v1-report.json` | `1b67d917403b2b022ea1226a2f71deac724a5bd2b0f4df4c128310c745ea8d78` |
+| `resume1345-olmo-focused-gnu-v1-report.json` | `d0a0cf6eb134a876d77adf474784721e3ed8399a84c2475a6a12fd48cb604b00` |
+| `resume1345-hyperconnection-public-msvc-debug-v1-report.json` | `18b7d1dd9ef134ab1a0b3d18b8d2acf450efa866c4c3107f71328c616f55317d` |
+| `resume1345-hyperconnection-public-gnu-debug-v1-report.json` | `b4a0ffdbf4d52c1cb126034beddc5e8bb25c492cffd50e8fa203d7ab48aa5440` |
+
+The inner HC reports are 898,399 bytes on MSVC, SHA-256
+`5e831eed4bc4573beb575221c1c0b0c1043fd0221cf70fc730616e621f917c49`,
+and 898,349 bytes on GNU, SHA-256
+`3d0c5add0720dc426cb7a5524a846eb91c970a69e499b80bc711aae07d7ad9e8`.
+The compared MSVC DLL is 11,077,632 bytes, SHA-256
+`c19bcb60b4b5caff03204c8debd2e624bdb1efc0e20ff008f8989560f0c7a5d6`;
+the GNU shared library is 18,738,976 bytes, SHA-256
+`66d5d2dd2e1237b6b33fcbc37f4fa8af9f18dadae478279eb14afa7af1e2b4eb`.
+The read-only PE/ELF census found exactly the complete 795-source name set in
+both artifacts, with 790 public-header and 791 original-provider overlaps.
+`resume1345-olmo-hc-dynamic-exports-v1.json` is 50,931 bytes, SHA-256
+`c3ab650c4daccc272247bc3f4acdc18a0412526914d1e5c5691d093aab8cb60b`.
+These debug results do not qualify the four later auxiliary definitions,
+release artifacts or full behavior across all four required profiles.
+
+#### Earlier recurrent checkpoint
 
 On 18 November 2026, the recurrent slice passed focused native debug qualification
 on x86_64 MSVC and GNU. Each run passed offline locked Clippy with warnings denied,
@@ -358,10 +433,10 @@ overlaps.
 The retained `resume1345-recurrent-dynamic-exports-v1.json` receipt is 50,476 bytes,
 SHA-256 `99d54013a90768a43eb8a52b724f4e4cf27fa6ee59f1b636813492214a60b837`.
 This establishes the debug symbol census for that 791-name checkpoint.
-The current 795-name source, including the four HC additions, requires new
-source-bound export and behavioral verification. Release-artifact export
-verification and full behavioral qualification across all four profiles remain
-separate. Historical component counts retain their original source/binary scope;
+The later 795-name debug checkpoint is recorded above. The current 799-name
+source, including the four auxiliary additions, requires new source-bound
+export and behavioral verification. Release-artifact export verification and
+full behavioral qualification across all four profiles remain separate. Historical component counts retain their original source/binary scope;
 test presence and original-only capture success do not transfer qualification
 to a later candidate. Public ABI, training, tensor-engine, backend and full-port
 release gates remain open.

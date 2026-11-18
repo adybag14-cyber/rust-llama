@@ -4,12 +4,14 @@ The frozen header declares 255 llama C functions, and the original DLL contains
 those 255 unmangled symbols. Its 39 additional mangled C++ exports are outside
 this public C-header inventory. The current Rust source contains definitions for
 **all 255 llama functions** and **four diagnostic/layout extensions**. The complete
-reviewed source census contains **795 C exports**: 255 llama, 475 GGML, 61 GGUF
-and four diagnostics. The preceding recurrent checkpoint's 18 November 2026
-read-only MSVC PE/GNU ELF census found 791 names on both debug artifacts;
-[the receipt](README.md#current-source-qualification) binds those hashes and
-name sets. It does not qualify the four later HC definitions. Current compiled
-exports and full behavioral compatibility require separate qualification. [ABI_SOURCE.md](ABI_SOURCE.md) records the frozen-header and actual
+reviewed source census contains **799 C exports**: 255 llama, 479 GGML, 61 GGUF
+and four diagnostics. The preceding 795-definition checkpoint passed focused
+MSVC/GNU debug checks and all 108 HC public observations per host on
+18 November 2026. Its read-only PE/ELF census found exactly 795 names in each
+artifact; [the receipts](README.md#current-source-qualification) bind the source,
+binary hashes and name sets. These results do not qualify the four later
+auxiliary definitions. A current 799-name compiled census, release exports and
+full behavioral compatibility require separate qualification. [ABI_SOURCE.md](ABI_SOURCE.md) records the frozen-header and actual
 original-provider intersections, including every missing name in the accompanying
 inventory. Accepted configurations and behavioral limits remain in README.md,
 SAMPLERS.md, STATE.md, EXECUTION.md, SPLITS.md, ENUMS.md, METADATA.md, CHAT.md, BATCH_EXT.md, PERFORMANCE.md, CONTEXT_PERFORMANCE.md, FILE_POINTER.md, ADAPTERS.md, ENCODER.md, BACKEND_SAMPLING.md, MODEL_SAVE.md, THREADPOOL.md, NUMA.md, GGUF_CONTEXT.md, GGUF_BUFFER.md, GGUF_IO.md, GGUF_TENSOR_STORAGE.md and USER_MODEL.md.
@@ -410,9 +412,9 @@ remain open.
 
 ## Current backend and tensor constructor source additions
 
-These 58 source definitions are included in the 795-definition census. Their
+These 62 source definitions are included in the 799-definition census. Their
 presence is separate from qualification of current compiled exports and native
-behavior. The frozen-header intersections are now 335/379 `ggml.h`, 66/122
+behavior. The frozen-header intersections are now 339/379 `ggml.h`, 66/122
 `ggml-backend.h` and 23/65 `ggml-cpu.h`; all other header counts are unchanged.
 
 | Source family | Added definitions | API scope |
@@ -424,6 +426,7 @@ behavior. The frozen-header intersections are now 335/379 `ggml.h`, 66/122
 | Composite convolution and extraction | 12 | `ggml_conv_1d`, `ggml_conv_1d_ph`, `ggml_conv_1d_dw`, `ggml_conv_1d_dw_ph`, `ggml_conv_2d`, `ggml_conv_2d_sk_p0`, `ggml_conv_2d_s1_ph`, `ggml_conv_2d_dw`, `ggml_conv_3d`, `ggml_im2col_3d`, `ggml_im2col_back`, `ggml_col2im_1d` |
 | Recurrent and gated attention | 6 | `ggml_ssm_conv`, `ggml_ssm_scan`, `ggml_rwkv_wkv6`, `ggml_gated_linear_attn`, `ggml_rwkv_wkv7`, `ggml_gated_delta_net` |
 | DSV4 hyper-connections | 4 | `ggml_dsv4_hc_comb`, `ggml_dsv4_hc_pre`, `ggml_dsv4_hc_pre_gated`, `ggml_dsv4_hc_post` |
+| Relative-position, triangular solve and Lightning | 4 | `ggml_add_rel_pos`, `ggml_add_rel_pos_inplace`, `ggml_solve_tri`, `ggml_lightning_indexer` |
 
 The direct CPU path uses one worker. Plans borrow graph pointer tables and
 payload owners, capture counts/worker policy, and observe live input bytes and
@@ -501,8 +504,23 @@ and 2,784 physical output bytes, including raw scale/gate words, empty outputs,
 view ownership and graph metadata transitions. Output/input aliases reject;
 descriptor-admitted aligned destination self-overlap follows one-worker source
 write order. [HYPERCONNECTION.md](HYPERCONNECTION.md) preserves the narrower
-scalar and storage boundaries. Original captures and test definitions alone
-do not qualify current Rust artifacts or close any broad gate.
+scalar and storage boundaries. The 795-definition checkpoint subsequently
+passed 401/402 GGML tests and all 108 public observations on MSVC/GNU debug
+artifacts. Its export census found exactly 795 names in each. The retained
+receipts bind this bounded result; broad gates remain open.
+
+The four auxiliary functions add ten tests over the existing numerical paths:
+639 vision/loss graphs, 1,406 Lightning graph controls and 116 new public
+observations per original scalar profile. The new cohort contains 60 metadata
+and 56 numerical cases, with nine empty computes inside the metadata cases.
+Both compact profiles retain 492 descriptors, 23,686 initial physical bytes,
+23,224 final logical bytes and 6,856 physical destination bytes. Six NaN cases
+remain profile-specific. Canonical inplace score aliases, output/input
+disjointness, flat solve matrices, aligned destination scatter, graph metadata
+transitions and pre-publication numeric failures are explicit in
+[ATTENTION_AUX.md](ATTENTION_AUX.md). Kernels, codecs and the direct-backend
+capability whitelist are unchanged. Original success and the source/test
+definitions do not establish native candidate or release-profile qualification.
 
 ## Historical GGML CPU helper qualification
 

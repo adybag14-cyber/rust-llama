@@ -1,0 +1,114 @@
+{
+  "base_caller": {
+    "bytes": 21502,
+    "path": "C:\\Users\\adyba\\rust-llama-reference\\resume-20261118-1345\\conv_constructors_probe.py",
+    "sha256": "d788b0545675da3361d784e64dea873854197ea75937c409fee8eb7a69424c10"
+  },
+  "caller": {
+    "bytes": 26274,
+    "path": "C:\\Users\\adyba\\rust-llama-reference\\resume-20261118-1345\\attention_aux_constructors_probe.py",
+    "sha256": "11f27682c292973a4a0cd86af84a6ac89be58cc614d958a1ddd613fd47b31575"
+  },
+  "counts_per_profile": {
+    "gnu": {
+      "descriptors": 492,
+      "destination_physical_bytes": 6856,
+      "initial_physical_bytes": 23686,
+      "logical_bytes": 23224
+    },
+    "msvc": {
+      "descriptors": 492,
+      "destination_physical_bytes": 6856,
+      "initial_physical_bytes": 23686,
+      "logical_bytes": 23224
+    }
+  },
+  "empty_no_allocation_computes_per_profile": 9,
+  "fixtures": {
+    "gnu": {
+      "bytes": 182558,
+      "path": "crates/ffi/tests/fixtures/ggml-attention-aux-constructors-gnu.bin",
+      "sha256": "8d9207328e4cfafb599dd62e467e8f55b98184454b7e2768217b05900f788f6d"
+    },
+    "msvc": {
+      "bytes": 182558,
+      "path": "crates/ffi/tests/fixtures/ggml-attention-aux-constructors-msvc.bin",
+      "sha256": "1067259acaffaeed941139b7c0430901b759e9750773647fec01249064d509b6"
+    }
+  },
+  "full_port_completion_claimed": false,
+  "input_reconstruction": "Every initial physical span is captured before computation, including inplace source/view/result aliases. Source descriptors use captured view_source ownership, even when operation NONE; the original declared allocation dtype is retained separately from raw metadata dtype mutations.",
+  "metadata_cases_per_profile": 60,
+  "metadata_stages": "Constructor metadata and post-graph flags/names are retained separately. All other descriptor fields and complete creation/node orders come from the captures. Compute preserves post-build metadata.",
+  "numerical_cases_per_profile": 56,
+  "observations_per_profile": 116,
+  "packer": {
+    "bytes": 11149,
+    "sha256": "13d2ebec745cc206e8329609ef5ad3832180493b711031483e51a984263a9ebf"
+  },
+  "profile_difference_cases": [
+    "add_rel_pos-competing-nan-one-key-queries-1",
+    "add_rel_pos-competing-nan-one-key-queries-2",
+    "add_rel_pos-competing-nan-one-key-queries-5",
+    "add_rel_pos_inplace-competing-nan-one-key-queries-1",
+    "add_rel_pos_inplace-competing-nan-one-key-queries-2",
+    "add_rel_pos_inplace-competing-nan-one-key-queries-5"
+  ],
+  "profile_difference_scope": "Only competing-NaN relative-position result words differ. Each host retains its actual original words; inplace and regular forms agree within each measured profile.",
+  "profiles": {
+    "gnu": {
+      "original_report": {
+        "bytes": 1213306,
+        "path": "/home/tdamre/rust-llama-resume-20261118/resume1345-attention-aux-original-gnu-v1.json",
+        "sha256": "805b4341aede44ef90b121891509ffe5d6edae62f5fd6fe66fc29be2a2a73084"
+      },
+      "profile": "gnu-scalar-f64-dot-one-worker",
+      "providers": [
+        {
+          "bytes": 937384,
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0.29.0",
+          "sha256": "868d7c7020ac5e26210d83c469c8daf195d9612d3f005cdf7ccdf8870648024c"
+        },
+        {
+          "bytes": 976464,
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-cpu.so.0.29.0",
+          "sha256": "669c886fd7045bb8a4adcd7ff0c7e177f378e20db8b86edfefcfb9433697321b"
+        }
+      ]
+    },
+    "msvc": {
+      "original_report": {
+        "bytes": 1213279,
+        "path": "C:/Users/adyba/rust-llama-reference/resume-20261118/msvc/resume1345-attention-aux-original-msvc-v1.json",
+        "sha256": "2b71cc3d25b8d10695567c2064da95ad26adaee3dd035ca8eb736706a8fab882"
+      },
+      "profile": "msvc-scalar-f64-dot-one-worker",
+      "providers": [
+        {
+          "bytes": 718336,
+          "path": "C:\\Users\\adyba\\rust-llama-reference\\build\\bin\\Release\\ggml-base.dll",
+          "sha256": "601b1ce74fd6ee86b597b2bce5665940f826f7c77a9d7c1e6b71e384aa750756"
+        },
+        {
+          "bytes": 878592,
+          "path": "C:\\Users\\adyba\\rust-llama-reference\\build\\bin\\Release\\ggml-cpu.dll",
+          "sha256": "21ff5c920ae9ab639830b3400eb1ce0f3b9ba8e6b607daf14099644f9547199f"
+        }
+      ]
+    }
+  },
+  "reference": "Actual unchanged public constructors and scalar one-worker original execution, captured before Rust replay; no Rust-generated expected data.",
+  "rust_candidate_qualification": "pending current merged-source native tests and exact public replay",
+  "schema": 1,
+  "source_archive_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+  "source_files": {
+    "ggml/src/ggml-cpu/ops.cpp": {
+      "bytes": 430182,
+      "sha256": "5283309a129fb6f135e38dde140932bff0cd527c5e166f8a733a0946c94a22a6"
+    },
+    "ggml/src/ggml.c": {
+      "bytes": 267312,
+      "sha256": "c1e5efc6e21fbfa967b19dff2d3a3dd765cb937696bd74bc9417eb8a1ac5989f"
+    }
+  }
+}

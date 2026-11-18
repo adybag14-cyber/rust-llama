@@ -372,6 +372,9 @@ impl GgmlGraph {
                     OpCode::WIN_PART,
                     OpCode::WIN_UNPART,
                     OpCode::GET_REL_POS,
+                    OpCode::ADD_REL_POS,
+                    OpCode::SOLVE_TRI,
+                    OpCode::LIGHTNING_INDEXER,
                     OpCode::FLASH_ATTN_EXT,
                     OpCode::DSV4_HC_COMB,
                     OpCode::DSV4_HC_PRE,
@@ -486,6 +489,17 @@ impl GgmlGraph {
                 crate::ggml_hyperconnection::require_disjoint_output(
                     &memory,
                     pointer,
+                    &lowered.sources,
+                )?;
+            }
+            if matches!(
+                lowered.op,
+                Op::AddRelativePosition | Op::SolveTriangular | Op::LightningIndexer
+            ) {
+                crate::ggml_attention_aux::require_output(
+                    &memory,
+                    pointer,
+                    tensor,
                     &lowered.sources,
                 )?;
             }

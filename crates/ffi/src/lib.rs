@@ -56,6 +56,7 @@ mod file_pointer;
 mod ggml;
 mod ggml_activation;
 mod ggml_alias_constructors;
+mod ggml_attention_aux;
 mod ggml_backend;
 mod ggml_backend_execution;
 mod ggml_backward_constructors;
