@@ -231,6 +231,15 @@ impl Context {
                 state.position = position;
                 Ok(())
             }
+            (Model::Olmo(model), SequenceMemory::Attention(layers)) => {
+                let length = owned::multiply(position, model.config().kv_width()?)?;
+                for layer in layers {
+                    layer.keys.truncate(length);
+                    layer.values.truncate(length);
+                }
+                state.position = position;
+                Ok(())
+            }
             (Model::Qwen2(model), SequenceMemory::Attention(layers)) => {
                 let length = owned::multiply(position, model.config().kv_width()?)?;
                 for layer in layers {
@@ -522,6 +531,9 @@ impl Context {
                 };
                 let (embedding, logits) = match (self.model.as_ref(), &mut state.memory) {
                     (Model::Llama(model), SequenceMemory::Attention(cache)) => {
+                        model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
+                    }
+                    (Model::Olmo(model), SequenceMemory::Attention(cache)) => {
                         model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
                     }
                     (Model::Qwen2(model), SequenceMemory::Attention(cache)) => {

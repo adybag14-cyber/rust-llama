@@ -5,15 +5,16 @@ successor, scheduler lifetime fix, training/backward constructors and complete
 RoPE constructor family. It also includes 19 direct CPU backend/device APIs,
 two indexed MoE constructors, six forward flash-attention APIs and nine direct
 convolution, pooling and resize APIs, plus twelve composite-convolution and
-extraction/folding constructors and six recurrent/gated-delta constructors. A separate 18 November 2026 read-only census of the rebuilt MSVC PE export
-directory and GNU ELF dynamic-symbol table found exactly the same 791 names
-on both debug artifacts. [The receipt](README.md#current-source-qualification)
-pins those binaries and the result; symbol presence does not establish full
-behavioral compatibility. Existing component evidence remains bound to its own source
-and binary revisions.
+extraction/folding constructors, six recurrent/gated-delta constructors and
+four DSV4 hyper-connection constructors. The preceding 791-definition recurrent
+checkpoint has a separate 18 November 2026 read-only MSVC PE/GNU ELF debug
+export census. [Its receipt](README.md#current-source-qualification) pins those
+binaries and their 791-name result; it does not qualify the current 795-name
+source. Symbol presence does not establish full behavioral compatibility.
+Existing component evidence remains bound to its own source and binary revisions.
 
-The source defines **791 unique C ABI symbols**: 255 frozen llama functions,
-471 GGML names, 61 GGUF names and four Rust diagnostics. The census explicitly
+The source defines **795 unique C ABI symbols**: 255 frozen llama functions,
+475 GGML names, 61 GGUF names and four Rust diagnostics. The census explicitly
 expands the reviewed export macros, including both exports emitted by each GGUF
 `scalar_api!` invocation; it excludes test-only modules and finds no duplicate
 export definitions. [ffi-abi-source-inventory.tsv](../../docs/ffi-abi-source-inventory.tsv) records
@@ -24,8 +25,8 @@ original configurations are accepted by their implementations.
 
 ## Current backend and constructor source additions
 
-The following 54 definitions extend the previous 737-definition source census.
-Their six test modules do not contribute exported definitions. The existing
+The following 58 definitions extend the previous 737-definition source census.
+Their seven test modules do not contribute exported definitions. The existing
 frozen-header and original-provider mappings are unchanged.
 
 | Source module | Added definitions | Implemented source scope |
@@ -36,6 +37,7 @@ frozen-header and original-provider mappings are unchanged.
 | `src/ggml_conv_constructors.rs` | 9 | Transpose/direct/depthwise convolution, one-dimensional pooling and three resize constructors, using unchanged shared tensor kernels |
 | `src/ggml_conv_composites.rs` | 12 | Ordinary/depthwise composite convolution graphs, 3D extraction, extraction backward and 1D column folding, using existing numeric loops |
 | `src/ggml_recurrent_constructors.rs` | 6 | SSM convolution/scan, RWKV6/7, gated linear attention and gated delta, using existing recurrent kernels |
+| `src/ggml_hyperconnection.rs` | 4 | DSV4 combination, weighted/gated preparation and residual postmix, using existing HC kernels |
 
 The direct backend executes one worker and its capability predicates cover a
 conservative descriptor-only subset. The indexed and flash constructors retain
@@ -85,12 +87,23 @@ and separate backend capability whitelist remain explicit in
 [RECURRENT.md](RECURRENT.md). This bounded result does not close full ABI or
 recurrent-model/backend qualification.
 
+The HC addition maps four further `ggml.h` / `ggml-base.dll` names. Eight FFI
+tests replay 625 retained HC cases: 577 exact accepted graphs and 48 explicit
+nonfinite source-success rejections. A separate public original capture passed
+108 observations on each scalar host profile, with identical arrays: 59 metadata
+(including four empty no-allocation computes) and 49 numerical. The compact fixture retains
+415 descriptors, 13,852 logical bytes and 2,784 physical destination bytes.
+[HYPERCONNECTION.md](HYPERCONNECTION.md) records raw parameter, graph-build
+metadata, aligned self-overlap, input/output alias and finite-value boundaries.
+The direct backend capability whitelist is unchanged. Original capture success
+and source presence do not establish current compiled or numerical qualification.
+
 ## Frozen public headers
 
 | Header | Declared functions | Source definitions | Missing definitions | Present in original CPU DLLs |
 |---|---:|---:|---:|---:|
 | `llama.h` | 255 | 255 | 0 | 255 |
-| `ggml.h` | 379 | 331 | 48 | 379 |
+| `ggml.h` | 379 | 335 | 44 | 379 |
 | `ggml-backend.h` | 122 | 66 | 56 | 122 |
 | `ggml-alloc.h` | 13 | 13 | 0 | 13 |
 | `ggml-opt.h` | 37 | 37 | 0 | 37 |
@@ -98,8 +111,8 @@ recurrent-model/backend qualification.
 | `gguf.h` | 61 | 61 | 0 | 61 |
 | Optional backend headers | 95 | 0 | 95 | 0 |
 
-Across the frozen public headers, **786 of 1,027** distinct names have
-source definitions and **241** do not. Optional backend declarations
+Across the frozen public headers, **790 of 1,027** distinct names have
+source definitions and **237** do not. Optional backend declarations
 remain part of the frozen full-port scope even though this CPU reference build
 does not export them. `ggml_threadpool_get_n_threads` is declared by `ggml-cpu.h`
 but is undefined in the frozen implementation and absent from the original
@@ -122,11 +135,11 @@ The function was extracted by AST without importing or running its driver.
 |---|---:|---:|---:|
 | `llama.dll` | 294 | 255 | 255 |
 | `ggml.dll` | 16 | 16 | 0 |
-| `ggml-base.dll` | 701 | 618 | 509 |
+| `ggml-base.dll` | 701 | 618 | 513 |
 | `ggml-cpu.dll` | 64 | 64 | 23 |
 
-The union contains **953** C symbol names with these prefixes; **787**
-have Rust source definitions and **166** are absent. This union also
+The union contains **953** C symbol names with these prefixes; **791**
+have Rust source definitions and **162** are absent. This union also
 includes original internal C exports outside the public headers. Mangled C++
 exports are recorded by the raw provider census but are outside the public C
 inventory. These original PE observations do not replace current Rust PE/ELF

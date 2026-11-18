@@ -5,6 +5,7 @@ use crate::{Error, Result};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExecutionSlice {
+    OlmoDenseF32,
     Qwen2DenseF32,
     Qwen3DenseF32,
     Qwen3MoeF32,
@@ -602,7 +603,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "olmo",
         source_factory: Some("llama_model_olmo"),
         source_files: &["src/models/olmo.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::OlmoDenseF32),
     },
     Architecture {
         id: 71,

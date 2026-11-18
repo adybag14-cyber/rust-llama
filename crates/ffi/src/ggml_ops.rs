@@ -318,6 +318,9 @@ pub(crate) unsafe fn lower(tensor: &GgmlTensor) -> Result<LoweredOp> {
         OpCode::FLASH_ATTN_EXT => {
             return unsafe { crate::ggml_flash_constructors::lower(tensor) };
         }
+        OpCode::DSV4_HC_COMB | OpCode::DSV4_HC_PRE | OpCode::DSV4_HC_POST => {
+            return unsafe { crate::ggml_hyperconnection::lower(tensor) };
+        }
         OpCode::SSM_CONV
         | OpCode::SSM_SCAN
         | OpCode::RWKV_WKV6
@@ -571,6 +574,21 @@ pub(crate) unsafe fn from_core(
         Op::FlashAttnExt { .. } => {
             crate::ggml_flash_constructors::encode(tensor, op, sources)?;
         }
+        Op::Dsv4HcComb {
+            epsilon,
+            iterations,
+        } => {
+            tensor.op_params[0] = epsilon.to_bits() as i32;
+            tensor.op_params[1] = parameter(*iterations)?;
+        }
+        Op::Dsv4HcPre => {
+            tensor.op_params[0] = 1.0_f32.to_bits() as i32;
+            tensor.op_params[1] = 0;
+        }
+        Op::Dsv4HcPreGated { scale } => {
+            tensor.op_params[0] = scale.to_bits() as i32;
+            tensor.op_params[1] = 1;
+        }
         Op::SsmScan { snapshots } | Op::GatedDeltaNet { snapshots } => {
             tensor.op_params[0] = parameter(*snapshots)?;
         }
@@ -781,7 +799,8 @@ pub(crate) unsafe fn from_core(
         | Op::CrossEntropyLossBack
         | Op::OptStepAdamW { .. }
         | Op::OptStepSgd { .. }
-        | Op::SiluBack => {}
+        | Op::SiluBack
+        | Op::Dsv4HcPost { .. } => {}
         _ => {
             return Err(format!(
                 "public metadata construction for {:?} is unavailable",

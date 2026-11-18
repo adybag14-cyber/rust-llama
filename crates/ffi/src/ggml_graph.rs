@@ -373,6 +373,9 @@ impl GgmlGraph {
                     OpCode::WIN_UNPART,
                     OpCode::GET_REL_POS,
                     OpCode::FLASH_ATTN_EXT,
+                    OpCode::DSV4_HC_COMB,
+                    OpCode::DSV4_HC_PRE,
+                    OpCode::DSV4_HC_POST,
                     OpCode::SSM_CONV,
                     OpCode::SSM_SCAN,
                     OpCode::RWKV_WKV6,
@@ -472,6 +475,19 @@ impl GgmlGraph {
                         );
                     }
                 }
+            }
+            if matches!(
+                lowered.op,
+                Op::Dsv4HcComb { .. }
+                    | Op::Dsv4HcPre
+                    | Op::Dsv4HcPreGated { .. }
+                    | Op::Dsv4HcPost { .. }
+            ) {
+                crate::ggml_hyperconnection::require_disjoint_output(
+                    &memory,
+                    pointer,
+                    &lowered.sources,
+                )?;
             }
             if matches!(lowered.op, Op::AddId | Op::MatMulId) {
                 crate::ggml_moe::require_disjoint_output(&memory, pointer, &lowered.sources)?;

@@ -4,12 +4,12 @@ The frozen header declares 255 llama C functions, and the original DLL contains
 those 255 unmangled symbols. Its 39 additional mangled C++ exports are outside
 this public C-header inventory. The current Rust source contains definitions for
 **all 255 llama functions** and **four diagnostic/layout extensions**. The complete
-reviewed source census contains **791 C exports**: 255 llama, 471 GGML, 61 GGUF
-and four diagnostics. The 18 November 2026 read-only census of the rebuilt MSVC
-PE export directory and GNU ELF dynamic-symbol table found the same 791 names
-on both debug artifacts; [the receipt](README.md#current-source-qualification)
-binds their hashes and exact name sets. Release-artifact exports and full
-behavioral compatibility require separate qualification. [ABI_SOURCE.md](ABI_SOURCE.md) records the frozen-header and actual
+reviewed source census contains **795 C exports**: 255 llama, 475 GGML, 61 GGUF
+and four diagnostics. The preceding recurrent checkpoint's 18 November 2026
+read-only MSVC PE/GNU ELF census found 791 names on both debug artifacts;
+[the receipt](README.md#current-source-qualification) binds those hashes and
+name sets. It does not qualify the four later HC definitions. Current compiled
+exports and full behavioral compatibility require separate qualification. [ABI_SOURCE.md](ABI_SOURCE.md) records the frozen-header and actual
 original-provider intersections, including every missing name in the accompanying
 inventory. Accepted configurations and behavioral limits remain in README.md,
 SAMPLERS.md, STATE.md, EXECUTION.md, SPLITS.md, ENUMS.md, METADATA.md, CHAT.md, BATCH_EXT.md, PERFORMANCE.md, CONTEXT_PERFORMANCE.md, FILE_POINTER.md, ADAPTERS.md, ENCODER.md, BACKEND_SAMPLING.md, MODEL_SAVE.md, THREADPOOL.md, NUMA.md, GGUF_CONTEXT.md, GGUF_BUFFER.md, GGUF_IO.md, GGUF_TENSOR_STORAGE.md and USER_MODEL.md.
@@ -408,11 +408,11 @@ remain open.
 | `llama_vocab_sep` |
 | `llama_vocab_type` |
 
-## Current direct-backend, indexed, flash, spatial and recurrent source additions
+## Current backend and tensor constructor source additions
 
-These 54 source definitions are included in the 791-definition census. Their
+These 58 source definitions are included in the 795-definition census. Their
 presence is separate from qualification of current compiled exports and native
-behavior. The frozen-header intersections are now 331/379 `ggml.h`, 66/122
+behavior. The frozen-header intersections are now 335/379 `ggml.h`, 66/122
 `ggml-backend.h` and 23/65 `ggml-cpu.h`; all other header counts are unchanged.
 
 | Source family | Added definitions | API scope |
@@ -423,6 +423,7 @@ behavior. The frozen-header intersections are now 331/379 `ggml.h`, 66/122
 | Direct spatial constructors | 9 | `ggml_conv_transpose_1d`, `ggml_conv_transpose_2d_p0`, `ggml_conv_2d_direct`, `ggml_conv_2d_dw_direct`, `ggml_conv_3d_direct`, `ggml_pool_1d`, `ggml_upscale`, `ggml_upscale_ext`, `ggml_interpolate` |
 | Composite convolution and extraction | 12 | `ggml_conv_1d`, `ggml_conv_1d_ph`, `ggml_conv_1d_dw`, `ggml_conv_1d_dw_ph`, `ggml_conv_2d`, `ggml_conv_2d_sk_p0`, `ggml_conv_2d_s1_ph`, `ggml_conv_2d_dw`, `ggml_conv_3d`, `ggml_im2col_3d`, `ggml_im2col_back`, `ggml_col2im_1d` |
 | Recurrent and gated attention | 6 | `ggml_ssm_conv`, `ggml_ssm_scan`, `ggml_rwkv_wkv6`, `ggml_gated_linear_attn`, `ggml_rwkv_wkv7`, `ggml_gated_delta_net` |
+| DSV4 hyper-connections | 4 | `ggml_dsv4_hc_comb`, `ggml_dsv4_hc_pre`, `ggml_dsv4_hc_pre_gated`, `ggml_dsv4_hc_post` |
 
 The direct CPU path uses one worker. Plans borrow graph pointer tables and
 payload owners, capture counts/worker policy, and observe live input bytes and
@@ -491,6 +492,17 @@ the source map, artifacts and four owner receipts. [RECURRENT.md](RECURRENT.md)
 retains the metadata deferrals, snapshot/count restrictions, empty-output rules,
 destination/input alias checks and scalar kernel limits. The unchanged separate
 backend capability whitelist and broad release gates do not inherit closure.
+
+The four HC functions add eight tests over 625 retained original graphs and
+108 new public observations per original host. The retained domain has 577
+exact accepted outputs (117,828 bytes) and 48 explicit nonfinite rejections.
+Both public original profiles agree on 415 descriptors, 13,852 logical bytes
+and 2,784 physical output bytes, including raw scale/gate words, empty outputs,
+view ownership and graph metadata transitions. Output/input aliases reject;
+descriptor-admitted aligned destination self-overlap follows one-worker source
+write order. [HYPERCONNECTION.md](HYPERCONNECTION.md) preserves the narrower
+scalar and storage boundaries. Original captures and test definitions alone
+do not qualify current Rust artifacts or close any broad gate.
 
 ## Historical GGML CPU helper qualification
 

@@ -152,6 +152,10 @@ impl MemoryShape {
                 layers: model.layer_count(),
                 width: model.config().kv_width()?,
             },
+            Model::Olmo(model) => Self::Attention {
+                layers: model.layer_count(),
+                width: model.config().kv_width()?,
+            },
             Model::Qwen2(model) => Self::Attention {
                 layers: model.layer_count(),
                 width: model.config().kv_width()?,

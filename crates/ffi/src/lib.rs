@@ -75,6 +75,7 @@ mod ggml_geometry;
 #[cfg(test)]
 mod ggml_geometry_tests;
 mod ggml_graph;
+mod ggml_hyperconnection;
 mod ggml_indexing;
 mod ggml_inplace_constructors;
 mod ggml_layout;

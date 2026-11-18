@@ -422,8 +422,21 @@ pub(crate) fn layer_norm_optional_bias(
     bias: Option<&[f32]>,
     epsilon: f32,
 ) -> Result<Vec<f32>> {
+    layer_norm_affine(input, Some(weight), bias, epsilon)
+}
+/// OLMo's source graph omits both affine operations. Preserve the same native
+/// centering/variance profile without allocating synthetic weights or adding zero.
+pub(crate) fn layer_norm_unweighted(input: &[f32], epsilon: f32) -> Result<Vec<f32>> {
+    layer_norm_affine(input, None, None, epsilon)
+}
+fn layer_norm_affine(
+    input: &[f32],
+    weight: Option<&[f32]>,
+    bias: Option<&[f32]>,
+    epsilon: f32,
+) -> Result<Vec<f32>> {
     if input.is_empty()
-        || input.len() != weight.len()
+        || weight.is_some_and(|weight| input.len() != weight.len())
         || bias.is_some_and(|bias| input.len() != bias.len())
     {
         return Err(Error::Shape("invalid layer normalization row".into()));
@@ -441,8 +454,14 @@ pub(crate) fn layer_norm_optional_bias(
     if !scale.is_finite() || scale <= 0.0 {
         return Err(Error::NonFinite("layer normalization scale".into()));
     }
-    for (value, weight) in centered.iter_mut().zip(weight) {
-        *value = *value * scale * weight;
+    if let Some(weight) = weight {
+        for (value, weight) in centered.iter_mut().zip(weight) {
+            *value = *value * scale * weight;
+        }
+    } else {
+        for value in &mut centered {
+            *value *= scale;
+        }
     }
     if let Some(bias) = bias {
         for (value, bias) in centered.iter_mut().zip(bias) {

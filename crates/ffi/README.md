@@ -11,8 +11,8 @@ from this workspace. No original llama/ggml library is linked or loaded by the p
 Unavailable functions have no placeholder exports. The native reference DLL is
 used only by an external test process.
 
-The current source inventory contains 791 C export definitions: all 255 frozen
-llama functions, four diagnostic extensions, 471 GGML names and all 61 GGUF
+The current source inventory contains 795 C export definitions: all 255 frozen
+llama functions, four diagnostic extensions, 475 GGML names and all 61 GGUF
 helper names. `llama_opt_init` and `llama_opt_epoch` have source implementations.
 [ABI_SOURCE.md](ABI_SOURCE.md) records the exact declaration census and comparison
 with existing original-provider export tables. Current compiled export presence,
@@ -301,6 +301,34 @@ MSVC/GNU provider, including allocation, graph order and view ownership. Both
 original profiles agree. The fixture catalogue pins the compact bytes and
 provenance; no expected values are calculated by the Rust implementation.
 
+### DSV4 hyper-connection constructors
+
+Four public functions reuse the existing HC scalar kernels:
+`ggml_dsv4_hc_comb`, `ggml_dsv4_hc_pre`, `ggml_dsv4_hc_pre_gated` and
+`ggml_dsv4_hc_post`. They preserve the frozen F32 shape assertions, source-slot
+order, optional POST combination and raw COMB epsilon/PRE scale bits without
+reading payloads during construction. Typed reverse metadata covers all four
+variants, including parameterless POST. Raw nonzero PRE gate flags remain true;
+raw ungated scale other than exact one is a checked nonempty-execution boundary.
+
+Nonempty graphs retain existing checked input/scalar/final-value and storage
+limits. Output/input overlap rejects before publication, while read-only input
+reuse and descriptor-admitted aligned destination self-overlap retain the
+one-worker source scatter order. The shared active innermost stride minimum
+remains four bytes. Empty outputs skip raw kernel parameters and payload reads
+after common descriptor registration. Backend capability queries are unchanged.
+[HYPERCONNECTION.md](HYPERCONNECTION.md) states the complete bounded contract.
+
+Eight ordinary FFI tests reuse 625 retained independent HC cases, including
+577 exact accepted graphs with 117,828 output bytes and 48 explicit nonfinite
+source-success rejections. Fresh original MSVC/GNU public captures each passed
+59 metadata and 49 numerical observations plus four empty no-allocation computes
+within those observations. Their arrays agree exactly. The 135,646-byte compact
+fixture retains 415 descriptors, 13,852 logical bytes and 2,784 destination-span
+bytes, including graph-build flags/names, output padding and self-overlap. The
+catalogue/provenance pins both original reports and the lossless packer. Current
+Rust native replay and compiled export qualification remain separate checks.
+
 ### Current-source qualification
 
 On 18 November 2026, the recurrent slice passed focused native debug qualification
@@ -324,11 +352,14 @@ and GNU SHA-256
 `fa3cb5aac968863aa9237e3034a2b0180ae78af24aba125e8f2aef7b4f1594f7`.
 These receipts qualify the stated recurrent domain on those debug artifacts.
 A separate read-only census of their PE export directory and ELF dynamic-symbol
-table found exactly 791 named exports on each, equal to the complete current
-source name set, with 786 public-header and 787 original-provider overlaps.
+table found exactly 791 named exports on each, equal to that recurrent
+checkpoint's source name set, with 786 public-header and 787 original-provider
+overlaps.
 The retained `resume1345-recurrent-dynamic-exports-v1.json` receipt is 50,476 bytes,
 SHA-256 `99d54013a90768a43eb8a52b724f4e4cf27fa6ee59f1b636813492214a60b837`.
-This establishes the current debug symbol census. Release-artifact export
+This establishes the debug symbol census for that 791-name checkpoint.
+The current 795-name source, including the four HC additions, requires new
+source-bound export and behavioral verification. Release-artifact export
 verification and full behavioral qualification across all four profiles remain
 separate. Historical component counts retain their original source/binary scope;
 test presence and original-only capture success do not transfer qualification
