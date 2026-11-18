@@ -157,9 +157,9 @@ pub(crate) fn evaluate(op: &Op, src: &[&Tensor], cancel: &AtomicBool) -> Result<
                     "frozen CPU SCALE requires contiguous rows",
                 ));
             }
-            if !scale.is_finite() || !bias.is_finite() {
-                return Err(TensorError::Parameters("scale and bias must be finite"));
-            }
+            // The frozen SCALE constructor and CPU kernel preserve all IEEE
+            // parameter words, including infinities and NaNs. Their arithmetic
+            // propagation must not be narrowed to finite parameters here.
             // The frozen F32 kernel omits addition for either sign of zero
             // bias. VIEW backward uses this path to create SCALE(source, 0),
             // so an added +0 would erase the source's negative-zero results.

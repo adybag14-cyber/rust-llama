@@ -1,7 +1,10 @@
 use super::codec::*;
 use crate::{Error, Result};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::io::{Read, Write};
+
+#[path = "shared.rs"]
+mod shared;
 
 #[derive(Clone, Debug)]
 pub struct Limits {
@@ -12,6 +15,10 @@ pub struct Limits {
     pub max_graph_tensors: usize,
     pub max_graph_cache_bytes: usize,
     pub max_graph_operations: u64,
+    /// Conservative bound on live tensor payload, kernel temporaries and
+    /// pending output bytes. Session buffers and graph metadata have separate
+    /// limits; this is not a process RSS or allocator-overhead guarantee.
+    pub max_graph_workspace_bytes: usize,
 }
 impl Default for Limits {
     fn default() -> Self {
@@ -23,6 +30,7 @@ impl Default for Limits {
             max_graph_tensors: 8192,
             max_graph_cache_bytes: 16 * 1024 * 1024,
             max_graph_operations: 64 * 1024 * 1024,
+            max_graph_workspace_bytes: 64 * 1024 * 1024,
         }
     }
 }
@@ -35,6 +43,7 @@ impl Limits {
             || self.max_graph_tensors < self.max_graph_nodes
             || self.max_graph_cache_bytes < 20
             || self.max_graph_operations == 0
+            || self.max_graph_workspace_bytes == 0
         {
             return Err(Error::Bounds("invalid RPC limits"));
         }
@@ -437,31 +446,7 @@ impl ServerSession {
                     self.limits.max_graph_nodes,
                     self.limits.max_graph_tensors,
                 )?;
-                self.device(graph.device)?;
-                let reset = graph.uid != 0 && self.graphs.len() >= GRAPH_CACHE_MAX;
-                let old_bytes = if reset { 0 } else { self.graph_bytes };
-                let replaced = if reset {
-                    0
-                } else {
-                    self.graphs
-                        .get(&graph.uid)
-                        .map(|g| 20 + 8 * g.nodes.len() + TENSOR_BYTES * g.tensors.len())
-                        .unwrap_or(0)
-                };
-                if graph.uid != 0
-                    && old_bytes - replaced + body.len() > self.limits.max_graph_cache_bytes
-                {
-                    return Err(Error::Bounds("graph cache memory limit"));
-                }
-                self.execute(&graph)?;
-                if graph.uid != 0 {
-                    if reset {
-                        self.graphs.clear();
-                        self.graph_bytes = 0;
-                    }
-                    self.graph_bytes = self.graph_bytes - replaced + body.len();
-                    self.graphs.insert(graph.uid, graph);
-                }
+                self.compute_and_cache(graph, body.len(), GRAPH_CACHE_MAX)?;
                 false
             }
             Command::GraphRecompute => {
@@ -489,242 +474,39 @@ impl ServerSession {
         Ok(if response { Some(out) } else { None })
     }
 
-    fn read_f32(&self, t: &RpcTensor) -> Result<Vec<f32>> {
-        if !t.is_contiguous_f32() {
-            return Err(Error::Unsupported(
-                "RPC scalar executor requires contiguous F32 tensors",
-            ));
-        }
-        let (id, range) = self.region(t, 0, t.byte_len()?)?;
-        Ok(self.allocation(id)?.bytes[range]
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|b| f32::from_le_bytes(*b))
-            .collect())
-    }
-    fn execute(&mut self, g: &Graph) -> Result<()> {
-        let mut tensors = HashMap::new();
-        let mut workspace_bytes = 0u64;
-        for t in &g.tensors {
-            if t.id == 0 || tensors.insert(t.id, t).is_some() {
-                return Err(Error::Protocol("zero/duplicate graph tensor ID".into()));
+    // Production uses the frozen GRAPH_CACHE_MAX. A parameter lets the same
+    // transaction be tested at a small eviction boundary without 1024 graphs.
+    fn compute_and_cache(&mut self, graph: Graph, bytes: usize, cache_max: usize) -> Result<()> {
+        self.device(graph.device)?;
+        let reset = graph.uid != 0 && self.graphs.len() >= cache_max;
+        let replaced = if reset {
+            0
+        } else {
+            self.graphs
+                .get(&graph.uid)
+                .map(|g| 20 + 8 * g.nodes.len() + TENSOR_BYTES * g.tensors.len())
+                .unwrap_or(0)
+        };
+        let next_bytes = if graph.uid == 0 {
+            self.graph_bytes
+        } else {
+            let current = if reset { 0 } else { self.graph_bytes };
+            let next = current
+                .checked_sub(replaced)
+                .and_then(|n| n.checked_add(bytes))
+                .ok_or(Error::Bounds("graph cache memory overflow"))?;
+            if next > self.limits.max_graph_cache_bytes {
+                return Err(Error::Bounds("graph cache memory limit"));
             }
-            self.validate_tensor(t)?;
-            if t.ne.contains(&0) {
-                return Err(Error::Bounds("graph tensors must have positive dimensions"));
+            next
+        };
+        self.execute(&graph)?;
+        if graph.uid != 0 {
+            if reset {
+                self.graphs.clear();
             }
-            workspace_bytes = workspace_bytes
-                .checked_add(t.byte_len()?)
-                .ok_or(Error::Bounds("graph workspace overflow"))?;
-            if workspace_bytes > self.limits.max_total_buffer_bytes as u64 {
-                return Err(Error::Bounds("graph scalar workspace limit"));
-            }
-            if !t.is_contiguous_f32() {
-                return Err(Error::Unsupported("RPC graph supports contiguous F32 only"));
-            }
-            if t.view_src != 0 || t.view_offs != 0 {
-                return Err(Error::Unsupported("RPC graph view aliases"));
-            }
-        }
-        let mut seen = HashSet::new();
-        let mut node_ids = HashSet::new();
-        let mut values: HashMap<u64, Vec<f32>> = HashMap::new();
-        let mut staged = Vec::new();
-        let mut work = 0u64;
-        // Computed outputs cannot overlap another tensor's region until T02
-        // alias scheduling is integrated. Transfer commands can handle overlap.
-        for id in &g.nodes {
-            if !node_ids.insert(*id) {
-                return Err(Error::Protocol("duplicate graph execution node".into()));
-            }
-            let t = *tensors
-                .get(id)
-                .ok_or_else(|| Error::Protocol("missing graph node descriptor".into()))?;
-            if t.op != 0 && t.flags & 16 != 0 {
-                let (_, a) = self.region(t, 0, t.byte_len()?)?;
-                for other in &g.tensors {
-                    if other.id != t.id && other.buffer == t.buffer {
-                        let (_, b) = self.region(other, 0, other.byte_len()?)?;
-                        if a.start < b.end && b.start < a.end {
-                            return Err(Error::Unsupported("RPC graph overlapping tensor storage"));
-                        }
-                    }
-                }
-            }
-        }
-        for id in &g.nodes {
-            let t = *tensors.get(id).expect("validated node");
-            for source in t.src.iter().filter(|&&id| id != 0) {
-                let st = *tensors
-                    .get(source)
-                    .ok_or_else(|| Error::Protocol("missing graph source descriptor".into()))?;
-                if st.op != 0 && st.flags & 16 != 0 && !seen.contains(source) {
-                    return Err(Error::Protocol(
-                        "graph sources must precede consumer; cycle or missing execution node"
-                            .into(),
-                    ));
-                }
-                if !values.contains_key(source) {
-                    values.insert(*source, self.read_f32(st)?);
-                }
-            }
-            let result = if t.op == 0 || t.flags & 16 == 0 {
-                self.read_f32(t)?
-            } else {
-                let src0 = *tensors
-                    .get(&t.src[0])
-                    .ok_or_else(|| Error::Protocol("operation requires src0".into()))?;
-                let a = values
-                    .get(&t.src[0])
-                    .ok_or_else(|| Error::Protocol("missing src0 values".into()))?;
-                let elements = t.elements()?;
-                work = work
-                    .checked_add(elements as u64)
-                    .ok_or(Error::Bounds("graph work overflow"))?;
-                if work > self.limits.max_graph_operations {
-                    return Err(Error::Bounds("graph work limit"));
-                }
-                match t.op {
-                    1 | 34 | 35 => {
-                        if a.len() != elements {
-                            return Err(Error::Bounds("copy graph shape mismatch"));
-                        }
-                        a.clone()
-                    }
-                    2 | 4 | 6 | 7 | 8 => {
-                        let st = *tensors.get(&t.src[1]).ok_or_else(|| {
-                            Error::Protocol("binary operation requires src1".into())
-                        })?;
-                        let b = values
-                            .get(&t.src[1])
-                            .ok_or_else(|| Error::Protocol("missing src1 values".into()))?;
-                        if src0.ne != t.ne
-                            || st.ne.contains(&0)
-                            || (t.op == 4 && b.len() != 1)
-                            || (0..4).any(|d| !t.ne[d].is_multiple_of(st.ne[d]))
-                        {
-                            return Err(Error::Bounds("binary broadcast shape mismatch"));
-                        }
-                        (0..elements)
-                            .map(|i| {
-                                let mut index = i;
-                                let mut bi = 0usize;
-                                let mut stride = 1usize;
-                                for d in 0..4 {
-                                    let coord = index % (t.ne[d] as usize);
-                                    index /= t.ne[d] as usize;
-                                    bi += coord % (st.ne[d] as usize) * stride;
-                                    stride *= st.ne[d] as usize;
-                                }
-                                match t.op {
-                                    2 | 4 => a[i] + b[bi],
-                                    6 => a[i] - b[bi],
-                                    7 => a[i] * b[bi],
-                                    8 => a[i] / b[bi],
-                                    _ => unreachable!(),
-                                }
-                            })
-                            .collect()
-                    }
-                    9 | 10 | 11 | 12 | 13 | 32 => {
-                        if src0.ne != t.ne {
-                            return Err(Error::Bounds("unary shape mismatch"));
-                        }
-                        if t.op == 32 && t.op_params[2..].iter().any(|&p| p != 0) {
-                            return Err(Error::Unsupported("SCALE extra parameters"));
-                        }
-                        let scale = f32::from_bits(t.op_params[0] as u32);
-                        let bias = f32::from_bits(t.op_params[1] as u32);
-                        a.iter()
-                            .map(|x| match t.op {
-                                9 => x * x,
-                                10 => x.sqrt(),
-                                11 => x.ln(),
-                                12 => x.sin(),
-                                13 => x.cos(),
-                                32 => x * scale + bias,
-                                _ => unreachable!(),
-                            })
-                            .collect()
-                    }
-                    29 => {
-                        let st = *tensors
-                            .get(&t.src[1])
-                            .ok_or_else(|| Error::Protocol("MUL_MAT requires src1".into()))?;
-                        let b = values
-                            .get(&t.src[1])
-                            .ok_or_else(|| Error::Protocol("missing matmul values".into()))?;
-                        if src0.ne[0] != st.ne[0]
-                            || src0.ne.contains(&0)
-                            || st.ne.contains(&0)
-                            || !st.ne[2].is_multiple_of(src0.ne[2])
-                            || !st.ne[3].is_multiple_of(src0.ne[3])
-                            || t.ne != [src0.ne[1], st.ne[1], st.ne[2], st.ne[3]]
-                        {
-                            return Err(Error::Bounds("MUL_MAT dimensions/broadcast mismatch"));
-                        }
-                        if t.op_params.iter().any(|&v| v != 0) {
-                            return Err(Error::Unsupported("MUL_MAT precision/hint parameters"));
-                        }
-                        let k = src0.ne[0] as usize;
-                        let m = src0.ne[1] as usize;
-                        let n = st.ne[1] as usize;
-                        work = work
-                            .checked_add(
-                                (elements as u64)
-                                    .checked_mul(k as u64)
-                                    .ok_or(Error::Bounds("matmul work overflow"))?,
-                            )
-                            .ok_or(Error::Bounds("graph work overflow"))?;
-                        if work > self.limits.max_graph_operations {
-                            return Err(Error::Bounds("graph work limit"));
-                        }
-                        let mut out = vec![0.; elements];
-                        for i3 in 0..st.ne[3] as usize {
-                            for i2 in 0..st.ne[2] as usize {
-                                let a3 = i3 / (st.ne[3] / src0.ne[3]) as usize;
-                                let a2 = i2 / (st.ne[2] / src0.ne[2]) as usize;
-                                let aoff = (a3 * src0.ne[2] as usize + a2) * m * k;
-                                let boff = (i3 * st.ne[2] as usize + i2) * n * k;
-                                let coff = (i3 * st.ne[2] as usize + i2) * n * m;
-                                for j in 0..n {
-                                    for i in 0..m {
-                                        let mut sum = 0.;
-                                        for p in 0..k {
-                                            sum += a[aoff + i * k + p] * b[boff + j * k + p];
-                                        }
-                                        out[coff + j * m + i] = sum;
-                                    }
-                                }
-                            }
-                        }
-                        out
-                    }
-                    _ => {
-                        return Err(Error::Unsupported(
-                            "RPC graph operation not implemented in scalar checkpoint",
-                        ));
-                    }
-                }
-            };
-            seen.insert(*id);
-            if t.op != 0 && t.flags & 16 != 0 {
-                staged.push((t, result.clone()));
-            }
-            values.insert(*id, result);
-        }
-        // Commit only after every node validates and computes successfully.
-        for (t, value) in staged {
-            let (id, range) = self.region(t, 0, t.byte_len()?)?;
-            let out = &mut self
-                .allocations
-                .get_mut(&id)
-                .expect("validated handle")
-                .bytes[range];
-            for (b, v) in out.as_chunks_mut::<4>().0.iter_mut().zip(value) {
-                b.copy_from_slice(&v.to_le_bytes());
-            }
+            self.graph_bytes = next_bytes;
+            self.graphs.insert(graph.uid, graph);
         }
         Ok(())
     }
