@@ -60,7 +60,15 @@ do not establish pretrained-model quality, performance or complete architecture
 coverage. Source-invalid null/missing-metadata requests return checked errors
 through `llama_rust_last_error` instead of terminating the process.
 
-## Independent native verification
+## Current training source and historical qualification
+
+The current source also defines `llama_opt_init` and `llama_opt_epoch` over the
+retained dense Llama arena. Their context, dataset, parameter and callback
+boundaries are summarized in [README.md](README.md). That source implementation
+requires its own current native verification; the factory corpus below does not
+qualify general training, other architectures or backend execution.
+
+## Historical independent native verification
 
 The frozen original C callers recorded 57 main requests and six retained-payload
 requests on each host before the Rust candidate was admitted. MSVC and GNU
@@ -93,5 +101,6 @@ toolchains stay outside the product, with their exact identities recorded.
 
 This component adds the user-model export and incorporates its GGUF descriptor
 and payload prerequisites. The separate complete GGUF tensor-writer replay has
-its own qualification boundary. The optimizer exports remain absent at this
-checkpoint, and all mandatory full-port release gates remain open.
+its own qualification boundary. The optimizer exports were absent at that
+checkpoint. Their current source presence does not extend these historical
+results, and all mandatory full-port release gates remain open.

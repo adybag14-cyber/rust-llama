@@ -1118,6 +1118,15 @@ pub fn role(path: &str) -> Option<&'static str> {
     {
         return Some("provenance, inventory or validation data");
     }
+    // These exact original F32 tensors keep their existing wire-format names.
+    // Size/hash/provenance are declared in the loss-partition fixture manifest.
+    if matches!(
+        path,
+        "crates/tensor/tests/fixtures/llama_loss_partitions/callback0-logits.f32le"
+            | "crates/tensor/tests/fixtures/llama_loss_partitions/callback1-logits.f32le"
+    ) {
+        return Some("frozen original F32 loss reduction fixture data");
+    }
     if (path.starts_with("fixtures/") || path.contains("/fixtures/"))
         && matches!(
             Path::new(path).extension().and_then(|s| s.to_str()),

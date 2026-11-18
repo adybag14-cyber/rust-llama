@@ -11,16 +11,20 @@ from this workspace. No original llama/ggml library is linked or loaded by the p
 Unavailable functions have no placeholder exports. The native reference DLL is
 used only by an external test process.
 
-The combined inventory contains 327 exports: 253 frozen llama functions, four
-diagnostic extensions, nine GGML CPU helpers and all 61 GGUF helper names.
-`llama_opt_init` and `llama_opt_epoch` remain unexported.
+The current source inventory contains 730 C export definitions: all 255 frozen
+llama functions, four diagnostic extensions, 410 GGML names and all 61 GGUF
+helper names. `llama_opt_init` and `llama_opt_epoch` have source implementations.
+[ABI_SOURCE.md](ABI_SOURCE.md) records the exact declaration census and comparison
+with existing original-provider export tables. Current compiled export presence,
+accepted execution domains and independent behavioral qualification remain
+separate; the full public ABI release gate stays open.
 
 [USER_MODEL.md](USER_MODEL.md) defines native dense Llama construction from
 Rust-owned metadata and caller-filled tensor storage, including retained writes,
-context ownership and exact save/reload behavior. Four native libraries pass
-252 original requests and 776 selected Rust tests for this component.
+context ownership and exact save/reload behavior. Its historical four-library
+qualification passed 252 original requests and 776 selected Rust tests.
 [GGUF_TENSOR_STORAGE.md](GGUF_TENSOR_STORAGE.md) records the separately
-qualified tensor mutation and borrowed-payload writer domain: 144 focused
+qualified historical tensor mutation and borrowed-payload writer domain: 144 focused
 test invocations and 29,556 native requests across four libraries, with
 explicit parsed full-write and backend-buffer boundaries.
 
@@ -30,6 +34,35 @@ and file/callback components. Their historical export counts bind their own
 source revisions. Reader allocation through a non-null `params.ctx`, general
 GGML execution and the remaining full-port semantics are not inferred from
 the complete GGUF symbol inventory.
+
+## Current GGML and training source
+
+The source now includes GGML context/graph construction, checked CPU storage and
+transfer paths, optimizer datasets/results, and the five training-node plus four
+backward-node constructors listed in the source inventory. Constructor admission
+and executable tensor types, shapes, layouts and parameters remain separate
+checks. A name in the inventory does not imply every original mode is executable.
+
+`llama_opt_init` and `llama_opt_epoch` operate on the context's retained dense
+Llama model and tensor arena. The source checks model identity, compatible
+context/batch/microbatch sizes, admitted active features, and I32 token/label
+datasets. Parameter selection considers F32 tensors in the source filter order.
+Training uses the real context's cache and retained weights. Transient graph
+owners survive each epoch callback; addresses borrowed from that graph must not
+be retained beyond the callback. Supported read-only callback queries do not
+permit freeing handles, concurrent payload writes or reentering active mutations.
+
+CPU scheduler reset clears graph-allocation bookkeeping while retaining the
+owners of previously bound tensor payloads. Reset therefore preserves those
+borrowed addresses; freeing the scheduler ends their lifetime. Further allocation
+preflights the cumulative retained storage against the existing 2 GiB graph
+limit. This lifetime fix does not establish complete original allocator reuse,
+multi-backend scheduling or asynchronous execution parity.
+
+Native behavioral and PE/ELF export qualification of the current source is pending.
+The historical component counts above retain their original source/binary scope;
+the new source does not close the public ABI, training, tensor-engine or full-port
+release gates.
 
 ## Static enum names and mode parsing
 
@@ -308,7 +341,18 @@ It stays valid while a model or context owning the shared data remains alive.
 
 Context calls require exclusive access, including getters during decoding.
 Independent contexts may run concurrently. Callbacks must be valid, must not
-unwind and must not free or reenter their active handle.
+unwind and must not free or reenter their active handle. The training callbacks
+described above admit their documented read-only queries while their owners stay
+live; they do not admit an overlapping mutation.
+
+The default disjoint-output rule has explicit GGML exceptions in the crate and
+function safety contracts: specified row/batch transfers, supported ordered-alias
+graph operations, scalar conversion rows and `ggml_unravel_index` coordinates.
+Payload writes must remain separate from descriptor and request-array storage.
+For conversion rows, nonpositive lengths access neither pointer; positive lengths
+require valid aligned caller storage for every source-ordered read and write.
+A `GgmlTallocr` value borrows its buffer, and copying the value does not retain
+that buffer's ownership.
 
 `llama_batch_init` allocates all arrays, with a trailing NULL sequence pointer.
 It returns n_tokens = 0; fields are zero-initialized as a safe extension of the
@@ -326,8 +370,10 @@ commits the complete batch atomically, including across microbatches.
 Decode returns 0 on success, 1 for exhausted logical capacity, 2 when an abort
 callback cancels, and -1 for invalid/unsupported input or numerical failure.
 
-All exports catch Rust panics before the C boundary. Allocator aborts and invalid
-foreign memory are not recoverable. Pointer-returning failures return NULL;
+The checked `ffi!` wrappers catch Rust panics before the C boundary. Scalar and
+row conversion entrypoints implement their direct source contracts separately.
+Allocator aborts and invalid foreign memory are not recoverable. Checked
+pointer-returning failures return NULL;
 count-based tokenizer failures return INT32_MIN, while insufficient capacity
 returns the negative required size. String description functions follow snprintf
 length/truncation/NUL-termination semantics. No token-piece or detokenization

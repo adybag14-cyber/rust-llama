@@ -108,6 +108,17 @@ summed over the call. Scheduling overhead and throughput require separate
 measurement. Worker changes are validated before mutation. Invalid changes
 preserve the prior configuration.
 
+### Current training loss partition state
+
+The training source separately retains the CPU backend's active worker count.
+A newly created backend starts at four; changing requested context thread values
+does not itself update that retained state. Ordinary decode applies the selected
+and pool-capped count. `llama_opt_epoch` uses the retained count for cross-entropy
+row partitions because it bypasses ordinary graph compute. Each partition keeps
+its F32 accumulation, and the final reduction follows source partition order.
+Exact original loss-bit fixtures cover the one-versus-four-partition regression;
+their presence does not substitute for current native training replay.
+
 ## Owned working-set accounting
 
 The two-GiB decode ceiling is an explicit implementation limit. Checked

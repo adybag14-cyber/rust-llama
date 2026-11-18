@@ -1,6 +1,6 @@
 # Mamba-1 HF conversion: bounded Rust implementation
 
-## Scope and qualification boundary
+## Current source and qualification status
 
 The converter implements the frozen `MambaForCausalLM` and `MambaLMHeadModel`
 configuration, vocabulary, tensor mapping and ordered transforms for local
@@ -14,14 +14,19 @@ working type. It retains the separately rounded binary32/binary64 arithmetic,
 NaN payload/sign rules and final GGUF bytes required by the captured reference.
 The original accepted 67 prepared-F32 cases are included in complete-file tests;
 they are no longer skipped as missing functionality in the two captured source
-profiles. `PortableFinite` rejects this transform before the writer emits a
-header or publishes a destination. `--dry-run` validates the structural plan;
-it does not qualify an unverified source profile or floating-point mode.
+profiles, `WindowsTorch211Numpy246` and `LinuxTorch211Numpy226`. Profile admission
+does not inspect installed Python or math libraries. `PortableFinite` rejects
+this transform before the writer emits a header or publishes a destination.
+`--dry-run` validates the structural plan; it does not qualify an unverified
+source profile or floating-point mode.
 
-This proposed implementation must pass the standalone four-profile Rust proof
-and whole-converter checks described below before adoption. Source presence,
-the independent arithmetic model and the unchanged corpus are not native
-qualification results. Actual qualification records remain separate evidence.
+Current qualification requires the standalone four-profile Rust proof and the
+whole-converter checks described below on the actual integrated source. Source
+presence, the independent arithmetic model and the unchanged corpus are not
+native qualification results. Fresh MSVC/GNU debug/release qualification remains
+pending; actual results must be recorded separately at their source and binary
+identities. The historical 120-file qualification predates the prepared-F32
+implementation and does not qualify the expanded source.
 
 FalconMamba and Mamba2 remain separate unimplemented converter contracts. This
 component adds no pretrained HF weight-conversion claim. The retained official
@@ -61,7 +66,7 @@ It contains tokenizer metadata, not model weights or implementation code. The
 source-package policy admits this exact path and identity; it does not admit
 arbitrary binaries under `src/data`.
 
-## Independent acceptance corpus
+## Retained independent corpus and current test requirements
 
 The original converter was executed independently on native Windows/MSVC and
 Linux/GNU reference environments. Product tests consume the unchanged packed
@@ -77,9 +82,9 @@ comparison rule.
 | Original accepted conversions | 187 |
 | Original rejected conversions | 64 |
 | Required accepted complete files | 187 |
-| Accepted files containing tensor payloads | 74 |
-| Accepted vocabulary-only files | 113 |
-| Exact bytes in those complete files | 48,561,959 |
+| Required accepted files containing tensor payloads | 74 |
+| Required accepted vocabulary-only files | 113 |
+| Required exact bytes in those complete files | 48,561,959 |
 | Original rejections required | 64 |
 | Accepted prepared-F32 complete files included above | 67 |
 | Exact bytes in those 67 complete files | 9,427,168 |
@@ -93,9 +98,12 @@ complete files totaling 802,304 bytes and one original rejection. It covers
 F16 ties, signed zeros, NaNs, infinities, numerically equal F32/BF16/F64 heads,
 shape mismatch, and convolution weight/bias ranks 64 and 65. Both original
 profiles agree exactly. These added cases remain a distinct recovery corpus.
-The historical implementation qualified 120 accepted files and explicitly
-rejected 67 source-accepted prepared-F32 cases; the proposed F32 implementation
+The historical implementation qualified 120 accepted files: seven with tensor
+payloads and 113 vocabulary-only files, totaling 39,134,791 exact bytes. It also
+replayed 64 original rejections and explicitly rejected 67 source-accepted
+prepared-F32 cases as then-unimplemented functionality. The current F32 source
 adds those 67 files to the required 187 accepted / 64 rejected main corpus.
+These are current test requirements, not a new native passing result.
 
 The original NumPy conversion accepts an unsqueezed 64-dimensional bias and
 rejects a 65-dimensional bias. It accepts both 64- and 65-dimensional convolution
@@ -131,14 +139,18 @@ rounded binary32 arithmetic for the main path, with binary64 arithmetic and
 compensated scaling for rare finite values. NaN payload quieting and sign changes
 use explicit integer bits. It assumes nearest-even rounding, gradual underflow
 and no compiler fast-math, reassociation or contraction. It does not change
-floating-point controls or claim exception-status preservation. Actual emitted
-IR, static imports, runtime numeric canaries and the complete arithmetic corpus
-are checked by the standalone native proof before adoption.
+floating-point controls or claim exception-status preservation. Current
+qualification must check actual emitted IR, static imports, runtime numeric
+canaries and the complete arithmetic corpus through the standalone native proof.
 
 Historical scalar F32 exp, rounded F64 exp, and the F16 path's SLEEF arithmetic
 failed exact F32 comparison and remain preserved as failed investigations. The
 independent functional model for the selected arithmetic matched the complete
 captured corpus, but its result does not replace compiled Rust verification.
+A separately acquired oneMKL probe matched the corpus on the two measured hosts;
+that retained result is external feasibility evidence. The current product uses
+`crates/convert/src/mamba_f32/arithmetic.rs` and generated mathematical tables;
+it does not load or link that probe or oneMKL.
 No provider machine-code blob, loader, external math call or captured-input
 answer table is part of the product. This evidence does not establish parity
 for every possible F32 value, a different source provider or an untested target.
@@ -159,12 +171,13 @@ replays BERT and MPT complete-conversion fixtures because their config/vocabular
 paths share the merged implementation, and checks source formatting and lints.
 `mamba-conversion-validation.json` records the actual accepted source/fixture
 identities, toolchains, executed binaries, commands and results after those
-checks complete. Broader architecture, backend, FFI and release gates remain
-separate.
+checks complete. Preserve historical reports at their original source identities;
+record the expanded source's results separately after the required checks run.
+Broader architecture, backend, FFI and release gates remain separate.
 
 ## Recovery and attribution
 
-This work continues an interrupted, uncommitted Devbox implementation. Its exact
+This work began by recovering an interrupted, uncommitted Devbox implementation. Its exact
 20 dirty/untracked files and ignored builtin vocabulary were preserved before
 creating an isolated recovery worktree. The recovery receipt binds the original
 base, full-index patch, all 21 file identities and unchanged protected inputs

@@ -2,12 +2,17 @@
 
 The frozen header declares 255 llama C functions, and the original DLL contains
 those 255 unmangled symbols. Its 39 additional mangled C++ exports are outside
-this public C-header inventory. The Rust library implements **253**, leaves
-**2 unexported**, and adds **4 diagnostic/layout extensions**. This is symbol
-coverage; accepted configurations and behavioral limits remain in README.md,
+this public C-header inventory. The current Rust source contains definitions for
+**all 255 llama functions** and **four diagnostic/layout extensions**. The complete
+reviewed source census contains **730 C exports**: 255 llama, 410 GGML, 61 GGUF
+and four diagnostics. This is a source declaration census; qualification of the
+current compiled PE/ELF symbol tables and full behavioral compatibility remains
+separate. [ABI_SOURCE.md](ABI_SOURCE.md) records the frozen-header and actual
+original-provider intersections, including every missing name in the accompanying
+inventory. Accepted configurations and behavioral limits remain in README.md,
 SAMPLERS.md, STATE.md, EXECUTION.md, SPLITS.md, ENUMS.md, METADATA.md, CHAT.md, BATCH_EXT.md, PERFORMANCE.md, CONTEXT_PERFORMANCE.md, FILE_POINTER.md, ADAPTERS.md, ENCODER.md, BACKEND_SAMPLING.md, MODEL_SAVE.md, THREADPOOL.md, NUMA.md, GGUF_CONTEXT.md, GGUF_BUFFER.md, GGUF_IO.md, GGUF_TENSOR_STORAGE.md and USER_MODEL.md.
 
-The user-model checkpoint adds `llama_model_init_from_user` with actual
+The historical user-model checkpoint adds `llama_model_init_from_user` with actual
 Rust-owned tensor descriptors, caller-initialized payloads and retained
 mutable weights. [USER_MODEL.md](USER_MODEL.md) records the admitted dense
 Llama contract, callback order, lifetime rules and checked boundaries. Four
@@ -125,7 +130,7 @@ The model-save checkpoint adds `llama_model_save_to_file` and the unconditional
 `llama_opt_param_filter_all` callback helper, reaching 249 source exports.
 MODEL_SAVE.md records canonical metadata, owned streaming weights, complete-file
 original MSVC/GNU captures, bounded publication, and the frozen BERT/vocabulary
-exceptions. The optimizer/training runtime remains unexported.
+exceptions. The optimizer/training runtime was unexported at that checkpoint.
 
 The native CPU threadpool checkpoint adds real `llama_attach_threadpool` and
 `llama_detach_threadpool` execution, reaching 251 source exports. Seven frozen
@@ -275,6 +280,8 @@ remain open.
 | `llama_n_vocab` |
 | `llama_new_context_with_model` |
 | `llama_numa_init` |
+| `llama_opt_epoch` |
+| `llama_opt_init` |
 | `llama_opt_param_filter_all` |
 | `llama_perf_context` |
 | `llama_perf_context_print` |
@@ -399,9 +406,11 @@ remain open.
 | `llama_vocab_sep` |
 | `llama_vocab_type` |
 
-## Implemented frozen GGML CPU helpers
+## Historical GGML CPU helper qualification
 
-These nine symbols are outside the 255-function llama C-header inventory.
+These nine independently qualified symbols are outside the 255-function llama
+C-header inventory. The current GGML source census is broader; its complete
+symbol inventory and remaining gaps are recorded in [ABI_SOURCE.md](ABI_SOURCE.md).
 
 | Symbol |
 |---|
@@ -434,7 +443,7 @@ four MSVC/GNU debug/release libraries, its 144 focused test invocations and
 29,556 native requests pass: 25,640 added-tensor requests, 3,744 parsed-metadata
 requests and 172 boundary requests containing 44 checked invalid operations.
 Its standalone 326-export inventory belongs to that source revision; the
-combined user-model inventory above remains 327. Original full parsed-write
+combined historical user-model inventory above is 327. Original full parsed-write
 parity, non-null backend buffers and general GGML allocation remain outside
 this component. Separate Rust parsed full-file roundtrips establish 32 complete
 writes and 48 no-touch preflight rejections, without original parity claims.
@@ -532,17 +541,13 @@ boundaries remain separate from symbol availability.
 | `llama_rust_last_error` |
 | `llama_rust_sampler_abi_layout` |
 
-## Not implemented / not exported
+## Remaining public ABI and training scope
 
-| Symbol |
-|---|
-| `llama_opt_epoch` |
-| `llama_opt_init` |
-
-## Remaining optimizer and construction scope
-
-`llama_opt_init` and `llama_opt_epoch` remain unexported. Their graph, mutable
-storage, backward execution, dataset and callback contracts require separate
-implementation and independent original replay. The admitted user-model factory
-does not enable those interfaces. Its other architecture, packed tensor and
-resource boundaries remain explicit in USER_MODEL.md.
+`llama_opt_init` and `llama_opt_epoch` now have Rust source implementations;
+all 255 frozen llama names are present in the source census. This does not close
+`complete-public-abi` or the training, tensor-engine, architecture and backend
+gates. Their independent original-provider replay, admitted configuration
+boundaries, mutable storage and callback behavior must be assessed on the actual
+current artifacts. [ABI_SOURCE.md](ABI_SOURCE.md) distinguishes missing frozen
+GGML declarations from names absent in the original CPU providers. USER_MODEL.md
+retains the separate factory's architecture, packed tensor and resource bounds.
