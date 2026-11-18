@@ -358,6 +358,8 @@ impl GgmlGraph {
             if tensor.ne.contains(&0)
                 && [
                     OpCode::ACC,
+                    OpCode::ADD_ID,
+                    OpCode::MUL_MAT_ID,
                     OpCode::SET,
                     OpCode::SOFT_MAX,
                     OpCode::PAD,
@@ -370,6 +372,7 @@ impl GgmlGraph {
                     OpCode::WIN_PART,
                     OpCode::WIN_UNPART,
                     OpCode::GET_REL_POS,
+                    OpCode::FLASH_ATTN_EXT,
                 ]
                 .iter()
                 .any(|code| tensor.op == code.id() as i32)
@@ -396,6 +399,18 @@ impl GgmlGraph {
                 continue;
             }
             let mut lowered = unsafe { lower(tensor)? };
+            if matches!(lowered.op, Op::FlashAttnExt { .. }) {
+                for &source in &lowered.sources {
+                    if memory.overlap_offset(pointer, source)?.is_some() {
+                        return Err(
+                            "FLASH_ATTN_EXT output/input overlap requires native live-write execution".into(),
+                        );
+                    }
+                }
+            }
+            if matches!(lowered.op, Op::AddId | Op::MatMulId) {
+                crate::ggml_moe::require_disjoint_output(&memory, pointer, &lowered.sources)?;
+            }
             if matches!(lowered.op, Op::TopKMask { .. }) {
                 unsafe { crate::ggml_indexing::execute_mask(&mut memory, pointer, tensor)? };
                 continue;

@@ -57,6 +57,7 @@ mod ggml;
 mod ggml_activation;
 mod ggml_alias_constructors;
 mod ggml_backend;
+mod ggml_backend_execution;
 mod ggml_backward_constructors;
 mod ggml_clamp;
 mod ggml_context;
@@ -66,6 +67,7 @@ mod ggml_conversions;
 #[cfg(test)]
 mod ggml_conversions_tests;
 mod ggml_dataset;
+mod ggml_flash_constructors;
 mod ggml_gallocr;
 mod ggml_geometry;
 #[cfg(test)]
@@ -76,6 +78,7 @@ mod ggml_inplace_constructors;
 mod ggml_layout;
 mod ggml_memory;
 mod ggml_metadata;
+mod ggml_moe;
 mod ggml_names;
 mod ggml_ops;
 mod ggml_opt;

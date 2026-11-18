@@ -11,8 +11,8 @@ from this workspace. No original llama/ggml library is linked or loaded by the p
 Unavailable functions have no placeholder exports. The native reference DLL is
 used only by an external test process.
 
-The current source inventory contains 737 C export definitions: all 255 frozen
-llama functions, four diagnostic extensions, 417 GGML names and all 61 GGUF
+The current source inventory contains 764 C export definitions: all 255 frozen
+llama functions, four diagnostic extensions, 444 GGML names and all 61 GGUF
 helper names. `llama_opt_init` and `llama_opt_epoch` have source implementations.
 [ABI_SOURCE.md](ABI_SOURCE.md) records the exact declaration census and comparison
 with existing original-provider export tables. Current compiled export presence,
@@ -69,10 +69,109 @@ preflights the cumulative retained storage against the existing 2 GiB graph
 limit. This lifetime fix does not establish complete original allocator reuse,
 multi-backend scheduling or asynchronous execution parity.
 
+### Direct CPU backend and graph plans
+
+Nineteen added definitions provide CPU backend/device identity, capability
+queries, `ggml_backend_graph_compute`, `ggml_backend_graph_compute_async`, and
+graph-plan creation/computation/free. They operate on this library's CPU
+backend and the existing checked graph executor. The async entry point completes
+synchronously, matching the frozen CPU adapter. This source addition does not
+implement another device backend or a new threadpool/callback interface.
+
+Direct execution and plan creation currently require one CPU worker. The CPU
+initializer also selects one worker; the frozen original initializer selects
+four, so default-worker parity remains open. If a graph has node entries, every
+nonempty leaf/node payload must already be allocated. Direct execution does not
+allocate those payloads, including unused nonempty graph entries. An empty or
+leaf-only graph completes without inspecting unallocated leaf payloads.
+
+A plan captures node/leaf counts and the creation-time worker setting, while
+borrowing the source graph's pointer-table allocations and tensor descriptors.
+The source graph, tables and payload owners must remain live. Later changes to
+the retained pointer entries or input bytes are observed; later backend worker
+setters do not change the captured plan policy. Replacing a borrowed table
+allocation produces a checked error. Graph computation retains the existing
+transactional publication and storage limits.
+
+`supports_op` reads descriptor metadata and admits a deliberately conservative
+set of contiguous, nonempty F32 arithmetic/copy operations plus valid metadata
+aliases. It also checks scalar-axis strides when an extent is one. The predicate
+is narrower than direct graph execution; the new indexed and flash operations
+currently return false from it. A false query for an unqualified configuration
+does not mean the original CPU rejects that operation. CPU and mapped CPU buffer
+types are supported, offload queries return false, and the frozen null
+host-buffer-type and buffer-type/device relationships are retained. Backend
+identity alone is not a complete capability or device-execution claim.
+
+### Indexed expert constructors
+
+`ggml_add_id` and `ggml_mul_mat_id` preserve the frozen metadata checks and public
+source order, then use the existing indexed CPU kernels. Construction does not
+read expert IDs or input payloads and does not preemptively apply every kernel
+dtype/layout check. Undefined signed division and actual context allocation
+overflow return checked errors.
+
+ADD_ID's index -1 copies its source row; MUL_MAT_ID's index -1 leaves a zero
+output row. Expert multiplication chooses the RHS row by selection slot modulo
+the RHS slot count, and the frozen CPU ignores its raw precision hints. Numeric
+execution keeps the shared kernels' dtype, row-stride, shape and index bounds.
+Empty output nodes use the frozen dispatcher skip behavior after the graph's
+shared descriptor admission.
+
+Nonempty output overlap with any input, bias or ID payload is a checked error;
+the immutable graph snapshots do not reproduce the original kernels' live-write
+dependencies. Input/input reuse remains allowed. MUL_MAT_ID also rejects
+self-overlapping output rows or planes, while retaining valid padding and
+unused singleton-axis strides. These operator constructors do not add MoE model
+loading, routing or native-context architecture support.
+
+### Forward flash-attention constructors
+
+The six added forward APIs are `ggml_flash_attn_ext`,
+`ggml_flash_attn_ext_rows`, `ggml_flash_attn_ext_set_prec`,
+`ggml_flash_attn_ext_get_prec`, `ggml_flash_attn_ext_set_n_kv_max` and
+`ggml_flash_attn_ext_add_sinks`. Public slots remain Q/K/V/mask/sinks/row-map at
+indices 0 through 5, and output order is F32 `[DV, Q heads, queries, batches]`.
+The constructors preserve raw scale/bias/softcap bits, signed precision words
+and the nonnegative sparse hint without reading input data. Null rows select
+the dense constructor behavior. A null sink clears slot 4 before checking the
+operation tag, matching the frozen API.
+
+Nonempty C execution reuses the existing tensor/quant flash kernel with F32 Q
+and independently F32/F16 K and V, within its checked shape, layout, row-map,
+parameter and resource domain. Precision 0, 10 or 15 selects the same original
+F32 accumulator behavior; precision 15 does not enable BF16 cache tensors.
+The CPU retains but ignores the sparse hint. The graph bridge uses one worker
+and the measured native arithmetic profile; complete dtype, worker and device
+parity is not inferred from these exports.
+
+Sinks are read as the original physical F32 prefix, including nonempty strided
+sink descriptors. A zero-logical-span sink is a checked error for a nonempty
+FFI result, including a view of a nonempty canonical owner: the generic
+GraphMemory snapshot discards backing beyond that zero logical span. The typed
+tensor adapter's retained-Arc support for such sinks does not carry through
+this C bridge. Sink attachment itself still accepts their metadata.
+
+Flash output/input overlap and self-overlapping output strides are rejected;
+ordered, nonoverlapping padded output is admitted. Empty flash nodes skip the
+kernel before raw precision, hint and output-stride checks. Through
+`ggml_graph_compute_with_ctx`, this also allows valid no-allocation descriptors
+with unused unallocated K/V. The direct backend's separate all-entry payload
+preflight still applies to graphs with node entries. The existing shared graph
+metadata/storage admission runs before either empty-node skip.
+
+`ggml_flash_attn_back` remains absent because the frozen constructor aborts
+unconditionally and there is no usable backward-flash graph operation. The
+forward source additions do not claim backward attention support.
+
+### Current-source qualification
+
 Native behavioral and PE/ELF export qualification of the current source is pending.
-The historical component counts above retain their original source/binary scope;
-the new source does not close the public ABI, training, tensor-engine or full-port
-release gates.
+The historical component counts above retain their original source/binary scope.
+The new C-boundary tests reuse existing original flash fixture bytes; this does
+not create another independent capture or imply that a new candidate passed
+native replay. The source additions do not close the public ABI, training,
+tensor-engine, backend or full-port release gates.
 
 ## Static enum names and mode parsing
 

@@ -111,6 +111,10 @@ pub(crate) unsafe fn lower(tensor: &GgmlTensor) -> Result<LoweredOp> {
             roles.push(1);
             Op::Add
         }
+        OpCode::ADD_ID | OpCode::MUL_MAT_ID => {
+            roles = vec![0, 1, 2];
+            crate::ggml_moe::lower(tensor)?
+        }
         OpCode::ADD1 => {
             roles.push(1);
             Op::AddScalar
@@ -310,6 +314,9 @@ pub(crate) unsafe fn lower(tensor: &GgmlTensor) -> Result<LoweredOp> {
                     with_factors,
                 }
             }
+        }
+        OpCode::FLASH_ATTN_EXT => {
+            return unsafe { crate::ggml_flash_constructors::lower(tensor) };
         }
         OpCode::CLAMP => Op::Clamp {
             min: f32_param(tensor, 0),
@@ -535,6 +542,9 @@ pub(crate) unsafe fn from_core(
                 tensor.src[2] = sources[index];
             }
         }
+        Op::FlashAttnExt { .. } => {
+            crate::ggml_flash_constructors::encode(tensor, op, sources)?;
+        }
         Op::View { offset, .. } => {
             let bytes = (*offset as u64).to_le_bytes();
             tensor.op_params[0] = i32::from_le_bytes(bytes[..4].try_into().expect("word"));
@@ -713,6 +723,8 @@ pub(crate) unsafe fn from_core(
         | Op::Repeat { .. }
         | Op::RepeatBack { .. }
         | Op::MatMul
+        | Op::AddId
+        | Op::MatMulId
         | Op::OutProd
         | Op::GetRows
         | Op::GetRowsBack { .. }
