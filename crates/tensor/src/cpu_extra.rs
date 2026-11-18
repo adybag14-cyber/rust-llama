@@ -230,6 +230,22 @@ fn run(op: &Op, src: &[&Tensor], cancel: &AtomicBool) -> Result<Tensor> {
             })
         }
         Glu { kind, swap } => glu(a, Some(src[1]), *kind, *swap, None, None, cancel),
+        TimestepEmbedding {
+            dimensions,
+            max_period,
+        } => {
+            if *dimensions == 0
+                || *dimensions > i32::MAX as usize
+                || *max_period == 0
+                || *max_period > i32::MAX as usize
+                || n[1..] != [1, 1, 1]
+            {
+                return Err(TensorError::Parameters(
+                    "timestep embedding requires a vector and positive I32 dimensions/period",
+                ));
+            }
+            crate::timestep_embedding(a, *dimensions, *max_period as i32, cancel)
+        }
         MatMul => matmul(a, src[1], cancel),
         CountEqual => count_equal(a, src[1], cancel),
         OutProd => out_prod(a, src[1], cancel),
@@ -549,34 +565,6 @@ fn run_f32(op: &Op, a: &Tensor, src: &[&Tensor], cancel: &AtomicBool) -> Result<
                 *value = x[flat(from, n)];
             }
             Tensor::from_f32(n, &out)
-        }
-        TimestepEmbedding {
-            dimensions,
-            max_period,
-        } => {
-            if *dimensions == 0
-                || *dimensions > i32::MAX as usize
-                || *max_period == 0
-                || *max_period > i32::MAX as usize
-                || n[1..] != [1, 1, 1]
-            {
-                return Err(TensorError::Parameters(
-                    "timestep embedding requires a vector and positive I32 dimensions/period",
-                ));
-            }
-            let shape = [*dimensions, n[0], 1, 1];
-            let mut out = zeros(count(shape)?)?;
-            let half = dimensions / 2;
-            for (i, &timestep) in x.iter().enumerate() {
-                check_cancel(cancel)?;
-                for j in 0..half {
-                    let frequency = (-(*max_period as f32).ln() * j as f32 / half as f32).exp();
-                    let angle = timestep * frequency;
-                    out[i * dimensions + j] = angle.cos();
-                    out[i * dimensions + j + half] = angle.sin();
-                }
-            }
-            Tensor::from_f32(shape, &out)
         }
         Tri { triangle } => {
             if n[0] != n[1] {

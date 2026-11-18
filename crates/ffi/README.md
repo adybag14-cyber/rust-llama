@@ -11,8 +11,8 @@ from this workspace. No original llama/ggml library is linked or loaded by the p
 Unavailable functions have no placeholder exports. The native reference DLL is
 used only by an external test process.
 
-The current source inventory contains 799 C export definitions: all 255 frozen
-llama functions, four diagnostic extensions, 479 GGML names and all 61 GGUF
+The current source inventory contains 808 C export definitions: all 255 frozen
+llama functions, four diagnostic extensions, 488 GGML names and all 61 GGUF
 helper names. `llama_opt_init` and `llama_opt_epoch` have source implementations.
 [ABI_SOURCE.md](ABI_SOURCE.md) records the exact declaration census and comparison
 with existing original-provider export tables. Current compiled export presence,
@@ -80,10 +80,12 @@ implement another device backend or a new threadpool/callback interface.
 
 Direct execution and plan creation currently require one CPU worker. The CPU
 initializer also selects one worker; the frozen original initializer selects
-four, so default-worker parity remains open. If a graph has node entries, every
-nonempty leaf/node payload must already be allocated. Direct execution does not
-allocate those payloads, including unused nonempty graph entries. An empty or
-leaf-only graph completes without inspecting unallocated leaf payloads.
+four, so default-worker parity remains open. Active computation nodes and their
+non-null immediate operands require allocated nonempty payloads. Direct execution
+does not allocate them. Unused inactive entries, including an empty or leaf-only
+graph, complete without reading their unallocated payloads. Raw appended active
+nodes register their direct inputs even when those inputs are absent from the
+leaf/node tables; repeated node occurrences still execute in order.
 
 A plan captures node/leaf counts and the creation-time worker setting, while
 borrowing the source graph's pointer-table allocations and tensor descriptors.
@@ -157,7 +159,7 @@ ordered, nonoverlapping padded output is admitted. Empty flash nodes skip the
 kernel before raw precision, hint and output-stride checks. Through
 `ggml_graph_compute_with_ctx`, this also allows valid no-allocation descriptors
 with unused unallocated K/V. The direct backend's separate all-entry payload
-preflight still applies to graphs with node entries. The existing shared graph
+preflight still applies to active computation nodes and their immediate operands. The existing shared graph
 metadata/storage admission runs before either empty-node skip.
 
 `ggml_flash_attn_back` remains absent because the frozen constructor aborts
@@ -360,10 +362,170 @@ within the metadata observations. The two 182,558-byte compact fixtures retain
 6,856 destination-span bytes each. Six competing-NaN observations retain
 their measured per-host differences. The replay verifies initial inplace
 storage, allocation/graph metadata, views, complete logical/physical outputs
-and untouched input/guard bytes. Original capture success does not establish
-candidate native replay or a compiled 799-name export census.
+and untouched input/guard bytes. The auxiliary checkpoint subsequently passed
+411/412 GGML tests, all 116 exact public observations per host and a complete
+799-name debug export census; those receipts are retained below.
+
+### Graph ordering, selection and copying
+
+Five public functions add forward ordering/selection, shallow graph copying,
+raw node insertion and byte-name lookup. Previously visited dependencies gain
+COMPUTE when subsequently selected; ordering and later selections preserve
+existing flags. Traversal stages every root, name, flag and table change before
+publication. Execution skips inactive nodes and plans only active computation
+descriptors and their non-null immediate operands. Raw duplicate nodes remain
+ordered execution occurrences, including live inplace writes.
+
+Copies preserve borrowed tensor/gradient identities and fixed pointer-table
+addresses. Counts and visited-hash capacity must fit; existing disjoint visited
+keys persist. The frozen original misuses the already-visited hash sentinel as
+a use-count index, so Rust rejects self-copy and visited-set intersections
+before mutation. Safe repeated copies require a cleared or disjoint destination.
+Missing name lookup returns null; successful calls preserve an earlier error
+until the caller explicitly clears it.
+
+The context compute wrapper reproduces the source's repeated 32-byte empty
+work-buffer objects only for the explicit zero-workspace operation/type set in
+[GRAPH_CONTROL.md](GRAPH_CONTROL.md). Its classification includes inactive
+nodes. Full original workspace planning for quantized, matrix/tiled, flash,
+convolution and other operations remains open; their existing numerical paths
+are preserved. Direct backend ownership is separate.
+
+Both scalar originals passed the same 56 observations: 27 forward cases through
+each of context and direct-backend execution, plus two gradient-copy relation
+cases. One lossless 463,068-byte fixture retains all 214 snapshots, 1,762 tensor
+descriptors, 260 graph snapshots and 26,912 physical payload bytes. Nine tests
+on the measured hosts include complete exact replay, atomic rejection, borrowed
+plan stability, inactive storage, repeated context objects and arena exhaustion
+before output writes. No original bytes or tolerances were changed.
+
+### Typed addition, timestep embedding and matrix hints
+
+Four definitions implement `ggml_add_cast`, `ggml_timestep_embedding`,
+`ggml_mul_mat_set_prec` and `ggml_mul_mat_set_hint`. Metadata construction and
+setter mutation remain separate from nonempty numerical admission.
+
+Typed ADD supports the frozen six F16/BF16 scalar combinations, equal-shaped
+F32 addends for the admitted packed sources, and the real CPU destination
+encoders. It decodes through maintained codecs, performs the existing F32 ADD
+and encodes once. I32 conversion requires finite in-range values; null-encoder
+raw-copy paths do not establish safe packed-output support. Existing F32 ADD
+remains on its ordinary path.
+
+Timestep construction retains signed dimension/period words. Its helper reads
+the first flat F32 source prefix, preserves signed-period IEEE behavior and the
+odd +0 tail, and performs no source read for dimension one. The existing typed
+Rust operation retains its positive-period/vector contract while sharing the
+arithmetic. No-allocation construction can preserve a negative dimension and
+wrapped strides where the source's signed count remains defined; checked
+execution rejects negative extents before payload access. Empty outputs skip
+numerical restrictions after common admission.
+
+The matrix setters change exactly one raw word. Ordinary CPU multiplication
+ignores precision words and hints other than 1; hint 1 runs an actual normalized
+Walsh-Hadamard transform with source butterfly order. F32/F16 RHS rows use flat
+prefixes and aligned active outer strides. The helper ignores left values, but
+common storage admission still requires nonempty left storage. Backward
+construction rejects the hint instead of supplying an ordinary matrix gradient.
+The helper selects existing NaN payloads by the exact scalar provider's operand
+order: the sum prefers the RHS except for GNU F16, and the difference prefers
+the LHS. Finite arithmetic stays unchanged. The F32 IEEE control is captured;
+the F16 distinction is separately bound to pinned provider instructions.
+
+[TYPED_AUXILIARY.md](TYPED_AUXILIARY.md) records exact types, single-rounding,
+row-scatter, live-alias, rollback and checked temporary-work limits. Fifteen
+tests include independent original capture replay: 289 observations per scalar
+host (170 metadata and 119 numerical, with six empty metadata computes).
+Each 847,805-byte profile retains 837 descriptors, 168 setter records, 255,204
+initial physical bytes, 251,344 logical outputs and 79,688 destination-span
+bytes. Ten timestep cases keep distinct original math-library words; matching
+MSVC/GNU fixtures remain separate.
 
 ### Current-source qualification
+
+The current 808-definition source passed the combined debug qualification on
+x86-64 MSVC and GNU. Both hosts passed strict Clippy, all FFI library tests,
+all tensor library tests, a rebuilt dynamic FFI library, and exact public
+comparison with the unchanged matching scalar originals. These results bind
+the 2,418-file selected source map (298,780 bytes), SHA-256
+`158df4c865a5922f88d37ed4a3183c5940cb2f09585fccce9b745afb8b3ae342`, on parent commit
+`35ee76a509aeed4c22d7325408e380f96da1acf7` with the reviewed graph/typed changes.
+
+| Current debug scope | MSVC | GNU |
+| --- | ---: | ---: |
+| Complete FFI library tests | 563 passed, 2 ignored | 562 passed, 2 ignored |
+| Complete tensor library tests | 8 passed | 8 passed |
+| Distinct full-library totals | 571 passed, 2 ignored | 570 passed, 2 ignored |
+| Additional targeted typed rerun | 15 passed | 15 passed |
+| Exact graph-control public observations | 56 | 56 |
+| Exact typed public observations | 289 | 289 |
+| Defined dynamic API exports | 808 | 808 |
+
+The targeted 15-test rerun is already represented in the complete FFI suite and
+is excluded from the distinct totals. All recorded commands and public calls
+closed their owned process trees, rechecked their inputs and preserved the same
+selected source map. The 808 PE/ELF export sets both equal the current source
+inventory, with no other defined exports. The intersections are 803 of 1,027
+frozen public-header names and 804 of 953 original CPU-provider names.
+
+| Current debug artifact | Bytes | SHA-256 |
+| --- | ---: | --- |
+| MSVC `llama_ffi.dll` | 11,267,584 | `6f2da76ebef5d9ee7a2186e2f39537d7f8eda69e250371c82d0329e5f4aa2aa5` |
+| GNU `libllama_ffi.so` | 19,053,544 | `16d99ce1a40e2295ce53d4157dad026747e1e002e5b5506d123e7dc26e763086` |
+
+The public comparisons and export measurement use those same libraries; no
+historical binary is substituted. Exact root-owned evidence is retained under
+`rust-llama-reference/resume-20261118-1345`, with the dynamic-export receipt in
+`resume-20261118/msvc`:
+
+| Qualification record | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `GRAPH-TYPED-QUALIFICATION.json` | 24,412 | `da241528dd39e24fcd10c5c2862c9210d307e37e72da3a6661c7b04cfb6cb3aa` |
+| `GRAPH-TYPED-FOCUSED-V3-SUMMARY.json` | 6,300 | `dd34427fdcf26152d9359d4abedfbe6ecaf095c6dd914de04fc03954ca06bf52` |
+| `GRAPH-TYPED-PUBLIC-DEBUG-V1-SUMMARY.json` | 6,066 | `c77804532d83a2bf78df5e0c2332b0f148f9c9bbf9a70baddb8c756549a4e089` |
+| `resume1345-graph-typed-dynamic-exports-v1.json` | 52,152 | `80aecaa2dcba01982f0d3748ca8678146a3c7715fbc858019d05d0f9b94ff85c` |
+
+The final qualification record binds the individual suite/public owner reports,
+exact original report identities, source/adoption records and all six failed
+owner attempts. Those failed attempts remain failed evidence. There is no
+intermediate 804-artifact qualification, no regenerated numerical expectation
+and no relaxed acceptance rule. The later documentation-only adoption and
+commit receipt bind this qualification without changing the selected source.
+
+This is the measured one-worker debug domain. Full original CPU workspace
+planning remains open beyond the explicit zero-workspace set. Release-profile,
+complete clean-HEAD core/workspace and retained four-profile consumer checks
+remain separate pending work. All 19 model-family scopes and all 76 release-gate
+statuses remain unchanged; the 20 broad full-port gates are still open.
+
+#### Earlier 799-definition auxiliary checkpoint
+
+The auxiliary checkpoint at commit
+`2776cd509fa760246fd1e335fb2a9f7609c69df9` passed focused debug Clippy,
+411 MSVC / 412 GNU GGML tests, rebuilt libraries and all 116 exact public
+observations per scalar profile. Its four owner receipts preserve source map
+`4f53f8df917534f25d1cf6fa41f8f9947d0c57dede4f3a7f23d267a756ea300f`
+(2,276 entries), unchanged source and complete owned process closure.
+
+| Retained 799-checkpoint owner receipt | SHA-256 |
+| --- | --- |
+| `resume1345-attention-aux-focused-msvc-v2-report.json` | `71bff776a8a46fadad8f356aa201ed7b183b2c9a7b8decd0b9981ceeabce761d` |
+| `resume1345-attention-aux-focused-gnu-v2-report.json` | `2c5b181ccbf87494406307b09dbf00ec286c34e8417557c6a32f6abd6bf50f7f` |
+| `resume1345-attention-aux-public-msvc-debug-v1-report.json` | `1b021f0b8401a1e34263c19b4f9ddd92b59aeb17f85f7fc2d8f8d90ae883ab24` |
+| `resume1345-attention-aux-public-gnu-debug-v1-report.json` | `9f79773fbea4a11b47f3334fd100ec32dd56e945ac21c270b778961bfb85a6aa` |
+
+The measured MSVC library was SHA-256
+`955864117cb9137e7933979fb5a96ade31e1138ab2b15f364e88f65b3e94a4d2`;
+the GNU library was
+`0297129d4a7769252bff76ac87c6e00534bfe7f2fe36e3fa7122b6990b8af07a`.
+`resume1345-attention-aux-dynamic-exports-v1.json` is 51,184 bytes at
+`72d73fbdd0c3e420272971553154f39b72adda48d64ad66f27461378cd902608`;
+both complete 799-name export sets equal that checkpoint's source inventory.
+The combined `ATTENTION-AUX-QUALIFICATION.json` record is 10,474 bytes at
+`d69740854f60b845dbe9b02c0eb547a4e075757021e0f362407becb51bdadf89`.
+These results remain bound to that source and those debug artifacts.
+
+#### Earlier 795-definition OLMo/HC checkpoint
 
 On 18 November 2026, the 795-definition OLMo/HC checkpoint passed seven focused
 debug stages on each x86_64 host: offline locked Clippy with warnings denied,
@@ -433,10 +595,10 @@ overlaps.
 The retained `resume1345-recurrent-dynamic-exports-v1.json` receipt is 50,476 bytes,
 SHA-256 `99d54013a90768a43eb8a52b724f4e4cf27fa6ee59f1b636813492214a60b837`.
 This establishes the debug symbol census for that 791-name checkpoint.
-The later 795-name debug checkpoint is recorded above. The current 799-name
-source, including the four auxiliary additions, requires new source-bound
-export and behavioral verification. Release-artifact export verification and
-full behavioral qualification across all four profiles remain separate. Historical component counts retain their original source/binary scope;
+The later 795-name and 799-name debug checkpoints are recorded above. The
+current 808-name source has its own qualification record and bounded execution
+domain. Release-artifact export verification and full behavioral qualification
+across all four profiles remain separate. Historical component counts retain their original source/binary scope;
 test presence and original-only capture success do not transfer qualification
 to a later candidate. Public ABI, training, tensor-engine, backend and full-port
 release gates remain open.

@@ -207,21 +207,19 @@ pub(crate) unsafe fn lower(tensor: &GgmlTensor) -> Result<LoweredOp> {
             epsilon: f32_param(tensor, 0),
         },
         OpCode::MUL_MAT => {
-            // The frozen ordinary CPU path ignores its accumulator/source
-            // precision metadata. Keep the public hints unchanged; do not
-            // introduce a lower precision cast absent from that CPU kernel.
-            let precision = |value| matches!(value, 0 | 10 | 15 | 20 | 30 | 40);
-            if !precision(p[0])
-                || !precision(p[3])
-                || p[1] != 0
-                || p[2] != 0
-                || p[4..].iter().any(|&value| value != 0)
-            {
-                return Err("unsupported matrix precision or operation hint".into());
+            // Only hint 1 selects a different CPU kernel. Other hint values,
+            // accumulator precision and source precision are ignored by the
+            // frozen ordinary CPU path; preserve their raw metadata words.
+            if p[1] == 1 {
+                return Err("Hadamard matrix hint uses its dedicated CPU helper and has no ordinary MatMul gradient".into());
             }
             roles.push(1);
             Op::MatMul
         }
+        OpCode::TIMESTEP_EMBEDDING => Op::TimestepEmbedding {
+            dimensions: unsigned(p[0])?,
+            max_period: unsigned(p[1])?,
+        },
         OpCode::OUT_PROD => {
             roles.push(1);
             Op::OutProd
@@ -574,6 +572,13 @@ pub(crate) unsafe fn from_core(
                 tensor.src[2] = sources[index];
             }
         }
+        Op::TimestepEmbedding {
+            dimensions,
+            max_period,
+        } => {
+            tensor.op_params[0] = parameter(*dimensions)?;
+            tensor.op_params[1] = parameter(*max_period)?;
+        }
         Op::FlashAttnExt { .. } => {
             crate::ggml_flash_constructors::encode(tensor, op, sources)?;
         }
@@ -892,6 +897,10 @@ pub(crate) unsafe fn simple(
             }
             shape = [shape[1], 1, 1, 1];
             dtype = DType::I32;
+        }
+        Op::TimestepEmbedding { dimensions, .. } => {
+            shape = [*dimensions, shape[0], 1, 1];
+            dtype = DType::F32;
         }
         Op::CountEqual => {
             if descriptor(unsafe { reference(sources[1])? })?.ne != shape {

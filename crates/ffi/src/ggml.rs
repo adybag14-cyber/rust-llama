@@ -405,6 +405,13 @@ ffi!(
         if threads != 1 {
             return Err("native C graph execution currently requires one CPU worker".into());
         }
+        // The frozen context wrapper always creates a work-buffer object, even
+        // when its source planner requests no payload. Account for that object
+        // only in the explicitly source-qualified zero-workspace domain; this
+        // does not pretend that other operations have zero native workspace.
+        if unsafe { reference(graph)?.has_qualified_zero_workspace()? } {
+            unsafe { reference_mut(context)?.work_buffer(0)? };
+        }
         unsafe { reference(graph)?.compute()? };
         Ok(0)
     }

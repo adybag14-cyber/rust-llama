@@ -6,7 +6,7 @@
 use crate::ggml_context::GgmlContext;
 use crate::ggml_memory::{GraphMemory, MAX_GRAPH_BYTES, descriptor, write, zeros};
 use crate::ggml_ops::{from_core, lower, name, set_name};
-use crate::ggml_types::{FLAG_COMPUTE, FLAG_LOSS, FLAG_PARAM};
+use crate::ggml_types::{FLAG_LOSS, FLAG_PARAM};
 use crate::{GgmlTensor, Result, reference, reference_mut};
 use llama_tensor::{
     AccumulatorSpec, BackwardLimits, BackwardPlan, ForwardTensor, Graph, Op, OpCode,
@@ -20,7 +20,7 @@ pub struct GgmlGraph {
     pub(crate) with_gradients: bool,
     pub(crate) nodes: Vec<*mut GgmlTensor>,
     pub(crate) leaves: Vec<*mut GgmlTensor>,
-    visited: HashSet<usize>,
+    pub(crate) visited: HashSet<usize>,
     pub(crate) gradients: HashMap<usize, *mut GgmlTensor>,
     pub(crate) accumulators: HashMap<usize, *mut GgmlTensor>,
 }
@@ -72,58 +72,7 @@ impl GgmlGraph {
     /// # Safety
     /// All transitive tensor sources remain live and exclusively accessible.
     pub(crate) unsafe fn expand(&mut self, root: *mut GgmlTensor) -> Result<()> {
-        let mut pending = vec![(root, false)];
-        let mut active = HashSet::new();
-        while let Some((pointer, after_sources)) = pending.pop() {
-            let value = unsafe { *reference(pointer)? };
-            if after_sources {
-                active.remove(&(pointer as usize));
-                let leaf = value.op == 0 && value.flags & FLAG_PARAM == 0;
-                let entries = if leaf {
-                    &mut self.leaves
-                } else {
-                    &mut self.nodes
-                };
-                if entries.len() >= self.capacity {
-                    return Err("GGML graph capacity exhausted".into());
-                }
-                if value.name[0] == 0 {
-                    let label = format!("{}_{}", if leaf { "leaf" } else { "node" }, entries.len());
-                    set_name(unsafe { reference_mut(pointer)? }, label.as_bytes());
-                }
-                entries.push(pointer);
-                continue;
-            }
-            if active.contains(&(pointer as usize)) {
-                return Err("cyclic GGML tensor sources".into());
-            }
-            if value.op != 0 {
-                unsafe { reference_mut(pointer)? }.flags |= FLAG_COMPUTE;
-            }
-            if !self.visited.insert(pointer as usize) {
-                continue;
-            }
-            active.insert(pointer as usize);
-            pending.push((pointer, true));
-            for (slot, source) in value
-                .src
-                .into_iter()
-                .enumerate()
-                .rev()
-                .filter(|(_, source)| !source.is_null())
-            {
-                // ggml_cast uses itself as raw CPY destination metadata. It is
-                // neither a numerical dependency nor a recursive graph edge.
-                if value.op == OpCode::CPY.id() as i32 && slot == 1 && source == pointer {
-                    continue;
-                }
-                pending.push((source, false));
-            }
-            if pending.len() > self.capacity.saturating_mul(20).saturating_add(1) {
-                return Err("GGML graph traversal limit exceeded".into());
-            }
-        }
-        Ok(())
+        unsafe { self.expand_control(&[(root, true)]) }
     }
 
     pub(crate) fn ordered(&self) -> Vec<*mut GgmlTensor> {
@@ -330,21 +279,13 @@ impl GgmlGraph {
         if !(1..=256).contains(&partitions) {
             return Err("cross entropy partitions must be in 1..=256".into());
         }
-        let mut memory = unsafe { GraphMemory::new(&self.ordered())? };
+        let tensors = unsafe { self.execution_tensors()? };
+        let mut memory = unsafe { GraphMemory::new(&tensors)? };
         for &pointer in &self.nodes {
             let tensor = unsafe { reference(pointer)? };
-            if tensor.op == 0
-                || [
-                    OpCode::RESHAPE,
-                    OpCode::VIEW,
-                    OpCode::PERMUTE,
-                    OpCode::TRANSPOSE,
-                ]
-                .iter()
-                .any(|code| tensor.op == code.id() as i32)
-            {
-                // These nodes describe aliases. The original CPU backend does
-                // not copy their old values back over later storage updates.
+            if !crate::ggml_graph_control::executes(tensor) {
+                // The source skips metadata and nodes not marked COMPUTE.
+                // Their old payloads must not overwrite active alias updates.
                 continue;
             }
             // The frozen CPU dispatcher skips empty results before entering
@@ -357,6 +298,9 @@ impl GgmlGraph {
             }
             if tensor.ne.contains(&0)
                 && [
+                    OpCode::ADD,
+                    OpCode::TIMESTEP_EMBEDDING,
+                    OpCode::MUL_MAT,
                     OpCode::ACC,
                     OpCode::ADD_ID,
                     OpCode::MUL_MAT_ID,
@@ -419,6 +363,9 @@ impl GgmlGraph {
                 .any(|code| tensor.op == code.id() as i32)
             {
                 unsafe { crate::ggml_window::execute(&mut memory, pointer, tensor)? };
+                continue;
+            }
+            if unsafe { crate::ggml_typed_aux::execute_if_needed(&mut memory, pointer, tensor)? } {
                 continue;
             }
             let mut lowered = unsafe { lower(tensor)? };
@@ -699,17 +646,21 @@ pub(crate) unsafe fn zero(pointer: *mut GgmlTensor) -> Result<()> {
     unsafe { write(tensor, 0, &data) }
 }
 
-pub(crate) fn graph_nbytes(size: usize, gradients: bool) -> Result<usize> {
+pub(crate) fn graph_hash_size(size: usize) -> Result<usize> {
     const PRIMES: [usize; 32] = [
         2, 3, 5, 11, 17, 37, 67, 131, 257, 521, 1031, 2053, 4099, 8209, 16411, 32771, 65537,
         131101, 262147, 524309, 1048583, 2097169, 4194319, 8388617, 16777259, 33554467, 67108879,
         134217757, 268435459, 536870923, 1073741827, 2147483659,
     ];
     let minimum = size.checked_mul(2).ok_or("graph hash size overflow")?;
-    let hash = PRIMES
+    Ok(PRIMES
         .into_iter()
         .find(|&prime| prime >= minimum)
-        .unwrap_or(minimum | 1);
+        .unwrap_or(minimum | 1))
+}
+
+pub(crate) fn graph_nbytes(size: usize, gradients: bool) -> Result<usize> {
+    let hash = graph_hash_size(size)?;
     let mut bytes = 96usize;
     let arrays = [
         (size, 8),

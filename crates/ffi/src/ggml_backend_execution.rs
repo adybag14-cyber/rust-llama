@@ -52,7 +52,7 @@ fn checked_worker_count(threads: i32) -> Result<()> {
 /// The complete graph, its descriptors and their declared storage stay live
 /// and exclusive. This is a metadata-only check and never allocates payloads.
 unsafe fn check_allocated(graph: &GgmlGraph) -> Result<()> {
-    for &pointer in graph.leaves.iter().chain(&graph.nodes) {
+    for pointer in unsafe { graph.execution_tensors()? } {
         let tensor = unsafe { reference(pointer)? };
         let bytes = tensor_nbytes(tensor)?;
         if bytes > MAX_GRAPH_BYTES {

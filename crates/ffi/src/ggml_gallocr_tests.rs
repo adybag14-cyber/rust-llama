@@ -45,6 +45,9 @@ impl Fixture {
             pointers[slot] = self.pointer(source);
         }
         self.tensors[index].op = op.id() as i32;
+        // These raw fixture nodes represent an active forward graph. Public
+        // build_forward_expand supplies the same source-required bit.
+        self.tensors[index].flags |= crate::ggml_types::FLAG_COMPUTE;
         self.tensors[index].src = pointers;
         let pointer = self.pointer(index);
         self.graph.nodes.push(pointer);

@@ -76,6 +76,7 @@ mod ggml_geometry;
 #[cfg(test)]
 mod ggml_geometry_tests;
 mod ggml_graph;
+mod ggml_graph_control;
 mod ggml_hyperconnection;
 mod ggml_indexing;
 mod ggml_inplace_constructors;
@@ -104,6 +105,7 @@ mod ggml_storage;
 mod ggml_tensor;
 mod ggml_time;
 mod ggml_training_constructors;
+mod ggml_typed_aux;
 mod ggml_types;
 mod ggml_value_constructors;
 mod ggml_window;

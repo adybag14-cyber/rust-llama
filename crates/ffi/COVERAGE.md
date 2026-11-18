@@ -4,14 +4,15 @@ The frozen header declares 255 llama C functions, and the original DLL contains
 those 255 unmangled symbols. Its 39 additional mangled C++ exports are outside
 this public C-header inventory. The current Rust source contains definitions for
 **all 255 llama functions** and **four diagnostic/layout extensions**. The complete
-reviewed source census contains **799 C exports**: 255 llama, 479 GGML, 61 GGUF
+reviewed source census contains **808 C exports**: 255 llama, 488 GGML, 61 GGUF
 and four diagnostics. The preceding 795-definition checkpoint passed focused
 MSVC/GNU debug checks and all 108 HC public observations per host on
 18 November 2026. Its read-only PE/ELF census found exactly 795 names in each
 artifact; [the receipts](README.md#current-source-qualification) bind the source,
-binary hashes and name sets. These results do not qualify the four later
-auxiliary definitions. A current 799-name compiled census, release exports and
-full behavioral compatibility require separate qualification. [ABI_SOURCE.md](ABI_SOURCE.md) records the frozen-header and actual
+binary hashes and name sets. The subsequent auxiliary checkpoint passed its
+411/412 GGML tests, 116 public observations per host and exact 799-name debug
+export sets. Current 808-name debug PE/ELF sets match the source inventory; MSVC/GNU passed 563/562 FFI library tests (two ignored each), eight tensor library tests each, and all 56 graph plus 289 typed public observations per host. The 15-test targeted repeats are excluded from full-library totals; release and wider clean-HEAD qualification remain pending.
+Release exports and full behavioral compatibility remain separate qualifications. [ABI_SOURCE.md](ABI_SOURCE.md) records the frozen-header and actual
 original-provider intersections, including every missing name in the accompanying
 inventory. Accepted configurations and behavioral limits remain in README.md,
 SAMPLERS.md, STATE.md, EXECUTION.md, SPLITS.md, ENUMS.md, METADATA.md, CHAT.md, BATCH_EXT.md, PERFORMANCE.md, CONTEXT_PERFORMANCE.md, FILE_POINTER.md, ADAPTERS.md, ENCODER.md, BACKEND_SAMPLING.md, MODEL_SAVE.md, THREADPOOL.md, NUMA.md, GGUF_CONTEXT.md, GGUF_BUFFER.md, GGUF_IO.md, GGUF_TENSOR_STORAGE.md and USER_MODEL.md.
@@ -412,9 +413,9 @@ remain open.
 
 ## Current backend and tensor constructor source additions
 
-These 62 source definitions are included in the 799-definition census. Their
+These 71 source definitions are included in the 808-definition census. Their
 presence is separate from qualification of current compiled exports and native
-behavior. The frozen-header intersections are now 339/379 `ggml.h`, 66/122
+behavior. The frozen-header intersections are now 348/379 `ggml.h`, 66/122
 `ggml-backend.h` and 23/65 `ggml-cpu.h`; all other header counts are unchanged.
 
 | Source family | Added definitions | API scope |
@@ -427,6 +428,8 @@ behavior. The frozen-header intersections are now 339/379 `ggml.h`, 66/122
 | Recurrent and gated attention | 6 | `ggml_ssm_conv`, `ggml_ssm_scan`, `ggml_rwkv_wkv6`, `ggml_gated_linear_attn`, `ggml_rwkv_wkv7`, `ggml_gated_delta_net` |
 | DSV4 hyper-connections | 4 | `ggml_dsv4_hc_comb`, `ggml_dsv4_hc_pre`, `ggml_dsv4_hc_pre_gated`, `ggml_dsv4_hc_post` |
 | Relative-position, triangular solve and Lightning | 4 | `ggml_add_rel_pos`, `ggml_add_rel_pos_inplace`, `ggml_solve_tri`, `ggml_lightning_indexer` |
+| Graph control | 5 | `ggml_build_forward_order`, `ggml_build_forward_select`, `ggml_graph_cpy`, `ggml_graph_add_node`, `ggml_graph_get_tensor` |
+| Typed arithmetic and matrix metadata | 4 | `ggml_add_cast`, `ggml_timestep_embedding`, `ggml_mul_mat_set_prec`, `ggml_mul_mat_set_hint` |
 
 The direct CPU path uses one worker. Plans borrow graph pointer tables and
 payload owners, capture counts/worker policy, and observe live input bytes and
@@ -519,8 +522,24 @@ remain profile-specific. Canonical inplace score aliases, output/input
 disjointness, flat solve matrices, aligned destination scatter, graph metadata
 transitions and pre-publication numeric failures are explicit in
 [ATTENTION_AUX.md](ATTENTION_AUX.md). Kernels, codecs and the direct-backend
-capability whitelist are unchanged. Original success and the source/test
-definitions do not establish native candidate or release-profile qualification.
+capability whitelist are unchanged. Its native debug checkpoint passed all ten
+tests within the 411/412 GGML totals and all 116 exact public observations per
+host; the measured 799-name sets retain their source/artifact identity.
+
+The graph-control family adds nine tests, including exact replay of all 56
+original observations and eight focused control/ownership/failure tests. Its
+463,068-byte fixture preserves every captured descriptor, graph table and
+physical byte. Staged flags/visitation, raw duplicate writes, inactive storage,
+checked copy admission and the bounded zero-work context objects are documented
+in [GRAPH_CONTROL.md](GRAPH_CONTROL.md); full original workspace planning remains
+open. Product diagnostics continue to retain an earlier error until cleared.
+
+The typed family adds fifteen tests and two original 847,805-byte profiles,
+each retaining 289 observations. Six scalar ADD type combinations, admitted
+packed decoders/CPU encoders, signed timestep behavior and actual Hadamard
+execution keep the checked boundaries in [TYPED_AUXILIARY.md](TYPED_AUXILIARY.md).
+The ten differing timestep cases stay bound to their respective host math
+profiles. Current 808-name debug PE/ELF sets match the source inventory; MSVC/GNU passed 563/562 FFI library tests (two ignored each), eight tensor library tests each, and all 56 graph plus 289 typed public observations per host. The 15-test targeted repeats are excluded from full-library totals; release and wider clean-HEAD qualification remain pending.
 
 ## Historical GGML CPU helper qualification
 

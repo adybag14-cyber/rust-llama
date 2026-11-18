@@ -16,6 +16,7 @@ mod cpu_recurrent;
 mod cpu_rope_back;
 mod cpu_sequence;
 mod cpu_softmax;
+mod cpu_typed_aux;
 mod cpu_vision_loss;
 mod graph;
 mod native_sort;
@@ -37,6 +38,7 @@ pub use cpu_rope_back::{RopeBackMode as RopeExtMode, RopeBackOptions as RopeExtO
 pub use cpu_sequence::{
     SequenceCopy, SequenceCopyKind, SequenceCopyPlan, arange_kernel_steps, arange_steps,
 };
+pub use cpu_typed_aux::{add_cast, hadamard_rows, timestep_embedding};
 pub use cpu_vision_loss::cross_entropy_loss_with_partitions;
 pub use graph::{
     AdamWNodes, Conv2dParams, Conv3dParams, Graph, NodeId, Op, PoolMode, ResizeMode, RopeMode,
