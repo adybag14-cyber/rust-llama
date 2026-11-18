@@ -11,8 +11,8 @@ from this workspace. No original llama/ggml library is linked or loaded by the p
 Unavailable functions have no placeholder exports. The native reference DLL is
 used only by an external test process.
 
-The current source inventory contains 773 C export definitions: all 255 frozen
-llama functions, four diagnostic extensions, 453 GGML names and all 61 GGUF
+The current source inventory contains 785 C export definitions: all 255 frozen
+llama functions, four diagnostic extensions, 465 GGML names and all 61 GGUF
 helper names. `llama_opt_init` and `llama_opt_epoch` have source implementations.
 [ABI_SOURCE.md](ABI_SOURCE.md) records the exact declaration census and comparison
 with existing original-provider export tables. Current compiled export presence,
@@ -210,13 +210,75 @@ observations with pinned original/candidate providers. Its actual results and
 the current four-profile matrix must be recorded against the integrated source
 before claiming qualification. No new tensor kernel or fixture is introduced.
 
+### Composite convolution and extraction constructors
+
+Twelve APIs construct the frozen graph composition and extraction/folding nodes:
+
+| Family | Public functions |
+|---|---|
+| Ordinary 1D | `ggml_conv_1d`, `ggml_conv_1d_ph` |
+| Depthwise 1D | `ggml_conv_1d_dw`, `ggml_conv_1d_dw_ph` |
+| Ordinary 2D | `ggml_conv_2d`, `ggml_conv_2d_sk_p0`, `ggml_conv_2d_s1_ph` |
+| Depthwise and ordinary 3D | `ggml_conv_2d_dw`, `ggml_conv_3d` |
+| Extraction and folding | `ggml_im2col_3d`, `ggml_im2col_back`, `ggml_col2im_1d` |
+
+Ordinary convolution builds extraction as MUL_MAT source 0 and the reshaped
+kernel as source 1. BF16 kernels choose F32 extraction; other kernel metadata
+types choose F16. The intermediate image rounding and operand orientation are
+observable. Both original native profiles create the kernel reshape before the
+extraction reshape; Rust preserves that measured order. Names, raw name-byte
+truncation, source edges and canonical view owners follow the existing metadata
+primitives. Ordinary 1D/2D results own CONT storage; 3D ends in a reshape view
+of CONT, and depthwise results are reshape views of MUL_MAT. Depthwise 1D retains
+the original channel-multiplier domain, and 2D retains filter-channel broadcasting.
+
+Construction checks the source's metadata geometry separately from numerical
+admission. IM2COL_BACK allocates the explicit four-dimensional F32 result and
+stores source pointers and raw words without dereferencing the sources.
+IM2COL_3D floors the packed input batch count, preserves the original I64-to-I32
+channel word, and permits source-defined packed remainders. Undefined signed
+arithmetic returns a checked diagnostic. Half-padding/stride wrappers preserve
+their native narrowing and convolution division truncates toward zero.
+
+Numerical execution reuses existing scalar kernels and their checked dtype,
+positive-dimension, I32, layout, declared-span and resource limits. The 3D
+extraction admission permits packed remainders while still requiring a complete
+input batch for nonempty typed execution. COL2IM permits zero columns when the
+positive output geometry makes the empty gather produce positive zero in
+F32/F16/BF16. These changes do not replace numerical loops. Nonempty outputs
+require contiguous active axes; unused singleton strides remain allowed, except
+BACK always requires a four-byte first-axis stride. COL2IM rechecks the frozen
+source contiguity rule at execution even for a zero-column source.
+
+Output/source overlap is rejected before numerical evaluation or foreign writes,
+after the shared graph storage admission. Input/input reuse is permitted. All
+four extraction/folding opcodes skip empty public outputs before raw numerical
+parameter and source-role checks, after shared descriptor/storage admission.
+The direct backend's separate allocation preflight remains applicable. These
+boundaries do not claim arbitrary padded destinations, live-write output aliases
+or execution of every metadata-only configuration.
+
+Twelve tests include 92 fresh public observations: 48 no-allocation metadata
+cases and 44 numerical cases captured independently from each original native
+provider. MSVC and GNU agree exactly on all 650 descriptor records, allocation
+deltas, graph order and 88,760 intermediate/final logical payload bytes including
+aliases. A 267,826-byte fixture packs those original records directly; its
+provenance pins both separate reports, providers and converter. Another 104
+retained extraction cases compare 253,358 output bytes from the existing tensor
+fixtures. Guard-preserving regressions cover signed overflow, null/boolean and
+dtype admission, aliases, layouts, empty dispatch, changed zero-column strides
+and typed encoding. These tests and original-only captures still require replay
+against rebuilt current Rust libraries on the matching scalar one-worker
+profiles; vector/FMA and other configurations need separate qualification.
+
 ### Current-source qualification
 
 Native behavioral and PE/ELF export qualification of the current source is pending.
 The historical component counts above retain their original source/binary scope.
-The new C-boundary tests reuse existing original flash and spatial fixture bytes; this does
-not create another independent capture or imply that a new candidate passed
-native replay. The source additions do not close the public ABI, training,
+The earlier C-boundary flash and direct-spatial tests reuse existing fixture
+bytes. Composite constructors additionally have fresh unchanged-original captures
+on both native profiles. Neither test presence nor original-only capture success
+qualifies the rebuilt Rust artifacts. The source additions do not close the public ABI, training,
 tensor-engine, backend or full-port release gates.
 
 ## Static enum names and mode parsing

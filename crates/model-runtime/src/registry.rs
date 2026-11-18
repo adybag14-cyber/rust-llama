@@ -7,6 +7,7 @@ use crate::{Error, Result};
 pub enum ExecutionSlice {
     Qwen2DenseF32,
     Qwen3DenseF32,
+    Qwen3MoeF32,
     Gpt2DenseF32,
     StarcoderDenseF32,
     Starcoder2DenseF32,
@@ -273,7 +274,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "qwen3moe",
         source_factory: Some("llama_model_qwen3moe"),
         source_files: &["src/models/qwen3moe.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::Qwen3MoeF32),
     },
     Architecture {
         id: 30,

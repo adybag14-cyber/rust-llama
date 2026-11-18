@@ -62,6 +62,7 @@ mod ggml_backward_constructors;
 mod ggml_clamp;
 mod ggml_context;
 mod ggml_context_views;
+mod ggml_conv_composites;
 mod ggml_conv_constructors;
 mod ggml_convenience;
 mod ggml_conversions;

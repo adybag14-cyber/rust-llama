@@ -63,7 +63,7 @@ The fixture test verifies the entire model hash before use. Provenance for the c
 
 ## Explicit remaining scope
 
-Per-layer dimension arrays, unequal key/value head lengths, partial or scaled RoPE, nonunit attention gain, noncausal attention, sliding-window attention, MoE, classifier/reranker and additional embedding projections are outside this slice and return explicit unsupported errors when encountered. Qwen3 MoE, VL, Next and other separate architectures remain separate port work.
+Per-layer dimension arrays, unequal key/value head lengths, partial or scaled RoPE, nonunit attention gain, noncausal attention, sliding-window attention, MoE, classifier/reranker and additional embedding projections are outside this slice and return explicit unsupported errors when encountered. The separate [Qwen3-MoE implementation](QWEN3_MOE_IMPLEMENTATION.md) now defines a bounded uniform-layer CPU route. VL, Next and other separate architectures remain separate port work.
 
 The separate [Qwen native C contract](qwen-native-context.md) now admits dense Qwen2/Qwen3 physical caches, native batches and state/session behavior, with independent original captures and explicit rejection boundaries. Its unchanged 2 GiB decoded-weight cap excludes the cached official pretrained Qwen models; the high-level pretrained result above uses its explicit 3 GiB budget. The [CUDA contract](CUDA_RUNTIME.md) records the distinct supported device execution slice. Full backend scheduling, all native variants and complete Qwen3 thinking, tool-use or Jinja behavior remain open.
 

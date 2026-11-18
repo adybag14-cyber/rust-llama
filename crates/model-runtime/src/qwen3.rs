@@ -99,7 +99,7 @@ pub enum Qwen3Qkv {
     },
 }
 impl Qwen3Qkv {
-    fn validate(&self, c: &Qwen3Config) -> Result<()> {
+    pub(crate) fn validate(&self, c: &Qwen3Config) -> Result<()> {
         let kv = c.kv_width()?;
         let (q_bias, k_bias, v_bias) = match self {
             Self::Separate {
@@ -139,7 +139,7 @@ impl Qwen3Qkv {
         math::optional_bias(v_bias, kv, "Qwen3 value bias")?;
         Ok(())
     }
-    fn project(
+    pub(crate) fn project(
         &self,
         c: &Qwen3Config,
         index: usize,
@@ -198,7 +198,7 @@ impl Qwen3Qkv {
         }
         Ok((q, k, v))
     }
-    fn weight(&self, name: &str) -> Option<&Matrix> {
+    pub(crate) fn weight(&self, name: &str) -> Option<&Matrix> {
         match (self, name) {
             (Self::Separate { query, .. }, "attn_q.weight") => Some(query),
             (Self::Separate { key, .. }, "attn_k.weight") => Some(key),
@@ -207,7 +207,7 @@ impl Qwen3Qkv {
             _ => None,
         }
     }
-    fn fingerprint(&self, hash: &mut Fingerprint) {
+    pub(crate) fn fingerprint(&self, hash: &mut Fingerprint) {
         let (biases, matrices) = match self {
             Self::Separate {
                 query,
@@ -518,7 +518,7 @@ impl Qwen3Model {
 
 /// Q/K are shaped [head_dim, heads, token] by the frozen build_qkv graph.
 /// Normalize each contiguous head row with the same learned vector.
-fn normalize_heads(
+pub(crate) fn normalize_heads(
     values: &mut [f32],
     weights: &[f32],
     head_dim: usize,

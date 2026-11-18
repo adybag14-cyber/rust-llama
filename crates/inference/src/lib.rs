@@ -15,6 +15,7 @@ mod mpt_loader;
 mod phi_loader;
 mod qwen2_loader;
 mod qwen3_loader;
+mod qwen3moe_loader;
 mod session;
 mod starcoder2_loader;
 mod starcoder_loader;

@@ -373,6 +373,10 @@ impl GgmlGraph {
                     OpCode::WIN_UNPART,
                     OpCode::GET_REL_POS,
                     OpCode::FLASH_ATTN_EXT,
+                    OpCode::IM2COL,
+                    OpCode::IM2COL_BACK,
+                    OpCode::IM2COL_3D,
+                    OpCode::COL2IM_1D,
                     OpCode::CONV_TRANSPOSE_1D,
                     OpCode::CONV_TRANSPOSE_2D,
                     OpCode::CONV_2D,
@@ -406,6 +410,22 @@ impl GgmlGraph {
                 continue;
             }
             let mut lowered = unsafe { lower(tensor)? };
+            if matches!(
+                lowered.op,
+                Op::Im2col { .. }
+                    | Op::Im2colBack { .. }
+                    | Op::Im2col3d { .. }
+                    | Op::Col2im1d { .. }
+            ) {
+                unsafe {
+                    crate::ggml_conv_composites::require_output(
+                        &memory,
+                        pointer,
+                        tensor,
+                        &lowered.sources,
+                    )?
+                };
+            }
             if matches!(
                 lowered.op,
                 Op::ConvTranspose1d { .. }

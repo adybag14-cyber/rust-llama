@@ -4,7 +4,7 @@ The frozen header declares 255 llama C functions, and the original DLL contains
 those 255 unmangled symbols. Its 39 additional mangled C++ exports are outside
 this public C-header inventory. The current Rust source contains definitions for
 **all 255 llama functions** and **four diagnostic/layout extensions**. The complete
-reviewed source census contains **773 C exports**: 255 llama, 453 GGML, 61 GGUF
+reviewed source census contains **785 C exports**: 255 llama, 465 GGML, 61 GGUF
 and four diagnostics. This is a source declaration census; qualification of the
 current compiled PE/ELF symbol tables and full behavioral compatibility remains
 separate. [ABI_SOURCE.md](ABI_SOURCE.md) records the frozen-header and actual
@@ -408,9 +408,9 @@ remain open.
 
 ## Current direct-backend, indexed, flash and spatial source additions
 
-These 36 source definitions are included in the 773-definition census. Their
+These 48 source definitions are included in the 785-definition census. Their
 presence is separate from qualification of current compiled exports and native
-behavior. The frozen-header intersections are now 313/379 `ggml.h`, 66/122
+behavior. The frozen-header intersections are now 325/379 `ggml.h`, 66/122
 `ggml-backend.h` and 23/65 `ggml-cpu.h`; all other header counts are unchanged.
 
 | Source family | Added definitions | API scope |
@@ -419,6 +419,7 @@ behavior. The frozen-header intersections are now 313/379 `ggml.h`, 66/122
 | Indexed expert constructors | 2 | `ggml_add_id`, `ggml_mul_mat_id` |
 | Forward flash attention | 6 | `ggml_flash_attn_ext`, `ggml_flash_attn_ext_rows`, `ggml_flash_attn_ext_set_prec`, `ggml_flash_attn_ext_get_prec`, `ggml_flash_attn_ext_set_n_kv_max`, `ggml_flash_attn_ext_add_sinks` |
 | Direct spatial constructors | 9 | `ggml_conv_transpose_1d`, `ggml_conv_transpose_2d_p0`, `ggml_conv_2d_direct`, `ggml_conv_2d_dw_direct`, `ggml_conv_3d_direct`, `ggml_pool_1d`, `ggml_upscale`, `ggml_upscale_ext`, `ggml_interpolate` |
+| Composite convolution and extraction | 12 | `ggml_conv_1d`, `ggml_conv_1d_ph`, `ggml_conv_1d_dw`, `ggml_conv_1d_dw_ph`, `ggml_conv_2d`, `ggml_conv_2d_sk_p0`, `ggml_conv_2d_s1_ph`, `ggml_conv_2d_dw`, `ggml_conv_3d`, `ggml_im2col_3d`, `ggml_im2col_back`, `ggml_col2im_1d` |
 
 The direct CPU path uses one worker. Plans borrow graph pointer tables and
 payload owners, capture counts/worker policy, and observe live input bytes and
@@ -456,6 +457,25 @@ execution checks. [README.md](README.md#direct-convolution-pooling-and-resize-co
 records the complete boundary and the 565-observation external probe design.
 No passing current artifact, matrix or original/candidate replay result is
 inferred from these test definitions or the nine new source locations.
+
+The composite cohort adds twelve test definitions and a compact fixture derived
+from fresh public calls to both unchanged-original native scalar providers.
+Each capture passed 48 metadata and 44 numerical observations; their normalized
+records agree exactly, including 650 descriptors and 88,760 logical payload
+bytes across all intermediate and final tensors. The converter packs recorded
+values and does not compute expected outputs. The tests also reuse 104 earlier
+extraction cases with 253,358 output bytes. Actual compound graph nodes,
+intermediate dtypes, context allocation order and view/owning results are retained.
+The two shared-kernel admission fixes preserve source-defined packed 3D
+remainders and positive-output zero-column folding without changing numeric
+loops. Nonempty extraction/folding output requires contiguous active axes;
+BACK checks `nb[0] == 4`, COL2IM rechecks source contiguity even when empty, and
+output/source aliases are rejected before foreign writes. Existing kernel dtype,
+shape, declared-span and resource limits remain checked. Empty public outputs
+skip numerical lowering after graph descriptor/storage admission. See
+[README.md](README.md#composite-convolution-and-extraction-constructors).
+Original-only capture success and source presence do not establish current Rust
+library replay, native export census or full-matrix qualification.
 
 ## Historical GGML CPU helper qualification
 

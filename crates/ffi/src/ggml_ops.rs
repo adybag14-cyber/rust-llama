@@ -334,6 +334,12 @@ pub(crate) unsafe fn lower(tensor: &GgmlTensor) -> Result<LoweredOp> {
             }
             unsafe { crate::ggml_conv_constructors::lower(tensor)? }
         }
+        OpCode::IM2COL_3D | OpCode::COL2IM_1D => {
+            if code == OpCode::IM2COL_3D {
+                roles.push(1);
+            }
+            crate::ggml_conv_composites::lower(tensor)?
+        }
         OpCode::IM2COL | OpCode::IM2COL_BACK => {
             let params = Conv2dParams {
                 stride: [p[0], p[1]],
@@ -677,6 +683,9 @@ pub(crate) unsafe fn from_core(
         | Op::Pool1d { .. }
         | Op::Resize { .. } => {
             unsafe { crate::ggml_conv_constructors::encode(tensor, op, sources)? };
+        }
+        Op::Im2col3d { .. } | Op::Col2im1d { .. } => {
+            crate::ggml_conv_composites::encode(tensor, op)?;
         }
         Op::Im2col { params, is_2d, .. } | Op::Im2colBack { params, is_2d, .. } => {
             tensor.op_params[..7].copy_from_slice(&[

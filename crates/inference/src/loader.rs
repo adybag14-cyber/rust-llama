@@ -349,6 +349,9 @@ pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> 
     if architecture == "bert" {
         return crate::bert_loader::load(g, path, options);
     }
+    if architecture == "qwen3moe" {
+        return crate::qwen3moe_loader::load(g, path, options);
+    }
     if architecture == "qwen3" {
         return crate::qwen3_loader::load(g, path, options);
     }
