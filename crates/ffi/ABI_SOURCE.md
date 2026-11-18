@@ -2,12 +2,13 @@
 
 This document records a reviewed source declaration census of the GGML/optimizer
 successor and scheduler lifetime fix. The five training-node and four additional backward-node
-constructors are included. It does not report a compiled
+constructors and the seven remaining RoPE family wrappers are included.
+It does not report a compiled
 candidate symbol-table result or establish behavioral compatibility. Existing
 component evidence remains bound to its own source and binary revisions.
 
-The source defines **730 unique C ABI symbols**: 255 frozen llama functions,
-410 GGML names, 61 GGUF names and four Rust diagnostics. The census explicitly
+The source defines **737 unique C ABI symbols**: 255 frozen llama functions,
+417 GGML names, 61 GGUF names and four Rust diagnostics. The census explicitly
 expands the reviewed export macros, including both exports emitted by each GGUF
 `scalar_api!` invocation; it excludes test-only modules and finds no duplicate
 export definitions. [ffi-abi-source-inventory.tsv](../../docs/ffi-abi-source-inventory.tsv) records
@@ -21,7 +22,7 @@ original configurations are accepted by their implementations.
 | Header | Declared functions | Source definitions | Missing definitions | Present in original CPU DLLs |
 |---|---:|---:|---:|---:|
 | `llama.h` | 255 | 255 | 0 | 255 |
-| `ggml.h` | 379 | 289 | 90 | 379 |
+| `ggml.h` | 379 | 296 | 83 | 379 |
 | `ggml-backend.h` | 122 | 48 | 74 | 122 |
 | `ggml-alloc.h` | 13 | 13 | 0 | 13 |
 | `ggml-opt.h` | 37 | 37 | 0 | 37 |
@@ -29,8 +30,8 @@ original configurations are accepted by their implementations.
 | `gguf.h` | 61 | 61 | 0 | 61 |
 | Optional backend headers | 95 | 0 | 95 | 0 |
 
-Across the frozen public headers, **725 of 1,027** distinct names have
-source definitions and **302** do not. Optional backend declarations
+Across the frozen public headers, **732 of 1,027** distinct names have
+source definitions and **295** do not. Optional backend declarations
 remain part of the frozen full-port scope even though this CPU reference build
 does not export them. `ggml_threadpool_get_n_threads` is declared by `ggml-cpu.h`
 but is undefined in the frozen implementation and absent from the original
@@ -53,11 +54,11 @@ The function was extracted by AST without importing or running its driver.
 |---|---:|---:|---:|
 | `llama.dll` | 294 | 255 | 255 |
 | `ggml.dll` | 16 | 16 | 0 |
-| `ggml-base.dll` | 701 | 618 | 449 |
+| `ggml-base.dll` | 701 | 618 | 456 |
 | `ggml-cpu.dll` | 64 | 64 | 22 |
 
-The union contains **953** C symbol names with these prefixes; **726**
-have Rust source definitions and **227** are absent. This union also
+The union contains **953** C symbol names with these prefixes; **733**
+have Rust source definitions and **220** are absent. This union also
 includes original internal C exports outside the public headers. Mangled C++
 exports are recorded by the raw provider census but are outside the public C
 inventory. These original PE observations do not replace current Rust PE/ELF

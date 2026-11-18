@@ -11,12 +11,13 @@ use crate::ggml_memory::descriptor;
 use crate::ggml_ops::{from_core, set_name, simple};
 use crate::ggml_types::{FLAG_INPUT, FLAG_LOSS, FLAG_OUTPUT, FLAG_PARAM, GgmlInitParams};
 use crate::{GgmlTensor, Result, boolean, ffi, input_slice, reference, reference_mut};
-use llama_tensor::{
-    Conv2dParams, DType, GluOp, Op, OpCode, PoolMode, RopeBackMode, RopeBackOptions, TensorDesc,
-    UnaryOp,
-};
+use llama_tensor::{Conv2dParams, DType, GluOp, Op, OpCode, PoolMode, TensorDesc, UnaryOp};
 use std::ffi::{CStr, c_char, c_void};
 use std::ptr;
+
+#[cfg(test)]
+#[path = "ggml_rope_constructors_tests.rs"]
+mod ggml_rope_constructor_tests;
 
 ffi!(
     ggml_init(params: GgmlInitParams) -> *mut GgmlContext,
@@ -1094,66 +1095,328 @@ unsafe fn rope(
     inplace: bool,
     backward: bool,
 ) -> Result<*mut GgmlTensor> {
-    let desc = descriptor(unsafe { reference(a)? })?;
-    let pos = descriptor(unsafe { reference(positions)? })?;
-    let mode = match mode {
-        0 => RopeBackMode::Normal,
-        2 => RopeBackMode::NeoX,
-        8 => RopeBackMode::Multi,
-        24 => RopeBackMode::Vision,
-        40 => RopeBackMode::Interleaved,
-        _ => return Err("unsupported rotary mode".into()),
-    };
-    let multi = mode as i32 & 8 != 0;
-    let position_count = desc.ne[2]
+    // The frozen constructor admits raw signed metadata and parameter bits.
+    // Executable modes, dimensions, layouts and numerical boundaries are
+    // checked separately by the unchanged graph lowerer and rotary kernel.
+    if mode & 1 != 0 {
+        return Err("rotary construction requires mode & 1 == 0".into());
+    }
+    let pos = unsafe { reference(positions)? };
+    if pos.type_ != 26 || pos.ne[1..] != [1, 1, 1] {
+        return Err("rotary positions require an I32 vector".into());
+    }
+    let source = unsafe { reference(a)? };
+    let multi = mode & 8 != 0;
+    let position_count = source.ne[2]
         .checked_mul(if multi { 4 } else { 1 })
         .ok_or("rotary position count overflow")?;
-    if pos.dtype != DType::I32 || pos.ne[1..] != [1, 1, 1] || pos.ne[0] != position_count {
-        return Err("rotary positions require one I32 vector with the source mode's count".into());
+    if pos.ne[0] != position_count {
+        return Err("rotary positions require the source mode's count".into());
     }
-    let dimensions = usize::try_from(dimensions).map_err(|_| "negative rotary dimensions")?;
-    let mut pieces = [0; 4];
-    if multi && !sections.is_null() {
-        for (out, &value) in pieces.iter_mut().zip(unsafe { input_slice(sections, 4)? }) {
-            *out = usize::try_from(value).map_err(|_| "negative rotary section")?;
-        }
-    }
-    let mut sources = vec![a, positions];
     if !factors.is_null() {
-        let factor = descriptor(unsafe { reference(factors)? })?;
-        if factor.dtype != DType::F32 || factor.ne[0] < dimensions / 2 {
+        let factor = unsafe { reference(factors)? };
+        if factor.type_ != 0 || factor.ne[0] < i64::from(dimensions / 2) {
             return Err("rotary frequency factors have invalid type or length".into());
         }
-        sources.push(factors);
     }
-    let options = RopeBackOptions {
-        dimensions,
-        mode,
-        context_original: usize::try_from(original_context)
-            .map_err(|_| "negative original rotary context")?,
+    let mut parameters = [0; 16];
+    parameters[1] = dimensions;
+    parameters[2] = mode;
+    parameters[4] = original_context;
+    for (word, value) in parameters[5..11].iter_mut().zip([
         frequency_base,
         frequency_scale,
         extension_factor,
         attention_factor,
         beta_fast,
         beta_slow,
-        sections: pieces,
-        offset: 0,
-        truncate: true,
-    };
-    let op = if backward {
-        Op::RopeBack {
-            options,
-            with_factors: !factors.is_null(),
-        }
+    ]) {
+        *word = value.to_bits() as i32;
+    }
+    if multi && !sections.is_null() {
+        parameters[11..15].copy_from_slice(unsafe { input_slice(sections, 4)? });
+    }
+    let context = unsafe { reference_mut(context)? };
+    let result = if inplace {
+        unsafe { context.tensor_metadata_view(a)? }
     } else {
-        Op::RopeExt {
-            options,
-            with_factors: !factors.is_null(),
-        }
+        unsafe { context.tensor_metadata_duplicate(a)? }
     };
-    unsafe { simple(reference_mut(context)?, op, &sources, inplace) }
+    let output = unsafe { reference_mut(result)? };
+    output.op = if backward {
+        OpCode::ROPE_BACK
+    } else {
+        OpCode::ROPE
+    }
+    .id() as i32;
+    output.op_params = parameters;
+    output.src[..3].copy_from_slice(&[a, positions, factors]);
+    Ok(result)
 }
+ffi!(
+    ggml_rope(
+        context: *mut GgmlContext,
+        a: *mut GgmlTensor,
+        positions: *mut GgmlTensor,
+        dimensions: i32,
+        mode: i32,
+    ) -> *mut GgmlTensor,
+    ptr::null_mut(),
+    {
+        unsafe {
+            rope(
+                context,
+                a,
+                positions,
+                ptr::null_mut(),
+                dimensions,
+                ptr::null(),
+                mode,
+                0,
+                10_000.0,
+                1.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0,
+                false,
+                false,
+            )
+        }
+    }
+);
+ffi!(
+    ggml_rope_inplace(
+        context: *mut GgmlContext,
+        a: *mut GgmlTensor,
+        positions: *mut GgmlTensor,
+        dimensions: i32,
+        mode: i32,
+    ) -> *mut GgmlTensor,
+    ptr::null_mut(),
+    {
+        unsafe {
+            rope(
+                context,
+                a,
+                positions,
+                ptr::null_mut(),
+                dimensions,
+                ptr::null(),
+                mode,
+                0,
+                10_000.0,
+                1.0,
+                0.0,
+                1.0,
+                0.0,
+                0.0,
+                true,
+                false,
+            )
+        }
+    }
+);
+ffi!(
+    ggml_rope_custom(
+        context: *mut GgmlContext,
+        a: *mut GgmlTensor,
+        positions: *mut GgmlTensor,
+        dimensions: i32,
+        mode: i32,
+        original_context: i32,
+        frequency_base: f32,
+        frequency_scale: f32,
+        extension_factor: f32,
+        attention_factor: f32,
+        beta_fast: f32,
+        beta_slow: f32,
+    ) -> *mut GgmlTensor,
+    ptr::null_mut(),
+    {
+        unsafe {
+            rope(
+                context,
+                a,
+                positions,
+                ptr::null_mut(),
+                dimensions,
+                ptr::null(),
+                mode,
+                original_context,
+                frequency_base,
+                frequency_scale,
+                extension_factor,
+                attention_factor,
+                beta_fast,
+                beta_slow,
+                false,
+                false,
+            )
+        }
+    }
+);
+ffi!(
+    ggml_rope_custom_inplace(
+        context: *mut GgmlContext,
+        a: *mut GgmlTensor,
+        positions: *mut GgmlTensor,
+        dimensions: i32,
+        mode: i32,
+        original_context: i32,
+        frequency_base: f32,
+        frequency_scale: f32,
+        extension_factor: f32,
+        attention_factor: f32,
+        beta_fast: f32,
+        beta_slow: f32,
+    ) -> *mut GgmlTensor,
+    ptr::null_mut(),
+    {
+        unsafe {
+            rope(
+                context,
+                a,
+                positions,
+                ptr::null_mut(),
+                dimensions,
+                ptr::null(),
+                mode,
+                original_context,
+                frequency_base,
+                frequency_scale,
+                extension_factor,
+                attention_factor,
+                beta_fast,
+                beta_slow,
+                true,
+                false,
+            )
+        }
+    }
+);
+ffi!(
+    ggml_rope_ext_inplace(
+        context: *mut GgmlContext,
+        a: *mut GgmlTensor,
+        positions: *mut GgmlTensor,
+        factors: *mut GgmlTensor,
+        dimensions: i32,
+        mode: i32,
+        original_context: i32,
+        frequency_base: f32,
+        frequency_scale: f32,
+        extension_factor: f32,
+        attention_factor: f32,
+        beta_fast: f32,
+        beta_slow: f32,
+    ) -> *mut GgmlTensor,
+    ptr::null_mut(),
+    {
+        unsafe {
+            rope(
+                context,
+                a,
+                positions,
+                factors,
+                dimensions,
+                ptr::null(),
+                mode,
+                original_context,
+                frequency_base,
+                frequency_scale,
+                extension_factor,
+                attention_factor,
+                beta_fast,
+                beta_slow,
+                true,
+                false,
+            )
+        }
+    }
+);
+ffi!(
+    ggml_rope_multi_inplace(
+        context: *mut GgmlContext,
+        a: *mut GgmlTensor,
+        positions: *mut GgmlTensor,
+        factors: *mut GgmlTensor,
+        dimensions: i32,
+        sections: *const i32,
+        mode: i32,
+        original_context: i32,
+        frequency_base: f32,
+        frequency_scale: f32,
+        extension_factor: f32,
+        attention_factor: f32,
+        beta_fast: f32,
+        beta_slow: f32,
+    ) -> *mut GgmlTensor,
+    ptr::null_mut(),
+    {
+        unsafe {
+            rope(
+                context,
+                a,
+                positions,
+                factors,
+                dimensions,
+                sections,
+                mode,
+                original_context,
+                frequency_base,
+                frequency_scale,
+                extension_factor,
+                attention_factor,
+                beta_fast,
+                beta_slow,
+                true,
+                false,
+            )
+        }
+    }
+);
+ffi!(
+    ggml_rope_multi_back(
+        context: *mut GgmlContext,
+        a: *mut GgmlTensor,
+        positions: *mut GgmlTensor,
+        factors: *mut GgmlTensor,
+        dimensions: i32,
+        sections: *const i32,
+        mode: i32,
+        original_context: i32,
+        frequency_base: f32,
+        frequency_scale: f32,
+        extension_factor: f32,
+        attention_factor: f32,
+        beta_fast: f32,
+        beta_slow: f32,
+    ) -> *mut GgmlTensor,
+    ptr::null_mut(),
+    {
+        unsafe {
+            rope(
+                context,
+                a,
+                positions,
+                factors,
+                dimensions,
+                sections,
+                mode,
+                original_context,
+                frequency_base,
+                frequency_scale,
+                extension_factor,
+                attention_factor,
+                beta_fast,
+                beta_slow,
+                false,
+                true,
+            )
+        }
+    }
+);
 ffi!(
     ggml_rope_ext(
         context: *mut GgmlContext,

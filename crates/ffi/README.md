@@ -11,8 +11,8 @@ from this workspace. No original llama/ggml library is linked or loaded by the p
 Unavailable functions have no placeholder exports. The native reference DLL is
 used only by an external test process.
 
-The current source inventory contains 730 C export definitions: all 255 frozen
-llama functions, four diagnostic extensions, 410 GGML names and all 61 GGUF
+The current source inventory contains 737 C export definitions: all 255 frozen
+llama functions, four diagnostic extensions, 417 GGML names and all 61 GGUF
 helper names. `llama_opt_init` and `llama_opt_epoch` have source implementations.
 [ABI_SOURCE.md](ABI_SOURCE.md) records the exact declaration census and comparison
 with existing original-provider export tables. Current compiled export presence,
@@ -42,6 +42,16 @@ transfer paths, optimizer datasets/results, and the five training-node plus four
 backward-node constructors listed in the source inventory. Constructor admission
 and executable tensor types, shapes, layouts and parameters remain separate
 checks. A name in the inventory does not imply every original mode is executable.
+
+The complete ten-constructor RoPE family now includes the basic, custom,
+extended and multi-axis forward/in-place forms and both backward forms.
+Construction preserves the frozen signed parameter words and raw F32 bits,
+requires the source's I32 position vector/count and optional F32 factor
+length, and uses metadata duplication or a canonical borrowed view. The
+existing graph lowerer and CPU kernel retain their executable mode,
+dtype, dimension, layout and finite-value checks. Callers must keep in-place
+input payload owners live and exclusively available through execution. These source additions
+do not establish a new native qualification result.
 
 `llama_opt_init` and `llama_opt_epoch` operate on the context's retained dense
 Llama model and tensor arena. The source checks model identity, compatible

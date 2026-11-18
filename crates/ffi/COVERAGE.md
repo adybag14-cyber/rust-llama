@@ -4,7 +4,7 @@ The frozen header declares 255 llama C functions, and the original DLL contains
 those 255 unmangled symbols. Its 39 additional mangled C++ exports are outside
 this public C-header inventory. The current Rust source contains definitions for
 **all 255 llama functions** and **four diagnostic/layout extensions**. The complete
-reviewed source census contains **730 C exports**: 255 llama, 410 GGML, 61 GGUF
+reviewed source census contains **737 C exports**: 255 llama, 417 GGML, 61 GGUF
 and four diagnostics. This is a source declaration census; qualification of the
 current compiled PE/ELF symbol tables and full behavioral compatibility remains
 separate. [ABI_SOURCE.md](ABI_SOURCE.md) records the frozen-header and actual
