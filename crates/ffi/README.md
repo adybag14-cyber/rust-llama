@@ -11,8 +11,8 @@ from this workspace. No original llama/ggml library is linked or loaded by the p
 Unavailable functions have no placeholder exports. The native reference DLL is
 used only by an external test process.
 
-The current source inventory contains 764 C export definitions: all 255 frozen
-llama functions, four diagnostic extensions, 444 GGML names and all 61 GGUF
+The current source inventory contains 773 C export definitions: all 255 frozen
+llama functions, four diagnostic extensions, 453 GGML names and all 61 GGUF
 helper names. `llama_opt_init` and `llama_opt_epoch` have source implementations.
 [ABI_SOURCE.md](ABI_SOURCE.md) records the exact declaration census and comparison
 with existing original-provider export tables. Current compiled export presence,
@@ -96,7 +96,7 @@ transactional publication and storage limits.
 `supports_op` reads descriptor metadata and admits a deliberately conservative
 set of contiguous, nonempty F32 arithmetic/copy operations plus valid metadata
 aliases. It also checks scalar-axis strides when an extent is one. The predicate
-is narrower than direct graph execution; the new indexed and flash operations
+is narrower than direct graph execution; the new indexed, flash and spatial operations
 currently return false from it. A false query for an unqualified configuration
 does not mean the original CPU rejects that operation. CPU and mapped CPU buffer
 types are supported, offload queries return false, and the frozen null
@@ -164,11 +164,57 @@ metadata/storage admission runs before either empty-node skip.
 unconditionally and there is no usable backward-flash graph operation. The
 forward source additions do not claim backward attention support.
 
+### Direct convolution, pooling and resize constructors
+
+Nine added APIs use the existing shared tensor kernels:
+
+| Family | Public functions |
+|---|---|
+| Transpose convolution | `ggml_conv_transpose_1d`, `ggml_conv_transpose_2d_p0` |
+| Direct convolution | `ggml_conv_2d_direct`, `ggml_conv_2d_dw_direct`, `ggml_conv_3d_direct` |
+| One-dimensional pooling | `ggml_pool_1d` |
+| Resize | `ggml_upscale`, `ggml_upscale_ext`, `ggml_interpolate` |
+
+Construction reads descriptor metadata only. It preserves result dtype,
+source roles, signed parameter words, F32 pooling geometry and the depthwise
+channel-contiguous stride remapping. Defined convolution division truncates
+toward zero; undefined signed arithmetic returns a checked error. Resize keeps
+raw high flag bits, while the low mode bits and align/antialias flags select
+the existing behavior. Antialiasing requires bilinear mode. These functions do
+not preemptively apply every numerical dtype or payload check during creation.
+
+Nonempty graph execution uses one worker and the shared kernels' checked dtype,
+positive dimension, numerical-profile and resource domain, with F32 outputs.
+Transpose-1D/2D and pool-1D require canonical output strides because their frozen
+physical writes differ from arbitrary logical scatter. Depthwise output must
+retain its source-selected layout. Direct 2D/3D and resize permit aligned,
+nonoverlapping padded or permuted destinations. Output/input overlap is a
+checked error; input/input sharing remains allowed. The graph's logical-span
+snapshots do not supply extra backing bytes required by some raw native pool
+descriptors.
+
+Transpose-1D retains but ignores the raw padding/dilation words during execution,
+as the original kernel does. Raw 3D channel, batch and output counts must agree
+with the packed source/output extents. All seven opcode families skip empty
+outputs before raw parameter and payload reads, after the shared descriptor
+admission. The direct backend's separate nonempty-entry allocation preflight
+continues to apply.
+
+Fifteen test definitions cover metadata, checked failures, alias/layout guard
+preservation, empty dispatch, raw words, typed encoding and unchanged original
+fixtures. The three fixture selections contain 535 graph cases and 218,824
+output bytes. Their scalar original profiles omit GGML_SIMD/SSE3 and use F64
+channel dots; other vector/FMA profiles need independent qualification. The
+external public comparison is designed for 565 metadata, graph and wrapper
+observations with pinned original/candidate providers. Its actual results and
+the current four-profile matrix must be recorded against the integrated source
+before claiming qualification. No new tensor kernel or fixture is introduced.
+
 ### Current-source qualification
 
 Native behavioral and PE/ELF export qualification of the current source is pending.
 The historical component counts above retain their original source/binary scope.
-The new C-boundary tests reuse existing original flash fixture bytes; this does
+The new C-boundary tests reuse existing original flash and spatial fixture bytes; this does
 not create another independent capture or imply that a new candidate passed
 native replay. The source additions do not close the public ABI, training,
 tensor-engine, backend or full-port release gates.

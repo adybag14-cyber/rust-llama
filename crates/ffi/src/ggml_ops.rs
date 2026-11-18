@@ -322,6 +322,18 @@ pub(crate) unsafe fn lower(tensor: &GgmlTensor) -> Result<LoweredOp> {
             min: f32_param(tensor, 0),
             max: f32_param(tensor, 1),
         },
+        OpCode::CONV_TRANSPOSE_1D
+        | OpCode::CONV_TRANSPOSE_2D
+        | OpCode::CONV_2D
+        | OpCode::CONV_2D_DW
+        | OpCode::CONV_3D
+        | OpCode::POOL_1D
+        | OpCode::UPSCALE => {
+            if !matches!(code, OpCode::POOL_1D | OpCode::UPSCALE) {
+                roles.push(1);
+            }
+            unsafe { crate::ggml_conv_constructors::lower(tensor)? }
+        }
         OpCode::IM2COL | OpCode::IM2COL_BACK => {
             let params = Conv2dParams {
                 stride: [p[0], p[1]],
@@ -656,6 +668,15 @@ pub(crate) unsafe fn from_core(
                 *out = parameter(value)?;
             }
             tensor.op_params[15] = parameter(options.offset)?;
+        }
+        Op::ConvTranspose1d { .. }
+        | Op::ConvTranspose2d { .. }
+        | Op::Conv2d { .. }
+        | Op::Conv2dDepthwise { .. }
+        | Op::Conv3d { .. }
+        | Op::Pool1d { .. }
+        | Op::Resize { .. } => {
+            unsafe { crate::ggml_conv_constructors::encode(tensor, op, sources)? };
         }
         Op::Im2col { params, is_2d, .. } | Op::Im2colBack { params, is_2d, .. } => {
             tensor.op_params[..7].copy_from_slice(&[

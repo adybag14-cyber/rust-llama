@@ -373,6 +373,13 @@ impl GgmlGraph {
                     OpCode::WIN_UNPART,
                     OpCode::GET_REL_POS,
                     OpCode::FLASH_ATTN_EXT,
+                    OpCode::CONV_TRANSPOSE_1D,
+                    OpCode::CONV_TRANSPOSE_2D,
+                    OpCode::CONV_2D,
+                    OpCode::CONV_2D_DW,
+                    OpCode::CONV_3D,
+                    OpCode::POOL_1D,
+                    OpCode::UPSCALE,
                 ]
                 .iter()
                 .any(|code| tensor.op == code.id() as i32)
@@ -399,6 +406,22 @@ impl GgmlGraph {
                 continue;
             }
             let mut lowered = unsafe { lower(tensor)? };
+            if matches!(
+                lowered.op,
+                Op::ConvTranspose1d { .. }
+                    | Op::ConvTranspose2d { .. }
+                    | Op::Conv2d { .. }
+                    | Op::Conv2dDepthwise { .. }
+                    | Op::Conv3d { .. }
+                    | Op::Pool1d { .. }
+                    | Op::Resize { .. }
+            ) {
+                crate::ggml_conv_constructors::require_disjoint_output(
+                    &memory,
+                    pointer,
+                    &lowered.sources,
+                )?;
+            }
             if matches!(lowered.op, Op::FlashAttnExt { .. }) {
                 for &source in &lowered.sources {
                     if memory.overlap_offset(pointer, source)?.is_some() {

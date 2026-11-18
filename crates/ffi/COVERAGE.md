@@ -4,7 +4,7 @@ The frozen header declares 255 llama C functions, and the original DLL contains
 those 255 unmangled symbols. Its 39 additional mangled C++ exports are outside
 this public C-header inventory. The current Rust source contains definitions for
 **all 255 llama functions** and **four diagnostic/layout extensions**. The complete
-reviewed source census contains **764 C exports**: 255 llama, 444 GGML, 61 GGUF
+reviewed source census contains **773 C exports**: 255 llama, 453 GGML, 61 GGUF
 and four diagnostics. This is a source declaration census; qualification of the
 current compiled PE/ELF symbol tables and full behavioral compatibility remains
 separate. [ABI_SOURCE.md](ABI_SOURCE.md) records the frozen-header and actual
@@ -406,11 +406,11 @@ remain open.
 | `llama_vocab_sep` |
 | `llama_vocab_type` |
 
-## Current direct-backend, indexed and flash source additions
+## Current direct-backend, indexed, flash and spatial source additions
 
-These 27 source definitions are included in the 764-definition census. Their
+These 36 source definitions are included in the 773-definition census. Their
 presence is separate from qualification of current compiled exports and native
-behavior. The frozen-header intersections are now 304/379 `ggml.h`, 66/122
+behavior. The frozen-header intersections are now 313/379 `ggml.h`, 66/122
 `ggml-backend.h` and 23/65 `ggml-cpu.h`; all other header counts are unchanged.
 
 | Source family | Added definitions | API scope |
@@ -418,6 +418,7 @@ behavior. The frozen-header intersections are now 304/379 `ggml.h`, 66/122
 | Direct CPU backend/device | 19 | Identity, borrowed device queries, conservative support/offload predicates, synchronous direct/async graph entry points, and graph plans |
 | Indexed expert constructors | 2 | `ggml_add_id`, `ggml_mul_mat_id` |
 | Forward flash attention | 6 | `ggml_flash_attn_ext`, `ggml_flash_attn_ext_rows`, `ggml_flash_attn_ext_set_prec`, `ggml_flash_attn_ext_get_prec`, `ggml_flash_attn_ext_set_n_kv_max`, `ggml_flash_attn_ext_add_sinks` |
+| Direct spatial constructors | 9 | `ggml_conv_transpose_1d`, `ggml_conv_transpose_2d_p0`, `ggml_conv_2d_direct`, `ggml_conv_2d_dw_direct`, `ggml_conv_3d_direct`, `ggml_pool_1d`, `ggml_upscale`, `ggml_upscale_ext`, `ggml_interpolate` |
 
 The direct CPU path uses one worker. Plans borrow graph pointer tables and
 payload owners, capture counts/worker policy, and observe live input bytes and
@@ -442,6 +443,19 @@ implied by this source-only inventory update.
 `ggml_flash_attn_back` remains a missing definition; its original constructor
 aborts unconditionally. The inventory preserves this source behavior rather
 than inferring backward-flash execution from the six forward APIs.
+
+The spatial C-boundary source adds 15 tests, including 535 unchanged original
+graph cases totaling 218,824 output bytes from the base, edge and signed-geometry
+convolution fixtures. It reuses existing numerical kernels. The current scalar,
+one-worker execution domain retains F32 destination, dtype/geometry/resource
+checks, canonical transpose/pool output and source-selected depthwise layout,
+and rejects output/input overlap. Direct/resize output scatter requires aligned,
+nonoverlapping scalar addresses; permitted input/input sharing is tested.
+Constructor metadata and empty-output admission remain separate from nonempty
+execution checks. [README.md](README.md#direct-convolution-pooling-and-resize-constructors)
+records the complete boundary and the 565-observation external probe design.
+No passing current artifact, matrix or original/candidate replay result is
+inferred from these test definitions or the nine new source locations.
 
 ## Historical GGML CPU helper qualification
 

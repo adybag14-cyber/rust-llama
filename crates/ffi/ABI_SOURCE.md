@@ -3,13 +3,14 @@
 This document records the reviewed source declaration census of the GGML/optimizer
 successor, scheduler lifetime fix, training/backward constructors and complete
 RoPE constructor family. It also includes 19 direct CPU backend/device APIs,
-two indexed MoE constructors and six forward flash-attention APIs. It does not
+two indexed MoE constructors, six forward flash-attention APIs and nine direct
+convolution, pooling and resize APIs. It does not
 report a compiled candidate symbol-table result or establish behavioral
 compatibility. Existing component evidence remains bound to its own source
 and binary revisions.
 
-The source defines **764 unique C ABI symbols**: 255 frozen llama functions,
-444 GGML names, 61 GGUF names and four Rust diagnostics. The census explicitly
+The source defines **773 unique C ABI symbols**: 255 frozen llama functions,
+453 GGML names, 61 GGUF names and four Rust diagnostics. The census explicitly
 expands the reviewed export macros, including both exports emitted by each GGUF
 `scalar_api!` invocation; it excludes test-only modules and finds no duplicate
 export definitions. [ffi-abi-source-inventory.tsv](../../docs/ffi-abi-source-inventory.tsv) records
@@ -20,8 +21,8 @@ original configurations are accepted by their implementations.
 
 ## Current backend and constructor source additions
 
-The following 27 definitions extend the previous 737-definition source census.
-Their three test modules do not contribute exported definitions. The existing
+The following 36 definitions extend the previous 737-definition source census.
+Their four test modules do not contribute exported definitions. The existing
 frozen-header and original-provider mappings are unchanged.
 
 | Source module | Added definitions | Implemented source scope |
@@ -29,6 +30,7 @@ frozen-header and original-provider mappings are unchanged.
 | `src/ggml_backend_execution.rs` | 19 | CPU identity/device queries, conservative capability predicates, synchronous direct/async graph entry points and borrowed graph plans |
 | `src/ggml_moe.rs` | 2 | `ggml_add_id` and `ggml_mul_mat_id`, using the existing checked indexed kernels |
 | `src/ggml_flash_constructors.rs` | 6 | Forward dense/mapped flash constructors, precision accessors, sparse hint and sink attachment |
+| `src/ggml_conv_constructors.rs` | 9 | Transpose/direct/depthwise convolution, one-dimensional pooling and three resize constructors, using unchanged shared tensor kernels |
 
 The direct backend executes one worker and its capability predicates cover a
 conservative descriptor-only subset. The indexed and flash constructors retain
@@ -43,12 +45,21 @@ execution. Existing tensor flash fixture files are reused by the new C-boundary
 regressions. Neither fixture reuse nor this declaration update reports a new
 compiled/native qualification result or changes a broad release-gate status.
 
+The spatial addition defines nine names already declared by `ggml.h` and
+exported by the original `ggml-base.dll`. Construction preserves source
+metadata and raw words; nonempty execution retains checked dtype, geometry,
+layout, alias and resource limits. Fifteen C-boundary tests include 535 existing
+original graph cases with 218,824 exact output bytes. Test presence and fixture
+reuse do not establish a passing current native matrix or public replay.
+[README.md](README.md#direct-convolution-pooling-and-resize-constructors)
+records the admitted execution domain and the independent replay requirement.
+
 ## Frozen public headers
 
 | Header | Declared functions | Source definitions | Missing definitions | Present in original CPU DLLs |
 |---|---:|---:|---:|---:|
 | `llama.h` | 255 | 255 | 0 | 255 |
-| `ggml.h` | 379 | 304 | 75 | 379 |
+| `ggml.h` | 379 | 313 | 66 | 379 |
 | `ggml-backend.h` | 122 | 66 | 56 | 122 |
 | `ggml-alloc.h` | 13 | 13 | 0 | 13 |
 | `ggml-opt.h` | 37 | 37 | 0 | 37 |
@@ -56,8 +67,8 @@ compiled/native qualification result or changes a broad release-gate status.
 | `gguf.h` | 61 | 61 | 0 | 61 |
 | Optional backend headers | 95 | 0 | 95 | 0 |
 
-Across the frozen public headers, **759 of 1,027** distinct names have
-source definitions and **268** do not. Optional backend declarations
+Across the frozen public headers, **768 of 1,027** distinct names have
+source definitions and **259** do not. Optional backend declarations
 remain part of the frozen full-port scope even though this CPU reference build
 does not export them. `ggml_threadpool_get_n_threads` is declared by `ggml-cpu.h`
 but is undefined in the frozen implementation and absent from the original
@@ -80,11 +91,11 @@ The function was extracted by AST without importing or running its driver.
 |---|---:|---:|---:|
 | `llama.dll` | 294 | 255 | 255 |
 | `ggml.dll` | 16 | 16 | 0 |
-| `ggml-base.dll` | 701 | 618 | 482 |
+| `ggml-base.dll` | 701 | 618 | 491 |
 | `ggml-cpu.dll` | 64 | 64 | 23 |
 
-The union contains **953** C symbol names with these prefixes; **760**
-have Rust source definitions and **193** are absent. This union also
+The union contains **953** C symbol names with these prefixes; **769**
+have Rust source definitions and **184** are absent. This union also
 includes original internal C exports outside the public headers. Mangled C++
 exports are recorded by the raw provider census but are outside the public C
 inventory. These original PE observations do not replace current Rust PE/ELF
