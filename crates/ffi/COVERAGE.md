@@ -4,10 +4,12 @@ The frozen header declares 255 llama C functions, and the original DLL contains
 those 255 unmangled symbols. Its 39 additional mangled C++ exports are outside
 this public C-header inventory. The current Rust source contains definitions for
 **all 255 llama functions** and **four diagnostic/layout extensions**. The complete
-reviewed source census contains **785 C exports**: 255 llama, 465 GGML, 61 GGUF
-and four diagnostics. This is a source declaration census; qualification of the
-current compiled PE/ELF symbol tables and full behavioral compatibility remains
-separate. [ABI_SOURCE.md](ABI_SOURCE.md) records the frozen-header and actual
+reviewed source census contains **791 C exports**: 255 llama, 471 GGML, 61 GGUF
+and four diagnostics. The 18 November 2026 read-only census of the rebuilt MSVC
+PE export directory and GNU ELF dynamic-symbol table found the same 791 names
+on both debug artifacts; [the receipt](README.md#current-source-qualification)
+binds their hashes and exact name sets. Release-artifact exports and full
+behavioral compatibility require separate qualification. [ABI_SOURCE.md](ABI_SOURCE.md) records the frozen-header and actual
 original-provider intersections, including every missing name in the accompanying
 inventory. Accepted configurations and behavioral limits remain in README.md,
 SAMPLERS.md, STATE.md, EXECUTION.md, SPLITS.md, ENUMS.md, METADATA.md, CHAT.md, BATCH_EXT.md, PERFORMANCE.md, CONTEXT_PERFORMANCE.md, FILE_POINTER.md, ADAPTERS.md, ENCODER.md, BACKEND_SAMPLING.md, MODEL_SAVE.md, THREADPOOL.md, NUMA.md, GGUF_CONTEXT.md, GGUF_BUFFER.md, GGUF_IO.md, GGUF_TENSOR_STORAGE.md and USER_MODEL.md.
@@ -406,11 +408,11 @@ remain open.
 | `llama_vocab_sep` |
 | `llama_vocab_type` |
 
-## Current direct-backend, indexed, flash and spatial source additions
+## Current direct-backend, indexed, flash, spatial and recurrent source additions
 
-These 48 source definitions are included in the 785-definition census. Their
+These 54 source definitions are included in the 791-definition census. Their
 presence is separate from qualification of current compiled exports and native
-behavior. The frozen-header intersections are now 325/379 `ggml.h`, 66/122
+behavior. The frozen-header intersections are now 331/379 `ggml.h`, 66/122
 `ggml-backend.h` and 23/65 `ggml-cpu.h`; all other header counts are unchanged.
 
 | Source family | Added definitions | API scope |
@@ -420,6 +422,7 @@ behavior. The frozen-header intersections are now 325/379 `ggml.h`, 66/122
 | Forward flash attention | 6 | `ggml_flash_attn_ext`, `ggml_flash_attn_ext_rows`, `ggml_flash_attn_ext_set_prec`, `ggml_flash_attn_ext_get_prec`, `ggml_flash_attn_ext_set_n_kv_max`, `ggml_flash_attn_ext_add_sinks` |
 | Direct spatial constructors | 9 | `ggml_conv_transpose_1d`, `ggml_conv_transpose_2d_p0`, `ggml_conv_2d_direct`, `ggml_conv_2d_dw_direct`, `ggml_conv_3d_direct`, `ggml_pool_1d`, `ggml_upscale`, `ggml_upscale_ext`, `ggml_interpolate` |
 | Composite convolution and extraction | 12 | `ggml_conv_1d`, `ggml_conv_1d_ph`, `ggml_conv_1d_dw`, `ggml_conv_1d_dw_ph`, `ggml_conv_2d`, `ggml_conv_2d_sk_p0`, `ggml_conv_2d_s1_ph`, `ggml_conv_2d_dw`, `ggml_conv_3d`, `ggml_im2col_3d`, `ggml_im2col_back`, `ggml_col2im_1d` |
+| Recurrent and gated attention | 6 | `ggml_ssm_conv`, `ggml_ssm_scan`, `ggml_rwkv_wkv6`, `ggml_gated_linear_attn`, `ggml_rwkv_wkv7`, `ggml_gated_delta_net` |
 
 The direct CPU path uses one worker. Plans borrow graph pointer tables and
 payload owners, capture counts/worker policy, and observe live input bytes and
@@ -476,6 +479,18 @@ skip numerical lowering after graph descriptor/storage admission. See
 [README.md](README.md#composite-convolution-and-extraction-constructors).
 Original-only capture success and source presence do not establish current Rust
 library replay, native export census or full-matrix qualification.
+
+The six recurrent constructors add eleven FFI tests using 1,394 retained
+recurrent and 331 GDN original/boundary cases. Their compact public corpus adds
+83 observations, 612 descriptor records and 36,712 logical bytes per original
+profile. On 18 November 2026 the corrected source passed focused offline locked
+Clippy, 393 MSVC / 394 GNU GGML tests and native debug-library rebuilds; each
+public library then matched all 83 same-profile original observations exactly.
+[Current-source qualification](README.md#current-source-qualification) records
+the source map, artifacts and four owner receipts. [RECURRENT.md](RECURRENT.md)
+retains the metadata deferrals, snapshot/count restrictions, empty-output rules,
+destination/input alias checks and scalar kernel limits. The unchanged separate
+backend capability whitelist and broad release gates do not inherit closure.
 
 ## Historical GGML CPU helper qualification
 

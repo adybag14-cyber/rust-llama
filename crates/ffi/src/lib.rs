@@ -89,6 +89,7 @@ mod ggml_parameterized_activation;
 mod ggml_pointwise;
 #[cfg(test)]
 mod ggml_pointwise_tests;
+mod ggml_recurrent_constructors;
 mod ggml_result;
 mod ggml_scalar;
 #[cfg(test)]

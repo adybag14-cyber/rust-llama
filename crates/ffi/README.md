@@ -11,8 +11,8 @@ from this workspace. No original llama/ggml library is linked or loaded by the p
 Unavailable functions have no placeholder exports. The native reference DLL is
 used only by an external test process.
 
-The current source inventory contains 785 C export definitions: all 255 frozen
-llama functions, four diagnostic extensions, 465 GGML names and all 61 GGUF
+The current source inventory contains 791 C export definitions: all 255 frozen
+llama functions, four diagnostic extensions, 471 GGML names and all 61 GGUF
 helper names. `llama_opt_init` and `llama_opt_epoch` have source implementations.
 [ABI_SOURCE.md](ABI_SOURCE.md) records the exact declaration census and comparison
 with existing original-provider export tables. Current compiled export presence,
@@ -271,15 +271,69 @@ and typed encoding. These tests and original-only captures still require replay
 against rebuilt current Rust libraries on the matching scalar one-worker
 profiles; vector/FMA and other configurations need separate qualification.
 
+### Recurrent and gated-delta constructors
+
+Six public APIs reuse the maintained recurrent CPU kernels:
+
+| Family | Public functions |
+|---|---|
+| State-space convolution and scan | `ggml_ssm_conv`, `ggml_ssm_scan` |
+| RWKV state updates | `ggml_rwkv_wkv6`, `ggml_rwkv_wkv7` |
+| Gated attention | `ggml_gated_linear_attn`, `ggml_gated_delta_net` |
+
+Construction preserves source-role order, fresh dense F32 results and raw
+parameter bits without reading payloads. SSM_SCAN checks its positive I32
+snapshot count; gated delta preserves the source's positive-I64 argument and
+low-word narrowing. Nonempty execution retains the existing kernels' complete
+sequence, selected-state, fully written snapshot, dtype, span and numerical
+limits. Empty public outputs skip lowering after common descriptor admission.
+Output/input overlap is rejected before evaluation or foreign writes; read-only
+source reuse remains allowed. Flat score/state results require contiguous active
+axes. One-worker SSM convolution honors aligned token/sequence strides, including
+same-order overlapping output rows when inputs are disjoint. The separate
+backend capability-query whitelist is unchanged. [RECURRENT.md](RECURRENT.md)
+records the complete metadata/execution distinction and retained fixture scope.
+
+Eleven FFI tests replay the unchanged 1,394 recurrent and 331 gated-delta original
+or boundary cases, plus a compact 83-observation public-constructor corpus.
+The latter captures 612 descriptors and 36,712 logical bytes from each original
+MSVC/GNU provider, including allocation, graph order and view ownership. Both
+original profiles agree. The fixture catalogue pins the compact bytes and
+provenance; no expected values are calculated by the Rust implementation.
+
 ### Current-source qualification
 
-Native behavioral and PE/ELF export qualification of the current source is pending.
-The historical component counts above retain their original source/binary scope.
-The earlier C-boundary flash and direct-spatial tests reuse existing fixture
-bytes. Composite constructors additionally have fresh unchanged-original captures
-on both native profiles. Neither test presence nor original-only capture success
-qualifies the rebuilt Rust artifacts. The source additions do not close the public ABI, training,
-tensor-engine, backend or full-port release gates.
+On 18 November 2026, the recurrent slice passed focused native debug qualification
+on x86_64 MSVC and GNU. Each run passed offline locked Clippy with warnings denied,
+the GGML FFI tests (393 MSVC, 394 GNU), and a rebuilt FFI library. Each public
+library then matched all 83 constructor observations from its pinned original
+scalar one-worker provider. The selected-source map for all four owner receipts
+is `3a7d3603e78b382624ae48633cfee1e3a6e5a8975204465c7ba4755c341fc067`;
+source bytes were unchanged and each owned process set closed.
+
+| Retained owner receipt | SHA-256 |
+|---|---|
+| `resume1345-recurrent-focused-msvc-v2-report.json` | `f4786b11d1bd3364de5052b92031889a8618dadb4b8104a9f43ee127730b7c6b` |
+| `resume1345-recurrent-focused-gnu-v2-report.json` | `7dab198959575281bd249f09abcb6122230f0bcc6df988408c587b61fe4379ac` |
+| `resume1345-recurrent-public-msvc-debug-v1-report.json` | `e9165229ea0cd0ff682253c48ba3a830df69ffb48fcf52b339325e1727ea9790` |
+| `resume1345-recurrent-public-gnu-debug-v1-report.json` | `e3bcb0eadafb018bd3ef1e37a20d2a0c2d55bc353780536cede450ab880b7335` |
+
+The compared debug libraries were MSVC SHA-256
+`58ea6f694e2bced6f414acd09325a176be443a0351b8713102d5c549e5b242f3`
+and GNU SHA-256
+`fa3cb5aac968863aa9237e3034a2b0180ae78af24aba125e8f2aef7b4f1594f7`.
+These receipts qualify the stated recurrent domain on those debug artifacts.
+A separate read-only census of their PE export directory and ELF dynamic-symbol
+table found exactly 791 named exports on each, equal to the complete current
+source name set, with 786 public-header and 787 original-provider overlaps.
+The retained `resume1345-recurrent-dynamic-exports-v1.json` receipt is 50,476 bytes,
+SHA-256 `99d54013a90768a43eb8a52b724f4e4cf27fa6ee59f1b636813492214a60b837`.
+This establishes the current debug symbol census. Release-artifact export
+verification and full behavioral qualification across all four profiles remain
+separate. Historical component counts retain their original source/binary scope;
+test presence and original-only capture success do not transfer qualification
+to a later candidate. Public ABI, training, tensor-engine, backend and full-port
+release gates remain open.
 
 ## Static enum names and mode parsing
 

@@ -373,6 +373,12 @@ impl GgmlGraph {
                     OpCode::WIN_UNPART,
                     OpCode::GET_REL_POS,
                     OpCode::FLASH_ATTN_EXT,
+                    OpCode::SSM_CONV,
+                    OpCode::SSM_SCAN,
+                    OpCode::RWKV_WKV6,
+                    OpCode::GATED_LINEAR_ATTN,
+                    OpCode::RWKV_WKV7,
+                    OpCode::GATED_DELTA_NET,
                     OpCode::IM2COL,
                     OpCode::IM2COL_BACK,
                     OpCode::IM2COL_3D,
@@ -410,6 +416,22 @@ impl GgmlGraph {
                 continue;
             }
             let mut lowered = unsafe { lower(tensor)? };
+            if matches!(
+                lowered.op,
+                Op::SsmConv
+                    | Op::SsmScan { .. }
+                    | Op::RwkvWkv6
+                    | Op::GatedLinearAttn { .. }
+                    | Op::RwkvWkv7
+                    | Op::GatedDeltaNet { .. }
+            ) {
+                crate::ggml_recurrent_constructors::require_output(
+                    &memory,
+                    pointer,
+                    tensor,
+                    &lowered.sources,
+                )?;
+            }
             if matches!(
                 lowered.op,
                 Op::Im2col { .. }

@@ -318,6 +318,14 @@ pub(crate) unsafe fn lower(tensor: &GgmlTensor) -> Result<LoweredOp> {
         OpCode::FLASH_ATTN_EXT => {
             return unsafe { crate::ggml_flash_constructors::lower(tensor) };
         }
+        OpCode::SSM_CONV
+        | OpCode::SSM_SCAN
+        | OpCode::RWKV_WKV6
+        | OpCode::GATED_LINEAR_ATTN
+        | OpCode::RWKV_WKV7
+        | OpCode::GATED_DELTA_NET => {
+            return unsafe { crate::ggml_recurrent_constructors::lower(tensor) };
+        }
         OpCode::CLAMP => Op::Clamp {
             min: f32_param(tensor, 0),
             max: f32_param(tensor, 1),
@@ -563,6 +571,12 @@ pub(crate) unsafe fn from_core(
         Op::FlashAttnExt { .. } => {
             crate::ggml_flash_constructors::encode(tensor, op, sources)?;
         }
+        Op::SsmScan { snapshots } | Op::GatedDeltaNet { snapshots } => {
+            tensor.op_params[0] = parameter(*snapshots)?;
+        }
+        Op::GatedLinearAttn { scale } => {
+            tensor.op_params[0] = scale.to_bits() as i32;
+        }
         Op::View { offset, .. } => {
             let bytes = (*offset as u64).to_le_bytes();
             tensor.op_params[0] = i32::from_le_bytes(bytes[..4].try_into().expect("word"));
@@ -755,6 +769,9 @@ pub(crate) unsafe fn from_core(
         | Op::MatMul
         | Op::AddId
         | Op::MatMulId
+        | Op::SsmConv
+        | Op::RwkvWkv6
+        | Op::RwkvWkv7
         | Op::OutProd
         | Op::GetRows
         | Op::GetRowsBack { .. }
