@@ -1,8 +1,8 @@
 //! Complete independent files from the frozen Mamba-1 converter.
 //!
 //! F32 A_log uses a separately supplied numerical provider in the original.
-//! The vendor-free test names and counts distinguish that still separate
-//! contract from source-accepted cases with native Rust transforms.
+//! The Rust implementation compares complete original files with exact hashes,
+//! including all 67 prepared-F32 conversions and the retained F16 cases.
 use llama_checkpoint::{Value as Json, json};
 use llama_conformance::digest;
 use llama_convert::{Conversion, Error, Limits, Options, OutputType, codec::SourceProfile};
@@ -85,6 +85,14 @@ impl Fixtures {
         case: &Json,
         limits: Limits,
     ) -> llama_convert::Result<Conversion> {
+        self.prepare_with_profile(case, limits, SourceProfile::current())
+    }
+    fn prepare_with_profile(
+        &self,
+        case: &Json,
+        limits: Limits,
+        profile: SourceProfile,
+    ) -> llama_convert::Result<Conversion> {
         let directory = self.root.join(text(field(case, "name"))).join("model");
         fs::create_dir_all(&directory).unwrap();
         for file in array(field(case, "input_files")) {
@@ -96,7 +104,7 @@ impl Fixtures {
             directory,
             Options {
                 output_type: OutputType::parse(text(field(case, "ftype"))).unwrap(),
-                source_profile: Some(SourceProfile::current()),
+                source_profile: Some(profile),
                 vocab_only: flag(field(case, "vocab_only")),
                 fuse_qkv: flag(field(case, "fuse_qkv")),
                 model_name: match field(case, "model_name") {
@@ -146,7 +154,6 @@ fn frozen_mamba_native_rust_complete_files() {
         let original_accepted = text(field(case, "status")) == "accepted";
         if original_accepted && flag(field(case, "requires_f32_vml")) {
             provider_cases += 1;
-            continue;
         }
         let result = fixture.prepare(case).and_then(|conversion| {
             let mut output = Vec::new();
@@ -173,18 +180,18 @@ fn frozen_mamba_native_rust_complete_files() {
     }
     assert_eq!(
         (accepted, rejected, provider_cases, bytes),
-        (120, 64, 67, 39_134_791)
+        (187, 64, 67, 48_561_959)
     );
-    assert_eq!((tensor_files, vocabulary_files), (7, 113));
+    assert_eq!((tensor_files, vocabulary_files), (74, 113));
     eprintln!(
-        "Mamba native Rust subset: {accepted} complete original files ({tensor_files} with tensors, {vocabulary_files} vocabulary-only), {rejected} original rejections, {bytes} exact bytes; {provider_cases} source-accepted F32 provider cases remain separately identified"
+        "Mamba native Rust: {accepted} complete original files ({tensor_files} with tensors, {vocabulary_files} vocabulary-only), {rejected} original rejections, {bytes} exact bytes; {provider_cases} prepared-F32 files included"
     );
     fixture.cleanup();
 }
 
 #[test]
-fn mamba_prepared_f32_missing_transform_precedes_output() {
-    let fixture = Fixtures::load("provider-required");
+fn mamba_unqualified_f32_profile_precedes_output() {
+    let fixture = Fixtures::load("portable-f32-profile");
     let mut count = 0;
     for case in fixture.cases() {
         if text(field(case, "status")) != "accepted" || !flag(field(case, "requires_f32_vml")) {
@@ -192,7 +199,7 @@ fn mamba_prepared_f32_missing_transform_precedes_output() {
         }
         let name = text(field(case, "name"));
         let conversion = fixture
-            .prepare(case)
+            .prepare_with_profile(case, Limits::default(), SourceProfile::PortableFinite)
             .unwrap_or_else(|e| panic!("{name}: {e}"));
         let mut output = b"caller-owned prefix".to_vec();
         assert!(
@@ -201,14 +208,17 @@ fn mamba_prepared_f32_missing_transform_precedes_output() {
         );
         assert_eq!(
             output, b"caller-owned prefix",
-            "{name}: provider check before header output"
+            "{name}: profile check before header output"
         );
         if count == 0 {
             let publication = fixture.root.join("publication");
             fs::create_dir(&publication).unwrap();
             let path = publication.join("unpublished.gguf");
             assert!(conversion.write_file(&path).is_err());
-            assert!(!path.exists(), "failed provider must not publish a file");
+            assert!(
+                !path.exists(),
+                "unqualified profile must not publish a file"
+            );
             let existing = publication.join("existing.gguf");
             let sentinel = b"existing destination must survive";
             fs::write(&existing, sentinel).unwrap();
@@ -228,7 +238,7 @@ fn mamba_prepared_f32_missing_transform_precedes_output() {
     }
     assert_eq!(count, 67);
     eprintln!(
-        "Mamba explicit missing-provider checks: {count} source-accepted F32 cases, no output mutation"
+        "Mamba unqualified-profile checks: {count} source-accepted F32 cases, no output mutation"
     );
     fixture.cleanup();
 }

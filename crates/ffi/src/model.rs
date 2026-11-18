@@ -33,6 +33,7 @@ pub(crate) struct ModelData {
     pub heads: i32,
     pub kv_heads: i32,
     pub rope_base: f32,
+    pub rope_context_original: u32,
     pub causal_attention: bool,
     pub classifier_labels: Vec<Vec<u8>>,
     pub bytes: u64,
@@ -49,13 +50,6 @@ impl ModelData {
         self.train_context.load(Ordering::Acquire)
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "Consumed by the separately integrated training API."
-        )
-    )]
     pub(crate) fn set_train_context(&self, value: i32) -> Result<()> {
         if value <= 0 {
             return Err("training context must be positive".into());
@@ -67,13 +61,6 @@ impl ModelData {
     /// Promote an ordinary loaded model to the same stable tensor owner used by
     /// user callbacks. The original source path is never reopened. Callers must
     /// exclude concurrent training/mutation of this model and its contexts.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "Consumed by the separately integrated training API."
-        )
-    )]
     pub(crate) fn ensure_tensor_arena(&self) -> Result<&Arc<crate::user_model::UserModel>> {
         if self.user_model.get().is_none() {
             let model = self
@@ -494,6 +481,19 @@ unsafe fn load_set_inner(
         })
         .and_then(Value::as_f64)
         .unwrap_or(10000.0) as f32;
+    // Context creation retains this source value independently of a later
+    // optimizer update to n_ctx_train. Vocabulary-only loading skips hparams.
+    let rope_context_original = if vocab_only {
+        0
+    } else {
+        let key = format!("{architecture}.rope.scaling.original_context_length");
+        match m.get(&key) {
+            None | Some(Value::U32(0)) => u32::try_from(train_context)
+                .map_err(|_| "original model context must be a nonnegative u32")?,
+            Some(Value::U32(value)) => *value,
+            Some(_) => return Err(format!("{key} must be GGUF UINT32")),
+        }
+    };
     if [train_context, width, layers, heads, kv_heads]
         .iter()
         .any(|v| *v < 0)
@@ -709,6 +709,7 @@ unsafe fn load_set_inner(
         heads,
         kv_heads,
         rope_base,
+        rope_context_original,
         causal_attention,
         classifier_labels,
         bytes,

@@ -40,6 +40,37 @@ impl Sampling {
     pub(crate) fn initialize_outputs(&mut self) {
         self.outputs.allocated = self.active();
     }
+    pub(crate) fn reserve_outputs(&mut self, count: usize) -> Result<()> {
+        let allocated = self.active();
+        let mut rows = Vec::new();
+        if allocated {
+            rows.try_reserve_exact(count)
+                .map_err(|_| "sampled output count allocation failed")?;
+            rows.resize_with(count, || None);
+        }
+        self.outputs = Outputs { allocated, rows };
+        Ok(())
+    }
+    pub(crate) fn needs_raw_logits(
+        &self,
+        batch: &[NativeBatchToken],
+        indices: &[usize],
+    ) -> Result<bool> {
+        for &index in indices {
+            let row = batch
+                .get(index)
+                .ok_or("sampled microbatch index exceeds its batch")?;
+            if row.output != OutputSelection::None
+                && row
+                    .sequences
+                    .iter()
+                    .any(|sequence| !self.attached.contains_key(sequence))
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
     pub(crate) fn preflight(&self, batch: &[NativeBatchToken]) -> Result<()> {
         if !self.active() {
             return Ok(());
@@ -176,18 +207,16 @@ fn row(c: &ContextHandle, index: i32) -> Option<usize> {
 fn data(c: &ContextHandle, index: i32) -> Option<&Row> {
     row(c, index).and_then(|i| c.sampling.outputs.rows[i].as_ref())
 }
-fn data_mut(c: &mut ContextHandle, index: i32) -> Option<&mut Row> {
-    let i = row(c, index)?;
-    c.sampling.outputs.rows[i].as_mut()
-}
-
 ffi!(
     llama_get_sampled_token_ith(context: *mut ContextHandle, index: i32) -> i32,
     -1,
     {
         let c = unsafe { reference_mut(context)? };
         c.performance.synchronize()?;
-        Ok(data(c, index).and_then(|v| v.token).unwrap_or(-1))
+        c.reorder_decoder_outputs()?;
+        Ok(row(c, index)
+            .and_then(|row| c.decoder_output.sampled_token(row))
+            .unwrap_or(-1))
     }
 );
 ffi!(
@@ -196,9 +225,8 @@ ffi!(
     {
         let c = unsafe { reference_mut(context)? };
         c.performance.synchronize()?;
-        Ok(data_mut(c, index)
-            .filter(|v| !v.logits.is_empty())
-            .map_or(ptr::null_mut(), |v| v.logits.as_mut_ptr()))
+        c.reorder_decoder_outputs()?;
+        Ok(logits_pointer(c, index).unwrap_or(ptr::null_mut()))
     }
 );
 ffi!(
@@ -207,9 +235,12 @@ ffi!(
     {
         let c = unsafe { reference_mut(context)? };
         c.performance.synchronize()?;
-        Ok(data_mut(c, index)
-            .filter(|v| !v.probs.is_empty())
-            .map_or(ptr::null_mut(), |v| v.probs.as_mut_ptr()))
+        c.reorder_decoder_outputs()?;
+        let pointer = row(c, index).and_then(|row| {
+            let count = c.sampling.outputs.rows[row].as_ref()?.probs.len();
+            c.decoder_output.sampled_probs_pointer(row, count)
+        });
+        Ok(pointer.unwrap_or(ptr::null_mut()))
     }
 );
 ffi!(
@@ -218,12 +249,13 @@ ffi!(
     {
         let c = unsafe { reference_mut(context)? };
         c.performance.synchronize()?;
+        c.reorder_decoder_outputs()?;
         let selected = row(c, index);
-        if let Some(v) = selected
-            .and_then(|i| c.sampling.outputs.rows[i].as_mut())
-            .filter(|v| !v.candidates.is_empty())
-        {
-            return Ok(v.candidates.as_mut_ptr());
+        if let Some(pointer) = selected.and_then(|row| {
+            let count = c.sampling.outputs.rows[row].as_ref()?.candidates.len();
+            c.decoder_output.sampled_candidates_pointer(row, count)
+        }) {
+            return Ok(pointer);
         }
         Ok(c.sampling.full_vocabulary.as_mut_ptr())
     }
@@ -234,6 +266,7 @@ ffi!(
     {
         let c = unsafe { reference_mut(context)? };
         c.performance.synchronize()?;
+        c.reorder_decoder_outputs()?;
         Ok(if !c.sampling.outputs.allocated {
             c.sampling.full_vocabulary.len() as u32
         } else {
@@ -247,6 +280,7 @@ ffi!(
     {
         let c = unsafe { reference_mut(context)? };
         c.performance.synchronize()?;
+        c.reorder_decoder_outputs()?;
         Ok(data(c, index).map_or(0, |v| v.probs.len() as u32))
     }
 );
@@ -256,14 +290,15 @@ ffi!(
     {
         let c = unsafe { reference_mut(context)? };
         c.performance.synchronize()?;
+        c.reorder_decoder_outputs()?;
         Ok(data(c, index).map_or(0, |v| v.candidates.len() as u32))
     }
 );
 
 pub(crate) fn logits_pointer(c: &mut ContextHandle, index: i32) -> Option<*mut f32> {
-    data_mut(c, index)
-        .filter(|r| !r.logits.is_empty())
-        .map(|r| r.logits.as_mut_ptr())
+    let row = row(c, index)?;
+    let count = c.sampling.outputs.rows[row].as_ref()?.logits.len();
+    c.decoder_output.sampled_logits_pointer(row, count)
 }
 
 pub(crate) unsafe fn candidates(
@@ -272,33 +307,44 @@ pub(crate) unsafe fn candidates(
 ) -> Result<(Option<i32>, Vec<LlamaTokenData>)> {
     let c = unsafe { reference_mut(context)? };
     c.performance.synchronize()?;
+    c.reorder_decoder_outputs()?;
     c.decoder()?;
-    if let Some(output) = data(c, index) {
-        if let Some(token) = output.token {
-            return Ok((Some(token), Vec::new()));
+    if let Some(row) = row(c, index) {
+        let output = c.sampling.outputs.rows[row]
+            .as_ref()
+            .ok_or("sampled row metadata disappeared")?;
+        if output.token.is_some() {
+            return Ok((c.decoder_output.sampled_token(row), Vec::new()));
         }
-        let ids = if output.candidates.is_empty() {
-            &c.sampling.full_vocabulary
-        } else {
-            &output.candidates
-        };
-        let values = output
-            .logits
-            .iter()
-            .enumerate()
-            .map(|(i, &v)| LlamaTokenData {
-                id: ids[i],
-                logit: v,
-                p: output.probs.get(i).copied().unwrap_or(0.0),
-            })
-            .collect();
+        let logits = c.decoder_output.sampled_logits(row, output.logits.len())?;
+        let probs = c.decoder_output.sampled_probs(row, output.probs.len())?;
+        let mut values = Vec::new();
+        values
+            .try_reserve_exact(logits.len())
+            .map_err(|_| "sampled candidate allocation failed")?;
+        for (index, &logit) in logits.iter().enumerate() {
+            let id = if output.candidates.is_empty() {
+                *c.sampling
+                    .full_vocabulary
+                    .get(index)
+                    .ok_or("sampled candidate exceeds the vocabulary")?
+            } else {
+                c.decoder_output.sampled_candidate(row, index)?
+            };
+            values.push(LlamaTokenData {
+                id,
+                logit,
+                p: probs.get(index).copied().unwrap_or(0.0),
+            });
+        }
         return Ok((None, values));
     }
     let row = output_index(c, index)?;
     let width = c.model_handle.data.vocab.texts.len();
     let offset = row.checked_mul(width).ok_or("sampling offset overflow")?;
     let values = c
-        .logits
+        .decoder_output
+        .logits()
         .get(offset..offset + width)
         .ok_or("sampling logits are unavailable")?
         .iter()

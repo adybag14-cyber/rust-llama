@@ -827,12 +827,14 @@ impl Tensor {
                 crate::gemma::shift_norm(&mut prepared, kind, profile)?;
             }
             if part.mamba_a_log {
-                if kind != WorkingType::F16 {
-                    return Err(Error::Unsupported(
-                        "Mamba prepared-F32 A_log exponential conversion is not implemented",
-                    ));
+                match kind {
+                    WorkingType::F16 => {
+                        crate::mamba_math::negative_exp_f16(&mut prepared, profile)?
+                    }
+                    WorkingType::F32 => {
+                        crate::mamba_math::negative_exp_f32(&mut prepared, profile)?
+                    }
                 }
-                crate::mamba_math::negative_exp_f16(&mut prepared, profile)?;
             }
             if !part.transform.is_identity() {
                 let mut transformed = budget.buffer(prepared.len())?;

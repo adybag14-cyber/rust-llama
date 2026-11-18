@@ -387,13 +387,10 @@ impl Arena {
 }
 
 impl UserModel {
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "Consumed by the separately integrated training API."
-        )
-    )]
+    pub(crate) fn metadata(&self) -> &BTreeMap<String, Value> {
+        self.metadata.metadata()
+    }
+
     pub(crate) fn from_loaded(
         mut files: GgufSet,
         model: Arc<Model>,
@@ -483,13 +480,6 @@ impl UserModel {
 
     /// Stable descriptor addresses, usable by the optimizer without holding the
     /// revision mutex across a foreign parameter-filter or progress callback.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "Consumed by the separately integrated training API."
-        )
-    )]
     pub(crate) fn tensor_pointers(&self) -> impl ExactSizeIterator<Item = *mut GgmlTensor> + '_ {
         self.arena.tensors.iter().map(|slot| slot.descriptor.get())
     }

@@ -1,11 +1,39 @@
-//! F16 A_log arithmetic for the frozen contiguous Torch CPU exp path.
-//! SLEEF 3.8.0 FMA polynomial, expressed in safe scalar Rust with explicit
-//! half rounding and NaN payload/sign handling. Source identity and BSL-1.0
-//! attribution are retained in MAMBA_NOTICES.md; no native library is loaded.
+//! F16 and prepared-F32 A_log arithmetic for the frozen Torch CPU exp paths.
+//! The F16 path follows the SLEEF 3.8.0 FMA polynomial, with explicit half
+//! rounding and NaN payload/sign handling. Its source identity and BSL-1.0
+//! attribution are retained in MAMBA_NOTICES.md. The prepared-F32 path uses the
+//! separate independently written scalar module and generated exp2 tables.
+//! Neither path loads a native math library.
 #![allow(clippy::excessive_precision, clippy::approx_constant)]
 
 use crate::codec::SourceProfile;
+
+#[path = "mamba_f32/arithmetic.rs"]
+mod f32_arithmetic;
 use crate::{Error, Result};
+
+/// Prepared-F32 is qualified only for the two captured source profiles.
+/// Keep this check available before the shared writer emits its header.
+pub(crate) fn require_f32_profile(profile: SourceProfile) -> Result<()> {
+    if profile == SourceProfile::PortableFinite {
+        return Err(Error::Unsupported(
+            "unverified Mamba prepared-F32 source profile",
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn negative_exp_f32(data: &mut [u8], profile: SourceProfile) -> Result<()> {
+    if !data.len().is_multiple_of(4) {
+        return Err(Error::Invalid("Mamba F32 A_log scalar alignment"));
+    }
+    require_f32_profile(profile)?;
+    for value in data.as_chunks_mut::<4>().0 {
+        let input = u32::from_le_bytes(*value);
+        *value = f32_arithmetic::negative_exp_f32_bits(input).to_le_bytes();
+    }
+    Ok(())
+}
 
 pub(crate) fn negative_exp_f16(data: &mut [u8], profile: SourceProfile) -> Result<()> {
     if !data.len().is_multiple_of(2) {
@@ -148,6 +176,75 @@ mod reference {
             "Mamba exact F16 arithmetic: {} cases, {} values, 65536 input encodings; retained F16 and final GGUF F32 bytes",
             counts.0, counts.1
         );
+    }
+
+    #[test]
+    fn frozen_mamba_prepared_f32_all_captured_values() {
+        let (payload, index) = fixture();
+        let (mut cases, mut values, mut empty) = (0, 0, 0);
+        let (mut finite, mut infinities, mut nans) = (0, 0, 0);
+        for line in index.lines() {
+            let fields: Vec<_> = line.split('\t').collect();
+            assert_eq!(fields.len(), 12);
+            if fields[2] != "F32" {
+                continue;
+            }
+            let slice = |column: usize| {
+                let offset: usize = fields[column].parse().unwrap();
+                let bytes: usize = fields[column + 1].parse().unwrap();
+                &payload[offset..offset + bytes]
+            };
+            let mut actual = slice(5).to_vec();
+            assert!(actual.len().is_multiple_of(4));
+            for input in actual.as_chunks::<4>().0 {
+                let absolute = u32::from_le_bytes(*input) & 0x7fff_ffff;
+                if absolute > 0x7f80_0000 {
+                    nans += 1;
+                } else if absolute == 0x7f80_0000 {
+                    infinities += 1;
+                } else {
+                    finite += 1;
+                }
+            }
+            empty += usize::from(actual.is_empty());
+            negative_exp_f32(&mut actual, SourceProfile::current()).unwrap();
+            assert_eq!(
+                actual,
+                slice(7),
+                "{} original working F32 result",
+                fields[0]
+            );
+            let mut encoded = vec![0; actual.len()];
+            codec::encode_into_with_profile(
+                WorkingType::F32,
+                &actual,
+                actual.len() / 4,
+                DType::F32,
+                SourceProfile::current(),
+                &mut encoded,
+            )
+            .unwrap();
+            assert_eq!(encoded, slice(9), "{} original final GGUF F32", fields[0]);
+            cases += 1;
+            values += actual.len() / 4;
+        }
+        assert_eq!((cases, values, empty), (6_087, 582_837, 6));
+        assert_eq!((finite, infinities, nans), (535_836, 17_585, 29_416));
+        eprintln!(
+            "Mamba exact prepared-F32 arithmetic: {cases} cases, {values} values, original working and final GGUF bytes"
+        );
+    }
+
+    #[test]
+    fn mamba_f32_validation_precedes_mutation() {
+        let mut misaligned = [1, 2, 3];
+        let original = misaligned;
+        assert!(negative_exp_f32(&mut misaligned, SourceProfile::current()).is_err());
+        assert_eq!(misaligned, original);
+        let mut portable = [0, 0, 0x80, 0x3f];
+        let original = portable;
+        assert!(negative_exp_f32(&mut portable, SourceProfile::PortableFinite).is_err());
+        assert_eq!(portable, original);
     }
 
     #[test]

@@ -22,7 +22,10 @@ mod native_decode;
 mod native_model;
 #[path = "native_row_map.rs"]
 mod native_row_map;
+#[path = "native_training.rs"]
+mod native_training;
 use native_model::NativeModel;
+pub use native_training::{NativeTrainingBatch, NativeTrainingCache, NativeTrainingOptions};
 
 /// Dense F32/F16 compatibility cache configuration.
 #[derive(Debug, Clone)]
@@ -231,6 +234,13 @@ pub struct NativeContext {
     key_type: NativeKvType,
     value_type: NativeKvType,
     execution: NativeExecutionOptions,
+    // Source CPU backends start with four workers. Context thread setters only
+    // change requested counts; ordinary graph execution latches this policy.
+    cpu_backend_workers: usize,
+    // Cache layout is fixed at creation; disabling flash does not rebuild it.
+    value_cache_transposed: bool,
+    rope_context_original: usize,
+    training: Option<Arc<NativeTrainingOptions>>,
     threadpools: llama_quant::threadpool::AttachedPools,
     last_execution: NativeExecutionStats,
 }
@@ -372,6 +382,7 @@ impl NativeContext {
                 head: 0,
             });
         }
+        let rope_context_original = model.max_context();
         Ok(Self {
             model,
             options,
@@ -383,6 +394,10 @@ impl NativeContext {
             key_type,
             value_type,
             execution,
+            cpu_backend_workers: 4,
+            value_cache_transposed: !execution.flash_attention,
+            rope_context_original,
+            training: None,
             threadpools: llama_quant::threadpool::AttachedPools::default(),
             last_execution: NativeExecutionStats::default(),
         })
@@ -417,6 +432,11 @@ impl NativeContext {
         bytes = bytes
             .checked_add(self.adapters.owned_bytes()?)
             .ok_or_else(|| invalid("native adapter byte accounting overflow"))?;
+        if let Some(training) = &self.training {
+            bytes = bytes
+                .checked_add(training.owned_bytes()?)
+                .ok_or_else(|| invalid("native training byte accounting overflow"))?;
+        }
         Ok(bytes)
     }
     fn check_work(&self, extra: usize) -> Result<()> {
@@ -458,6 +478,10 @@ impl NativeContext {
             key_type: self.key_type,
             value_type: self.value_type,
             execution: self.execution,
+            cpu_backend_workers: self.cpu_backend_workers,
+            value_cache_transposed: self.value_cache_transposed,
+            rope_context_original: self.rope_context_original,
+            training: self.training.clone(),
             threadpools: self.threadpools.clone(),
             last_execution: self.last_execution,
         })
@@ -466,7 +490,7 @@ impl NativeContext {
         (self.key_type, self.value_type)
     }
     pub fn values_are_transposed(&self) -> bool {
-        !self.execution.flash_attention
+        self.value_cache_transposed
     }
     fn validate_execution(execution: NativeExecutionOptions) -> Result<()> {
         if execution.threads == 0
@@ -506,6 +530,13 @@ impl NativeContext {
     pub fn execution_options(&self) -> NativeExecutionOptions {
         self.execution
     }
+    /// Retained CPU partition count used by dynamic optimizer evaluation.
+    /// Fresh contexts retain four until an ordinary graph begins execution;
+    /// changing requested thread counts or initializing training does not apply
+    /// the backend setter. A later graph failure does not undo that setter.
+    pub fn cpu_backend_workers(&self) -> usize {
+        self.cpu_backend_workers
+    }
     /// Counts returned by actual shared-kernel worker executions in the last
     /// successful decode. Failed/cancelled transactions retain prior statistics.
     pub fn execution_stats(&self) -> NativeExecutionStats {
@@ -536,6 +567,13 @@ impl NativeContext {
         self.check_work(bytes)
     }
     pub fn set_adapters(&mut self, adapters: AdapterSet) -> Result<()> {
+        if self.training.is_some()
+            && (!adapters.lora.is_empty() || !adapters.control_vectors.is_empty())
+        {
+            return Err(Error::Unsupported(
+                "training context with active adapters or control vectors".into(),
+            ));
+        }
         adapters.validate(&self.model)?;
         let bytes = adapters.owned_bytes()?;
         self.check_work(bytes)?;
@@ -588,6 +626,15 @@ impl NativeContext {
     }
     pub fn context_tokens_per_sequence(&self) -> usize {
         self.capacity
+    }
+    pub fn maximum_batch_tokens(&self) -> usize {
+        self.options.maximum_batch_tokens
+    }
+    pub fn microbatch_tokens(&self) -> usize {
+        self.options.microbatch_tokens
+    }
+    pub fn maximum_sequences(&self) -> usize {
+        self.options.maximum_sequences
     }
     pub fn is_unified(&self) -> bool {
         self.options.unified
@@ -911,6 +958,47 @@ impl NativeContext {
     ) -> Result<Vec<TokenOutput>> {
         self.decode_batch_with_work_limit(batch, cancelled, MAX_NATIVE_WORK_BYTES)
     }
+    /// Return the actual planner's caller indices in physical microbatch order.
+    /// FFI output extraction uses this metadata for the source's per-microbatch
+    /// raw-logit decision; it performs no arithmetic or cache mutation.
+    pub fn native_microbatch_indices(&self, batch: &[NativeBatchToken]) -> Result<Vec<Vec<usize>>> {
+        if batch.is_empty() || batch.len() > self.options.maximum_batch_tokens {
+            return Err(Error::InvalidConfig(
+                "empty or oversized native batch".into(),
+            ));
+        }
+        let planner_bytes = native_batch::Planner::heap_bytes(
+            batch.len(),
+            self.options.microbatch_tokens,
+            self.options.unified,
+            self.execution.embeddings,
+        )?;
+        let resident_bytes = self.storage_bytes()?;
+        // At most one microbatch header and one retained index per token. The
+        // planner's own groups and next chunk coexist with the returned table.
+        let bytes = batch
+            .len()
+            .checked_mul(std::mem::size_of::<Vec<usize>>() + std::mem::size_of::<usize>())
+            .and_then(|n| n.checked_add(planner_bytes))
+            .and_then(|n| resident_bytes.checked_add(n))
+            .ok_or_else(|| invalid("native output planner byte count overflow"))?;
+        self.check_work(bytes)?;
+        let mut result = Vec::new();
+        result
+            .try_reserve_exact(batch.len())
+            .map_err(|_| invalid("native output planner allocation failed"))?;
+        let mut planner = native_batch::Planner::new(
+            batch,
+            self.options.microbatch_tokens,
+            self.options.unified,
+            self.execution.embeddings,
+        )?;
+        while let Some(chunk) = planner.next()? {
+            result.push(chunk.indices);
+        }
+        Ok(result)
+    }
+
     /// Run a fallible output consumer before committing KV, pending copies,
     /// execution statistics or any other native context state. The consumer
     /// must stage its own state; it is invoked once after all model outputs.

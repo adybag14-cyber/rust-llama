@@ -16,9 +16,49 @@ pub(super) fn evaluate(op: &Op, src: &[&Tensor], cancel: &AtomicBool) -> Option<
             with_blocks,
             with_extra,
         } => top_k_mask(src, [*with_scores, *with_blocks, *with_extra], cancel),
-        Acc { strides, offset } => update(src[0], src[1], *strides, *offset, true, cancel),
-        Set { strides, offset } => update(src[0], src[1], *strides, *offset, false, cancel),
+        Acc { strides, offset } => {
+            update(src[0], src[1], *strides, *offset, UpdateMode::Acc, cancel)
+        }
+        AccInplace { strides, offset } => update(
+            src[0],
+            src[1],
+            *strides,
+            *offset,
+            UpdateMode::AccInplace,
+            cancel,
+        ),
+        AccInplaceAliased {
+            strides,
+            offset,
+            contribution_offset,
+        } => update(
+            src[0],
+            src[1],
+            *strides,
+            *offset,
+            UpdateMode::AliasedAcc(*contribution_offset),
+            cancel,
+        ),
+        Set { strides, offset } => {
+            update(src[0], src[1], *strides, *offset, UpdateMode::Set, cancel)
+        }
+        SetInplaceAliased {
+            strides,
+            offset,
+            contribution_offset,
+        } => update(
+            src[0],
+            src[1],
+            *strides,
+            *offset,
+            UpdateMode::AliasedSet(*contribution_offset),
+            cancel,
+        ),
         Cast { dtype } => cast(src[0], *dtype, cancel),
+        Copy { dtype, shape } => {
+            cast(src[0], *dtype, cancel).and_then(|value| value.reshape(*shape))
+        }
+        ContiguousShape { shape } => src[0].contiguous().and_then(|value| value.reshape(*shape)),
         _ => return None,
     })
 }
@@ -343,14 +383,111 @@ fn cast(a: &Tensor, dtype: DType, cancel: &AtomicBool) -> Result<Tensor> {
     encode_rows(dtype, a.shape(), &a.to_f32()?, cancel)
 }
 
+#[derive(Clone, Copy)]
+enum UpdateMode {
+    Set,
+    Acc,
+    AccInplace,
+    AliasedAcc(i64),
+    AliasedSet(i64),
+}
+
+fn contribution_word(
+    values: &Tensor,
+    at: usize,
+    output: &[u8],
+    relative_offset: Option<i64>,
+) -> [u8; 4] {
+    let mut word: [u8; 4] = values.data[at..at + 4].try_into().expect("scalar input");
+    if let Some(offset) = relative_offset {
+        let start = i128::from(offset) + (at - values.offset) as i128;
+        for (index, byte) in word.iter_mut().enumerate() {
+            if let Ok(position) = usize::try_from(start + index as i128)
+                && let Some(current) = output.get(position)
+            {
+                *byte = *current;
+            }
+        }
+    }
+    word
+}
+
+fn empty_update_in_bounds(
+    shape: [usize; 4],
+    strides: [usize; 3],
+    offset: usize,
+    base_bytes: usize,
+    accumulate: bool,
+) -> Result<bool> {
+    let mut native_shape = [0_i64; 4];
+    for (output, extent) in native_shape.iter_mut().zip(shape) {
+        *output = i64::try_from(extent).map_err(|_| TensorError::Overflow)?;
+    }
+    let shape = native_shape;
+    // ggml_nrows is evaluated before the bound, including for zero-width
+    // contributions. Its signed product must be defined. A leading zero row
+    // extent short-circuits this product arithmetically, as in the source.
+    let rows = shape[1]
+        .checked_mul(shape[2])
+        .and_then(|rows| rows.checked_mul(shape[3]))
+        .ok_or(TensorError::Overflow)?;
+    let strides = strides.map(|stride| stride as i32 as usize);
+    let target_strides = [4, strides[0], strides[1], strides[2]];
+    let in_bounds = if accumulate && usize::BITS == 32 {
+        // On 32-bit C, the I64 extents promote size_t products and sums to
+        // signed I64. Reject its undefined signed overflow explicitly.
+        let mut last = offset as i64;
+        for (extent, stride) in shape.into_iter().zip(target_strides) {
+            let index = if extent == 0 { 0 } else { extent - 1 };
+            let product = index
+                .checked_mul(stride as i64)
+                .ok_or(TensorError::Overflow)?;
+            last = last.checked_add(product).ok_or(TensorError::Overflow)?;
+        }
+        last < base_bytes as i64
+    } else {
+        let mut last = offset;
+        for (extent, stride) in shape.into_iter().zip(target_strides) {
+            // ACC uses I64 extents, converted to size_t on the admitted 64-bit
+            // targets. SET first narrows each maximum index to I32, then converts
+            // that signed word to size_t. These are arithmetic-only checks for an
+            // empty contribution: preserve defined unsigned wrapping, not a
+            // hypothetical payload extent that will never be dereferenced.
+            let index = if extent == 0 { 0 } else { extent - 1 };
+            let index = if accumulate {
+                index as usize
+            } else {
+                index as i32 as usize
+            };
+            last = last.wrapping_add(index.wrapping_mul(stride));
+        }
+        if accumulate {
+            last < base_bytes
+        } else {
+            last <= base_bytes
+        }
+    };
+    if in_bounds && rows as i32 == i32::MAX {
+        // Even at one worker, the source evaluates (nr + nth - 1) as signed
+        // int before division. nr == INT_MAX makes its first addition undefined.
+        return Err(TensorError::Overflow);
+    }
+    Ok(in_bounds)
+}
+
 fn update(
     base: &Tensor,
     values: &Tensor,
     strides: [usize; 3],
     offset: usize,
-    accumulate: bool,
+    mode: UpdateMode,
     cancel: &AtomicBool,
 ) -> Result<Tensor> {
+    let accumulate = !matches!(mode, UpdateMode::Set | UpdateMode::AliasedSet(_));
+    let contribution_offset = match mode {
+        UpdateMode::AliasedAcc(offset) | UpdateMode::AliasedSet(offset) => Some(offset),
+        _ => None,
+    };
     if !matches!(base.dtype(), DType::F32 | DType::I32)
         || (accumulate && base.dtype() != DType::F32)
     {
@@ -368,8 +505,24 @@ fn update(
             "ACC/SET update has more elements than its base",
         ));
     }
-    if offset >= 1 << 30
-        || !offset.is_multiple_of(4)
+    if offset >= 1 << 30 {
+        return Err(TensorError::Parameters("ACC/SET offset must be below 2^30"));
+    }
+    let shape = values.shape();
+    let base_bytes = base.desc.byte_span()?;
+    if values.desc.elements()? == 0 {
+        // A nonempty output reaches the original final-index assertion even
+        // when the contribution has no scalar words. Preserve the raw signed
+        // parameter conversions and ACC < versus SET <= before requiring the
+        // alignment and positive strides needed by actual scalar accesses.
+        if base_bytes != 0
+            && !empty_update_in_bounds(shape, strides, offset, base_bytes, accumulate)?
+        {
+            return Err(TensorError::Bounds);
+        }
+        return Tensor::from_bytes(base.desc, copy_span(base)?);
+    }
+    if !offset.is_multiple_of(4)
         || strides
             .iter()
             .any(|&s| s > i32::MAX as usize || !s.is_multiple_of(4))
@@ -378,19 +531,15 @@ fn update(
             "ACC/SET byte offset and strides must be aligned and fit source signed parameters",
         ));
     }
-    let shape = values.shape();
     let view =
         TensorDesc::with_strides(base.dtype(), shape, [4, strides[0], strides[1], strides[2]])?;
     let end = offset
         .checked_add(view.byte_span()?)
         .ok_or(TensorError::Overflow)?;
-    if end > base.desc.byte_span()? {
+    if end > base_bytes {
         return Err(TensorError::Bounds);
     }
     let mut out = copy_span(base)?;
-    if view.elements()? == 0 {
-        return Tensor::from_bytes(base.desc, out);
-    }
     for i3 in 0..shape[3] {
         for i2 in 0..shape[2] {
             for i1 in 0..shape[1] {
@@ -403,18 +552,26 @@ fn update(
                 for i0 in 0..shape[0] {
                     let d = dest + i0 * 4;
                     let s = from + i0 * 4;
+                    // Aliased contributions observe earlier scalar writes.
+                    // Bytes outside this output span remain in their snapshot;
+                    // this node cannot change those bytes. No Rust input alias
+                    // is made mutable, and publication remains with the caller.
+                    let word = contribution_word(values, s, &out, contribution_offset);
                     if accumulate {
-                        let original = f32::from_le_bytes(
-                            base.data[base.offset + d..base.offset + d + 4]
-                                .try_into()
-                                .expect("F32 base"),
-                        );
-                        let add = f32::from_le_bytes(
-                            values.data[s..s + 4].try_into().expect("F32 input"),
-                        );
+                        // Native in-place ACC aliases src0 and dst. Preserve
+                        // its ordered repeated-row reads inside owned storage,
+                        // while out-of-place ACC reads the unchanged input.
+                        let previous =
+                            if matches!(mode, UpdateMode::AccInplace | UpdateMode::AliasedAcc(_)) {
+                                &out[d..d + 4]
+                            } else {
+                                &base.data[base.offset + d..base.offset + d + 4]
+                            };
+                        let original = f32::from_le_bytes(previous.try_into().expect("F32 base"));
+                        let add = f32::from_le_bytes(word);
                         out[d..d + 4].copy_from_slice(&(original + add).to_le_bytes());
                     } else {
-                        out[d..d + 4].copy_from_slice(&values.data[s..s + 4]);
+                        out[d..d + 4].copy_from_slice(&word);
                     }
                 }
             }

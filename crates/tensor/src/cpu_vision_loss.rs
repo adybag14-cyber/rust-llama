@@ -1,5 +1,5 @@
 //! Frozen CPU window/relative-position, triangular solve and loss operators.
-//! Source flat byte addressing and one-worker loss reduction are intentional.
+//! Source flat byte addressing and explicit loss reduction partitions are intentional.
 use crate::graph::check_cancel;
 use crate::{DType, Op, Result, Tensor, TensorDesc, TensorError, reserved, zeros};
 use std::sync::atomic::AtomicBool;
@@ -15,7 +15,7 @@ pub(super) fn evaluate(op: &Op, src: &[&Tensor], cancel: &AtomicBool) -> Option<
         Op::GetRelativePosition { query, key } => relative(src[0], *query, *key, cancel),
         Op::AddRelativePosition => add_relative(src[0], src[1], src[2], cancel),
         Op::SolveTriangular => solve(src[0], src[1], cancel),
-        Op::CrossEntropyLoss => loss(src[0], src[1], cancel),
+        Op::CrossEntropyLoss => cross_entropy_loss_with_partitions(src[0], src[1], 1, cancel),
         Op::CrossEntropyLossBack => loss_back(src[0], src[1], src[2], cancel),
         _ => return None,
     })
@@ -418,42 +418,65 @@ fn loss_inputs(a: &Tensor, b: &Tensor) -> Result<(usize, usize)> {
     Ok((n[0], rows))
 }
 
-fn loss(a: &Tensor, b: &Tensor, cancel: &AtomicBool) -> Result<Tensor> {
+/// Reproduce the frozen CPU row partition and floating-point reduction order.
+/// Partitions execute serially here: each accumulates F32 row sums, then the
+/// source's F64 final reduction is rounded to F32 before scaling by row count.
+/// Ordinary tensor DAG evaluation uses one partition. Llama's optimizer passes
+/// the CPU backend count retained by its context, initially four.
+pub fn cross_entropy_loss_with_partitions(
+    a: &Tensor,
+    b: &Tensor,
+    partitions: usize,
+    cancel: &AtomicBool,
+) -> Result<Tensor> {
+    if !(1..=256).contains(&partitions) {
+        return Err(TensorError::Parameters(
+            "cross entropy partitions must be in 1..=256",
+        ));
+    }
     let (classes, rows) = loss_inputs(a, b)?;
     let aa = raw(a)?;
     let bb = raw(b)?;
     let mut row = zeros(classes)?;
     let mut labels = zeros(classes)?;
-    let mut sum_thread = 0.0_f32;
-    for r in 0..rows {
+    let rows_per_partition = rows.div_ceil(partitions);
+    let mut sum_partitions = 0.0_f64;
+    for partition in 0..partitions {
         check_cancel(cancel)?;
-        let start_a = mul(r, a.desc().nb[1] / 4)?;
-        let start_b = mul(r, b.desc().nb[1] / 4)?;
-        let mut maximum = f32::NEG_INFINITY;
-        for c in 0..classes {
-            row[c] = float_at(aa, add(start_a, c)?)?;
-            labels[c] = float_at(bb, add(start_b, c)?)?;
-            if !row[c].is_finite() || !labels[c].is_finite() {
-                return Err(TensorError::Parameters(
-                    "cross entropy inputs must be finite",
-                ));
+        let first = mul(partition, rows_per_partition)?.min(rows);
+        let end = add(first, rows_per_partition)?.min(rows);
+        let mut sum_thread = 0.0_f32;
+        for r in first..end {
+            check_cancel(cancel)?;
+            let start_a = mul(r, a.desc().nb[1] / 4)?;
+            let start_b = mul(r, b.desc().nb[1] / 4)?;
+            let mut maximum = f32::NEG_INFINITY;
+            for c in 0..classes {
+                row[c] = float_at(aa, add(start_a, c)?)?;
+                labels[c] = float_at(bb, add(start_b, c)?)?;
+                if !row[c].is_finite() || !labels[c].is_finite() {
+                    return Err(TensorError::Parameters(
+                        "cross entropy inputs must be finite",
+                    ));
+                }
+                maximum = maximum.max(row[c]);
             }
-            maximum = maximum.max(row[c]);
+            let mut exp_sum = 0.0_f64;
+            for value in &mut row {
+                *value -= maximum;
+                // Log-softmax is the source scalar expf loop on both profiles.
+                exp_sum += value.exp() as f64;
+            }
+            let log_sum = (exp_sum as f32).ln();
+            let mut sum_row = 0.0_f64;
+            for (value, label) in row.iter().zip(&labels) {
+                sum_row += ((*value - log_sum) * *label) as f64;
+            }
+            sum_thread += sum_row as f32;
         }
-        let mut exp_sum = 0.0_f64;
-        for value in &mut row {
-            *value -= maximum;
-            // Log-softmax is the source scalar expf loop on both profiles.
-            exp_sum += value.exp() as f64;
-        }
-        let log_sum = (exp_sum as f32).ln();
-        let mut sum_row = 0.0_f64;
-        for (value, label) in row.iter().zip(&labels) {
-            sum_row += ((*value - log_sum) * *label) as f64;
-        }
-        sum_thread += sum_row as f32;
+        sum_partitions += sum_thread as f64;
     }
-    Tensor::from_f32([1; 4], &[sum_thread * (-1.0 / rows as f32)])
+    Tensor::from_f32([1; 4], &[(sum_partitions as f32) * (-1.0 / rows as f32)])
 }
 
 fn loss_back(grad: &Tensor, a: &Tensor, b: &Tensor, cancel: &AtomicBool) -> Result<Tensor> {

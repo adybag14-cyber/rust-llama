@@ -30,6 +30,7 @@ pub mod registry;
 pub mod starcoder;
 pub mod starcoder2;
 mod state;
+pub mod training;
 
 pub use adapters::{AdapterSet, Lora};
 pub use bert::{BertConfig, BertLayer, BertModel, BertWeights, Encoded, Pooling};
@@ -37,7 +38,7 @@ pub use bloom::{BloomConfig, BloomLayer, BloomModel, BloomWeights};
 pub use context::{
     BatchToken, Context, ContextCheckpoint, ContextOptions, Input, NativeBatchToken, NativeContext,
     NativeContextOptions, NativeExecutionOptions, NativeExecutionStats, NativeKvType, NativeState,
-    OutputSelection, TokenOutput,
+    NativeTrainingBatch, NativeTrainingCache, NativeTrainingOptions, OutputSelection, TokenOutput,
 };
 pub use falcon::{FalconConfig, FalconLayer, FalconModel, FalconWeights};
 pub use fixtures::{SmokeReport, smoke_demo};

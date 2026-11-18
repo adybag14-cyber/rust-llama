@@ -18,6 +18,7 @@ pub(crate) fn evaluate(op: &Op, src: &[&Tensor], cancel: &AtomicBool) -> Option<
             | Log
             | Sin
             | Cos
+            | Clamp { .. }
             | Glu { .. }
             | CumSum
             | ArgMax
@@ -30,7 +31,6 @@ pub(crate) fn evaluate(op: &Op, src: &[&Tensor], cancel: &AtomicBool) -> Option<
             | Pad { .. }
             | PadReflect1d { .. }
             | Roll { .. }
-            | Arange { .. }
             | TimestepEmbedding { .. }
             | LeakyRelu { .. }
             | Tri { .. }
@@ -38,6 +38,7 @@ pub(crate) fn evaluate(op: &Op, src: &[&Tensor], cancel: &AtomicBool) -> Option<
             | SiluBack
             | RmsNormBack { .. }
             | SoftmaxBack { .. }
+            | SoftmaxBackExt { .. }
             | GetRowsBack { .. }
             | Xielu { .. }
             | GluPacked { .. }
@@ -171,27 +172,6 @@ fn typed_float(dtype: DType, n: [usize; 4], values: &[f32]) -> Result<Tensor> {
 
 fn run(op: &Op, src: &[&Tensor], cancel: &AtomicBool) -> Result<Tensor> {
     use Op::*;
-    if let Arange { start, stop, step } = *op {
-        finite(&[start, stop, step])?;
-        if stop <= start || step <= 0.0 {
-            return Err(TensorError::Parameters(
-                "ARANGE requires stop > start and step > 0",
-            ));
-        }
-        let steps = ((stop - start) / step).ceil();
-        if !steps.is_finite() || steps as f64 > usize::MAX as f64 {
-            return Err(TensorError::Overflow);
-        }
-        let n = [steps as usize, 1, 1, 1];
-        let mut out = zeros(count(n)?)?;
-        for (i, value) in out.iter_mut().enumerate() {
-            if i % 4096 == 0 {
-                check_cancel(cancel)?;
-            }
-            *value = start + step * i as f32;
-        }
-        return Tensor::from_f32(n, &out);
-    }
     let a = src[0];
     let n = a.shape();
     match op {
@@ -231,6 +211,24 @@ fn run(op: &Op, src: &[&Tensor], cancel: &AtomicBool) -> Result<Tensor> {
         Log => typed_map(a, cancel, |x| Ok(x.ln())),
         Sin => typed_map(a, cancel, |x| Ok(x.sin())),
         Cos => typed_map(a, cancel, |x| Ok(x.cos())),
+        Clamp { min, max } => {
+            if !matches!(a.dtype(), DType::F32 | DType::F16) {
+                return Err(TensorError::Unsupported("CLAMP supports F32 or F16"));
+            }
+            if a.desc().nb[0] != a.dtype().type_size() {
+                return Err(TensorError::Layout(
+                    "frozen CPU CLAMP requires contiguous rows",
+                ));
+            }
+            // The frozen kernel uses MAX(MIN(x, max), min), whose ordered
+            // comparisons select the second operand for ties and NaNs. Rust's
+            // floating min/max and clamp have different NaN/range contracts.
+            // The original constructor does not require finite ordered bounds.
+            typed_map(a, cancel, |x| {
+                let upper = if x < *max { x } else { *max };
+                Ok(if upper > *min { upper } else { *min })
+            })
+        }
         Glu { kind, swap } => glu(a, Some(src[1]), *kind, *swap, None, None, cancel),
         MatMul => matmul(a, src[1], cancel),
         CountEqual => count_equal(a, src[1], cancel),
@@ -473,19 +471,24 @@ fn run_f32(op: &Op, a: &Tensor, src: &[&Tensor], cancel: &AtomicBool) -> Result<
                 let value = n[d] as i128 + left[d] as i128 + right[d] as i128;
                 shape[d] = usize::try_from(value)
                     .map_err(|_| TensorError::Shape("padding removes an entire axis"))?;
-                if shape[d] == 0 || n[d] == 0 {
-                    return Err(TensorError::Shape(
-                        "padding requires positive input and output axes",
-                    ));
-                }
-                if *circular && left[d] as i128 > n[d] as i128 {
-                    return Err(TensorError::Bounds);
-                }
-                if !circular
-                    && (-(left[d] as i128) > n[d] as i128 || -(right[d] as i128) > n[d] as i128)
-                {
-                    return Err(TensorError::Bounds);
-                }
+            }
+            // The source dispatcher skips empty outputs. Non-circular padding
+            // may also turn an empty input axis into a nonempty all-zero result,
+            // or crop past the entire input while padding the opposite side.
+            if shape.contains(&0) {
+                return Tensor::from_f32(shape, &[]);
+            }
+            if *circular
+                && (0..4).any(|d| {
+                    let size = n[d] as i128;
+                    let first = size - left[d] as i128;
+                    size == 0 || (size > 1 && first < 0 && (shape[d] != 1 || first % size != 0))
+                })
+            {
+                // Frozen wrap-around is (coordinate + size) % size. Negative
+                // dividends are safe only when every remainder is zero: size1,
+                // or a one-coordinate interval starting at a multiple of size.
+                return Err(TensorError::Bounds);
             }
             let mut out = zeros(count(shape)?)?;
             for (i, value) in out.iter_mut().enumerate() {
@@ -597,7 +600,23 @@ fn run_f32(op: &Op, a: &Tensor, src: &[&Tensor], cancel: &AtomicBool) -> Result<
             }
             Tensor::from_f32(n, &out)
         }
-        RmsNormBack { epsilon: e } | SoftmaxBack { scale: e } => {
+        RmsNormBack { epsilon: e } | SoftmaxBack { scale: e } | SoftmaxBackExt { scale: e, .. } => {
+            if !matches!(op, RmsNormBack { .. })
+                && (!a.desc().is_contiguous() || !src[1].desc().is_contiguous())
+            {
+                return Err(TensorError::Layout(
+                    "frozen CPU softmax backward requires contiguous inputs",
+                ));
+            }
+            if let SoftmaxBackExt { max_bias, .. } = op {
+                // ggml_compute_forward_soft_max_ext_back_f32 asserts max_bias == 0
+                // at execution, after backward construction has succeeded.
+                if *max_bias != 0.0 {
+                    return Err(TensorError::Unsupported(
+                        "frozen CPU does not support ALiBi softmax backward",
+                    ));
+                }
+            }
             same_shape(a, src[1])?;
             nonempty_row(n)?;
             if matches!(op, RmsNormBack { .. }) {

@@ -1,22 +1,27 @@
-# Mamba-1 HF conversion: bounded Rust subset
+# Mamba-1 HF conversion: bounded Rust implementation
 
-## Scope and remaining implementation
+## Scope and qualification boundary
 
-The native converter implements the frozen `MambaForCausalLM` and
-`MambaLMHeadModel` configuration, vocabulary, tensor mapping and ordered
-transforms for local Safetensors input. An `A_log` tensor whose retained working
-dtype is F16 uses maintained scalar Rust exponential arithmetic. Conversions
-without an `A_log` transform, including vocabulary-only output, use the same
-bounded planner and writer as the other implemented converter families.
+The converter implements the frozen `MambaForCausalLM` and `MambaLMHeadModel`
+configuration, vocabulary, tensor mapping and ordered transforms for local
+Safetensors input. Both retained F16 and prepared-F32 `A_log` transforms use safe
+scalar Rust. Conversions without an `A_log` transform, including vocabulary-only
+output, use the same bounded planner and writer as the other converter families.
 
-**Prepared-F32 `A_log` conversion remains missing functionality.** This includes
-F32 source tensors and supported non-F16 source dtypes that the frozen base
-converter prepares as F32. The independent corpus has 67 source-accepted
-complete conversions in that category. The current product rejects them before
-writing the GGUF header or publishing a destination. These errors are not
-original-converter rejections and are not counted as successful parity cases.
-`--dry-run` validates the structural plan; it does not imply that this missing
-numerical transform can execute.
+Prepared-F32 includes F32 source tensors and supported non-F16 source types that
+the base converter prepares as F32. The transform dispatches on that prepared
+working type. It retains the separately rounded binary32/binary64 arithmetic,
+NaN payload/sign rules and final GGUF bytes required by the captured reference.
+The original accepted 67 prepared-F32 cases are included in complete-file tests;
+they are no longer skipped as missing functionality in the two captured source
+profiles. `PortableFinite` rejects this transform before the writer emits a
+header or publishes a destination. `--dry-run` validates the structural plan;
+it does not qualify an unverified source profile or floating-point mode.
+
+This proposed implementation must pass the standalone four-profile Rust proof
+and whole-converter checks described below before adoption. Source presence,
+the independent arithmetic model and the unchanged corpus are not native
+qualification results. Actual qualification records remain separate evidence.
 
 FalconMamba and Mamba2 remain separate unimplemented converter contracts. This
 component adds no pretrained HF weight-conversion claim. The retained official
@@ -45,7 +50,8 @@ are retained in the fixture provenance.
 | Convolution | Squeeze unit axes of mapped SSM convolution weights before GGUF rank validation; convolution biases retain their source shape. Rank validation uses the source NumPy limit of 64 after that squeeze: rank-65 weights can become valid, while a rank-65 bias is rejected. The output weight dtype follows the source's forced-F32 rule. |
 | Tied output | Compare prepared values and shapes only when the embedding has already appeared. Signed zeros compare equal; NaNs compare unequal; an earlier output is retained. The comparison streams bounded chunks rather than retaining two full embeddings. |
 | F16 `A_log` | Apply `-exp` in the retained F16 working representation, with the frozen FMA arithmetic, explicit half rounding, quiet-NaN payload/sign handling and subsequent GGUF F32 encoding. |
-| Missing F32 `A_log` | Reject before any caller-owned output mutation; `write_file` does not publish a destination. The default product does not substitute an approximate exponential. |
+| Prepared-F32 `A_log` | Apply independently written scalar `-exp` to the prepared F32 bytes, including exact NaN quieting/sign handling and rare underflow scaling, then retain the source's GGUF encoding. Admit only the two captured source profiles. |
+| Unqualified F32 profile | Reject `PortableFinite` before caller-owned output mutation; `write_file` preserves an existing destination and removes only its owned temporary file. |
 | Publication | The shared temporary-file writer completes, checks length, flushes and syncs before publishing. Other read, resource-limit and output errors remain bounded by the existing converter contract. |
 
 The builtin asset is declared data at
@@ -70,12 +76,14 @@ comparison rule.
 | Original complete-conversion requests | 251 |
 | Original accepted conversions | 187 |
 | Original rejected conversions | 64 |
-| Implemented accepted complete files | 120 |
-| Accepted files containing tensor payloads | 7 |
+| Required accepted complete files | 187 |
+| Accepted files containing tensor payloads | 74 |
 | Accepted vocabulary-only files | 113 |
-| Exact bytes in those complete files | 39,134,791 |
-| Original rejections replayed by the subset | 64 |
-| Source-accepted prepared-F32 conversions retained as missing | 67 |
+| Exact bytes in those complete files | 48,561,959 |
+| Original rejections required | 64 |
+| Accepted prepared-F32 complete files included above | 67 |
+| Exact bytes in those 67 complete files | 9,427,168 |
+| Prepared-F32 arithmetic cases / values | 6,087 / 582,837 |
 | F16 operator cases | 1,080 |
 | F16 working values, including all 65,536 encodings | 236,579 |
 | Frozen tensor-name queries | 738 |
@@ -84,8 +92,10 @@ A separate recovery capture adds 12 original-only requests per host: 11 accepted
 complete files totaling 802,304 bytes and one original rejection. It covers
 F16 ties, signed zeros, NaNs, infinities, numerically equal F32/BF16/F64 heads,
 shape mismatch, and convolution weight/bias ranks 64 and 65. Both original
-profiles agree exactly. These added cases do not change the historical
-120 accepted / 64 rejected / 67 missing scope accounting above.
+profiles agree exactly. These added cases remain a distinct recovery corpus.
+The historical implementation qualified 120 accepted files and explicitly
+rejected 67 source-accepted prepared-F32 cases; the proposed F32 implementation
+adds those 67 files to the required 187 accepted / 64 rejected main corpus.
 
 The original NumPy conversion accepts an unsqueezed 64-dimensional bias and
 rejects a 65-dimensional bias. It accepts both 64- and 65-dimensional convolution
@@ -102,24 +112,36 @@ and leave the mirror's pre-existing caches untouched. The packed recovery
 provenance also binds both original reports, interpreter and Torch images, the
 capture/packing drivers, and every original input and accepted complete output.
 
-The F16 operator test compares both the exact retained working bytes and final
-GGUF F32 bytes. Its corpus includes special values, payloads, vector/tail lengths
-and native profiles. The portable finite profile rejects unverified F16 NaNs
-before mutation. Complete conversion tests compare exact whole-file length and
-SHA-256, with zero absolute/relative tolerance. Separate checks require all 67
-missing prepared-F32 cases to preserve a caller-owned output prefix and require
-failed file conversion to preserve an existing destination and remove only its owned staging file.
+The F16 operator test compares both exact retained working bytes and final
+GGUF F32 bytes. Its corpus includes every F16 encoding, vector/tail lengths and
+both native profiles. The portable finite profile still rejects unverified F16
+NaNs before mutation. The existing F16 implementation and tests remain intact.
 
-The original arithmetic capture also retains 6,087 prepared-F32 cases containing
-582,837 values. Those observations are preserved for implementation work; their
-presence is not evidence that the Rust product can execute them. Native scalar
-F32 exp, F64 exp followed by rounding, and the F16 path's SLEEF FMA arithmetic all
-failed exact F32 comparison in the preserved feasibility investigation. A
-separately acquired oneMKL probe matched that corpus on the two measured hosts,
-but it is external feasibility evidence only. No optional provider is implemented
-or enabled by this change. Any later provider must explicitly declare its SDK,
-ABI, image/dependency identities, numerical mode, thread/state effects and release
-qualification, while retaining a vendor-free default library.
+The prepared-F32 operator test compares 6,087 cases containing 582,837 values:
+535,836 finite values, 17,585 infinities and 29,416 NaNs, including six empty
+cases. It compares the exact captured working result and the final GGUF bytes.
+Complete-conversion tests require all 187 accepted files, all 64 original
+rejections, and the separate 12-case recovery corpus. Comparisons use exact
+length and SHA-256 with no absolute/relative tolerance. Separate boundary checks
+require all 67 prepared-F32 cases under `PortableFinite` to preserve a
+caller-owned output prefix and retain the existing failed-publication guarantees.
+
+The F32 implementation uses generated mathematical exp2 tables and separately
+rounded binary32 arithmetic for the main path, with binary64 arithmetic and
+compensated scaling for rare finite values. NaN payload quieting and sign changes
+use explicit integer bits. It assumes nearest-even rounding, gradual underflow
+and no compiler fast-math, reassociation or contraction. It does not change
+floating-point controls or claim exception-status preservation. Actual emitted
+IR, static imports, runtime numeric canaries and the complete arithmetic corpus
+are checked by the standalone native proof before adoption.
+
+Historical scalar F32 exp, rounded F64 exp, and the F16 path's SLEEF arithmetic
+failed exact F32 comparison and remain preserved as failed investigations. The
+independent functional model for the selected arithmetic matched the complete
+captured corpus, but its result does not replace compiled Rust verification.
+No provider machine-code blob, loader, external math call or captured-input
+answer table is part of the product. This evidence does not establish parity
+for every possible F32 value, a different source provider or an untested target.
 
 ## Reproduce focused product checks
 

@@ -162,13 +162,6 @@ impl SaveState {
 
     /// Copy owned runtime weights into a bounded anonymous GGUF image when a
     /// loaded model first enters mutable training. No source file is reopened.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "Consumed by the separately integrated training API."
-        )
-    )]
     pub(crate) fn owned_gguf(
         &self,
         runtime: &llama_inference::Model,

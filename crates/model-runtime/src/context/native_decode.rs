@@ -97,6 +97,13 @@ fn owned_work(context: &NativeContext, batch: &[NativeBatchToken]) -> Result<usi
         bytes = add(bytes, mul(context.capacity, 4)?)?; // one physical score row
         bytes = add(bytes, mul(model.config().head_dim, 8)?)?; // F64 PV sum
     }
+    if let Some(training) = &context.training {
+        // Extended RoPE runs a bounded two-output safe tensor graph per token.
+        bytes = add(bytes, 16 * 1024)?;
+        if training.full {
+            bytes = add(bytes, mul(mul(chunk, context.width)?, 8)?)?;
+        }
+    }
     // LoRA rank is independent of model width and may exceed its projections.
     bytes = add(bytes, context.adapters.scratch_bytes()?)?;
     // Per-token projection/normalization/FFN and final vocabulary temporaries.
@@ -152,14 +159,18 @@ pub(super) fn execute(
             return Err(Error::Cancelled);
         }
         statistics.microbatches += 1;
-        staged.execute_chunk(
+        let result = staged.execute_chunk(
             batch,
             &chunk,
             &mut outputs,
             &mut cancelled,
             limit - owned,
             &mut statistics,
-        )?;
+        );
+        // The source backend setter precedes graph execution. Unlike tensor
+        // state/statistics, its policy survives a later graph abort or failure.
+        context.cpu_backend_workers = staged.cpu_backend_workers;
+        result?;
     }
     // Native output IDs are remapped to the original caller order after its
     // sequence-oriented execution order; negative C indices use that same order.
@@ -225,6 +236,26 @@ impl NativeContext {
                 Ok::<_, Error>(maximum.max(padded))
             },
         )?;
+        let full_training = self.training.as_ref().is_some_and(|training| training.full);
+        if self.training.is_some()
+            && (self.execution.embeddings
+                || chunk.streams != 1
+                || chunk.first_stream != 0
+                || chunk
+                    .indices
+                    .iter()
+                    .any(|&index| batch[index].sequences.as_slice() != [0]))
+        {
+            return Err(Error::Unsupported(
+                "native training decode requires one sequence-zero stream without embeddings mode"
+                    .into(),
+            ));
+        }
+        if full_training && row_len != chunk.indices.len() {
+            return Err(invalid(
+                "source full-training attention requires n_kv == n_tokens",
+            ));
+        }
         let mapped = if self.execution.flash_attention && self.options.unified {
             let start = *chunk
                 .indices
@@ -254,6 +285,15 @@ impl NativeContext {
         let width = model.config().width;
         let query_width = model.config().query_width;
         let mut hidden = zeros::<f32>(mul(chunk.indices.len(), width)?)?;
+        let requested = if chunk.indices.len() > 1 {
+            self.execution.threads_batch
+        } else {
+            self.execution.threads
+        };
+        self.cpu_backend_workers = self
+            .threadpools
+            .for_batch(chunk.indices.len())
+            .map_or(requested, |pool| requested.min(pool.threads()));
         for (within, &original) in chunk.indices.iter().enumerate() {
             let mut input = match &batch[original].input {
                 Input::Token(token) => self.adapters.embedding(*token, model.embedding(*token)?)?,
@@ -267,26 +307,53 @@ impl NativeContext {
                 return Err(Error::Cancelled);
             }
             let mut queries = zeros::<f32>(mul(chunk.indices.len(), query_width)?)?;
+            let mut current_kv = if full_training {
+                Some((
+                    zeros::<f32>(mul(chunk.indices.len(), self.width)?)?,
+                    zeros::<f32>(mul(chunk.indices.len(), self.width)?)?,
+                ))
+            } else {
+                None
+            };
             // Publish the entire current layer, including future/duplicate
             // positions. Causal masking controls visibility, not write order.
             for (within, (&original, &slot)) in chunk.indices.iter().zip(&slots).enumerate() {
                 if cancelled() {
                     return Err(Error::Cancelled);
                 }
-                let projected = model.project_layer(
-                    layer,
-                    &hidden[within * width..(within + 1) * width],
-                    batch[original].position as usize,
-                    &self.adapters,
-                )?;
+                let projected = if let Some(training) = &self.training {
+                    super::native_training::project_layer(
+                        self.model.as_ref(),
+                        layer,
+                        &hidden[within * width..(within + 1) * width],
+                        batch[original].position as usize,
+                        &self.adapters,
+                        training,
+                    )?
+                } else {
+                    model.project_layer(
+                        layer,
+                        &hidden[within * width..(within + 1) * width],
+                        batch[original].position as usize,
+                        &self.adapters,
+                    )?
+                };
                 queries[within * query_width..(within + 1) * query_width]
                     .copy_from_slice(&projected.query);
-                let stream = chunk.first_stream + within / chunk.queries_per_stream;
-                let stored = &mut self.streams[stream].layers[layer];
-                stored.keys.write_f32(slot * self.width, &projected.key);
-                stored.values.write_f32(slot * self.width, &projected.value);
+                if let Some((keys, values)) = &mut current_kv {
+                    let range = within * self.width..(within + 1) * self.width;
+                    keys[range.clone()].copy_from_slice(&projected.key);
+                    values[range].copy_from_slice(&projected.value);
+                } else {
+                    let stream = chunk.first_stream + within / chunk.queries_per_stream;
+                    let stored = &mut self.streams[stream].layers[layer];
+                    stored.keys.write_f32(slot * self.width, &projected.key);
+                    stored.values.write_f32(slot * self.width, &projected.value);
+                }
             }
-            let attention = if self.execution.flash_attention {
+            let attention = if let Some((keys, values)) = current_kv.as_ref() {
+                self.current_training_layer(batch, chunk, &queries, keys, values)?
+            } else if self.execution.flash_attention {
                 self.flash_layer(
                     batch,
                     chunk,
@@ -301,6 +368,7 @@ impl NativeContext {
                 self.nonflash_layer(batch, chunk, layer, row_len, &queries)?
             };
             drop(queries);
+            drop(current_kv);
             for within in 0..chunk.indices.len() {
                 if cancelled() {
                     return Err(Error::Cancelled);
@@ -340,6 +408,62 @@ impl NativeContext {
             });
         }
         Ok(())
+    }
+
+    /// The KV overload's cparams.training branch reads current F32 K/V and
+    /// still uses its physical cache mask. It never writes resident payloads.
+    fn current_training_layer(
+        &self,
+        batch: &[NativeBatchToken],
+        chunk: &Microbatch,
+        queries: &[f32],
+        keys: &[f32],
+        values: &[f32],
+    ) -> Result<Vec<f32>> {
+        let model = NativeModel::new(self.model.as_ref())?;
+        let config = model.config();
+        let head_dim = config.head_dim;
+        let rows = chunk.indices.len();
+        let mut result = zeros::<f32>(queries.len())?;
+        let mut scores = zeros::<f32>(rows)?;
+        let mut sum = zeros::<f64>(head_dim)?;
+        for (within, &original) in chunk.indices.iter().enumerate() {
+            let item = &batch[original];
+            for head in 0..config.heads {
+                let kv_head = head / (config.heads / config.kv_heads);
+                let offset = within * config.query_width + head * head_dim;
+                for (column, score) in scores.iter_mut().enumerate() {
+                    let start = column * self.width + kv_head * head_dim;
+                    let mut dot = 0.0f64;
+                    for channel in 0..head_dim {
+                        dot += f64::from(keys[start + channel] * queries[offset + channel]);
+                    }
+                    let cell = &self.streams[0].cells[column];
+                    let mask = if cell.occupied()
+                        && cell.position <= item.position
+                        && cell.sequences.contains(&0)
+                    {
+                        0.0
+                    } else {
+                        f32::NEG_INFINITY
+                    };
+                    *score = (dot as f32) * config.attention_scale + mask;
+                }
+                math::softmax(&mut scores)?;
+                sum.fill(0.0);
+                for (column, &probability) in scores.iter().enumerate() {
+                    let start = column * self.width + kv_head * head_dim;
+                    for (channel, total) in sum.iter_mut().enumerate() {
+                        *total += f64::from(values[start + channel] * probability);
+                    }
+                }
+                for (target, &value) in result[offset..offset + head_dim].iter_mut().zip(&sum) {
+                    *target = value as f32;
+                }
+            }
+        }
+        math::finite(&result, "native current-K/V training attention output")?;
+        Ok(result)
     }
 
     fn nonflash_layer(
@@ -617,12 +741,104 @@ mod tests {
             })
             .collect()
     }
+    fn loss_policy_context() -> NativeContext {
+        NativeContext::new(
+            Arc::new(Model::Llama(crate::fixtures::tiny_llama().unwrap())),
+            NativeContextOptions {
+                context_tokens: 256,
+                maximum_sequences: 1,
+                microbatch_tokens: 128,
+                maximum_batch_tokens: 256,
+                unified: false,
+            },
+        )
+        .unwrap()
+    }
+
+    fn configure_loss_policy_training(context: &mut NativeContext) {
+        let Model::Llama(model) = context.model.as_ref() else {
+            panic!("test requires Llama");
+        };
+        let mut rope = llama_tensor::RopeExtOptions::new(
+            model.config().head_dim().unwrap(),
+            llama_tensor::RopeExtMode::Normal,
+        );
+        rope.context_original = context.rope_context_original();
+        rope.frequency_base = model.config().rope_base;
+        rope.beta_fast = 32.0;
+        rope.beta_slow = 1.0;
+        let options = crate::NativeTrainingOptions {
+            full: false,
+            rope,
+            rope_factors: vec![None; model.layer_count()],
+        };
+        context.configure_training(options).unwrap();
+    }
+
+    #[test]
+    fn training_retains_fresh_or_previously_applied_backend_partitions() {
+        for prior_decode in [false, true] {
+            let mut context = loss_policy_context();
+            assert_eq!(context.cpu_backend_workers(), 4);
+            context.set_threads(1, 1).unwrap();
+            assert_eq!(context.cpu_backend_workers(), 4);
+            if prior_decode {
+                context.decode_batch(&batch(1, 0)).unwrap();
+            }
+            let retained = if prior_decode { 1 } else { 4 };
+            configure_loss_policy_training(&mut context);
+            assert_eq!(context.cpu_backend_workers(), retained);
+            assert_eq!(context.try_clone().unwrap().cpu_backend_workers(), retained);
+            context
+                .decode_batch(&batch(1, i32::from(prior_decode)))
+                .unwrap();
+            assert_eq!(context.cpu_backend_workers(), 1);
+        }
+    }
+
+    #[test]
+    fn rejected_and_early_cancelled_decodes_retain_backend_partitions() {
+        let mut context = loss_policy_context();
+        assert!(context.decode_batch(&[]).is_err());
+        let mut invalid = batch(1, 0);
+        invalid[0].input = Input::Token(context.model.vocabulary() as u32);
+        assert!(matches!(
+            context.decode_batch(&invalid),
+            Err(Error::InvalidToken { .. })
+        ));
+        assert!(matches!(
+            context.decode_batch_with_cancel(&batch(1, 0), || true),
+            Err(Error::Cancelled),
+        ));
+        assert_eq!(context.cpu_backend_workers(), 4);
+    }
+
+    #[test]
+    fn late_decode_failure_retains_applied_policy_without_tensor_commit() {
+        let mut context = loss_policy_context();
+        let before = context.save_native_state(None, 0).unwrap();
+        let statistics = context.execution_stats();
+        let mut request = batch(1, 0);
+        request[0].output = OutputSelection::Logits;
+        let result = context.decode_batch_with_output_check(
+            &request,
+            || false,
+            |_| Err(Error::InvalidState("deliberate late failure".into())),
+        );
+        assert!(matches!(result, Err(Error::InvalidState(_))));
+        assert_eq!(context.cpu_backend_workers(), 1);
+        assert_eq!(context.save_native_state(None, 0).unwrap(), before);
+        assert_eq!(context.execution_stats(), statistics);
+    }
+
     #[test]
     fn configured_workers_execute_each_actual_microbatch() {
         let mut context = flash_context(3, 7);
+        assert_eq!(context.cpu_backend_workers(), 4);
         let layers = context.model.layer_count();
         context.decode_batch(&batch(257, 0)).unwrap();
         let stats = context.execution_stats();
+        assert_eq!(context.cpu_backend_workers(), 3); // final microbatch has one token
         assert_eq!(stats.microbatches, 3);
         assert_eq!(stats.flash_graphs, 3 * layers);
         assert_eq!(stats.threads_executing_partitions, (7 + 7 + 3) * layers);
@@ -632,7 +848,9 @@ mod tests {
             3 * layers
         );
         context.set_threads(2, 4).unwrap();
+        assert_eq!(context.cpu_backend_workers(), 3); // setter only changes requests
         context.decode_batch(&batch(2, 258)).unwrap();
+        assert_eq!(context.cpu_backend_workers(), 4);
         assert_eq!(
             context.execution_stats().threads_executing_partitions,
             4 * layers

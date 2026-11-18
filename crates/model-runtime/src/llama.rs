@@ -394,6 +394,20 @@ impl LlamaModel {
         position: usize,
         adapters: &AdapterSet,
     ) -> Result<LayerProjection> {
+        let mut projected = self.project_layer_unrotated(index, hidden, adapters)?;
+        let c = &self.config;
+        math::rope(&mut projected.query, c.head_dim()?, position, c.rope_base);
+        math::rope(&mut projected.key, c.head_dim()?, position, c.rope_base);
+        Ok(projected)
+    }
+
+    /// Q/K/V projection before the context's resolved rotary operation.
+    pub(crate) fn project_layer_unrotated(
+        &self,
+        index: usize,
+        hidden: &[f32],
+        adapters: &AdapterSet,
+    ) -> Result<LayerProjection> {
         let c = &self.config;
         let layer = self.weights.layers.get(index).ok_or_else(|| {
             Error::InvalidState("Llama layer projection index is outside the model".into())
@@ -420,8 +434,6 @@ impl LlamaModel {
         math::bias(&mut q, &layer.query_bias);
         math::bias(&mut k, &layer.key_bias);
         math::bias(&mut v, &layer.value_bias);
-        math::rope(&mut q, c.head_dim()?, position, c.rope_base);
-        math::rope(&mut k, c.head_dim()?, position, c.rope_base);
         Ok(LayerProjection {
             query: q,
             key: k,

@@ -96,6 +96,9 @@ pub(crate) fn evaluate(op: &Op, src: &[&Tensor], cancel: &AtomicBool) -> Result<
     if let Some(result) = crate::cpu_index::evaluate(op, src, cancel) {
         return result;
     }
+    if let Some(result) = crate::cpu_sequence::evaluate(op, src, cancel) {
+        return result;
+    }
     if let Some(result) = crate::cpu_extra::evaluate(op, src, cancel) {
         return result;
     }
@@ -115,6 +118,14 @@ pub(crate) fn evaluate(op: &Op, src: &[&Tensor], cancel: &AtomicBool) -> Result<
             let b = src[1];
             let bn = b.shape();
             let y = f32_values(b)?;
+            // The frozen non-quantized binary CPU kernel requires scalar
+            // contiguous rows only for src0. It explicitly supports a strided
+            // src1; construction itself does not impose this runtime bound.
+            if matches!(op, Add | Sub | Mul | Div) && a.desc().nb[0] != a.dtype().type_size() {
+                return Err(TensorError::Layout(
+                    "frozen CPU binary operations require contiguous rows for their first operand",
+                ));
+            }
             if matches!(op, AddScalar) && y.len() != 1 {
                 return Err(TensorError::Shape("ADD1 requires a scalar second tensor"));
             }
@@ -141,20 +152,25 @@ pub(crate) fn evaluate(op: &Op, src: &[&Tensor], cancel: &AtomicBool) -> Result<
             Tensor::from_f32(n, &out)
         }
         Scale { scale, bias } => {
+            if n[0] != a.dtype().block_size() && a.desc().nb[0] != a.dtype().type_size() {
+                return Err(TensorError::Layout(
+                    "frozen CPU SCALE requires contiguous rows",
+                ));
+            }
             if !scale.is_finite() || !bias.is_finite() {
                 return Err(TensorError::Parameters("scale and bias must be finite"));
             }
-            map(n, &x, cancel, |v| Ok(v * scale + bias))
+            // The frozen F32 kernel omits addition for either sign of zero
+            // bias. VIEW backward uses this path to create SCALE(source, 0),
+            // so an added +0 would erase the source's negative-zero results.
+            if *bias == 0.0 {
+                map(n, &x, cancel, |v| Ok(v * scale))
+            } else {
+                map(n, &x, cancel, |v| Ok(v * scale + bias))
+            }
         }
         Square | Sqrt | Log | Sin | Cos | Unary(_) => unreachable!("typed unary handled first"),
-        Clamp { min, max } => {
-            if !min.is_finite() || !max.is_finite() || min > max {
-                return Err(TensorError::Parameters(
-                    "clamp range must be finite and ordered",
-                ));
-            }
-            map(n, &x, cancel, |v| Ok(v.max(*min).min(*max)))
-        }
+        Clamp { .. } => unreachable!("typed clamp handled first"),
         Sum => unreachable!("typed sum handled first"),
         SumRows | Mean => {
             if n[0] == 0 {
@@ -172,53 +188,7 @@ pub(crate) fn evaluate(op: &Op, src: &[&Tensor], cancel: &AtomicBool) -> Result<
             }
             Tensor::from_f32([1, n[1], n[2], n[3]], &out)
         }
-        Repeat { shape } => {
-            if !broadcastable(n, *shape) {
-                return Err(TensorError::Shape(
-                    "input does not tile the repeat output shape",
-                ));
-            }
-            let mut out = zeros(count(*shape)?)?;
-            for (i, v) in out.iter_mut().enumerate() {
-                if i % 4096 == 0 {
-                    check_cancel(cancel)?;
-                }
-                let coords = index(i, *shape);
-                *v = x[flat(std::array::from_fn(|d| coords[d] % n[d]), n)];
-            }
-            Tensor::from_f32(*shape, &out)
-        }
-        Concat { axis } => {
-            if *axis >= 4 {
-                return Err(TensorError::Parameters("concat axis is outside 0..4"));
-            }
-            let b = src[1];
-            let bn = b.shape();
-            let y = f32_values(b)?;
-            for d in 0..4 {
-                if d != *axis && n[d] != bn[d] {
-                    return Err(TensorError::Shape("concat dimensions do not match"));
-                }
-            }
-            let mut shape = n;
-            shape[*axis] = shape[*axis]
-                .checked_add(bn[*axis])
-                .ok_or(TensorError::Overflow)?;
-            let mut out = zeros(count(shape)?)?;
-            for (i, v) in out.iter_mut().enumerate() {
-                if i % 4096 == 0 {
-                    check_cancel(cancel)?;
-                }
-                let mut at = index(i, shape);
-                *v = if at[*axis] < n[*axis] {
-                    x[flat(at, n)]
-                } else {
-                    at[*axis] -= n[*axis];
-                    y[flat(at, bn)]
-                };
-            }
-            Tensor::from_f32(shape, &out)
-        }
+        Repeat { .. } | Concat { .. } => unreachable!("typed storage copy handled first"),
         MatMul => unreachable!("mixed-precision matmul handled first"),
         Softmax { scale } => {
             if !scale.is_finite() {

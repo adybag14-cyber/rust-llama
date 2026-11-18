@@ -78,7 +78,42 @@ Apache-2.0 implementations and notices.
 The original prepared F32 exponential uses Intel oneMKL 2025.3, product build
 20251007, on Windows and oneMKL 2024.2, product build 20240605, on GNU/Linux,
 with a per-call high-accuracy mode. The complete captured arithmetic bytes
-agree across these two independently recorded original environments. That vendor math implementation is
-not represented as rewritten Rust. Any optional provider must be declared and
-validated independently; the default converter must not silently approximate it.
-No Python or Torch implementation is used by the Rust conversion path.
+agree across these two independently recorded original environments. The new
+prepared-F32 implementation below expresses the observed functional arithmetic
+in Rust and is compared against those unchanged complete captures. It makes no
+general equivalence claim for unobserved inputs, profiles or floating-point
+modes. No Python, Torch or vendor binary implements the Rust conversion path.
+
+## Independently written prepared-F32 exponential arithmetic
+
+`src/mamba_f32/arithmetic.rs` is an independently written safe scalar Rust
+implementation of the functional instruction order investigated in the pinned
+oneMKL 2025.3 default exponential provider. It does not include or load provider
+machine code, call an external math library, or map captured inputs to answers.
+The normal path uses separately rounded binary32 arithmetic. The rare finite
+path uses binary64 arithmetic and compensated underflow scaling. NaN quieting,
+payload preservation, infinities and final sign inversion use explicit bits.
+The existing SLEEF-derived F16 arithmetic and its license remain unchanged.
+
+`src/mamba_f32/math_tables.rs` contains mathematical exp2 constants generated
+independently at 220 and 300 decimal digits. For j=0..127 the pairs are
+RN32(2^(j/128)) and RN32(2^(j/128)-high). For j=0..63 they are
+RN64(2^(j/64)) and RN64((2^(j/64)-high)/high). The generator does not read the
+reference corpus. Both precisions produce the same tables. This module contains
+no copied provider binary or provider-specific loader.
+
+The arithmetic assumes nearest-even binary32/binary64 rounding with gradual
+underflow and separately rounded multiply/add operations. It does not modify
+floating-point controls and makes no exception-status preservation claim.
+Only the captured WindowsTorch211Numpy246 and LinuxTorch211Numpy226 source
+profiles are admitted. PortableFinite retains an explicit rejection before
+caller-owned output mutation for prepared-F32 Mamba transforms.
+
+The exact standalone arithmetic file is 5,275 bytes, SHA-256
+`e25d82672fb77003edf731b447916a1bd584fa6479f3712bb56da3faabd05147`.
+The exact generated table file is 8,322 bytes, SHA-256
+`a2ebf7e0107ff724f0db4af6c7be88192331c519be7233b27e06544b1109ce76`.
+Their independent model/provenance, source investigation, failed alternative
+models and original provider/source identities are retained in the continuation
+evidence. Native standalone and whole-converter qualification remain required
+before this proposed product change can be adopted.

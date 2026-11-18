@@ -14,15 +14,25 @@ use std::ffi::c_void;
 use std::mem::align_of;
 use std::ptr::{self, NonNull};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI32, Ordering};
 
 pub(crate) const CPU_ALIGNMENT: usize = 32;
+const OWNED_ALIGNMENT: usize = 64;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CpuBufferKind {
+    OwnedType,
+    MappedType,
+}
 
 /// An allocation's address is stable across descriptor and Arc moves.
 /// No safe method returns a Rust reference to the payload or changes its bytes.
 pub(crate) struct CpuBuffer {
     allocation: NonNull<u8>,
-    layout: Layout,
+    layout: Option<Layout>,
     len: usize,
+    kind: CpuBufferKind,
+    usage: AtomicI32,
 }
 
 // SAFETY: allocation ownership may move between threads. Access to its bytes is
@@ -35,30 +45,56 @@ unsafe impl Sync for CpuBuffer {}
 
 impl CpuBuffer {
     pub(crate) fn allocate(bytes: usize, max_bytes: usize) -> Result<Arc<Self>> {
+        Self::allocate_with_kind(bytes, max_bytes, CpuBufferKind::OwnedType)
+    }
+
+    pub(crate) fn allocate_with_kind(
+        bytes: usize,
+        max_bytes: usize,
+        kind: CpuBufferKind,
+    ) -> Result<Arc<Self>> {
         if bytes > max_bytes {
             return Err("CPU buffer byte limit exceeded".into());
         }
         // Rust allocation APIs require a nonzero layout. Logical zero-length
         // buffers still have a stable, aligned address and expose zero bytes.
-        let layout = Layout::from_size_align(bytes.max(1), CPU_ALIGNMENT)
+        let layout = Layout::from_size_align(bytes.max(1), OWNED_ALIGNMENT)
             .map_err(|_| "CPU buffer allocation size overflow".to_string())?;
         // SAFETY: layout is nonzero and valid. Null is handled without dereference.
         let allocation = NonNull::new(unsafe { alloc_zeroed(layout) })
             .ok_or_else(|| "CPU buffer allocation failed".to_string())?;
         Ok(Arc::new(Self {
             allocation,
-            layout,
+            layout: Some(layout),
             len: bytes,
+            kind,
+            usage: AtomicI32::new(0),
         }))
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "Consumed by the separately integrated training API."
-        )
-    )]
+    /// # Safety
+    /// Pointer owns no Rust allocation. The caller keeps the aligned bytes live
+    /// and synchronizes all accesses until every buffer/tensor borrow is gone.
+    pub(crate) unsafe fn mapped(pointer: *mut u8, bytes: usize) -> Result<Arc<Self>> {
+        if !(pointer as usize).is_multiple_of(CPU_ALIGNMENT)
+            || bytes > isize::MAX as usize
+            || pointer.is_null() && bytes != 0
+        {
+            return Err("mapped CPU buffer needs a live 32-byte-aligned payload".into());
+        }
+        (pointer as usize)
+            .checked_add(bytes)
+            .ok_or("mapped CPU buffer address overflow")?;
+        Ok(Arc::new(Self {
+            allocation: NonNull::new(pointer).unwrap_or_else(NonNull::dangling),
+            layout: None,
+            len: bytes,
+            kind: CpuBufferKind::MappedType,
+            usage: AtomicI32::new(0),
+        }))
+    }
+
+    #[cfg(test)]
     pub(crate) fn from_bytes(bytes: &[u8], max_bytes: usize) -> Result<Arc<Self>> {
         let buffer = Self::allocate(bytes.len(), max_bytes)?;
         // SAFETY: the new allocation has not been exposed to any other owner.
@@ -71,7 +107,31 @@ impl CpuBuffer {
     }
 
     pub(crate) fn data(&self) -> *mut u8 {
-        self.allocation.as_ptr()
+        if self.len == 0 {
+            ptr::null_mut()
+        } else {
+            self.allocation.as_ptr()
+        }
+    }
+
+    pub(crate) fn kind(&self) -> CpuBufferKind {
+        self.kind
+    }
+    pub(crate) fn usage(&self) -> i32 {
+        self.usage.load(Ordering::Relaxed)
+    }
+    pub(crate) fn set_usage(&self, value: i32) {
+        self.usage.store(value, Ordering::Relaxed);
+    }
+
+    /// # Safety
+    /// The complete allocation is exclusive, including retained foreign pointers.
+    pub(crate) unsafe fn fill(&self, offset: usize, bytes: usize, value: u8) -> Result<()> {
+        let pointer = self.range_pointer(offset, bytes)?;
+        if bytes != 0 {
+            unsafe { ptr::write_bytes(pointer, value, bytes) };
+        }
+        Ok(())
     }
 
     /// Borrowed opaque handle. A caller must not free this borrowed reference.
@@ -123,13 +183,6 @@ impl CpuBuffer {
     /// # Safety
     /// The caller has exclusive access to the destination payload range, including
     /// retained raw pointers. Source bytes must not overlap the destination.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "Consumed by the separately integrated training API."
-        )
-    )]
     pub(crate) unsafe fn write(&self, offset: usize, source: &[u8]) -> Result<()> {
         let destination = self.range_pointer(offset, source.len())?;
         reject_overlap(source.as_ptr(), destination, source.len())?;
@@ -160,19 +213,15 @@ impl CpuBuffer {
         if expected.len() != self.len {
             return Ok(false);
         }
+        if self.len == 0 {
+            return Ok(true);
+        }
         // SAFETY: allocation is initialized, live, and bounded by its checked
         // Layout. The caller excludes every writer for this temporary borrow.
         let actual = unsafe { std::slice::from_raw_parts(self.data(), self.len) };
         Ok(actual == expected)
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "Consumed by the separately integrated training API."
-        )
-    )]
     fn payload_offset(&self, tensor: &GgmlTensor, bytes: usize) -> Result<usize> {
         if tensor.data.is_null() {
             return Err("GGML tensor has no allocated payload".into());
@@ -189,7 +238,9 @@ impl Drop for CpuBuffer {
     fn drop(&mut self) {
         // SAFETY: this is the last owning Arc; allocation/layout are unchanged
         // since allocate. Borrowed foreign pointers must no longer be in use.
-        unsafe { dealloc(self.allocation.as_ptr(), self.layout) };
+        if let Some(layout) = self.layout {
+            unsafe { dealloc(self.allocation.as_ptr(), layout) };
+        }
     }
 }
 
@@ -229,7 +280,12 @@ pub(crate) fn tensor_nbytes(tensor: &GgmlTensor) -> Result<usize> {
     if ne.contains(&0) {
         return Ok(0);
     }
-    if !ne[0].is_multiple_of(dtype.block_size()) || tensor.nb[0] < dtype.type_size() {
+    // The frozen single-block exception permits any nb[0]. This helper
+    // retains the declared ggml_nbytes span; checked tensor execution
+    // separately requires the full physical block through byte_span.
+    if !ne[0].is_multiple_of(dtype.block_size())
+        || ne[0] != dtype.block_size() && tensor.nb[0] < dtype.type_size()
+    {
         return Err("invalid GGML tensor block geometry".into());
     }
     TensorGeometry::new(dtype, tensor.ne, tensor.nb)
@@ -240,14 +296,7 @@ pub(crate) fn tensor_nbytes(tensor: &GgmlTensor) -> Result<usize> {
 /// # Safety
 /// The tensor and its optional view source are live descriptors from this
 /// library. The selected handle borrows a live CpuBuffer Arc allocation.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "Consumed by the separately integrated training API."
-    )
-)]
-unsafe fn tensor_buffer<'a>(tensor: &GgmlTensor) -> Result<&'a CpuBuffer> {
+pub(crate) unsafe fn tensor_buffer<'a>(tensor: &GgmlTensor) -> Result<&'a CpuBuffer> {
     let buffer = if tensor.view_src.is_null() {
         tensor.buffer
     } else {
@@ -264,18 +313,32 @@ unsafe fn tensor_buffer<'a>(tensor: &GgmlTensor) -> Result<&'a CpuBuffer> {
     Ok(unsafe { &*buffer.cast::<CpuBuffer>() })
 }
 
+/// Source memset accepts a zero-byte operation before requiring an allocation.
+/// # Safety
+/// Foreign descriptor/handle lifetimes and exclusive payload access apply.
+pub(crate) unsafe fn tensor_fill(
+    tensor: &GgmlTensor,
+    value: u8,
+    offset: usize,
+    bytes: usize,
+) -> Result<()> {
+    if bytes == 0 {
+        return Ok(());
+    }
+    let buffer = unsafe { tensor_buffer(tensor)? };
+    let span = tensor_nbytes(tensor)?;
+    if offset.checked_add(bytes).is_none_or(|end| end > span) {
+        return Err("GGML tensor memset exceeds its byte span".into());
+    }
+    let base = buffer.payload_offset(tensor, span)?;
+    unsafe { buffer.fill(base + offset, bytes, value) }
+}
+
 /// Copy into a tensor through the shared owner used by every CPU API.
 ///
 /// # Safety
 /// Foreign tensor/view/handle lifetimes and exclusive payload access apply.
 /// Source must not overlap the destination tensor range.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "Consumed by the separately integrated training API."
-    )
-)]
 pub(crate) unsafe fn tensor_set(tensor: &GgmlTensor, offset: usize, source: &[u8]) -> Result<()> {
     // SAFETY: forwarded live-owner contract.
     let buffer = unsafe { tensor_buffer(tensor)? };
@@ -298,13 +361,6 @@ pub(crate) unsafe fn tensor_set(tensor: &GgmlTensor, offset: usize, source: &[u8
 /// # Safety
 /// Foreign tensor/view/handle lifetimes apply. No concurrent payload writes are
 /// allowed, and the exclusive destination must not overlap the source range.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "Consumed by the separately integrated training API."
-    )
-)]
 pub(crate) unsafe fn tensor_get(
     tensor: &GgmlTensor,
     offset: usize,
