@@ -11,8 +11,8 @@ from this workspace. No original llama/ggml library is linked or loaded by the p
 Unavailable functions have no placeholder exports. The native reference DLL is
 used only by an external test process.
 
-The current source inventory contains 808 C export definitions: all 255 frozen
-llama functions, four diagnostic extensions, 488 GGML names and all 61 GGUF
+The current source inventory contains 812 C export definitions: all 255 frozen
+llama functions, four diagnostic extensions, 492 GGML names and all 61 GGUF
 helper names. `llama_opt_init` and `llama_opt_epoch` have source implementations.
 [ABI_SOURCE.md](ABI_SOURCE.md) records the exact declaration census and comparison
 with existing original-provider export tables. Current compiled export presence,
@@ -443,7 +443,106 @@ MSVC/GNU fixtures remain separate.
 
 ### Current-source qualification
 
-The current 808-definition source passed the combined debug qualification on
+#### Quantization/rerank debug checkpoint — 18 November 2026
+
+The current 812-definition source passed focused debug qualification on
+x86_64 MSVC and GNU. Both hosts passed strict Clippy, the selected tests below,
+and fresh FFI/server builds. Every focused-build, public-replay and export-census
+owner binds the same 2,444-entry selected source map (301,800 bytes), SHA-256
+`fe943331f20f3e13bb82ec883a3ff91d75549d3bc0a0205eac0c953f0d7760b8`, on parent commit
+`27072430035a57d207bb0d1813b414a38adf1c73` with the 50 reviewed product paths.
+The six subsequent documentation/ledger edits do not change that selected map.
+
+| Current debug test scope | MSVC | GNU |
+| --- | ---: | ---: |
+| Quant library and integration tests | 71 passed | 71 passed |
+| Complete FFI library suite | 577 passed, 2 ignored | 576 passed, 2 ignored |
+| Inference template tests | 5 passed | 5 passed |
+| Server library tests | 33 passed | 33 passed |
+| Rerank HTTP/runtime/original-fixture tests | 12 passed (9 + 2 + 1) | 12 passed (9 + 2 + 1) |
+| Distinct test totals | 698 passed, 2 ignored | 697 passed, 2 ignored |
+| Exact quantization public observations | 119 (95 + 24) | 119 (95 + 24) |
+| Exact importance-matrix queries | 48 | 48 |
+| Complete named debug export set | 812 | 812 |
+
+The two ignored FFI tests retain their external pretrained BGE and Gemma 2B
+Q4_K_M prerequisites. They are not new passes. The separate MSVC GGUF scalar
+filter selected zero tests and contributes no count; the shared native scalar
+formatter corpus ran within the FFI suite. This batch contains no new standalone
+tensor-library run. The earlier eight-test tensor results belong to the dated
+808-definition checkpoint below.
+
+The rerank original-fixture test within the 12-test group matched all 142
+retained observations per profile (135 HTTP and seven tokenizer observations).
+This is the qualified bounded BERT route/template/coercion domain described in
+[RERANKING.md](../../docs/RERANKING.md). The separate 14-model metadata/glue
+supplement remains pending. Empty token sequences receive a controlled Rust
+error; parity with the original aborting boundary is not claimed. Full server
+protocols and broader ranking/scheduling/model domains remain open.
+
+The unchanged quantization callers executed 95 lifecycle/chunk observations
+plus 24 IQ1 tie observations and 48 importance queries against each rebuilt
+library. Complete observations matched the corresponding pinned original
+profile. Actual function-address providers and loaded-module witnesses identify
+the same Rust libraries; the public Rust replays loaded no original llama/GGML
+implementation. The 32 CRT sort controls per original profile are ordinary
+fixture coverage, not additional public Rust observations.
+
+The new census used the unchanged AST-extracted retained PE reader and pinned
+GNU `nm -D --defined-only`, retained its complete streams, and rejected any
+missing or unexpected name. Both full named-export sets equal the 812 source
+definitions: 255 frozen llama, 492 GGML, 61 GGUF and four diagnostics. The frozen
+header intersection is 807/1,027 (220 absent); the original CPU-provider
+intersection is 808/953 (145 absent). The PE scope is named exports only;
+ordinal-only exports, duplicate name-table entries and forwarders were not
+certified by that retained reader. This is a newly pinned measurement; it does
+not supply missing procedure provenance for older census records.
+
+| Current debug artifact | Bytes | SHA-256 |
+| --- | ---: | --- |
+| MSVC `llama_ffi.dll` | 11,295,232 | `39be270beb1e874eebcab3f2a02a011baf96a077b5aead9cddf1bfecfdfcfb45` |
+| GNU `libllama_ffi.so` | 19,112,848 | `8a11b38a0df2164a7797195fc86cd599c4039da51aceab3f72dcaf2f7b1747b6` |
+
+The MSVC owner/result files are retained beneath
+`rust-llama-reference/resume-20261118/msvc`; GNU owner/result files are beneath
+`/home/tdamre/rust-llama-resume-20261118`. Source and root-review receipts are
+under `rust-llama-reference/resume-20261118-1345`. All owned process sets closed
+naturally. Root reviews rehashed the complete input/log records and confirmed
+unchanged selected source.
+
+| Qualification record | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `QUANT-RERANK-FORMATTED-SOURCE-V1.json` | 301,800 | `fe943331f20f3e13bb82ec883a3ff91d75549d3bc0a0205eac0c953f0d7760b8` |
+| `resume1345-quant-rerank-focused-msvc-v1-report.json` | 56,242 | `7344958c3f248ea683929e555dfb89f1085e7f05242d1d4b1ebb57c1131643d9` |
+| `resume1345-quant-rerank-focused-gnu-v2-report.json` | 23,150 | `c02f0328354252cf1f28a0c9be14fbf7ce00fdd398f6db1281f6996427384768` |
+| `QUANT-RERANK-MSVC-FOCUSED-REVIEW-V1.json` | 7,006 | `12597a2037ba0c6ca94675806c16e997dd6ff5e399e072ee8011ad429a4021fb` |
+| `QUANT-RERANK-GNU-FOCUSED-REVIEW-V2.json` | 4,688 | `bb5eb340ba50000f5bd12c6a8888e9b129dfc103036abca91ec7b78a0b66abde` |
+| `resume1345-quantize-iq1-public-msvc-debug-v1-report.json` | 18,886 | `0d89de10cc3a7f7a21ee092f1500522a30fef90acfc7d16e3102c16785eb69af` |
+| `resume1345-quantize-iq1-public-gnu-debug-v1-report.json` | 18,530 | `7bf9e2d1a0b100691d00e55c49ef2050111e23267f27fa3ab33333b362355cda` |
+| `QUANT-IQ1-PUBLIC-MSVC-REVIEW-V1.json` | 6,294 | `a563de33a907a49456ca1fddd78dcaa717f10afef26d1bcbcf46f99af396938e` |
+| `QUANT-IQ1-PUBLIC-GNU-REVIEW-V1.json` | 5,168 | `94b0616fa35f339a5c5d5a7bf984335ff9cb90de8c3e7b73b73229ef790af1cc` |
+| `resume1345-quant-rerank-debug-export-census-v1.json` | 205,232 | `c9c752dc562795efe4e3eb444dde499a77ab8b029edca0825640888756d9bd75` |
+| `resume1345-quant-rerank-debug-export-census-v1-owner-report.json` | 19,041 | `9f3d9490e123d9cce6e3511f7752b16d02ad05aadf931ad7acc164c55fc1a435` |
+| `QUANT-RERANK-EXPORT-CENSUS-REVIEW-V1.json` | 3,243 | `73879766d89d72798b3365814a955a87eab10d4260d766460e3e8cd532641d1b` |
+
+The public comparison result identities are:
+
+| Qualification record | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `resume1345-quantize-public-msvc-debug-v1.json` | 1,060,043 | `927ff6e20272ecb7066263a9ac6b65f441df1f70a407688db12cd26ced52d656` |
+| `resume1345-quantize-public-gnu-debug-v1.json` | 1,059,902 | `d2772674498c250f175d1b138413d1b3bcc844939dd2d119e3b1813ae3c24a17` |
+| `resume1345-iq1-ties-public-msvc-debug-v1.json` | 511,872 | `553aa11b87434cfe4476267da8e1683f979e263bd02586417ebc6faca1e6c9a9` |
+| `resume1345-iq1-ties-public-gnu-debug-v1.json` | 511,730 | `6501c8fa76915fd21f45771110b0b0a08431f3f5e7f23689d0d35a2ba8e2face` |
+
+Release-profile export/behavior checks, complete clean-HEAD core/workspace
+qualification and the retained four-profile consumers remain pending. All 19
+admitted model-family scopes remain unchanged. The 76-row release ledger keeps
+56 historically validated component rows and 20 open broad full-port gates;
+this batch changes evidence cells only, with no status promotion.
+
+#### Earlier 808-definition graph/typed checkpoint — 18 November 2026
+
+The earlier 808-definition source passed the combined debug qualification on
 x86-64 MSVC and GNU. Both hosts passed strict Clippy, all FFI library tests,
 all tensor library tests, a rebuilt dynamic FFI library, and exact public
 comparison with the unchanged matching scalar originals. These results bind
@@ -451,7 +550,7 @@ the 2,418-file selected source map (298,780 bytes), SHA-256
 `158df4c865a5922f88d37ed4a3183c5940cb2f09585fccce9b745afb8b3ae342`, on parent commit
 `35ee76a509aeed4c22d7325408e380f96da1acf7` with the reviewed graph/typed changes.
 
-| Current debug scope | MSVC | GNU |
+| 808-checkpoint debug scope | MSVC | GNU |
 | --- | ---: | ---: |
 | Complete FFI library tests | 563 passed, 2 ignored | 562 passed, 2 ignored |
 | Complete tensor library tests | 8 passed | 8 passed |
@@ -464,11 +563,11 @@ the 2,418-file selected source map (298,780 bytes), SHA-256
 The targeted 15-test rerun is already represented in the complete FFI suite and
 is excluded from the distinct totals. All recorded commands and public calls
 closed their owned process trees, rechecked their inputs and preserved the same
-selected source map. The 808 PE/ELF export sets both equal the current source
+selected source map. The 808 PE/ELF export sets both equal that checkpoint's source
 inventory, with no other defined exports. The intersections are 803 of 1,027
 frozen public-header names and 804 of 953 original CPU-provider names.
 
-| Current debug artifact | Bytes | SHA-256 |
+| 808-checkpoint debug artifact | Bytes | SHA-256 |
 | --- | ---: | --- |
 | MSVC `llama_ffi.dll` | 11,267,584 | `6f2da76ebef5d9ee7a2186e2f39537d7f8eda69e250371c82d0329e5f4aa2aa5` |
 | GNU `libllama_ffi.so` | 19,053,544 | `16d99ce1a40e2295ce53d4157dad026747e1e002e5b5506d123e7dc26e763086` |
@@ -495,8 +594,8 @@ commit receipt bind this qualification without changing the selected source.
 This is the measured one-worker debug domain. Full original CPU workspace
 planning remains open beyond the explicit zero-workspace set. Release-profile,
 complete clean-HEAD core/workspace and retained four-profile consumer checks
-remain separate pending work. All 19 model-family scopes and all 76 release-gate
-statuses remain unchanged; the 20 broad full-port gates are still open.
+remain separate pending work. At that checkpoint, all 19 model-family scopes and all 76 release-gate
+statuses remained unchanged; the 20 broad full-port gates stayed open.
 
 #### Earlier 799-definition auxiliary checkpoint
 
@@ -596,8 +695,8 @@ The retained `resume1345-recurrent-dynamic-exports-v1.json` receipt is 50,476 by
 SHA-256 `99d54013a90768a43eb8a52b724f4e4cf27fa6ee59f1b636813492214a60b837`.
 This establishes the debug symbol census for that 791-name checkpoint.
 The later 795-name and 799-name debug checkpoints are recorded above. The
-current 808-name source has its own qualification record and bounded execution
-domain. Release-artifact export verification and full behavioral qualification
+earlier 808-name graph/typed source and current 812-name quantization/rerank
+source have separate qualification records and bounded execution domains. Release-artifact export verification and full behavioral qualification
 across all four profiles remain separate. Historical component counts retain their original source/binary scope;
 test presence and original-only capture success do not transfer qualification
 to a later candidate. Public ABI, training, tensor-engine, backend and full-port

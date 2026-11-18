@@ -24,6 +24,20 @@ pub struct EmbeddingInfo {
     pub normalization: i32,
 }
 
+/// Fixed text-reranking limits of the loaded rank-mode provider.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RerankInfo {
+    pub vocabulary_size: usize,
+    pub context_length: usize,
+}
+
+/// One formatted pair with its checked expansion/tokenization byte charge.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RerankInput {
+    pub tokens: Vec<i32>,
+    pub prompt_bytes: usize,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChatMessage {
     pub role: String,
@@ -160,6 +174,35 @@ pub trait InferenceProvider: Send + Sync + 'static {
     ) -> Result<Vec<Vec<f32>>, ProviderError> {
         Err(ProviderError::unsupported(
             "This provider does not implement embeddings",
+        ))
+    }
+    /// Validate reranking mode without executing a model. The capability is
+    /// distinct from generic embeddings because rank pooling and pair formatting
+    /// are required, and scores must bypass vector normalization.
+    fn rerank_info(&self) -> Result<RerankInfo, ProviderError> {
+        Err(ProviderError::unsupported(
+            "This provider does not implement reranking",
+        ))
+    }
+    /// Format and tokenize one query/document pair. Bound expanded template
+    /// bytes before allocation and report their full charge. The server passes
+    /// the remaining aggregate request byte budget, not a renewed per-pair cap.
+    /// Do not execute the classifier here.
+    fn rerank_tokens(
+        &self,
+        _query: &str,
+        _document: &str,
+        _max_prompt_bytes: usize,
+    ) -> Result<RerankInput, ProviderError> {
+        Err(ProviderError::unsupported(
+            "This provider does not implement reranking",
+        ))
+    }
+    /// Return the raw first classifier output, without sigmoid/normalization.
+    /// Implementations must honor cancellation during the complete encoder.
+    fn rerank(&self, _tokens: &[i32], _cancel: &CancellationToken) -> Result<f32, ProviderError> {
+        Err(ProviderError::unsupported(
+            "This provider does not implement reranking",
         ))
     }
     /// Validate runtime-owned options before response headers or inference admission.

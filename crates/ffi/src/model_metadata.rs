@@ -10,6 +10,11 @@ use std::mem::size_of;
 
 const MAX_METADATA_WORK: u64 = 128 * 1024 * 1024;
 const FORMAT_SCRATCH_BYTES: usize = 1024;
+// A named scalar template retains its formatted Vec capacity, not just its
+// string length. The shared float formatter reserves 317 bytes; all integer
+// and boolean conversions fit within that bound on the pinned Rust toolchain.
+// Keep this separate from temporary formatting scratch and test capacities.
+const NAMED_SCALAR_COPY_BYTES: usize = 317;
 
 pub(crate) struct MetadataCache {
     entries: Vec<Entry>,
@@ -99,6 +104,24 @@ fn consumer_copies(files: &GgufSet) -> Result<usize> {
         if let Some(bytes) = files.metadata().get(key).and_then(Value::as_bytes) {
             total = add(total, bytes.len())?;
         }
+    }
+    // Named templates use the scalar cache's first non-array C-prefix match,
+    // independently of the semantic projection (which can stop at an array).
+    // This copy coexists with the raw GGUF owner and this retained FFI cache.
+    let rerank = files.raw_metadata_order().find_map(|key| {
+        let value = &files.raw_metadata()[key];
+        (prefix(key) == b"tokenizer.chat_template.rerank"
+            && !matches!(value, RawValue::Array { .. }))
+        .then_some(value)
+    });
+    if let Some(value) = rerank {
+        let retained = match value {
+            RawValue::String(bytes) | RawValue::ByteString(bytes) => prefix(bytes).len(),
+            // Includes floats on other targets where access is still deferred;
+            // reserving their bounded possible copy is conservative.
+            _ => NAMED_SCALAR_COPY_BYTES,
+        };
+        total = add(total, retained)?;
     }
     Ok(total)
 }
@@ -575,6 +598,195 @@ mod tests {
         assert!(unsafe { copy_optional(None, ptr::null_mut(), 1) }.is_err());
         assert!(unsafe { copy_optional(None, ptr::null_mut(), usize::MAX) }.is_err());
     }
+    fn metadata_set(entries: &[(&[u8], RawValue)], limit: usize) -> GgufSet {
+        let refs: Vec<_> = entries.iter().map(|(key, value)| (*key, value)).collect();
+        let mut bytes = Vec::new();
+        llama_gguf::write_raw_header(
+            &mut bytes,
+            &refs,
+            &[] as &[llama_gguf::RawTensorDescriptor<'_>],
+            &llama_gguf::Limits::default(),
+        )
+        .unwrap();
+        GgufSet::from_bytes_with_limits(
+            bytes,
+            llama_gguf::ShardLimits {
+                max_metadata_storage_bytes: limit,
+                ..llama_gguf::ShardLimits::default()
+            },
+        )
+        .unwrap()
+    }
+
+    fn copy_budget_set(named: bool, value: RawValue, limit: usize) -> GgufSet {
+        // Only the last byte differs, so raw/projection/cache payload lengths
+        // and scalar-emplace counts are identical in the control and case.
+        let key: &[u8] = if named {
+            b"tokenizer.chat_template.rerank"
+        } else {
+            b"tokenizer.chat_template.reranx"
+        };
+        let array = [key, b"\0array"].concat();
+        let first = [key, b"\0first"].concat();
+        metadata_set(
+            &[
+                (
+                    &array,
+                    RawValue::Array {
+                        element_type: 8,
+                        values: vec![RawValue::String(b"ignored array".to_vec())],
+                    },
+                ),
+                (&first, value),
+                (key, RawValue::String(b"ignored later scalar".to_vec())),
+            ],
+            limit,
+        )
+    }
+
+    #[test]
+    fn named_template_copy_enforces_profile_and_text_only_budget_boundaries() {
+        let payload_len = 8192;
+        let mut payload = vec![0xff; payload_len];
+        payload.extend_from_slice(b"\0unretained suffix");
+        let value = RawValue::ByteString(payload);
+        let maximum = llama_gguf::ShardLimits::default().max_metadata_storage_bytes;
+        let control = copy_budget_set(false, value.clone(), maximum);
+        let named = copy_budget_set(true, value.clone(), maximum);
+        assert_eq!(consumer_copies(&control).unwrap(), FORMAT_SCRATCH_BYTES);
+        assert_eq!(
+            consumer_copies(&named).unwrap(),
+            FORMAT_SCRATCH_BYTES + payload_len
+        );
+        assert_eq!(
+            control.metadata_storage_bytes(),
+            named.metadata_storage_bytes()
+        );
+        // The high-level semantic view really stops at the earlier array.
+        assert!(matches!(
+            named.raw_metadata_native(b"tokenizer.chat_template.rerank"),
+            Some(RawValue::Array { .. })
+        ));
+        for profile in [Profile::Msvc, Profile::Gnu] {
+            let previous =
+                MetadataCache::build_profile(&control, profile, maximum, MAX_METADATA_WORK)
+                    .unwrap()
+                    ._peak_charge;
+            let exact = previous + payload_len;
+            assert!(
+                MetadataCache::build_profile(&named, profile, previous, MAX_METADATA_WORK).is_err()
+            );
+            assert!(
+                MetadataCache::build_profile(&named, profile, exact - 1, MAX_METADATA_WORK)
+                    .is_err()
+            );
+            assert_eq!(
+                MetadataCache::build_profile(&named, profile, exact, MAX_METADATA_WORK)
+                    .unwrap()
+                    ._peak_charge,
+                exact
+            );
+        }
+        let previous = MetadataCache::text_only(&control).unwrap()._peak_charge;
+        let exact = previous + payload_len;
+        assert!(MetadataCache::text_only(&copy_budget_set(true, value.clone(), previous)).is_err());
+        assert!(
+            MetadataCache::text_only(&copy_budget_set(true, value.clone(), exact - 1)).is_err()
+        );
+        assert_eq!(
+            MetadataCache::text_only(&copy_budget_set(true, value, exact))
+                .unwrap()
+                ._peak_charge,
+            exact
+        );
+    }
+
+    #[test]
+    fn named_scalar_copy_reservation_covers_retained_conversion_capacity() {
+        let maximum = llama_gguf::ShardLimits::default().max_metadata_storage_bytes;
+        for value in [
+            RawValue::U8(u8::MAX),
+            RawValue::I8(i8::MIN),
+            RawValue::U16(u16::MAX),
+            RawValue::I16(i16::MIN),
+            RawValue::U32(u32::MAX),
+            RawValue::I32(i32::MIN),
+            RawValue::U64(u64::MAX),
+            RawValue::I64(i64::MIN),
+            RawValue::Bool(false),
+            RawValue::Bool(true),
+            RawValue::F32(1.25),
+            RawValue::F64(1.25),
+        ] {
+            let files = copy_budget_set(true, value, maximum);
+            assert_eq!(
+                consumer_copies(&files).unwrap(),
+                FORMAT_SCRATCH_BYTES + NAMED_SCALAR_COPY_BYTES
+            );
+        }
+        for capacity in [
+            u8::MAX.to_string().capacity(),
+            i8::MIN.to_string().capacity(),
+            u16::MAX.to_string().capacity(),
+            i16::MIN.to_string().capacity(),
+            u32::MAX.to_string().capacity(),
+            i32::MIN.to_string().capacity(),
+            u64::MAX.to_string().capacity(),
+            i64::MIN.to_string().capacity(),
+            false.to_string().into_bytes().capacity(),
+            true.to_string().into_bytes().capacity(),
+        ] {
+            assert!(capacity <= NAMED_SCALAR_COPY_BYTES);
+        }
+        for profile in [Profile::Msvc, Profile::Gnu] {
+            for value in [
+                -0.0,
+                f32::MAX,
+                f32::INFINITY,
+                f32::from_bits(0x7f81_2345),
+                f32::from_bits(0xffc0_0000),
+            ] {
+                assert!(
+                    policy::format_f32(value, profile).unwrap().capacity()
+                        <= NAMED_SCALAR_COPY_BYTES
+                );
+            }
+            for value in [
+                -0.0,
+                f64::MAX,
+                f64::INFINITY,
+                f64::from_bits(0x7ff0_1234_5678_9abc),
+                f64::from_bits(0xfff8_0000_0000_0000),
+            ] {
+                assert!(
+                    policy::format_f64(value, profile).unwrap().capacity()
+                        <= NAMED_SCALAR_COPY_BYTES
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn arrays_and_unrelated_named_keys_preserve_consumer_copy_baseline() {
+        let files = metadata_set(
+            &[
+                (
+                    b"tokenizer.chat_template.rerank\0array",
+                    RawValue::Array {
+                        element_type: 8,
+                        values: vec![RawValue::String(b"ignored".to_vec())],
+                    },
+                ),
+                (
+                    b"tokenizer.chat_template.reranking",
+                    RawValue::String(b"unrelated longer key".to_vec()),
+                ),
+            ],
+            llama_gguf::ShardLimits::default().max_metadata_storage_bytes,
+        );
+        assert_eq!(consumer_copies(&files).unwrap(), FORMAT_SCRATCH_BYTES);
+    }
+
     #[test]
     fn aggregate_metadata_budget_and_index_work_are_enforced() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

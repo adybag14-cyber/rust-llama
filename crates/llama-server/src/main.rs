@@ -52,7 +52,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         match arg {
             "--help" | "-h" => {
                 println!(
-                    "Rust llama-server\n\nUsage: llama-server [--model PATH.gguf] [--bind 127.0.0.1:8080]\n                    [--api-key KEY] [--allow-origin ORIGIN]\n                    [--max-connections N] [--max-generations N]\n                    [--ctx-size N] [--max-weight-mib N]\n                    [--compact-weights] [--max-initial-weight-mib N]\n                    [--backend cpu|cuda] [--device N] [--max-gpu-mib N]\n                    [--embeddings] [--pooling model|none|mean|cls|last]\n                    [--embd-normalize N] [--max-embedding-inputs N]\n\n--model / -m loads an explicitly supported GGUF with the Rust runtime.\n--backend defaults to cpu; cuda uses a persistent worker for supported dense Llama/Qwen2/Qwen3.\nCUDA supports F32/F16/Q4_0/Q8_0 matrices and F32 KV; unsupported formats fail at startup.\n--device selects the CUDA ordinal (default 0); --max-gpu-mib bounds requested buffers (default 8192).\nCUDA permits one active request and caps --max-generations to 1; excess requests receive HTTP 429.\nCUDA embeddings, model offload splitting and continuous batching remain unimplemented.\nLoad failures stop startup; unsupported model features are reported explicitly.\n--ctx-size / -c bounds the context (default 1024, capped at the training context).\n--max-weight-mib bounds the logical decoded F32 weight size (default 2048 MiB).\n--compact-weights selects CPU Gemma/Gemma2 packed storage, with a separate initial retained tensor budget.\n--max-initial-weight-mib sets that compact budget (default 2048 MiB); requires --compact-weights.\nThe decoded-size budget excludes packed storage; the compact initial budget covers retained tensor payload.\nTokenizer, KV state and temporary allocations are additional; neither budget is a process memory limit.\nWithout --model, health and generation report HTTP 503.\nGeneration supports temperature, explicit u32 seed, token limit and stop strings.\nAn omitted seed is 0; the ambient-random seed sentinel is not implemented.\n--embeddings enables embedding routes on supported models.\nPooled embeddings use normalization 2 (Euclidean) by default; unpooled vectors remain raw.\nNative routes preserve token-level vectors; /v1/embeddings requires pooling.\nThe server stays running until stdin receives 'quit' or the process exits.\nTLS and the full original protocol/CLI surface are not yet implemented."
+                    "Rust llama-server\n\nUsage: llama-server [--model PATH.gguf] [--bind 127.0.0.1:8080]\n                    [--api-key KEY] [--allow-origin ORIGIN]\n                    [--max-connections N] [--max-generations N]\n                    [--ctx-size N] [--max-weight-mib N]\n                    [--compact-weights] [--max-initial-weight-mib N]\n                    [--backend cpu|cuda] [--device N] [--max-gpu-mib N]\n                    [--embeddings|--reranking] [--pooling model|none|mean|cls|last|rank]\n                    [--embd-normalize N] [--max-embedding-inputs N] [--max-rerank-tokens N]\n\n--model / -m loads an explicitly supported GGUF with the Rust runtime.\n--backend defaults to cpu; cuda uses a persistent worker for supported dense Llama/Qwen2/Qwen3.\nCUDA supports F32/F16/Q4_0/Q8_0 matrices and F32 KV; unsupported formats fail at startup.\n--device selects the CUDA ordinal (default 0); --max-gpu-mib bounds requested buffers (default 8192).\nCUDA permits one active request and caps --max-generations to 1; excess requests receive HTTP 429.\nCUDA embeddings, model offload splitting and continuous batching remain unimplemented.\nLoad failures stop startup; unsupported model features are reported explicitly.\n--ctx-size / -c bounds the context (default 1024, capped at the training context).\n--max-weight-mib bounds the logical decoded F32 weight size (default 2048 MiB).\n--compact-weights selects CPU Gemma/Gemma2 packed storage, with a separate initial retained tensor budget.\n--max-initial-weight-mib sets that compact budget (default 2048 MiB); requires --compact-weights.\nThe decoded-size budget excludes packed storage; the compact initial budget covers retained tensor payload.\nTokenizer, KV state and temporary allocations are additional; neither budget is a process memory limit.\nWithout --model, health and generation report HTTP 503.\nGeneration supports temperature, explicit u32 seed, token limit and stop strings.\nAn omitted seed is 0; the ambient-random seed sentinel is not implemented.\n--embeddings enables embedding routes on supported models.\n--reranking enables text reranking on supported BERT models with rank pooling.\nReranking returns raw classifier scores and never applies embedding normalization.\n--max-embedding-inputs bounds documents; --max-rerank-tokens bounds aggregate pair tokens.\nPooled embeddings use normalization 2 (Euclidean) by default; unpooled vectors remain raw.\nNative routes preserve token-level vectors; /v1/embeddings requires pooling.\nThe server stays running until stdin receives 'quit' or the process exits.\nTLS and the full original protocol/CLI surface are not yet implemented."
                 );
                 return Ok(());
             }
@@ -112,6 +112,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     .ok_or("--max-weight-mib exceeds the addressable byte range")?;
             }
             "--embeddings" | "--embedding" => embeddings = true,
+            "--reranking" | "--rerank" => {
+                embeddings = true;
+                embedding_options.pooling = Some(Pooling::Rank);
+            }
             "--pooling" => {
                 let value = text_value(&mut args, arg)?;
                 embedding_options.pooling = match value.as_str() {
@@ -120,7 +124,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     "mean" => Some(Pooling::Mean),
                     "cls" => Some(Pooling::First),
                     "last" => Some(Pooling::Last),
-                    _ => return Err("--pooling must be model, none, mean, cls, or last".into()),
+                    "rank" => Some(Pooling::Rank),
+                    _ => {
+                        return Err(
+                            "--pooling must be model, none, mean, cls, last, or rank".into()
+                        );
+                    }
                 };
             }
             "--embd-normalize" => {
@@ -134,6 +143,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             "--max-generations" => {
                 config.max_generations = text_value(&mut args, arg)?.parse()?;
+            }
+            "--max-rerank-tokens" => {
+                config.max_rerank_tokens = text_value(&mut args, arg)?.parse()?;
             }
             "--max-embedding-inputs" => {
                 config.max_embedding_inputs = text_value(&mut args, arg)?.parse()?;

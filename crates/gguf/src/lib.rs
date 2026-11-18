@@ -5,6 +5,7 @@
 
 pub mod context;
 mod model_metadata;
+pub mod native_scalar;
 mod raw;
 mod shards;
 mod source;
