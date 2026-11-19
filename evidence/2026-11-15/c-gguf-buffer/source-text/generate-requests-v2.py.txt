@@ -1,0 +1,173 @@
+"""Independent GGUF bytes generated directly from the frozen wire contract.
+No Rust implementation or expected-output construction is used.
+"""
+from pathlib import Path
+import hashlib
+import json
+import struct
+
+BASE = Path(__file__).resolve().parent
+OUT = BASE / "inputs-v2"
+OUT.mkdir(exist_ok=True)
+def create(path, raw):
+    if path.exists(): assert path.read_bytes() == raw, ("existing input differs", str(path))
+    else: path.write_bytes(raw)
+ROWS = []
+CASES = []
+NEXT = 1
+
+def u32(v): return struct.pack("<I", v)
+def u64(v): return struct.pack("<Q", v)
+def wire_string(v): return u64(len(v)) + v
+def scalar(kind, value):
+    if kind == 8: return wire_string(value)
+    if isinstance(value, bytes): return value
+    formats = {0:"B",1:"b",2:"H",3:"h",4:"I",5:"i",6:"f",7:"B",10:"Q",11:"q",12:"d"}
+    return struct.pack("<" + formats[kind], value)
+def kv(key, kind, value):
+    if kind == 9:
+        element, values = value
+        payload = u32(element) + u64(len(values)) + b"".join(scalar(element, v) for v in values)
+    else: payload = scalar(kind, value)
+    return wire_string(key) + u32(kind) + payload
+def tensor(name=b"weight", dims=(4,), kind=0, offset=0):
+    return wire_string(name) + u32(len(dims)) + b"".join(u64(v) for v in dims) + u32(kind) + u64(offset)
+def header(meta=(), tensors=(), version=3, alignment=32, pad=True, payload=b""):
+    value = b"GGUF" + u32(version) + u64(len(tensors)) + u64(len(meta)) + b"".join(meta) + b"".join(tensors)
+    if tensors and pad: value += bytes((-len(value)) % alignment)
+    return value + payload
+def row(*fields): ROWS.append("\t".join(str(x) for x in fields))
+def probe(label, data, modes=(0,1), padded=0, unaligned=0):
+    global NEXT
+    for mode in modes:
+        case = NEXT
+        NEXT += 1
+        row("probe",case,mode,data.hex() or "-",padded,unaligned)
+        CASES.append({"id":case,"label":label,"no_alloc":bool(mode),"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()})
+def keep(label, data, mode=0):
+    global NEXT
+    case = NEXT
+    NEXT += 1
+    row("load",case,mode,data.hex() or "-")
+    CASES.append({"id":case,"label":label,"no_alloc":bool(mode),"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()})
+    return case
+
+for version in [2,3]:
+    probe("empty-v"+str(version),header(version=version))
+    probe("metadata-unpadded-v"+str(version),header([kv(b"a",0,7)],version=version))
+    probe("single-v"+str(version),header(tensors=[tensor()],version=version))
+for alignment in [1,2,16,32,64,256,1024]:
+    meta=[kv(b"general.alignment",4,alignment),kv(b"marker",8,b"full\0wire")]
+    probe("alignment-"+str(alignment),header(meta,[tensor(b"aligned",(4,2),1)],alignment=alignment))
+    probe("empty-alignment-"+str(alignment),header(meta,alignment=alignment))
+for index,dims in enumerate([(),(1,),(4,1,1,1),(3,2),(2,3,4),(2,3,4,5),(0,),(4,0),(0,3,0,1),(4,2,0,0)]):
+    probe("shape-"+str(index),header(tensors=[tensor(dims=dims)]))
+for kind in [0,1,2,3,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,34,35,39,40,41,42,43]:
+    probe("tensor-type-"+str(kind),header(tensors=[tensor(b"typed",(256,2),kind)]))
+probe("tensor-prefix-collisions",header(tensors=[tensor(b"t\0first",(4,)),tensor(b"t\0second",(2,),1,32),tensor(b"t",(1,),0,64)]))
+probe("empty-tensor-name",header(tensors=[tensor(b"")]))
+probe("nul-tensor-name",header(tensors=[tensor(b"\0suffix")]))
+probe("nonutf8-tensor-name",header(tensors=[tensor(b"\xff\xfe")]))
+probe("max-tensor-name",header(tensors=[tensor(b"w"*63)]))
+probe("prefix-alignment",header([kv(b"general.alignment\0first",4,64),kv(b"general.alignment",4,32)],[tensor()],alignment=64))
+probe("prefix-empty-key",header([kv(b"\0suffix",8,b"x\0y"),kv(b"\xff",0,9)]))
+unpadded = header(tensors=[tensor()],pad=False)
+probe("nonzero-padding",unpadded+bytes([0x93])*((-len(unpadded))%32))
+probe("trailing-payload-ignored",header(tensors=[tensor()],payload=bytes(range(64))))
+probe("large-buffer-header-only",header(tensors=[tensor()]),padded=32*1024*1024)
+probe("unaligned-buffer",header(tensors=[tensor()]),unaligned=1)
+values={0:255,1:-127,2:65535,3:-32123,4:0xf1234567,5:-2147483647,
+        6:bytes.fromhex("3412c07f"),7:255,8:b"left\0right\xff",10:0xfedcba9876543210,
+        11:-0x1234567890abcdef,12:bytes.fromhex("341200000000f87f")}
+rich=[]
+for kind,value in values.items():
+    rich.append(kv(("s"+str(kind)).encode(),kind,value))
+    rich.append(kv(("a"+str(kind)).encode(),9,(kind,[value,value])))
+    rich.append(kv(("e"+str(kind)).encode(),9,(kind,[])))
+rich += [kv(b"prefix\0left",8,b"one\0wire"),kv(b"prefix\0right",8,b"two\0wire"),kv(b"prefix",0,9),
+         kv(b"raw\xff",8,b"\xff\xfe"),kv(b"general.alignment",4,64)]
+probe("all-metadata-types",header(rich,[tensor(b"rich",(4,1,1,1))],alignment=64))
+# Loaded destination physical properties must survive setters and copy-from.
+destination=keep("loaded-destination-v2",header(rich,[tensor(b"d0",(4,1,1,1)),tensor(b"d1",(4,),1,64)],version=2,alignment=64))
+row("remove",destination,b"prefix".hex())
+row("dump",destination,"removed-first-prefix")
+row("set",destination,b"general.alignment".hex(),4,u32(256).hex())
+row("set",destination,b"s8".hex(),8,b"replaced\0discard".hex())
+row("dump",destination,"mutated-loaded-header")
+row("set",destination,b"general.alignment".hex(),4,u32(2**31).hex())
+row("dump",destination,"large-alignment-is-only-metadata")
+source=keep("loaded-copy-source",header([kv(b"prefix\0incoming",8,b"incoming\0tail"),kv(b"new\0key",9,(8,[b"a\0x",b"b\0y"])),kv(b"general.alignment",4,32)]))
+row("copy",destination,source)
+row("dump",destination,"copied-into-loaded")
+row("dump",source,"source-unchanged-after-copy")
+empty=NEXT
+NEXT+=1
+row("new",empty)
+row("copy",empty,source)
+row("dump",empty,"copied-loaded-into-empty")
+for context in [empty,source,destination]: row("free",context)
+# Independent wire rejects: every prefix truncation of a descriptor-bearing file.
+sweep=header([kv(b"x",8,b"wire\0bytes")],[tensor(b"named",(4,2),1)])
+for n in range(len(sweep)):
+    probe("truncated-"+str(n),sweep[:n],modes=(n%2,))
+for version in [0,1,4,0xffffffff]:
+    probe("bad-version-"+str(version),header(version=version))
+probe("bad-magic",b"BAD!"+header()[4:])
+probe("opposite-endian",b"GGUF"+struct.pack(">IQQ",3,0,0))
+probe("negative-tensor-count",b"GGUF"+u32(3)+u64(2**64-1)+u64(0))
+probe("negative-kv-count",b"GGUF"+u32(3)+u64(0)+u64(2**64-1))
+probe("empty-key",header([kv(b"",0,1)]))
+probe("duplicate-full-key",header([kv(b"same",0,1),kv(b"same",0,2)]))
+probe("duplicate-full-tensor",header(tensors=[tensor(),tensor(offset=32)]))
+probe("long-tensor-name",header(tensors=[tensor(b"x"*64)]))
+for alignment in [0,3,96]:
+    probe("bad-alignment-"+str(alignment),header([kv(b"general.alignment",4,alignment)]))
+probe("wrong-alignment-type",header([kv(b"general.alignment",5,32)]))
+probe("array-alignment",header([kv(b"general.alignment",9,(4,[32]))]))
+for kind in [13,0xffffffff]:
+    probe("bad-kv-kind-"+str(kind),header([wire_string(b"bad")+u32(kind)]))
+probe("nested-array",header([wire_string(b"bad")+u32(9)+u32(9)+u64(0)]))
+probe("negative-dimension",header(tensors=[tensor(dims=(2**64-1,))]))
+probe("too-many-dimensions",header(tensors=[tensor(dims=(1,1,1,1,1))]))
+probe("element-overflow",header(tensors=[tensor(dims=(2**62,4))]))
+probe("byte-overflow",header(tensors=[tensor(dims=(2**62,),kind=0)]))
+for kind in [4,5,31,32,33,36,37,38,44,0xffffffff]:
+    probe("invalid-tensor-type-"+str(kind),header(tensors=[tensor(dims=(256,),kind=kind)]))
+probe("row-block-mismatch",header(tensors=[tensor(dims=(33,),kind=8)]))
+probe("first-offset-gap",header(tensors=[tensor(offset=32)]))
+probe("second-offset-gap",header(tensors=[tensor(),tensor(b"later",offset=64)]))
+probe("second-offset-overlap",header(tensors=[tensor(),tensor(b"later",offset=0)]))
+probe("descriptor-without-padding",header(tensors=[tensor()],pad=False))
+probe("string-length-overflow",header([u64(2**64-1)]))
+probe("array-count-overflow",header([wire_string(b"array")+u32(9)+u32(0)+u64(2**64-1)]))
+create(OUT/"requests.tsv",("# GGUF buffer/header original-only corpus; no_alloc is exercised both ways.\n"+"\n".join(ROWS)+"\n").encode())
+create(OUT/"cases.json",(json.dumps({"cases":CASES,"requests":len(ROWS)},indent=2)+"\n").encode())
+boundary=[]
+for ident,(label,data) in enumerate([
+    ("empty",header()),
+    ("header-only",header(tensors=[tensor()])),
+    ("complete-payload",header(tensors=[tensor()],payload=bytes(32))),
+],1):
+    for no_alloc in [0,1]:
+        boundary.append("\t".join(["boundary",str(ident*2+no_alloc),str(no_alloc),data.hex()]))
+create(OUT/"boundary.tsv",("# Original allocation-path characterization only; Rust scope rejects params.ctx != NULL.\n"+"\n".join(boundary)+"\n").encode())
+# An empty wire key is a clean parse rejection above. A nonempty wire key with
+# an empty C prefix loads successfully, but reaching a C setter/copy asserts.
+# Each assertion receives a separate process and never becomes a Rust golden.
+nul_key=b"\0suffix".hex()
+copy_wire=header([kv(b"s8",8,b"changed-before-invalid"),kv(b"\0suffix",8,b"empty-prefix\0wire")])
+abort_cases={
+    "empty-scalar-set":["new\t1","set\t1\t-\t0\t01"],
+    "nul-prefix-array-set":["new\t1","\t".join(["array","1",nul_key,"0","1","01"])],
+    "nul-prefix-string-set":["new\t1","\t".join(["set","1",nul_key,"8","78"])],
+    "nul-prefix-string-array-set":["new\t1","\t".join(["strings","1",nul_key,"1","78"])],
+    "nul-prefix-string-copy":["new\t1","\t".join(["load","2","0",copy_wire.hex()]),"copy\t1\t2"],
+}
+aborts=[]
+for label,rows in abort_cases.items():
+    name="abort-"+label+".tsv"
+    raw=("# Original assertion characterization; run only as an isolated child.\n"+"\n".join(rows)+"\n").encode()
+    create(OUT/name,raw)
+    aborts.append({"label":label,"request_file":name,"requests":len(rows),"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest(),"assertion":"GGML_ASSERT(!key.empty()) failed"})
+create(OUT/"abort-cases.json",(json.dumps({"cases":aborts},indent=2)+"\n").encode())
+print(json.dumps({"requests":len(ROWS),"buffer_cases":len(CASES),"boundary_cases":len(boundary),"isolated_abort_cases":len(aborts)}))

@@ -1,0 +1,65 @@
+import argparse,ctypes,ctypes.wintypes as w,pathlib,subprocess,msvcrt,os,json,hashlib,sys
+parser=argparse.ArgumentParser();parser.add_argument('--inside',action='store_true');a=parser.parse_args()
+ref=pathlib.Path(r'C:\Users\adyba\rust-llama-reference\tokenize-night-20261114')
+out=ref/'console-original-v2';out.mkdir(exist_ok=True)
+if not a.inside:
+ si=subprocess.STARTUPINFO();si.dwFlags|=subprocess.STARTF_USESHOWWINDOW;si.wShowWindow=0
+ r=subprocess.run([sys.executable,__file__,'--inside'],stdout=subprocess.PIPE,stderr=subprocess.PIPE,stdin=subprocess.DEVNULL,creationflags=subprocess.CREATE_NEW_CONSOLE,startupinfo=si,timeout=240)
+ (out/'driver.stdout.log').write_bytes(r.stdout);(out/'driver.stderr.log').write_bytes(r.stderr)
+ print(json.dumps({'exit':r.returncode,'stdout':r.stdout.decode(errors='replace'),'stderr':r.stderr.decode(errors='replace')}));raise SystemExit(r.returncode)
+k=ctypes.WinDLL('kernel32',use_last_error=True)
+class Coord(ctypes.Structure):_fields_=[('x',w.SHORT),('y',w.SHORT)]
+class Rect(ctypes.Structure):_fields_=[('left',w.SHORT),('top',w.SHORT),('right',w.SHORT),('bottom',w.SHORT)]
+class Info(ctypes.Structure):_fields_=[('size',Coord),('cursor',Coord),('attributes',w.WORD),('window',Rect),('maximum',Coord)]
+class SA(ctypes.Structure):_fields_=[('length',w.DWORD),('descriptor',ctypes.c_void_p),('inherit',w.BOOL)]
+k.CreateConsoleScreenBuffer.argtypes=[w.DWORD,w.DWORD,ctypes.POINTER(SA),w.DWORD,ctypes.c_void_p];k.CreateConsoleScreenBuffer.restype=w.HANDLE
+k.SetConsoleScreenBufferSize.argtypes=[w.HANDLE,Coord];k.SetConsoleScreenBufferSize.restype=w.BOOL
+k.SetConsoleCursorPosition.argtypes=[w.HANDLE,Coord];k.SetConsoleCursorPosition.restype=w.BOOL
+k.FillConsoleOutputCharacterW.argtypes=[w.HANDLE,w.WCHAR,w.DWORD,Coord,ctypes.POINTER(w.DWORD)];k.FillConsoleOutputCharacterW.restype=w.BOOL
+k.GetConsoleScreenBufferInfo.argtypes=[w.HANDLE,ctypes.POINTER(Info)];k.GetConsoleScreenBufferInfo.restype=w.BOOL
+k.ReadConsoleOutputCharacterW.argtypes=[w.HANDLE,w.LPWSTR,w.DWORD,Coord,ctypes.POINTER(w.DWORD)];k.ReadConsoleOutputCharacterW.restype=w.BOOL
+k.SetConsoleOutputCP.argtypes=[w.UINT];k.SetConsoleOutputCP.restype=w.BOOL
+k.GetConsoleOutputCP.restype=w.UINT;k.GetACP.restype=w.UINT
+initial=k.GetConsoleOutputCP()
+root=pathlib.Path(r'C:\Users\adyba\rust-llama-worktrees\integration-night-20261114')
+core=json.loads((root/'fixtures/tokenize-cli/windows-msvc.json').read_text())
+exe=ref/'llama-tokenize-original.exe'
+env=dict(os.environ);env['PATH']=r'C:\Users\adyba\rust-llama-reference\build-server\bin\Release'+os.pathsep+env['PATH']
+for key in list(env):
+ if key.startswith('LLAMA_ARG_'):del env[key]
+inputs={'unicode.bin':'Café £ 🦀 界 e\u0301\n'.encode(),'raw.bin':b'A\0B\xff\xc3(\xed\xa0\x80\r\n','crlf.bin':b'A\r\nB\rC\n'}
+for name,data in inputs.items():(out/name).write_bytes(data)
+report={'schema':1,'windows_code_page':int(k.GetACP()),'source_sha256':core['source_sha256'],'reference_binary_sha256':hashlib.sha256(exe.read_bytes()).hexdigest(),'capture_script_sha256':hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest(),'models':core['models'],'files':{k:v.hex() for k,v in inputs.items()},'cases':[]}
+try:
+ for cp in [437,1252,65001]:
+  for model in ['spm','bpe','wpm']:
+   for label,args in [('unicode',['-f','unicode.bin','--show-count']),('invalid',['-f','raw.bin','--no-escape']),('lines',['-f','crlf.bin']),('ids',['-f','unicode.bin','--ids','--show-count'])]:
+    assert k.SetConsoleOutputCP(cp)
+    sa=SA(ctypes.sizeof(SA),None,True)
+    handle=k.CreateConsoleScreenBuffer(0xc0000000,3,ctypes.byref(sa),1,None)
+    assert handle and handle!=ctypes.c_void_p(-1).value,ctypes.get_last_error()
+    fd=msvcrt.open_osfhandle(int(handle),os.O_WRONLY|os.O_BINARY)
+    try:
+     assert k.SetConsoleScreenBufferSize(handle,Coord(512,128))
+     written=w.DWORD();assert k.FillConsoleOutputCharacterW(handle,' ',512*128,Coord(0,0),ctypes.byref(written))
+     assert k.SetConsoleCursorPosition(handle,Coord(0,0))
+     r=subprocess.run([str(exe),'-m',str(root/core['models'][model]['path']),*args],cwd=out,env=env,stdout=fd,stderr=subprocess.PIPE,stdin=subprocess.DEVNULL,timeout=30)
+     info=Info();assert k.GetConsoleScreenBufferInfo(handle,ctypes.byref(info))
+     count=int(info.cursor.y)*int(info.size.x)+int(info.cursor.x)
+     buffer=ctypes.create_unicode_buffer(max(count,1));read=w.DWORD()
+     if count:assert k.ReadConsoleOutputCharacterW(handle,buffer,count,Coord(0,0),ctypes.byref(read))
+     raw=ctypes.string_at(ctypes.addressof(buffer),read.value*2)
+     units=[raw[i:i+2] for i in range(0,len(raw),2)]
+     rows=[]
+     for i in range(0,len(units),512):
+      row=units[i:i+512]
+      while row and row[-1]==b' \0':row.pop()
+      rows.append(b''.join(row))
+     screen=b'\n\0'.join(rows)
+     row={'name':model+'-'+label,'model':model,'initial_code_page':cp,'args':args,'exit':r.returncode,'screen_utf16le_hex':screen.hex(),'read_utf16_units':read.value,'cursor':[int(info.cursor.x),int(info.cursor.y)],'final_code_page':int(k.GetConsoleOutputCP()),'stderr_sha256':hashlib.sha256(r.stderr).hexdigest()}
+     report['cases'].append(row)
+    finally:os.close(fd)
+ (out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
+ (root/'fixtures/tokenize-cli/windows-console.json').write_text(json.dumps(report,indent=2)+'\n')
+ print(json.dumps({'cases':len(report['cases']),'successes':sum(r['exit']==0 for r in report['cases']),'final_code_pages':sorted(set(r['final_code_page'] for r in report['cases']))}))
+finally:k.SetConsoleOutputCP(initial)

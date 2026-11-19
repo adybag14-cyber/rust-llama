@@ -1,13 +1,20 @@
-//! Bounded native conversion of dense Hugging Face Llama, Qwen, GPT-2, GPT-NeoX and BLOOM checkpoints.
+//! Bounded native conversion of dense Hugging Face Llama, Qwen, GPT-2, GPT-NeoX, BLOOM, Falcon, StarCoder, StarCoder2, Phi-2, Phi-3, Gemma, Gemma2, BERT, MPT and the bounded Mamba-1 subset.
 //! The frozen Python converter remains an external comparison oracle only.
 #![deny(unsafe_code)]
 
 mod authorship;
+mod bert;
+mod bert_tables;
 mod bloom;
 mod bloom_tables;
 pub mod codec;
 mod config;
+mod falcon;
+mod falcon_tables;
+mod falcon_unicode_data;
 mod frozen;
+mod gemma;
+mod gemma_tables;
 mod gpt;
 mod gpt_tables;
 mod hf_backend;
@@ -15,8 +22,17 @@ mod hf_bpe;
 mod hf_probe;
 mod hf_schema;
 mod hf_unicode;
+mod hf_wordpiece;
+mod hf_wordpiece_data;
+mod mamba;
+mod mamba_math;
+mod mamba_tables;
 mod model_card;
+mod mpt;
+mod mpt_tables;
 mod names;
+mod phi;
+mod phi_tables;
 mod pipeline;
 mod python_set;
 mod python_unicode;
@@ -25,6 +41,8 @@ mod qwen_tables;
 pub mod rope;
 mod sentencepiece;
 mod special;
+mod starcoder;
+mod starcoder_tables;
 mod tensors;
 mod util;
 mod vocab;
@@ -217,3 +235,9 @@ mod hf_gpt_reference;
 
 #[cfg(test)]
 mod hf_bloom_reference;
+
+#[cfg(test)]
+mod hf_falcon_reference;
+
+#[cfg(test)]
+mod hf_bert_reference;

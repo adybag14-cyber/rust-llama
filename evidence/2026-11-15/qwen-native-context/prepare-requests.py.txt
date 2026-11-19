@@ -1,0 +1,221 @@
+"""Prepare immutable native Qwen2/Qwen3 requests before changing Rust graphs."""
+from pathlib import Path
+import copy,datetime,hashlib,json,shutil,struct,subprocess
+BASE=Path(__file__).resolve().parent
+ROOT=Path(r"C:\Users\adyba\rust-llama-worktrees\qwen-native-20261114")
+REF=Path(r"C:\Users\adyba\rust-llama-reference")
+ORACLE_BASE=REF/"continue-20261114-evening/gemma-native"
+FIX=ROOT/"fixtures/inference"
+BASE.mkdir(parents=True,exist_ok=True)
+MODELS=BASE/"models";REQUESTS=BASE/"requests"
+MODELS.mkdir(exist_ok=False);REQUESTS.mkdir(exist_ok=False)
+def ident(p):
+ h=hashlib.sha256()
+ with p.open("rb") as f:
+  for b in iter(lambda:f.read(1048576),b""):h.update(b)
+ return {"bytes":p.stat().st_size,"sha256":h.hexdigest()}
+def put(p,x):
+ p.parent.mkdir(parents=True,exist_ok=True)
+ p.write_text(json.dumps(x,indent=2)+"\n",encoding="utf8",newline="\n")
+def metadata(p):
+ with p.open("rb") as f:
+  def raw(n):
+   b=f.read(n);assert len(b)==n;return b
+  def u64():return struct.unpack("<Q",raw(8))[0]
+  def string():
+   n=u64();assert n<1048576;return raw(n).decode("utf8",errors="replace")
+  def value(t):
+   fmt={0:"B",1:"b",2:"H",3:"h",4:"I",5:"i",6:"f",7:"?",10:"Q",11:"q",12:"d"}
+   if t in fmt:return struct.unpack("<"+fmt[t],raw(struct.calcsize(fmt[t])))[0]
+   if t==8:return string()
+   assert t==9,t
+   inner=struct.unpack("<I",raw(4))[0];n=u64();assert n<=1000000
+   return [value(inner) for _ in range(n)]
+  assert raw(4)==b"GGUF" and struct.unpack("<I",raw(4))[0]==3
+  tensors=u64();count=u64();assert count<10000 and tensors<10000
+  out={}
+  for _ in range(count):
+   key=string();out[key]=value(struct.unpack("<I",raw(4))[0])
+  return out
+models=[]
+q2_files=[
+ "tiny-qwen2-fused-bias.gguf",
+ "tiny-qwen2-fused-no-bias.gguf",
+ "tiny-qwen2-fused-partial-k.gguf",
+ "tiny-qwen2-fused-partial-kv.gguf",
+ "tiny-qwen2-fused-partial-q.gguf",
+ "tiny-qwen2-fused-partial-qk.gguf",
+ "tiny-qwen2-fused-partial-qv.gguf",
+ "tiny-qwen2-fused-partial-v.gguf",
+ "tiny-qwen2-fused-q4.gguf",
+ "tiny-qwen2-fused-separate-bias.gguf",
+ "tiny-qwen2-no-bias.gguf",
+ "tiny-qwen2-output-bias.gguf",
+ "tiny-qwen2-separate-partial-k.gguf",
+ "tiny-qwen2-separate-partial-kv.gguf",
+ "tiny-qwen2-separate-partial-q.gguf",
+ "tiny-qwen2-separate-partial-qk.gguf",
+ "tiny-qwen2-separate-partial-qv.gguf",
+ "tiny-qwen2-separate-partial-v.gguf",
+ "tiny-qwen2-separate.gguf",
+ "tiny-qwen2-untied-output-bias.gguf",
+ "tiny-qwen2-untied-output.gguf"
+]
+for filename in q2_files:
+ source=FIX/filename
+ provenance=read=json.loads(source.with_name(source.stem+"-provenance.json").read_text())
+ expected=provenance["model"]
+ assert ident(source)=={"bytes":expected["bytes"],"sha256":expected["sha256"]}
+ relative="qwen2/"+filename;target=MODELS/relative;target.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(source,target)
+ m=metadata(target);assert m["general.architecture"]=="qwen2"
+ models.append({"name":source.stem.removeprefix("tiny-"),"architecture":"qwen2","file":relative,
+  "files":[{"file":relative,"source_path":source.relative_to(ROOT).as_posix(),"identity":ident(source)}],
+  "identity":ident(target),"width":m["qwen2.embedding_length"],"vocabulary":len(m["tokenizer.ggml.tokens"]),
+  "source_provenance":{"path":source.with_name(source.stem+"-provenance.json").relative_to(ROOT).as_posix(),"identity":ident(source.with_name(source.stem+"-provenance.json"))}})
+for index_name,pool_name,subdir in [("tiny-models.json","tiny-inputs.bin","tiny"),("vectors-models.json","vectors-inputs.bin","vectors")]:
+ document=json.loads((FIX/"qwen3"/index_name).read_text())
+ pool_path=FIX/"qwen3"/pool_name;assert ident(pool_path)=={"bytes":document["pool"]["bytes"],"sha256":document["pool"]["sha256"]}
+ lookup={x["path"]:x for x in document["files"]}
+ with pool_path.open("rb") as pool:
+  for case in document["cases"]:
+   if case["rust_scope"]!="supported" or case.get("explicit"):continue
+   if subdir=="vectors" and case["name"]=="f32-control":continue
+   items=[]
+   for relative in case["paths"]:
+    item=lookup[relative];pool.seek(item["offset"]);data=pool.read(item["bytes"])
+    assert hashlib.sha256(data).hexdigest()==item["sha256"]
+    target_relative="qwen3/"+relative;target=MODELS/target_relative;target.parent.mkdir(parents=True,exist_ok=True)
+    if not target.exists():target.write_bytes(data)
+    assert target.read_bytes()==data
+    items.append({"file":target_relative,"source_pool":pool_path.relative_to(ROOT).as_posix(),"slice":item,"identity":ident(target)})
+   primary=MODELS/items[0]["file"];m=metadata(primary)
+   assert m["general.architecture"]=="qwen3"
+   models.append({"name":"qwen3-"+case["name"],"architecture":"qwen3","file":items[0]["file"],"files":items,
+     "identity":ident(primary),"width":m["qwen3.embedding_length"],"vocabulary":len(m["tokenizer.ggml.tokens"]),
+     "source_fixture":case,"source_index":{"path":(FIX/"qwen3"/index_name).relative_to(ROOT).as_posix(),"identity":ident(FIX/"qwen3"/index_name)}})
+selected=[m["name"] for m in models]
+assert len(selected)==len(set(selected))
+def token(i,p,seq=0,output=True):return {'id':i,'pos':p,'seq':[seq] if isinstance(seq,int) else seq,'output':output}
+def decode(*entries):return {'op':'decode','tokens':list(entries)}
+def lifecycle(width):
+ emb=[[((i*7+j*3)%29-14)/64 for i in range(width)] for j in range(2)]
+ return [
+  decode(*[token(1+2*i,i,output=i%2==0) for i in range(5)]),
+  {'op':'save','label':'full','legacy':False},
+  {'op':'save','label':'sequence','seq':0},
+  {'op':'copy','source':0,'destination':1},
+  decode(token(11,5,0),token(13,5,1),token(15,0,2)),
+  {'op':'remove','seq':0,'begin':1,'end':3},
+  {'op':'keep','seq':1},
+  {'op':'shift','seq':1,'begin':2,'end':-1,'delta':2},
+  decode(token(17,8,1)),
+  {'op':'divide','seq':1,'divisor':2},
+  decode(token(19,5,1)),
+  {'op':'save','label':'shifted-sequence','seq':1},
+  {'op':'remove','seq':1},
+  {'op':'restore','label':'shifted-sequence','seq':3},
+  decode(token(21,6,3)),
+  {'op':'restore','label':'full'},
+  decode(token(23,5,0)),
+  {'op':'restore','label':'sequence','seq':2},
+  decode(token(25,5,2),token(27,6,0)),
+  {'op':'save_session','label':'session','tokens':[1,3,5,7,9]},
+  {'op':'clear','data':False},
+  {'op':'restore_session','label':'session'},
+  decode(token(29,7,0,False),token(31,6,2)),
+  {'op':'save','label':'device','seq':0,'flags':2},
+  {'op':'remove','seq':0},
+  {'op':'restore','label':'device','seq':1,'flags':2},
+  decode(token(33,8,1)),
+  {'op':'save','label':'partial','seq':2,'flags':1},
+  {'op':'restore','label':'partial','seq':3,'flags':1},
+  {'op':'threads','generation':2,'batch':4},
+  {'op':'embeddings','enabled':True},
+  decode(token(35,9,1),token(37,7,2,False)),
+  {'op':'save','label':'legacy','legacy':True},
+  {'op':'save_session','label':'legacy-session','legacy':True,'tokens':[1,3]},
+  {'op':'save_session','label':'sequence-session','seq':1,'tokens':[1,3,35]},
+  {'op':'clear','data':True},
+  {'op':'restore','label':'legacy','legacy':True},
+  decode(token(39,10,1)),
+  {'op':'restore_session','label':'legacy-session','legacy':True},
+  {'op':'restore_session','label':'sequence-session','seq':3},
+  {'op':'restore','label':'full'},
+  {'op':'decode','inputs':'embeddings','tokens':[{'embedding':emb[i],'pos':5+i,'seq':[0],'output':True} for i in range(2)]},
+ ]
+
+params={"n_ctx":512,"n_batch":64,"n_ubatch":8,"n_seq_max":4,"threads":1,"threads_batch":1,"type_k":0,"type_v":0,"flash":0,"unified":True,"embeddings":False}
+cases=[]
+def case(name,model,steps=None,settings=None,scope="supported",required_error=None):
+ m=selected.index(model);p={**params,**(settings or {})}
+ operations=copy.deepcopy(steps if steps is not None else lifecycle(models[m]["width"]))
+ # Scalar/nonflash remains one worker. Flash/AUTO exercise generation/batch
+ # worker selection without introducing invalid old multiworker expectations.
+ if scope!="unsupported-nonflash-multiple-workers":
+  if p["flash"]==0:p["threads"]=p["threads_batch"]=1
+  else:p["threads_batch"]=2
+  for op in operations:
+   if op["op"]=="threads":op.update(generation=1 if p["flash"]==0 else 2,batch=1 if p["flash"]==0 else 2)
+ request={"schema":1,"name":name,"params":p,"steps":operations}
+ path=REQUESTS/(name+".json");put(path,request)
+ item={"name":name,"model":m,"architecture":models[m]["architecture"],"scope":scope,"request_file":path.name,"request_identity":ident(path)}
+ if required_error:item["required_error"]=required_error
+ cases.append(item)
+controls={"qwen2":"qwen2-separate","qwen3":"qwen3-separate-bias-0"}
+# New graph arithmetic across cache precisions/layouts. Shared cache machinery
+# already has complete Llama/Gemma Cartesian coverage; this set keeps every
+# precision and both flash paths with both physical layouts represented.
+for architecture,model in controls.items():
+ for k in (0,1):
+  for v in (0,1):
+   for flash in (0,1):
+    unified=(k+v+flash)%2==0
+    case(f"{architecture}-lifecycle-k{k}-v{v}-flash{flash}-unified{int(unified)}",model,
+      settings={"type_k":k,"type_v":v,"flash":flash,"unified":unified})
+ for unified in (True,False):
+  case(f"{architecture}-lifecycle-auto-unified{int(unified)}",model,settings={"flash":-1,"unified":unified})
+for i,model in enumerate(models):
+ case("geometry-"+model["name"],model["name"],settings={"type_k":i%2,"type_v":(i//2)%2,"flash":[0,1,-1][i%3]})
+for architecture,model in controls.items():
+ for flash in (0,1):
+  steps=[
+   decode(*[token(3+(i%400),i,output=i%31==0 or i==259) for i in range(260)]),
+   {"op":"remove","seq":0,"begin":0,"end":256},
+   decode(*[token(7+i,260+i) for i in range(4)]),{"op":"save","label":"padded"},
+   decode(*[token(11+(i%400),264+i,output=i%61==0 or i==259) for i in range(260)]),
+   {"op":"restore","label":"padded"},decode(token(17,264))]
+  case(f"{architecture}-physical-padding-flash{flash}",model,steps,{"n_ctx":1024,"n_batch":512,"n_ubatch":128,"n_seq_max":1,"type_k":1,"type_v":1,"flash":flash})
+ for microbatch in (1,8):
+  for flash in (0,1):
+   steps=[decode(token(3,0),token(5,0),token(7,1)),decode(token(11,1),token(13,2))]
+   case(f"{architecture}-duplicate-positions-u{microbatch}-flash{flash}",model,steps,{"n_ubatch":microbatch,"flash":flash})
+ for unified in (True,False):
+  steps=[decode(token(3,0,1),token(5,0,0),token(7,1,1),token(9,1,0)),decode(token(13,2,0),token(15,0,2),token(17,2,1)),{"op":"copy","source":1,"destination":3},decode(token(19,3,3))]
+  case(f"{architecture}-ragged-unified{int(unified)}",model,steps,{"unified":unified,"flash":1,"n_ubatch":4,"type_k":0,"type_v":1})
+ steps=[decode(token(3,0,[0,1]),token(5,1,[0,1])),decode(token(7,2,0),token(9,2,1))]
+ case(architecture+"-shared-prefix",model,steps,{"flash":1,"type_k":1,"type_v":0})
+ for flash in (0,1):
+  steps=[decode(token(3,0),token(5,1)),{"op":"decode","tokens":[token(7,2)],"abort_after":1},{"op":"clear","data":True},decode(token(11,0))]
+  case(f"{architecture}-cancel-first-flash{flash}",model,steps,{"flash":flash},"checked-cancellation")
+ case(architecture+"-invalid-token",model,[decode(token(3,0)),decode(token(-1,1)),decode(token(7,1))],scope="checked-invalid-token")
+ case(architecture+"-nonflash-multiworker",model,[decode(token(3,0))],{"flash":0,"threads":2,"threads_batch":2},"unsupported-nonflash-multiple-workers","nonflash multiple-worker execution is not implemented")
+# Preserve the exact already built, frozen-header caller. Its API operations
+# are architecture-independent; no model arithmetic is in this external tool.
+for relative in ("oracle.cpp","CMakeLists.txt","build-msvc/Release/gemma-native-oracle.exe","build-gnu/gemma-native-oracle"):
+ target=BASE/relative;target.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(ORACLE_BASE/relative,target);assert ident(target)==ident(ORACLE_BASE/relative)
+source=Path(r"C:\Users\adyba\Downloads\llama.cpp-master (4)\llama.cpp-master")
+source_files=["include/llama.h","src/models/qwen2.cpp","src/models/qwen3.cpp","src/llama-model.cpp","src/llama-graph.cpp","src/llama-context.cpp","src/llama-kv-cache.cpp","ggml/src/ggml-cpu/binary-ops.cpp","ggml/src/ggml-cpu/ops.cpp"]
+for n in source_files:assert ident(source/n)==ident(REF/"llama.cpp-master"/n)
+base=subprocess.check_output([r"C:\Program Files\Git\cmd\git.EXE","--no-optional-locks","-C",str(ROOT),"rev-parse","HEAD"],text=True).strip()
+assert base=="6d198c4a3b59ef657a8497db40ee5387b7b2bfdb"
+assert not subprocess.check_output([r"C:\Program Files\Git\cmd\git.EXE","--no-optional-locks","-C",str(ROOT),"status","--porcelain"],text=True).strip()
+contract={"schema":1,"fixed_utc":datetime.datetime.now(datetime.timezone.utc).isoformat(),"source_zip_sha256":"2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122","base_commit":base,
+ "scope":"Dense causal Qwen2 and Qwen3 native C physical-cache/state execution; retain existing RoPE, MoE, sliding, pooled/reranker, vector-storage and nonflash-worker boundaries.",
+ "expected_source":"Frozen original C API only. Existing independent GGUF inputs are reused without changes. No Rust-derived expected values.",
+ "comparison":{"qwen2":{"absolute":0.000002,"relative":0.000002},"qwen3":{"absolute":0.0002,"relative":0.00002},"additional_measured_profile_requirement":"exact F32 words; exact state/session bytes and metadata/operation results"},
+ "models":len(models),"cases":len(cases),"source_files":{n:ident(source/n) for n in source_files},
+ "external_oracle":{n:ident(BASE/n) for n in ("oracle.cpp","build-msvc/Release/gemma-native-oracle.exe","build-gnu/gemma-native-oracle")},
+ "large_pretrained":"not part of this ordinary capture; serialized fresh guard required separately"}
+put(BASE/"contract.json",contract)
+put(BASE/"request-index.json",{"schema":1,"contract":contract,"models":models,"cases":cases})
+print(json.dumps({"models":len(models),"cases":len(cases),"architectures":{a:sum(x["architecture"]==a for x in cases) for a in controls},"scopes":{s:sum(x["scope"]==s for x in cases) for s in sorted(set(x["scope"] for x in cases))},"contract":ident(BASE/"contract.json"),"index":ident(BASE/"request-index.json")},indent=2))

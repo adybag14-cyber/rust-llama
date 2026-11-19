@@ -231,6 +231,33 @@ impl Context {
                 state.position = position;
                 Ok(())
             }
+            (Model::Olmo(model), SequenceMemory::Attention(layers)) => {
+                let length = owned::multiply(position, model.config().kv_width()?)?;
+                for layer in layers {
+                    layer.keys.truncate(length);
+                    layer.values.truncate(length);
+                }
+                state.position = position;
+                Ok(())
+            }
+            (Model::Olmo2(model), SequenceMemory::Attention(layers)) => {
+                let length = owned::multiply(position, model.config().kv_width()?)?;
+                for layer in layers {
+                    layer.keys.truncate(length);
+                    layer.values.truncate(length);
+                }
+                state.position = position;
+                Ok(())
+            }
+            (Model::Serial(model), SequenceMemory::Attention(layers)) => {
+                let length = owned::multiply(position, model.config().kv_width()?)?;
+                for layer in layers {
+                    layer.keys.truncate(length);
+                    layer.values.truncate(length);
+                }
+                state.position = position;
+                Ok(())
+            }
             (Model::Qwen2(model), SequenceMemory::Attention(layers)) => {
                 let length = owned::multiply(position, model.config().kv_width()?)?;
                 for layer in layers {
@@ -249,6 +276,33 @@ impl Context {
                 state.position = position;
                 Ok(())
             }
+            (Model::Qwen3Moe(model), SequenceMemory::Attention(layers)) => {
+                let length = owned::multiply(position, model.config().kv_width()?)?;
+                for layer in layers {
+                    layer.keys.truncate(length);
+                    layer.values.truncate(length);
+                }
+                state.position = position;
+                Ok(())
+            }
+            (Model::Qwen2Moe(model), SequenceMemory::Attention(layers)) => {
+                let length = owned::multiply(position, model.config().kv_width()?)?;
+                for layer in layers {
+                    layer.keys.truncate(length);
+                    layer.values.truncate(length);
+                }
+                state.position = position;
+                Ok(())
+            }
+            (Model::Gemma(model), SequenceMemory::Attention(layers)) => {
+                let length = owned::multiply(position, model.config().kv_width()?)?;
+                for layer in layers {
+                    layer.keys.truncate(length);
+                    layer.values.truncate(length);
+                }
+                state.position = position;
+                Ok(())
+            }
             (Model::Gpt2(model), SequenceMemory::Attention(layers)) => {
                 let length = owned::multiply(position, model.config().kv_width()?)?;
                 for layer in layers {
@@ -258,7 +312,61 @@ impl Context {
                 state.position = position;
                 Ok(())
             }
+            (Model::Starcoder(model), SequenceMemory::Attention(layers)) => {
+                let length = owned::multiply(position, model.config().kv_width()?)?;
+                for layer in layers {
+                    layer.keys.truncate(length);
+                    layer.values.truncate(length);
+                }
+                state.position = position;
+                Ok(())
+            }
+            (Model::Starcoder2(model), SequenceMemory::Attention(layers)) => {
+                let length = owned::multiply(position, model.config().kv_width()?)?;
+                for layer in layers {
+                    layer.keys.truncate(length);
+                    layer.values.truncate(length);
+                }
+                state.position = position;
+                Ok(())
+            }
+            (Model::Phi3(model), SequenceMemory::Attention(layers)) => {
+                let length = owned::multiply(position, model.config().kv_width()?)?;
+                for layer in layers {
+                    layer.keys.truncate(length);
+                    layer.values.truncate(length);
+                }
+                state.position = position;
+                Ok(())
+            }
+            (Model::Phi2(model), SequenceMemory::Attention(layers)) => {
+                let length = owned::multiply(position, model.config().kv_width()?)?;
+                for layer in layers {
+                    layer.keys.truncate(length);
+                    layer.values.truncate(length);
+                }
+                state.position = position;
+                Ok(())
+            }
             (Model::Bloom(model), SequenceMemory::Attention(layers)) => {
+                let length = owned::multiply(position, model.config().kv_width()?)?;
+                for layer in layers {
+                    layer.keys.truncate(length);
+                    layer.values.truncate(length);
+                }
+                state.position = position;
+                Ok(())
+            }
+            (Model::Mpt(model), SequenceMemory::Attention(layers)) => {
+                let length = owned::multiply(position, model.config().kv_width()?)?;
+                for layer in layers {
+                    layer.keys.truncate(length);
+                    layer.values.truncate(length);
+                }
+                state.position = position;
+                Ok(())
+            }
+            (Model::Falcon(model), SequenceMemory::Attention(layers)) => {
                 let length = owned::multiply(position, model.config().kv_width()?)?;
                 for layer in layers {
                     layer.keys.truncate(length);
@@ -425,6 +533,7 @@ impl Context {
         drop(plan);
         // Result records are not persistent state, but their reserve is fallible too.
         let mut outputs = owned::allocate(batch.len(), "batch result records")?;
+        let _numa = llama_quant::threadpool::numa::GraphScope::enter();
         for (chunk_index, chunk) in batch.chunks(self.options.microbatch_tokens).enumerate() {
             if cancelled() {
                 return Err(Error::Cancelled);
@@ -451,16 +560,52 @@ impl Context {
                     (Model::Llama(model), SequenceMemory::Attention(cache)) => {
                         model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
                     }
+                    (Model::Olmo(model), SequenceMemory::Attention(cache)) => {
+                        model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
+                    }
+                    (Model::Olmo2(model), SequenceMemory::Attention(cache)) => {
+                        model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
+                    }
+                    (Model::Serial(model), SequenceMemory::Attention(cache)) => {
+                        model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
+                    }
                     (Model::Qwen2(model), SequenceMemory::Attention(cache)) => {
                         model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
                     }
                     (Model::Qwen3(model), SequenceMemory::Attention(cache)) => {
                         model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
                     }
+                    (Model::Qwen3Moe(model), SequenceMemory::Attention(cache)) => {
+                        model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
+                    }
+                    (Model::Qwen2Moe(model), SequenceMemory::Attention(cache)) => {
+                        model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
+                    }
+                    (Model::Gemma(model), SequenceMemory::Attention(cache)) => {
+                        model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
+                    }
                     (Model::Gpt2(model), SequenceMemory::Attention(cache)) => {
                         model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
                     }
+                    (Model::Starcoder(model), SequenceMemory::Attention(cache)) => {
+                        model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
+                    }
+                    (Model::Starcoder2(model), SequenceMemory::Attention(cache)) => {
+                        model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
+                    }
+                    (Model::Phi3(model), SequenceMemory::Attention(cache)) => {
+                        model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
+                    }
+                    (Model::Phi2(model), SequenceMemory::Attention(cache)) => {
+                        model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
+                    }
                     (Model::Bloom(model), SequenceMemory::Attention(cache)) => {
+                        model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
+                    }
+                    (Model::Mpt(model), SequenceMemory::Attention(cache)) => {
+                        model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
+                    }
+                    (Model::Falcon(model), SequenceMemory::Attention(cache)) => {
                         model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
                     }
                     (Model::GptNeoX(model), SequenceMemory::Attention(cache)) => {
@@ -516,5 +661,6 @@ mod allocation_tests;
 mod native;
 pub use native::{
     NativeBatchToken, NativeContext, NativeContextOptions, NativeExecutionOptions,
-    NativeExecutionStats, NativeKvType, NativeState,
+    NativeExecutionStats, NativeKvType, NativeState, NativeTrainingBatch, NativeTrainingCache,
+    NativeTrainingOptions,
 };

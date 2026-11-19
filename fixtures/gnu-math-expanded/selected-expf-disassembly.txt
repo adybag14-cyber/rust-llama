@@ -1,0 +1,259 @@
+
+/usr/lib/x86_64-linux-gnu/libm.so.6:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+000000000007aba0 <f64xsubf128@@GLIBC_2.28+0x51c0>:
+   7aba0:	f3 0f 1e fa          	endbr64 
+   7aba4:	c5 f9 7e c0          	vmovd  %xmm0,%eax
+   7aba8:	c5 f9 7e c2          	vmovd  %xmm0,%edx
+   7abac:	c5 fa 5a d0          	vcvtss2sd %xmm0,%xmm0,%xmm2
+   7abb0:	c1 e8 14             	shr    $0x14,%eax
+   7abb3:	25 ff 07 00 00       	and    $0x7ff,%eax
+   7abb8:	3d 2a 04 00 00       	cmp    $0x42a,%eax
+   7abbd:	77 79                	ja     7ac38 <f64xsubf128@@GLIBC_2.28+0x5258>
+   7abbf:	c5 fb 10 0d e1 80 03 	vmovsd 0x380e1(%rip),%xmm1        # b2ca8 <f64xsubf128@@GLIBC_2.28+0x3d2c8>
+   7abc6:	00 
+   7abc7:	c5 fb 10 1d d1 80 03 	vmovsd 0x380d1(%rip),%xmm3        # b2ca0 <f64xsubf128@@GLIBC_2.28+0x3d2c0>
+   7abce:	00 
+   7abcf:	48 8d 15 aa 7f 03 00 	lea    0x37faa(%rip),%rdx        # b2b80 <f64xsubf128@@GLIBC_2.28+0x3d1a0>
+   7abd6:	c5 fb 10 25 f2 f6 00 	vmovsd 0xf6f2(%rip),%xmm4        # 8a2d0 <f64xsubf128@@GLIBC_2.28+0x148f0>
+   7abdd:	00 
+   7abde:	c5 f3 10 c1          	vmovsd %xmm1,%xmm1,%xmm0
+   7abe2:	c4 e2 e1 99 c2       	vfmadd132sd %xmm2,%xmm3,%xmm0
+   7abe7:	c4 e1 f9 7e c0       	vmovq  %xmm0,%rax
+   7abec:	c5 fb 5c c3          	vsubsd %xmm3,%xmm0,%xmm0
+   7abf0:	48 89 c1             	mov    %rax,%rcx
+   7abf3:	48 c1 e0 2f          	shl    $0x2f,%rax
+   7abf7:	83 e1 1f             	and    $0x1f,%ecx
+   7abfa:	c4 e2 f9 9b ca       	vfmsub132sd %xmm2,%xmm0,%xmm1
+   7abff:	c5 fb 10 05 a9 80 03 	vmovsd 0x380a9(%rip),%xmm0        # b2cb0 <f64xsubf128@@GLIBC_2.28+0x3d2d0>
+   7ac06:	00 
+   7ac07:	48 03 04 ca          	add    (%rdx,%rcx,8),%rax
+   7ac0b:	c4 e2 f1 a9 05 a4 80 	vfmadd213sd 0x380a4(%rip),%xmm1,%xmm0        # b2cb8 <f64xsubf128@@GLIBC_2.28+0x3d2d8>
+   7ac12:	03 00 
+   7ac14:	c4 e1 f9 6e e8       	vmovq  %rax,%xmm5
+   7ac19:	c5 f3 59 d1          	vmulsd %xmm1,%xmm1,%xmm2
+   7ac1d:	c4 e2 d9 99 0d 9a 80 	vfmadd132sd 0x3809a(%rip),%xmm4,%xmm1        # b2cc0 <f64xsubf128@@GLIBC_2.28+0x3d2e0>
+   7ac24:	03 00 
+   7ac26:	c4 e2 f1 99 c2       	vfmadd132sd %xmm2,%xmm1,%xmm0
+   7ac2b:	c5 fb 59 c5          	vmulsd %xmm5,%xmm0,%xmm0
+   7ac2f:	c5 fb 5a c0          	vcvtsd2ss %xmm0,%xmm0,%xmm0
+   7ac33:	c3                   	ret    
+   7ac34:	0f 1f 40 00          	nopl   0x0(%rax)
+   7ac38:	81 fa 00 00 80 ff    	cmp    $0xff800000,%edx
+   7ac3e:	74 58                	je     7ac98 <f64xsubf128@@GLIBC_2.28+0x52b8>
+   7ac40:	3d f7 07 00 00       	cmp    $0x7f7,%eax
+   7ac45:	77 49                	ja     7ac90 <f64xsubf128@@GLIBC_2.28+0x52b0>
+   7ac47:	c5 f8 2f 05 91 1d 02 	vcomiss 0x21d91(%rip),%xmm0        # 9c9e0 <f64xsubf128@@GLIBC_2.28+0x27000>
+   7ac4e:	00 
+   7ac4f:	77 2f                	ja     7ac80 <f64xsubf128@@GLIBC_2.28+0x52a0>
+   7ac51:	c5 fa 10 0d 8b 1d 02 	vmovss 0x21d8b(%rip),%xmm1        # 9c9e4 <f64xsubf128@@GLIBC_2.28+0x27004>
+   7ac58:	00 
+   7ac59:	c5 f8 2f c8          	vcomiss %xmm0,%xmm1
+   7ac5d:	77 3e                	ja     7ac9d <f64xsubf128@@GLIBC_2.28+0x52bd>
+   7ac5f:	c5 fa 10 0d 81 1d 02 	vmovss 0x21d81(%rip),%xmm1        # 9c9e8 <f64xsubf128@@GLIBC_2.28+0x27008>
+   7ac66:	00 
+   7ac67:	c5 f8 2f c8          	vcomiss %xmm0,%xmm1
+   7ac6b:	0f 86 4e ff ff ff    	jbe    7abbf <f64xsubf128@@GLIBC_2.28+0x51df>
+   7ac71:	31 ff                	xor    %edi,%edi
+   7ac73:	e9 a8 5e ff ff       	jmp    70b20 <__iscanonicall@@GLIBC_2.25+0x1b30>
+   7ac78:	0f 1f 84 00 00 00 00 	nopl   0x0(%rax,%rax,1)
+   7ac7f:	00 
+   7ac80:	31 ff                	xor    %edi,%edi
+   7ac82:	e9 a9 5e ff ff       	jmp    70b30 <__iscanonicall@@GLIBC_2.25+0x1b40>
+   7ac87:	66 0f 1f 84 00 00 00 	nopw   0x0(%rax,%rax,1)
+   7ac8e:	00 00 
+   7ac90:	c5 fa 58 c0          	vaddss %xmm0,%xmm0,%xmm0
+   7ac94:	c3                   	ret    
+   7ac95:	0f 1f 00             	nopl   (%rax)
+   7ac98:	c5 f8 57 c0          	vxorps %xmm0,%xmm0,%xmm0
+   7ac9c:	c3                   	ret    
+   7ac9d:	31 ff                	xor    %edi,%edi
+   7ac9f:	e9 6c 5e ff ff       	jmp    70b10 <__iscanonicall@@GLIBC_2.25+0x1b20>
+   7aca4:	66 2e 0f 1f 84 00 00 	cs nopw 0x0(%rax,%rax,1)
+   7acab:	00 00 00 
+   7acae:	66 90                	xchg   %ax,%ax
+   7acb0:	f3 0f 1e fa          	endbr64 
+   7acb4:	c5 f9 7e c2          	vmovd  %xmm0,%edx
+   7acb8:	c5 f9 7e c0          	vmovd  %xmm0,%eax
+   7acbc:	81 fa 00 00 80 3f    	cmp    $0x3f800000,%edx
+   7acc2:	0f 84 98 00 00 00    	je     7ad60 <f64xsubf128@@GLIBC_2.28+0x5380>
+   7acc8:	8d 8a 00 00 80 ff    	lea    -0x800000(%rdx),%ecx
+   7acce:	81 f9 ff ff ff 7e    	cmp    $0x7effffff,%ecx
+   7acd4:	0f 87 8e 00 00 00    	ja     7ad68 <f64xsubf128@@GLIBC_2.28+0x5388>
+   7acda:	8d 90 00 00 cd c0    	lea    -0x3f330000(%rax),%edx
+   7ace0:	48 8d 35 19 81 03 00 	lea    0x38119(%rip),%rsi        # b2e00 <f64xsubf128@@GLIBC_2.28+0x3d420>
+   7ace7:	c5 f8 57 c0          	vxorps %xmm0,%xmm0,%xmm0
+   7aceb:	c5 fb 10 2d bd bc 01 	vmovsd 0x1bcbd(%rip),%xmm5        # 969b0 <f64xsubf128@@GLIBC_2.28+0x20fd0>
+   7acf2:	00 
+   7acf3:	89 d1                	mov    %edx,%ecx
+   7acf5:	c5 fb 10 1d 0b 82 03 	vmovsd 0x3820b(%rip),%xmm3        # b2f08 <f64xsubf128@@GLIBC_2.28+0x3d528>
+   7acfc:	00 
+   7acfd:	c1 e9 13             	shr    $0x13,%ecx
+   7ad00:	83 e1 0f             	and    $0xf,%ecx
+   7ad03:	48 c1 e1 04          	shl    $0x4,%rcx
+   7ad07:	48 01 f1             	add    %rsi,%rcx
+   7ad0a:	89 d6                	mov    %edx,%esi
+   7ad0c:	c1 fa 17             	sar    $0x17,%edx
+   7ad0f:	81 e6 00 00 80 ff    	and    $0xff800000,%esi
+   7ad15:	c5 fb 2a c2          	vcvtsi2sd %edx,%xmm0,%xmm0
+   7ad19:	c5 fb 58 51 08       	vaddsd 0x8(%rcx),%xmm0,%xmm2
+   7ad1e:	29 f0                	sub    %esi,%eax
+   7ad20:	c5 f9 6e e0          	vmovd  %eax,%xmm4
+   7ad24:	c5 da 5a cc          	vcvtss2sd %xmm4,%xmm4,%xmm1
+   7ad28:	c4 e2 d1 99 09       	vfmadd132sd (%rcx),%xmm5,%xmm1
+   7ad2d:	c4 e2 f1 a9 1d da 81 	vfmadd213sd 0x381da(%rip),%xmm1,%xmm3        # b2f10 <f64xsubf128@@GLIBC_2.28+0x3d530>
+   7ad34:	03 00 
+   7ad36:	c5 f3 59 c1          	vmulsd %xmm1,%xmm1,%xmm0
+   7ad3a:	c4 e2 e9 99 0d d5 81 	vfmadd132sd 0x381d5(%rip),%xmm2,%xmm1        # b2f18 <f64xsubf128@@GLIBC_2.28+0x3d538>
+   7ad41:	03 00 
+   7ad43:	c4 e2 f9 b9 1d b4 81 	vfmadd231sd 0x381b4(%rip),%xmm0,%xmm3        # b2f00 <f64xsubf128@@GLIBC_2.28+0x3d520>
+   7ad4a:	03 00 
+   7ad4c:	c4 e2 f1 99 c3       	vfmadd132sd %xmm3,%xmm1,%xmm0
+   7ad51:	c5 fb 5a c0          	vcvtsd2ss %xmm0,%xmm0,%xmm0
+   7ad55:	c3                   	ret    
+   7ad56:	66 2e 0f 1f 84 00 00 	cs nopw 0x0(%rax,%rax,1)
+   7ad5d:	00 00 00 
+   7ad60:	c5 f8 57 c0          	vxorps %xmm0,%xmm0,%xmm0
+   7ad64:	c3                   	ret    
+   7ad65:	0f 1f 00             	nopl   (%rax)
+   7ad68:	c5 f9 7e c1          	vmovd  %xmm0,%ecx
+   7ad6c:	01 c9                	add    %ecx,%ecx
+   7ad6e:	74 40                	je     7adb0 <f64xsubf128@@GLIBC_2.28+0x53d0>
+   7ad70:	81 fa 00 00 80 7f    	cmp    $0x7f800000,%edx
+   7ad76:	74 48                	je     7adc0 <f64xsubf128@@GLIBC_2.28+0x53e0>
+   7ad78:	81 f9 ff ff ff fe    	cmp    $0xfeffffff,%ecx
+   7ad7e:	77 20                	ja     7ada0 <f64xsubf128@@GLIBC_2.28+0x53c0>
+   7ad80:	85 d2                	test   %edx,%edx
+   7ad82:	78 1c                	js     7ada0 <f64xsubf128@@GLIBC_2.28+0x53c0>
+   7ad84:	c5 fa 59 35 74 fd 00 	vmulss 0xfd74(%rip),%xmm0,%xmm6        # 8ab00 <f64xsubf128@@GLIBC_2.28+0x15120>
+   7ad8b:	00 
+   7ad8c:	c5 f9 7e f2          	vmovd  %xmm6,%edx
+   7ad90:	8d 82 00 00 80 f4    	lea    -0xb800000(%rdx),%eax
+   7ad96:	e9 3f ff ff ff       	jmp    7acda <f64xsubf128@@GLIBC_2.28+0x52fa>
+   7ad9b:	0f 1f 44 00 00       	nopl   0x0(%rax,%rax,1)
+   7ada0:	c5 f9 6e c2          	vmovd  %edx,%xmm0
+   7ada4:	e9 c7 5d ff ff       	jmp    70b70 <__iscanonicall@@GLIBC_2.25+0x1b80>
+   7ada9:	0f 1f 80 00 00 00 00 	nopl   0x0(%rax)
+   7adb0:	bf 01 00 00 00       	mov    $0x1,%edi
+   7adb5:	e9 86 5d ff ff       	jmp    70b40 <__iscanonicall@@GLIBC_2.25+0x1b50>
+   7adba:	66 0f 1f 44 00 00    	nopw   0x0(%rax,%rax,1)
+   7adc0:	c3                   	ret    
+   7adc1:	66 2e 0f 1f 84 00 00 	cs nopw 0x0(%rax,%rax,1)
+   7adc8:	00 00 00 
+   7adcb:	0f 1f 44 00 00       	nopl   0x0(%rax,%rax,1)
+   7add0:	f3 0f 1e fa          	endbr64 
+   7add4:	c5 f9 7e c2          	vmovd  %xmm0,%edx
+   7add8:	c5 f9 7e c0          	vmovd  %xmm0,%eax
+   7addc:	81 fa 00 00 80 3f    	cmp    $0x3f800000,%edx
+   7ade2:	0f 84 98 00 00 00    	je     7ae80 <f64xsubf128@@GLIBC_2.28+0x54a0>
+   7ade8:	8d 8a 00 00 80 ff    	lea    -0x800000(%rdx),%ecx
+   7adee:	81 f9 ff ff ff 7e    	cmp    $0x7effffff,%ecx
+   7adf4:	0f 87 8e 00 00 00    	ja     7ae88 <f64xsubf128@@GLIBC_2.28+0x54a8>
+   7adfa:	8d 90 00 00 cd c0    	lea    -0x3f330000(%rax),%edx
+   7ae00:	48 8d 35 d9 7e 03 00 	lea    0x37ed9(%rip),%rsi        # b2ce0 <f64xsubf128@@GLIBC_2.28+0x3d300>
+   7ae07:	c5 e8 57 d2          	vxorps %xmm2,%xmm2,%xmm2
+   7ae0b:	c5 fb 10 2d 9d bb 01 	vmovsd 0x1bb9d(%rip),%xmm5        # 969b0 <f64xsubf128@@GLIBC_2.28+0x20fd0>
+   7ae12:	00 
+   7ae13:	89 d1                	mov    %edx,%ecx
+   7ae15:	c5 fb 10 1d d3 7f 03 	vmovsd 0x37fd3(%rip),%xmm3        # b2df0 <f64xsubf128@@GLIBC_2.28+0x3d410>
+   7ae1c:	00 
+   7ae1d:	c1 e9 13             	shr    $0x13,%ecx
+   7ae20:	83 e1 0f             	and    $0xf,%ecx
+   7ae23:	48 c1 e1 04          	shl    $0x4,%rcx
+   7ae27:	48 01 f1             	add    %rsi,%rcx
+   7ae2a:	89 d6                	mov    %edx,%esi
+   7ae2c:	c1 fa 17             	sar    $0x17,%edx
+   7ae2f:	81 e6 00 00 80 ff    	and    $0xff800000,%esi
+   7ae35:	c5 eb 2a d2          	vcvtsi2sd %edx,%xmm2,%xmm2
+   7ae39:	c5 fb 10 71 08       	vmovsd 0x8(%rcx),%xmm6
+   7ae3e:	c4 e2 c9 99 15 99 7f 	vfmadd132sd 0x37f99(%rip),%xmm6,%xmm2        # b2de0 <f64xsubf128@@GLIBC_2.28+0x3d400>
+   7ae45:	03 00 
+   7ae47:	29 f0                	sub    %esi,%eax
+   7ae49:	c5 f9 6e e0          	vmovd  %eax,%xmm4
+   7ae4d:	c5 da 5a cc          	vcvtss2sd %xmm4,%xmm4,%xmm1
+   7ae51:	c4 e2 d1 99 09       	vfmadd132sd (%rcx),%xmm5,%xmm1
+   7ae56:	c4 e2 f1 a9 1d 99 7f 	vfmadd213sd 0x37f99(%rip),%xmm1,%xmm3        # b2df8 <f64xsubf128@@GLIBC_2.28+0x3d418>
+   7ae5d:	03 00 
+   7ae5f:	c5 f3 59 c1          	vmulsd %xmm1,%xmm1,%xmm0
+   7ae63:	c5 f3 58 ca          	vaddsd %xmm2,%xmm1,%xmm1
+   7ae67:	c4 e2 f9 b9 1d 78 7f 	vfmadd231sd 0x37f78(%rip),%xmm0,%xmm3        # b2de8 <f64xsubf128@@GLIBC_2.28+0x3d408>
+   7ae6e:	03 00 
+   7ae70:	c4 e2 f1 99 c3       	vfmadd132sd %xmm3,%xmm1,%xmm0
+   7ae75:	c5 fb 5a c0          	vcvtsd2ss %xmm0,%xmm0,%xmm0
+   7ae79:	c3                   	ret    
+   7ae7a:	66 0f 1f 44 00 00    	nopw   0x0(%rax,%rax,1)
+   7ae80:	c5 f8 57 c0          	vxorps %xmm0,%xmm0,%xmm0
+   7ae84:	c3                   	ret    
+   7ae85:	0f 1f 00             	nopl   (%rax)
+   7ae88:	c5 f9 7e c1          	vmovd  %xmm0,%ecx
+   7ae8c:	01 c9                	add    %ecx,%ecx
+   7ae8e:	74 40                	je     7aed0 <f64xsubf128@@GLIBC_2.28+0x54f0>
+   7ae90:	81 fa 00 00 80 7f    	cmp    $0x7f800000,%edx
+   7ae96:	74 48                	je     7aee0 <f64xsubf128@@GLIBC_2.28+0x5500>
+   7ae98:	81 f9 ff ff ff fe    	cmp    $0xfeffffff,%ecx
+   7ae9e:	77 20                	ja     7aec0 <f64xsubf128@@GLIBC_2.28+0x54e0>
+   7aea0:	85 d2                	test   %edx,%edx
+   7aea2:	78 1c                	js     7aec0 <f64xsubf128@@GLIBC_2.28+0x54e0>
+   7aea4:	c5 fa 59 3d 54 fc 00 	vmulss 0xfc54(%rip),%xmm0,%xmm7        # 8ab00 <f64xsubf128@@GLIBC_2.28+0x15120>
+   7aeab:	00 
+   7aeac:	c5 f9 7e fa          	vmovd  %xmm7,%edx
+   7aeb0:	8d 82 00 00 80 f4    	lea    -0xb800000(%rdx),%eax
+   7aeb6:	e9 3f ff ff ff       	jmp    7adfa <f64xsubf128@@GLIBC_2.28+0x541a>
+   7aebb:	0f 1f 44 00 00       	nopl   0x0(%rax,%rax,1)
+   7aec0:	c5 f9 6e c2          	vmovd  %edx,%xmm0
+   7aec4:	e9 a7 5c ff ff       	jmp    70b70 <__iscanonicall@@GLIBC_2.25+0x1b80>
+   7aec9:	0f 1f 80 00 00 00 00 	nopl   0x0(%rax)
+   7aed0:	bf 01 00 00 00       	mov    $0x1,%edi
+   7aed5:	e9 66 5c ff ff       	jmp    70b40 <__iscanonicall@@GLIBC_2.25+0x1b50>
+   7aeda:	66 0f 1f 44 00 00    	nopw   0x0(%rax,%rax,1)
+   7aee0:	c3                   	ret    
+   7aee1:	66 2e 0f 1f 84 00 00 	cs nopw 0x0(%rax,%rax,1)
+   7aee8:	00 00 00 
+   7aeeb:	0f 1f 44 00 00       	nopl   0x0(%rax,%rax,1)
+   7aef0:	f3 0f 1e fa          	endbr64 
+   7aef4:	c5 f9 7e c2          	vmovd  %xmm0,%edx
+   7aef8:	c5 f9 7e ce          	vmovd  %xmm1,%esi
+   7aefc:	c5 f9 7e c0          	vmovd  %xmm0,%eax
+   7af00:	8d 3c 36             	lea    (%rsi,%rsi,1),%edi
+   7af03:	44 8d 82 00 00 80 ff 	lea    -0x800000(%rdx),%r8d
+   7af0a:	8d 4f ff             	lea    -0x1(%rdi),%ecx
+   7af0d:	41 81 f8 ff ff ff 7e 	cmp    $0x7effffff,%r8d
+   7af14:	0f 87 1e 01 00 00    	ja     7b038 <f64xsubf128@@GLIBC_2.28+0x5658>
+   7af1a:	81 f9 fe ff ff fe    	cmp    $0xfefffffe,%ecx
+   7af20:	0f 87 3a 02 00 00    	ja     7b160 <f64xsubf128@@GLIBC_2.28+0x5780>
+   7af26:	31 ff                	xor    %edi,%edi
+   7af28:	8d 90 00 00 cd c0    	lea    -0x3f330000(%rax),%edx
+   7af2e:	48 8d 35 eb 7f 03 00 	lea    0x37feb(%rip),%rsi        # b2f20 <f64xsubf128@@GLIBC_2.28+0x3d540>
+   7af35:	c5 e8 57 d2          	vxorps %xmm2,%xmm2,%xmm2
+   7af39:	c5 fb 10 2d 6f ba 01 	vmovsd 0x1ba6f(%rip),%xmm5        # 969b0 <f64xsubf128@@GLIBC_2.28+0x20fd0>
+   7af40:	00 
+   7af41:	89 d1                	mov    %edx,%ecx
+   7af43:	81 e2 00 00 80 ff    	and    $0xff800000,%edx
+   7af49:	c5 fb 10 25 cf 80 03 	vmovsd 0x380cf(%rip),%xmm4        # b3020 <f64xsubf128@@GLIBC_2.28+0x3d640>
+   7af50:	00 
+   7af51:	c5 f2 5a c9          	vcvtss2sd %xmm1,%xmm1,%xmm1
+   7af55:	c1 e9 13             	shr    $0x13,%ecx
+   7af58:	29 d0                	sub    %edx,%eax
+   7af5a:	c1 fa 17             	sar    $0x17,%edx
+   7af5d:	c5 fb 10 35 cb 80 03 	vmovsd 0x380cb(%rip),%xmm6        # b3030 <f64xsubf128@@GLIBC_2.28+0x3d650>
+   7af64:	00 
+   7af65:	83 e1 0f             	and    $0xf,%ecx
+   7af68:	c5 eb 2a d2          	vcvtsi2sd %edx,%xmm2,%xmm2
+   7af6c:	c5 f9 6e f8          	vmovd  %eax,%xmm7
+   7af70:	48 c1 e1 04          	shl    $0x4,%rcx
+   7af74:	c5 c2 5a c7          	vcvtss2sd %xmm7,%xmm7,%xmm0
+   7af78:	48 01 f1             	add    %rsi,%rcx
+   7af7b:	c4 e2 d1 99 01       	vfmadd132sd (%rcx),%xmm5,%xmm0
+   7af80:	c5 eb 58 51 08       	vaddsd 0x8(%rcx),%xmm2,%xmm2
+   7af85:	c4 e2 f9 a9 25 9a 80 	vfmadd213sd 0x3809a(%rip),%xmm0,%xmm4        # b3028 <f64xsubf128@@GLIBC_2.28+0x3d648>
+   7af8c:	03 00 
+   7af8e:	c4 e2 f9 a9 35 a1 80 	vfmadd213sd 0x380a1(%rip),%xmm0,%xmm6        # b3038 <f64xsubf128@@GLIBC_2.28+0x3d658>
+   7af95:	03 00 
+   7af97:	c5 fb 59 d8          	vmulsd %xmm0,%xmm0,%xmm3
+   7af9b:	c4                   	.byte 0xc4
+   7af9c:	e2 e9                	loop   7af87 <f64xsubf128@@GLIBC_2.28+0x55a7>
+   7af9e:	99                   	cltd   
+   7af9f:	05                   	.byte 0x5

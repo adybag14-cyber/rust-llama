@@ -1,0 +1,101 @@
+{
+  "status": "succeeded",
+  "profile": "gnu",
+  "started_utc": "2026-11-15T01:06:35.730509+00:00",
+  "steps": [
+    {
+      "action": "fmtcheck",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "fmt",
+        "--all",
+        "--",
+        "--check"
+      ],
+      "started_utc": "2026-11-15T01:06:35.730576+00:00",
+      "finished_utc": "2026-11-15T01:06:44.068585+00:00",
+      "exit_code": 0
+    },
+    {
+      "action": "clippy",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "clippy",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-inference",
+        "-p",
+        "llama-model-runtime",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "started_utc": "2026-11-15T01:06:44.072257+00:00",
+      "finished_utc": "2026-11-15T01:06:47.347882+00:00",
+      "exit_code": 0
+    },
+    {
+      "action": "test",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-inference",
+        "--test",
+        "mpt",
+        "--",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "started_utc": "2026-11-15T01:06:47.351111+00:00",
+      "finished_utc": "2026-11-15T01:07:05.311249+00:00",
+      "exit_code": 0
+    },
+    {
+      "action": "release",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-inference",
+        "--test",
+        "mpt",
+        "--release",
+        "--",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "started_utc": "2026-11-15T01:07:05.314017+00:00",
+      "finished_utc": "2026-11-15T01:07:18.663234+00:00",
+      "exit_code": 0
+    },
+    {
+      "action": "pretrained",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "--release",
+        "-p",
+        "llama-inference",
+        "--test",
+        "mpt",
+        "--",
+        "--ignored",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "started_utc": "2026-11-15T01:07:18.666541+00:00",
+      "finished_utc": "2026-11-15T01:09:45.042993+00:00",
+      "exit_code": 0
+    }
+  ],
+  "finished_utc": "2026-11-15T01:09:45.046837+00:00"
+}

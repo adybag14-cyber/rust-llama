@@ -1,0 +1,106 @@
+"""Compile a frozen-header caller and capture original GGUF buffer semantics.
+Reference-only; no Rust source or candidate library is read or executed.
+"""
+from pathlib import Path
+import datetime
+import hashlib
+import json
+import importlib.util
+import os
+import signal
+import subprocess
+import sys
+import time
+
+BASE=Path(__file__).resolve().parent
+WINDOWS=os.name=="nt"
+PROFILE="msvc" if WINDOWS else "gnu"
+FROZEN=Path(r"C:\Users\adyba\Downloads\llama.cpp-master (4)\llama.cpp-master") if WINDOWS else Path("/mnt/c/Users/adyba/Downloads/llama.cpp-master (4)/llama.cpp-master")
+LIBRARY=Path(r"C:\Users\adyba\rust-llama-reference\abi-evening-20261114\reference-msvc-native\bin\Release\ggml-base.dll") if WINDOWS else Path("/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so")
+EXPECTED_LIBRARY="7d34968486e9c86783527ed202ddb6cf39c57d0565b8250b92a1ce3906278a5e" if WINDOWS else "868d7c7020ac5e26210d83c469c8daf195d9612d3f005cdf7ccdf8870648024c"
+CONTROLLER=BASE.parent/"continue-night-20261114/integration/launch-final-matrix-v1.py"
+CONTROLLER_SHA="c78d0661be1948a8642b56e7354691704a85ff3682b79327b909a2ecec47b091"
+assert hashlib.sha256(CONTROLLER.read_bytes()).hexdigest()==CONTROLLER_SHA
+spec=importlib.util.spec_from_file_location("gguf_buffer_owned_controller",CONTROLLER)
+control=importlib.util.module_from_spec(spec)
+spec.loader.exec_module(control)
+OUT=BASE/("original-"+PROFILE+"-v1")
+BUILD=BASE/("build-"+PROFILE)
+
+def identity(path):
+    digest=hashlib.sha256()
+    size=0
+    with path.open("rb") as source:
+        for block in iter(lambda:source.read(1024*1024),b""):
+            size+=len(block);digest.update(block)
+    return {"path":str(path),"bytes":size,"sha256":digest.hexdigest()}
+
+def run(name,args,seconds,report):
+    step={"name":name,"argv":[str(x) for x in args],"started_utc":datetime.datetime.now(datetime.timezone.utc).isoformat()}
+    report["steps"].append(step)
+    start=time.monotonic()
+    with (OUT/(name+".stdout.bin")).open("wb") as out,(OUT/(name+".stderr.bin")).open("wb") as err:
+        supervised=bool(os.environ.get("RUST_LLAMA_ACCEPTANCE_GROUP"))
+        child=subprocess.Popen(step["argv"],cwd=BASE,stdout=out,stderr=err,start_new_session=not WINDOWS and not supervised)
+        owner=None
+        if WINDOWS:
+            import psutil
+            try:
+                owner=psutil.Process(child.pid)
+                owner.create_time()
+            except psutil.NoSuchProcess:
+                pass
+        try:
+            step["exit"]=child.wait(timeout=seconds)
+        except subprocess.TimeoutExpired:
+            step["timed_out"]=True
+            if WINDOWS:
+                step["cleanup"]=control._windows_cleanup(owner)
+                child.wait(timeout=10)
+            elif supervised:
+                step["cleanup"]="delegated to the owning GNU group supervisor on failure"
+            else:
+                os.killpg(child.pid,signal.SIGKILL)
+                child.wait(timeout=10)
+            raise
+        finally:
+            step["seconds"]=time.monotonic()-start
+            (OUT/"report.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf8")
+    if step["exit"]:
+        raise RuntimeError(name+" failed: "+(OUT/(name+".stderr.bin")).read_bytes().decode("utf8","replace")[-4000:])
+
+def main():
+    assert __debug__
+    OUT.mkdir(exist_ok=False)
+    source=[Path(__file__).resolve(),CONTROLLER,BASE/"capture-both.py",BASE/"generate-requests.py",BASE/"oracle/gguf-buffer-oracle.cpp",BASE/"oracle/CMakeLists.txt",BASE/"requests.tsv",BASE/"boundary.tsv",BASE/"cases.json",FROZEN/"ggml/include/gguf.h",FROZEN/"ggml/include/ggml.h",FROZEN/"ggml/src/gguf.cpp",FROZEN/"ggml/src/ggml.c"]
+    before=[identity(p) for p in source]
+    library=identity(LIBRARY)
+    assert library["sha256"]==EXPECTED_LIBRARY
+    report={"status":"running","profile":PROFILE,"frozen_zip_sha256":"2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122","sources":before,"library":library,"steps":[]}
+    try:
+        configure=["cmake","-S",BASE/"oracle","-B",BUILD,"-DFROZEN_ROOT="+str(FROZEN)]
+        configure += ["-G","Visual Studio 18 2026","-A","x64"] if WINDOWS else ["-DCMAKE_BUILD_TYPE=Release"]
+        run("configure",configure,90,report)
+        run("compile",["cmake","--build",BUILD,"--config","Release","--parallel","1"],90,report)
+        caller=BUILD/("Release/gguf-buffer-oracle.exe" if WINDOWS else "gguf-buffer-oracle")
+        for label in ["requests","boundary"]:
+            run(label,[caller,LIBRARY,BASE/(label+".tsv"),OUT/(label+".json")],30,report)
+            data=json.loads((OUT/(label+".json")).read_text())
+            expected=sum(bool(line and not line.startswith("#")) for line in (BASE/(label+".tsv")).read_text().splitlines())
+            assert data["requests"]==expected and data["helpers"]==53
+            loads=[v for v in data["records"] if v.get("operation") in ["load","probe","boundary"]]
+            snapshots=[v for v in data["records"] if "entries" in v]
+            report[label]={"requests":expected,"loads":len(loads),"accepted":sum(v["accepted"] for v in loads),"rejected":sum(not v["accepted"] for v in loads),"snapshots":len(snapshots),"capture":identity(OUT/(label+".json"))}
+        report["caller"]=identity(caller)
+        report["cmake_cache"]=identity(BUILD/"CMakeCache.txt")
+        report["status"]="passed"
+    finally:
+        report["sources_unchanged"]=before==[identity(p) for p in source]
+        report["library_unchanged"]=library==identity(LIBRARY)
+        report["status"]="passed" if report["status"]=="passed" and report["sources_unchanged"] and report["library_unchanged"] else "failed"
+        report["completed_utc"]=datetime.datetime.now(datetime.timezone.utc).isoformat()
+        (OUT/"report.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf8")
+        assert report["sources_unchanged"] and report["library_unchanged"]
+    print(json.dumps({k:report[k] for k in ["profile","status","requests","boundary"]}),flush=True)
+
+if __name__=="__main__":main()

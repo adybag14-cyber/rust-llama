@@ -1,0 +1,166 @@
+"""Replay the independently captured Qwen native C corpus on matrix-bound libraries."""
+from pathlib import Path
+import argparse
+import importlib.util
+import json
+import subprocess
+import sys
+import traceback
+
+BASE = Path(__file__).resolve().parent
+ROOT = Path(r"C:\Users\adyba\rust-llama-worktrees\integration-night-20261114")
+DRIVER = Path(r"C:\Users\adyba\rust-llama-reference\continue-20261114-evening\qwen-native\replay-qwen-libraries.py")
+DRIVER_SHA = "c22c4eba5610d05cb30c5cc5946182d43b27aed5df4a9e1d0ed80917d32749c5"
+REFERENCE_SHA = "b4be49342f63cf844dd89cc5f3f5a4d3aae7e23cf8f0d7706bfb34a23829ed75"
+TOTAL = {"cases":122,"unsupported":14,"binary_files":5686,"binary_bytes":29679994,"logit_words":901120,"embedding_words":20760}
+sys.dont_write_bytecode = True
+
+def module(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    value = importlib.util.module_from_spec(spec)
+    sys.modules[name] = value
+    spec.loader.exec_module(value)
+    return value
+
+def require(value, message):
+    if not value:
+        raise ValueError(message)
+
+def validate(receipt, profile, head, matrix_profile, cases):
+    require(receipt["status"] == "succeeded" and receipt["profile"] == profile and receipt["revision"] == head,
+            "Qwen receipt status/profile/revision differs")
+    require(receipt["driver"] == receipt["final_driver"] and receipt["driver"]["sha256"] == DRIVER_SHA,
+            "Qwen receipt used a different driver")
+    require(receipt["checkout_before"] == receipt["checkout_after"]
+            and receipt["checkout_before"]["revision"] == head, "Qwen source drift")
+    require(receipt["fixture_manifest"] == receipt["fixture_manifest_after"], "Qwen fixture manifest drift")
+    require(receipt["external_inputs"] == receipt["external_inputs_after"], "Qwen original caller/source drift")
+    require(receipt["libraries"] == receipt["libraries_after"], "Qwen library drift")
+    require(receipt["builds_run"] is False and receipt["pretrained_models_run"] is False, "unexpected replay scope")
+    require(set(receipt["libraries"]) == {"debug","release"}, "Qwen library set differs")
+    normalize = (lambda value: value.replace("\\","/").lower()) if profile == "msvc" else (lambda value: value)
+    known = {normalize(path): entry for path,entry in matrix_profile["binaries"].items()}
+    require(len({normalize(entry["path"]) for entry in receipt["libraries"].values()}) == 2,
+            "Qwen debug/release libraries must be distinct")
+    for mode,entry in receipt["libraries"].items():
+        suffix = mode+"/"+("llama_ffi.dll" if profile == "msvc" else "libllama_ffi.so")
+        selected = [path for path in known if path.replace("\\","/").endswith(suffix)]
+        require(len(selected) == 1 and normalize(entry["path"]) == selected[0],
+                "Qwen library is not the exact matrix artifact for its mode")
+        require({key:entry[key] for key in ("bytes","sha256")} == known[selected[0]],
+                "Qwen actual library is not the matrix artifact")
+    require(len(receipt["cases"]) == 2 * len(cases) == 244, "Qwen case count differs")
+    summaries = {}
+    for index,mode in enumerate(("debug","release")):
+        entries = receipt["cases"][index*len(cases):(index+1)*len(cases)]
+        sums = dict.fromkeys(TOTAL,0)
+        for actual,expected in zip(entries,cases,strict=True):
+            require(actual["library"] == mode and actual["name"] == expected["name"]
+                    and actual["scope"] == expected["scope"] and actual["status"] == "succeeded",
+                    "Qwen case identity/order/status differs")
+            require(set(actual["counts"]) == set(TOTAL), "Qwen per-case counts differ")
+            rejected = expected["scope"] in {"unsupported-active-vector-storage",
+                "unsupported-pooling-metadata","unsupported-nonflash-multiple-workers"}
+            require(actual["counts"]["cases"] == 1 and actual["counts"]["unsupported"] == int(rejected),
+                    "Qwen per-case classification differs")
+            require(actual["exit_code"] == (1 if expected["scope"] in {
+                "unsupported-active-vector-storage","unsupported-pooling-metadata"} else 0),
+                    "Qwen per-case caller status differs")
+            if rejected:
+                require(all(actual["counts"][key] == 0 for key in TOTAL if key not in ("cases","unsupported")),
+                        "Rejected Qwen case claims binary output")
+            require(all(type(value) is int and value >= 0 for value in actual["counts"].values()),
+                    "Qwen negative/nonintegral count")
+            for key in sums:
+                sums[key] += actual["counts"][key]
+        require(sums == TOTAL, "Qwen derived complete-output totals differ")
+        require({key:receipt["totals"][mode][key] for key in TOTAL} == sums, "Qwen reported totals differ")
+        summaries[mode] = sums
+    return summaries
+
+def main(argv):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--matrix-tag", required=True)
+    parser.add_argument("--tag", required=True)
+    args = parser.parse_args(argv)
+    require(args.tag != args.matrix_tag and all(tag and all(c.isascii() and (c.isalnum() or c in "-_")
+            for c in tag) for tag in (args.tag,args.matrix_tag)), "fresh simple ASCII tags required")
+    require(sys.platform == "win32" and sys.flags.optimize == 0, "Windows host without Python optimization required")
+    native = module(BASE/"replay-native-v1.py", "_qwen_matrix_bindings")
+    control = native.control
+    matrix = BASE/args.matrix_tag
+    output = BASE/args.tag
+    require(not output.exists(), "choose a fresh replay tag")
+    matrix_report,head,manifest,matrix_profiles,pins = native.bind_matrix(matrix)
+    require(control.sha(DRIVER) == DRIVER_SHA, "qualified Qwen external driver changed")
+    require(control.sha(ROOT/"fixtures/ffi/qwen-context/reference.json") == REFERENCE_SHA, "fixed Qwen corpus changed")
+    cases = json.loads((ROOT/"fixtures/ffi/qwen-context/reference.json").read_text(encoding="utf8"))["cases"]
+    require(len(cases) == 122, "fixed Qwen request count differs")
+    for path in (Path(__file__).resolve(), BASE/"replay-native-v1.py",DRIVER):
+        pins[str(path)] = control.sha(path)
+    output.mkdir()
+    steps = []
+    reports = {}
+    report = {"schema":1,"status":"failed","revision":head,"matrix_report_sha256":pins[str(matrix/"report.json")],
+              "input_manifest_sha256":matrix_report["input_manifest_sha256"],"steps":steps,"profiles":reports,
+              "scope":"Synthetic native Qwen2/Qwen3 C context corpus on four actual merged libraries; no pretrained C or enlarged budget claim."}
+    gnu_base = "/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration"
+    gnu_root = "/mnt/c/Users/adyba/rust-llama-worktrees/integration-night-20261114"
+    guest = {"controller":gnu_base+"/launch-final-matrix-v1.py","cwd":gnu_root,"output":gnu_base+"/"+args.tag}
+
+    def verify():
+        require(subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip() == head,"root HEAD changed")
+        require(not subprocess.check_output(["git","status","--porcelain=v1","-z"],cwd=ROOT), "root checkout became dirty")
+        control.verify_pins({str(ROOT/name):digest for name,digest in manifest.items()})
+        control.verify_pins(pins)
+
+    def run(name,command,limit=1800,gnu=False):
+        control.verify_pins(pins)
+        step = control.run_owned(name,command,ROOT,output,limit,guest if gnu else None)
+        steps.append(step)
+        control.write_json(output/"steps.json",steps)
+        require(step["status"] == "passed", "owned Qwen execution failed: "+name)
+
+    def artifacts(label):
+        control.verify_artifacts("msvc",matrix_profiles["msvc"])
+        run("gnu-artifacts-"+label,["/usr/bin/python3",guest["controller"],"--verify-artifacts","--report",
+            gnu_base+"/"+args.matrix_tag+"/gnu/report.json","--sha256",pins[str(matrix/"gnu/report.json")]],180,True)
+
+    try:
+        verify()
+        artifacts("before")
+        for profile in ("msvc","gnu"):
+            windows = profile == "msvc"
+            root_path = str(ROOT) if windows else gnu_root
+            driver_path = str(DRIVER) if windows else "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114-evening/qwen-native/replay-qwen-libraries.py"
+            libraries = {}
+            for mode in ("debug","release"):
+                suffix = mode+"/"+("llama_ffi.dll" if windows else "libllama_ffi.so")
+                candidates = [path for path in matrix_profiles[profile]["binaries"] if path.replace("\\","/").endswith(suffix)]
+                require(len(candidates) == 1, "ambiguous/missing matrix Qwen FFI artifact")
+                libraries[mode] = candidates[0]
+            out_path = str(output/profile) if windows else gnu_base+"/"+args.tag+"/"+profile
+            run(profile+"-qwen",[sys.executable if windows else "/usr/bin/python3",driver_path,"--profile",profile,
+                "--merged-root",root_path,"--debug-library",libraries["debug"],"--release-library",libraries["release"],
+                "--revision",head,"--output",out_path],3600,not windows)
+            path = output/profile/"receipt.json"
+            current,digest = control.read_pinned_json(path)
+            totals = validate(current,profile,head,matrix_profiles[profile],cases)
+            pins[str(path)] = digest
+            reports[profile] = {"receipt":str(path),"sha256":digest,"bytes":path.stat().st_size,
+                "totals":totals,"libraries":current["libraries"],"artifact_bindings_match_matrix":True}
+            verify()
+        artifacts("after")
+        verify()
+        report.update(status="passed",execution_inputs_unchanged=True,matrix_inputs_unchanged=True,
+                      artifact_bytes_match_matrix_before_and_after=True,total_requests=488,total_executed=432,
+                      total_checked_rejections=56,total_exact_f32_words=4*(TOTAL["logit_words"]+TOTAL["embedding_words"]),
+                      total_exact_binary_bytes=4*TOTAL["binary_bytes"],pinned_files=pins)
+    except BaseException as error:
+        report.update(error=repr(error),traceback=traceback.format_exc())
+    control.write_json(output/"report.json",report)
+    print(json.dumps({key:value for key,value in report.items() if key not in ("pinned_files","steps","profiles")}),flush=True)
+    return 0 if report["status"] == "passed" else 1
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

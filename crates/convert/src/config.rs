@@ -16,6 +16,16 @@ pub(crate) enum Architecture {
     Gpt2,
     GptNeoX,
     Bloom,
+    Falcon,
+    StarCoder,
+    StarCoder2,
+    Phi2,
+    Phi3,
+    Gemma,
+    Gemma2,
+    Bert,
+    Mamba,
+    Mpt,
 }
 impl Architecture {
     pub fn name(self) -> &'static str {
@@ -26,6 +36,16 @@ impl Architecture {
             Self::Gpt2 => "gpt2",
             Self::GptNeoX => "gptneox",
             Self::Bloom => "bloom",
+            Self::Falcon => "falcon",
+            Self::StarCoder => "starcoder",
+            Self::StarCoder2 => "starcoder2",
+            Self::Phi2 => "phi2",
+            Self::Phi3 => "phi3",
+            Self::Gemma => "gemma",
+            Self::Gemma2 => "gemma2",
+            Self::Bert => "bert",
+            Self::Mamba => "mamba",
+            Self::Mpt => "mpt",
         }
     }
     pub fn tensor_names(self) -> &'static [crate::frozen::TensorName] {
@@ -36,6 +56,16 @@ impl Architecture {
             Self::Gpt2 => crate::gpt_tables::GPT2_TENSOR_NAMES,
             Self::GptNeoX => crate::gpt_tables::GPTNEOX_TENSOR_NAMES,
             Self::Bloom => crate::bloom_tables::BLOOM_TENSOR_NAMES,
+            Self::Falcon => crate::falcon_tables::FALCON_TENSOR_NAMES,
+            Self::StarCoder => crate::starcoder_tables::STARCODER_TENSOR_NAMES,
+            Self::StarCoder2 => crate::starcoder_tables::STARCODER2_TENSOR_NAMES,
+            Self::Phi2 => crate::phi_tables::PHI2_TENSOR_NAMES,
+            Self::Phi3 => crate::phi_tables::PHI3_TENSOR_NAMES,
+            Self::Gemma => crate::gemma_tables::GEMMA_TENSOR_NAMES,
+            Self::Gemma2 => crate::gemma_tables::GEMMA2_TENSOR_NAMES,
+            Self::Bert => crate::bert_tables::BERT_TENSOR_NAMES,
+            Self::Mamba => crate::mamba_tables::MAMBA_TENSOR_NAMES,
+            Self::Mpt => crate::mpt_tables::MPT_TENSOR_NAMES,
         }
     }
 }
@@ -43,22 +73,61 @@ pub(crate) struct Config {
     raw: Json,
     defaults: Option<Json>,
     computed_head: Option<Json>,
+    rounded_vocabulary: Option<Json>,
+    raw_mamba_tokenizer: bool,
     nested_key: Option<&'static str>,
     nested_thinker: bool,
     pub architecture: String,
     pub family: Architecture,
     pub layers: usize,
+    pub profile: crate::codec::SourceProfile,
 }
 impl Config {
+    #[cfg(test)]
     pub fn new(
         raw: Json,
         input_path: &str,
         budget: &mut JsonBudget,
         limits: &Limits,
     ) -> Result<Self> {
+        Self::new_with_profile(
+            raw,
+            input_path,
+            budget,
+            limits,
+            crate::codec::SourceProfile::current(),
+        )
+    }
+    pub fn new_with_profile(
+        raw: Json,
+        input_path: &str,
+        budget: &mut JsonBudget,
+        limits: &Limits,
+        profile: crate::codec::SourceProfile,
+    ) -> Result<Self> {
         let root = object(&raw)?;
-        let model_type = optional_text(root.get("model_type"))?;
+        // MambaModel passes raw hparams directly to the base constructor.
+        // Metadata must not acquire AutoConfig defaults or reject ignored
+        // model_type fields before the subclass sees them.
+        let raw_mamba = crate::mamba::raw_configuration(root);
+        let raw_mamba_tokenizer = raw_mamba
+            && match root.get("model_type") {
+                Some(value) => matches!(text(value), Ok("mamba")),
+                None => {
+                    AUTO_CONFIG_PATTERNS
+                        .iter()
+                        .copied()
+                        .find(|name| input_path.contains(name))
+                        == Some("mamba")
+                }
+            };
+        let model_type = if raw_mamba {
+            None
+        } else {
+            optional_text(root.get("model_type"))?
+        };
         let selected = match model_type {
+            _ if raw_mamba => None,
             Some(name) => Some(name),
             // AutoConfig tests key presence; explicit null does not enable
             // directory-pattern inference and falls back to raw hparams.
@@ -71,7 +140,21 @@ impl Config {
         if selected.is_some_and(|name| {
             !matches!(
                 name,
-                "llama" | "qwen2" | "qwen3" | "gpt2" | "gpt_neox" | "bloom"
+                "llama"
+                    | "qwen2"
+                    | "qwen3"
+                    | "gpt2"
+                    | "gpt_neox"
+                    | "bloom"
+                    | "falcon"
+                    | "gpt_bigcode"
+                    | "starcoder2"
+                    | "phi"
+                    | "phi3"
+                    | "gemma"
+                    | "gemma2"
+                    | "bert"
+                    | "mpt"
             ) && AUTO_CONFIG_PATTERNS.contains(&name)
         }) {
             return Err(Error::Unsupported(
@@ -80,11 +163,27 @@ impl Config {
         }
         let mut normalized = matches!(
             selected,
-            Some("llama" | "qwen2" | "qwen3" | "gpt2" | "gpt_neox" | "bloom")
+            Some(
+                "llama"
+                    | "qwen2"
+                    | "qwen3"
+                    | "gpt2"
+                    | "gpt_neox"
+                    | "bloom"
+                    | "falcon"
+                    | "gpt_bigcode"
+                    | "starcoder2"
+                    | "phi"
+                    | "phi3"
+                    | "gemma"
+                    | "gemma2"
+                    | "bert"
+                    | "mpt"
+            )
         );
         let mut head = None;
         if normalized {
-            normalized = auto_config_valid(root, selected)
+            normalized = auto_config_valid(root, selected, profile)
                 && (!matches!(selected, Some("qwen2" | "qwen3"))
                     || crate::qwen::valid_auto_config(root))
                 && (selected != Some("gpt_neox") || crate::gpt::valid_neox_config(root));
@@ -117,6 +216,15 @@ impl Config {
                         Some("gpt2") => crate::gpt_tables::GPT2_DEFAULTS,
                         Some("gpt_neox") => crate::gpt_tables::GPTNEOX_DEFAULTS,
                         Some("bloom") => crate::bloom_tables::BLOOM_DEFAULTS,
+                        Some("falcon") => crate::falcon_tables::FALCON_DEFAULTS,
+                        Some("gpt_bigcode") => crate::starcoder_tables::STARCODER_DEFAULTS,
+                        Some("starcoder2") => crate::starcoder_tables::STARCODER2_DEFAULTS,
+                        Some("phi") => crate::phi_tables::PHI2_DEFAULTS,
+                        Some("phi3") => crate::phi_tables::PHI3_DEFAULTS,
+                        Some("gemma") => crate::gemma_tables::GEMMA_DEFAULTS,
+                        Some("gemma2") => crate::gemma_tables::GEMMA2_DEFAULTS,
+                        Some("bert") => crate::bert_tables::BERT_DEFAULTS,
+                        Some("mpt") => crate::mpt_tables::MPT_DEFAULTS,
                         _ => LLAMA_DEFAULTS,
                     }
                     .as_bytes(),
@@ -132,11 +240,14 @@ impl Config {
             raw,
             defaults,
             computed_head: head,
+            rounded_vocabulary: None,
+            raw_mamba_tokenizer,
             nested_key: None,
             nested_thinker: false,
             architecture: String::new(),
             family: Architecture::Llama,
             layers: 0,
+            profile,
         };
         // This is the actual order of the source's config-key rewrites.
         for key in [
@@ -147,6 +258,9 @@ impl Config {
             "language_config",
             "lfm",
         ] {
+            if raw_mamba && key != "text_config" {
+                continue;
+            }
             if config.root().get(key).is_some() {
                 config.nested_key = Some(key);
                 config.nested_thinker = key == "thinker_config";
@@ -174,6 +288,16 @@ impl Config {
             "GPT2LMHeadModel" => Architecture::Gpt2,
             "GPTNeoXForCausalLM" => Architecture::GptNeoX,
             "BloomForCausalLM" | "BloomModel" => Architecture::Bloom,
+            "FalconForCausalLM" | "RWForCausalLM" => Architecture::Falcon,
+            "GPTBigCodeForCausalLM" => Architecture::StarCoder,
+            "Starcoder2ForCausalLM" => Architecture::StarCoder2,
+            "GemmaForCausalLM" => Architecture::Gemma,
+            "Gemma2ForCausalLM" => Architecture::Gemma2,
+            "BertModel" | "BertForMaskedLM" | "BertForSequenceClassification" => Architecture::Bert,
+            "MambaForCausalLM" | "MambaLMHeadModel" => Architecture::Mamba,
+            "MPTForCausalLM" => Architecture::Mpt,
+            "PhiForCausalLM" => Architecture::Phi2,
+            "Phi3ForCausalLM" | "Phi4ForCausalLMV" => Architecture::Phi3,
             _ => {
                 return Err(Error::Unsupported(
                     "architecture is not an admitted dense conversion",
@@ -192,6 +316,9 @@ impl Config {
             "num_experts",
             "n_routed_experts",
         ] {
+            if config.family == Architecture::Mamba && key == "ssm_cfg" {
+                continue;
+            }
             if config.get(key)?.is_some_and(truth) {
                 return Err(Error::Unsupported(
                     "prequantized, speculative, recurrent or expert conversion",
@@ -208,13 +335,20 @@ impl Config {
         if config.layers > limits.max_layers {
             return Err(Error::Limit("layer count"));
         }
+        if config.family == Architecture::Mamba {
+            config.rounded_vocabulary = Some(crate::mamba::rounded_vocabulary(&config, budget)?);
+        }
         Ok(config)
     }
     pub fn root(&self) -> &Object {
         self.raw.as_object().expect("validated root")
     }
     pub fn auto_tokenizer_fallback(&self) -> Result<&str> {
-        if self.defaults.is_none()
+        let mamba = self.family == Architecture::Mamba
+            && self.raw_mamba_tokenizer
+            && auto_config_valid(self.root(), Some("bert"), self.profile)
+            && crate::mamba::valid_tokenizer_config(self.root());
+        if self.defaults.is_none() && !mamba
             || self.root().get("configuration_files").is_some()
             || self.root().get("auto_map").is_some()
         {
@@ -225,12 +359,19 @@ impl Config {
         if let Some(value) = present(self.root().get("tokenizer_class")) {
             return text(value);
         }
+        if mamba {
+            return Ok("GPTNeoXTokenizerFast");
+        }
         match self.root_value_model_type() {
             Some("qwen2" | "qwen3") => Ok("Qwen2TokenizerFast"),
-            Some("llama") => Ok("LlamaTokenizerFast"),
-            Some("gpt2") => Ok("GPT2TokenizerFast"),
-            Some("gpt_neox") => Ok("GPTNeoXTokenizerFast"),
+            Some("llama" | "phi3") => Ok("LlamaTokenizerFast"),
+            Some("phi") => Ok("CodeGenTokenizerFast"),
+            Some("gemma" | "gemma2") => Ok("GemmaTokenizerFast"),
+            Some("bert") => Ok("BertTokenizerFast"),
+            Some("gpt2" | "gpt_bigcode" | "starcoder2") => Ok("GPT2TokenizerFast"),
+            Some("gpt_neox" | "mpt") => Ok("GPTNeoXTokenizerFast"),
             Some("bloom") => Ok("BloomTokenizerFast"),
+            Some("falcon") => Ok("PreTrainedTokenizerFast"),
             _ => Err(Error::Unsupported("AutoTokenizer root configuration class")),
         }
     }
@@ -243,6 +384,39 @@ impl Config {
             .as_str()
     }
     fn root_value(&self, key: &str) -> Option<&Json> {
+        if self.root_value_model_type() == Some("mpt") {
+            let alias = match key {
+                "d_model" => Some("hidden_size"),
+                "n_heads" => Some("num_attention_heads"),
+                "n_layers" => Some("num_hidden_layers"),
+                "hidden_size" | "num_attention_heads" | "num_hidden_layers" => return None,
+                _ => None,
+            };
+            if let Some(value) = alias.and_then(|name| self.root().get(name)) {
+                return Some(value);
+            }
+        }
+        if self.root_value_model_type() == Some("falcon") {
+            // FalconConfig consumes n_embed but retains the legacy head/layer
+            // keys as independent attributes. None KV heads resolve to the
+            // root query-head count before nested text settings are merged.
+            if key == "n_embed" {
+                return None;
+            }
+            if key == "hidden_size"
+                && let Some(value) = present(self.root().get("n_embed"))
+            {
+                return Some(value);
+            }
+            if key == "num_kv_heads" && present(self.root().get(key)).is_none() {
+                return self.root().get("num_attention_heads").or_else(|| {
+                    self.defaults
+                        .as_ref()?
+                        .as_object()?
+                        .get("num_attention_heads")
+                });
+            }
+        }
         if self.root_value_model_type() == Some("bloom") {
             // BloomConfig consumes n_embed before initialization and applies
             // inherited aliases afterwards. Its serialized form contains
@@ -265,8 +439,8 @@ impl Config {
                 return Some(value);
             }
         }
-        if self.root_value_model_type() == Some("gpt2") {
-            // GPT2Config initializes n_* arguments first, then applies the
+        if matches!(self.root_value_model_type(), Some("gpt2" | "gpt_bigcode")) {
+            // GPT2Config/GPTBigCodeConfig initialize n_* arguments first, then apply the
             // inherited attribute-map aliases from **kwargs. These aliases
             // therefore overwrite an explicitly supplied n_* value.
             let alias = match key {
@@ -287,9 +461,12 @@ impl Config {
                 return Some(value);
             }
             if key == "num_key_value_heads"
-                && (matches!(self.root_value_model_type(), Some("llama"))
+                && (matches!(self.root_value_model_type(), Some("llama" | "phi" | "phi3"))
                     && present(self.root().get(key)).is_none()
-                    || matches!(self.root().get(key), Some(Json::Null)))
+                    || (!matches!(
+                        self.root_value_model_type(),
+                        Some("starcoder2" | "gemma" | "gemma2" | "bert")
+                    ) && matches!(self.root().get(key), Some(Json::Null))))
             {
                 return self.root().get("num_attention_heads").or_else(|| {
                     self.defaults
@@ -320,11 +497,31 @@ impl Config {
         };
         Ok(Some(object(value)?))
     }
+    pub(crate) fn normalized_key(&self, key: &str) -> Result<bool> {
+        Ok(self.defaults.is_some() && self.nested()?.is_none_or(|n| n.get(key).is_none()))
+    }
     pub fn get(&self, key: &str) -> Result<Option<&Json>> {
+        if key == "vocab_size" && self.rounded_vocabulary.is_some() {
+            return Ok(self.rounded_vocabulary.as_ref());
+        }
         Ok(self
             .nested()?
             .and_then(|o| o.get(key))
             .or_else(|| self.root_value(key)))
+    }
+    pub fn mpt_attention(&self, key: &str) -> Result<Option<&Json>> {
+        if let Some(value) = self.nested()?.and_then(|nested| nested.get("attn_config")) {
+            return crate::mpt::attention(Some(value), None, key);
+        }
+        let defaults = if self.root_value_model_type() == Some("mpt") {
+            self.defaults
+                .as_ref()
+                .and_then(Json::as_object)
+                .and_then(|v| v.get("attn_config"))
+        } else {
+            None
+        };
+        crate::mpt::attention(self.root().get("attn_config"), defaults, key)
     }
     pub fn find(&self, names: &[&str]) -> Result<Option<&Json>> {
         for name in names {
@@ -383,6 +580,24 @@ impl Config {
         })
     }
     pub fn metadata(&self, out: &mut Metadata, output: OutputType) -> Result<()> {
+        if self.family == Architecture::Mamba {
+            return crate::mamba::metadata(self, out, output);
+        }
+        if self.family == Architecture::Mpt {
+            return crate::mpt::metadata(self, out);
+        }
+        if matches!(self.family, Architecture::Gemma | Architecture::Gemma2) {
+            return crate::gemma::metadata(self, out, output);
+        }
+        if matches!(self.family, Architecture::Phi2 | Architecture::Phi3) {
+            return crate::phi::metadata(self, out, output);
+        }
+        if self.family == Architecture::StarCoder {
+            return crate::starcoder::metadata(self, out, output);
+        }
+        if self.family == Architecture::Falcon {
+            return crate::falcon::metadata(self, out, output);
+        }
         if self.family == Architecture::Bloom {
             return crate::bloom::metadata(self, out, output);
         }
@@ -402,6 +617,9 @@ impl Config {
             } else {
                 out.put(&name, value)?;
             }
+        }
+        if self.family == Architecture::Bert {
+            out.boolean("bert.attention.causal", false)?;
         }
         Ok(())
     }
@@ -448,6 +666,10 @@ impl Config {
             if let Some(value) = present(self.find(fields)?) {
                 if matches!(key, "llama.context_length" | "llama.embedding_length") {
                     out.json_uint(key, value)?;
+                } else if self.family == Architecture::Bert {
+                    if !matches!(value, Json::Object(v) if v.is_empty()) {
+                        crate::bloom::head_count(out, key, value)?;
+                    }
                 } else {
                     out.json_number_or_array(key, value)?;
                 }
@@ -593,17 +815,21 @@ fn first_architecture(value: &Json) -> Result<Option<&str>> {
         .ok_or(Error::Invalid("architectures must be an array"))?;
     values.first().map(text).transpose()
 }
-fn auto_config_valid(root: &Object, selected: Option<&str>) -> bool {
+fn auto_config_valid(
+    root: &Object,
+    selected: Option<&str>,
+    profile: crate::codec::SourceProfile,
+) -> bool {
     for key in ["label2id", "id2label"] {
         if present(root.get(key)).is_some_and(|v| v.as_object().is_none()) {
             return false;
         }
     }
     if let Some(value) = present(root.get("id2label")).and_then(Json::as_object) {
-        if value
-            .entries()
-            .any(|(k, _)| k.as_str().is_none_or(|s| s.trim().parse::<i64>().is_err()))
-        {
+        if value.entries().any(|(k, _)| {
+            k.as_str()
+                .is_none_or(|s| crate::hf_bpe::IndexKey::from_key(s, profile).is_err())
+        }) {
             return false;
         }
     } else if let Some(value) = present(root.get("num_labels"))
@@ -650,11 +876,24 @@ fn auto_config_valid(root: &Object, selected: Option<&str>) -> bool {
     {
         return false;
     }
-    if matches!(selected, Some("gpt2" | "bloom")) {
+    if selected == Some("mpt") {
+        return crate::mpt::valid_auto_config(root);
+    }
+    if matches!(selected, Some("gemma" | "gemma2")) {
+        return crate::gemma::valid_auto_config(root, selected == Some("gemma2"));
+    }
+    if selected == Some("phi3") {
+        return crate::phi::valid_auto_config(root);
+    }
+    if selected == Some("falcon") {
+        return crate::falcon::valid_auto_config(root);
+    }
+    if matches!(selected, Some("gpt2" | "bloom" | "gpt_bigcode" | "bert")) {
         // These classes do not validate a rotary configuration or head division.
         return true;
     }
-    if present(root.get("head_dim")).is_none()
+    if selected != Some("starcoder2")
+        && present(root.get("head_dim")).is_none()
         && (root.get("hidden_size").is_some_and(|v| integer(v).is_err())
             || root
                 .get("num_attention_heads")
@@ -754,6 +993,23 @@ pub(crate) struct Rope<'a> {
     from_normalized_root: bool,
 }
 impl<'a> Rope<'a> {
+    pub fn root_value(&self, key: &str) -> Result<Option<&'a Json>> {
+        if let Some(value) = self.root.and_then(|r| r.get(key)) {
+            // A normalized model's legacy type overwrites rope_type before
+            // TextModel sees the configuration.
+            if key != "rope_type" || !self.from_normalized_root {
+                return Ok(Some(value));
+            }
+        }
+        if self.isolated {
+            return Ok(self.root.and_then(|r| r.get(key)));
+        }
+        self.full(key)
+    }
+    pub fn phi3_normalized_type(&self) -> bool {
+        self.from_normalized_root && self.config.root_value_model_type() == Some("phi3")
+    }
+
     pub fn full(&self, key: &str) -> Result<Option<&'a Json>> {
         if key == "rope_type"
             && self.from_normalized_root

@@ -1,0 +1,59 @@
+"""Deterministic valid calls to capture before implementing the C context."""
+from pathlib import Path
+import struct
+
+rows = []
+def emit(*values): rows.append("\t".join(str(value) for value in values))
+def hx(value):
+    if isinstance(value, str): value = value.encode()
+    return value.hex() or "-"
+formats = {0:"B",1:"b",2:"H",3:"h",4:"I",5:"i",6:"I",7:"B",10:"Q",11:"q",12:"Q"}
+patterns = {0:[0,255,17],1:[-128,127,-3],2:[0,65535,258],3:[-32768,32767,-259],
+4:[0,0xffffffff,0xdeadbeef],5:[-2147483648,2147483647,-1234567],
+6:[0x80000000,0x7fc12345,0x3f800001],7:[0,1,1],
+10:[0,0xffffffffffffffff,0x0123456789abcdef],11:[-9223372036854775808,9223372036854775807,-123456789012345],
+12:[0x8000000000000000,0x7ff8123456789abc,0x3ff0000000000001]}
+def pack(kind, values): return b"".join(struct.pack("<" + formats[kind], value) for value in values)
+
+emit("free_null",0)
+emit("new",0);emit("dump",0,"empty")
+for kind in formats: emit("set",0,hx("scalar_"+str(kind)),kind,hx(pack(kind,[patterns[kind][1]])))
+emit("set",0,hx("scalar_8"),8,hx(b"utf8:\xc3\xa9 raw:\xff\x80"))
+emit("set",0,hx("empty_string"),8,"-")
+emit("set",0,hx(b"prefix\0ignored-key"),8,hx(b"value\0ignored-value"))
+emit("set",0,hx(b"raw-\xff\x80"),8,hx(b"\xff\xfe\x80"))
+emit("dump",0,"scalars_and_c_strings")
+emit("find",0,hx("absent"));emit("find",0,hx(b"prefix\0anything"))
+for kind in formats:
+    for count in (0,1,3):
+        emit("array",0,hx("array_"+str(kind)+"_"+str(count)),kind,count,hx(pack(kind,patterns[kind][:count])))
+emit("strings",0,hx("array_8_0"),0,"-")
+emit("strings",0,hx("array_8_1"),1,hx(b"single\0discard"))
+emit("strings",0,hx("array_8_3"),3,",".join(hx(v) for v in [b"",b"raw\xff",b"\xe2\x82\xac\0tail"]))
+emit("dump",0,"all_array_types_and_lengths")
+emit("new",1)
+emit("set",1,hx("before"),4,hx(pack(4,[123])))
+emit("set",1,hx("scalar_0"),8,hx("old type"))
+emit("set",1,hx("after"),4,hx(pack(4,[456])))
+emit("copy",1,0)
+emit("dump",1,"copy_into_nonempty")
+emit("dump",0,"copy_does_not_mutate_source")
+emit("set",0,hx("scalar_0"),11,hx(pack(11,[-7])))
+emit("remove",0,hx("scalar_1"));emit("remove",0,hx("absent"))
+emit("set",0,hx("scalar_1"),6,hx(pack(6,[0x80000000])))
+emit("dump",0,"replacement_remove_reinsert")
+emit("dump",1,"copy_has_independent_values")
+emit("free",0)
+emit("dump",1,"copy_survives_source_free")
+for alignment in (1,64,256):
+    emit("set",1,hx("general.alignment"),4,hx(pack(4,[alignment])))
+    emit("dump",1,"alignment_metadata_"+str(alignment))
+emit("remove",1,hx("general.alignment"));emit("dump",1,"alignment_metadata_removed")
+emit("new",2);emit("copy",2,1);emit("free",1);emit("dump",2,"second_generation_copy")
+for index in range(15):
+    kind=list(formats)[index % len(formats)]
+    emit("set",2,hx("replace_"+str(index % 4)),kind,hx(pack(kind,[patterns[kind][index % 3]])))
+    if index % 3 == 0: emit("remove",2,hx("replace_"+str((index+2) % 4)))
+    if index % 5 == 4: emit("dump",2,"mixed_mutations_"+str(index))
+emit("free",2);emit("free_null",0)
+Path(__file__).with_name("requests.tsv").write_text("# Frozen GGUF metadata requests; little-endian native profiles.\n"+"\n".join(rows)+"\n", encoding="ascii")

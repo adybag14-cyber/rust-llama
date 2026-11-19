@@ -5,13 +5,26 @@
 
 mod bert_loader;
 mod bloom_loader;
+mod falcon_loader;
+mod gemma_loader;
 mod gpt2_loader;
 mod gptneox_loader;
 mod loader;
 mod mamba_loader;
+mod mpt_loader;
+mod olmo2_loader;
+mod olmo_loader;
+mod phi_loader;
 mod qwen2_loader;
+mod qwen2moe_loader;
 mod qwen3_loader;
+mod qwen3moe_loader;
+mod serial_loader;
+mod session;
+mod starcoder2_loader;
+mod starcoder_loader;
 mod stream;
+mod templates;
 use llama_behavior::{
     chat,
     sampling::{Chain, Config},
@@ -19,6 +32,7 @@ use llama_behavior::{
 use llama_model_runtime::{BatchToken, Context, ContextOptions, Input, OutputSelection};
 pub use llama_model_runtime::{Encoded, Pooling};
 use llama_tokenizer::Tokenizer;
+pub use session::DecoderSession;
 use std::{fmt, path::Path, sync::Arc};
 
 #[derive(Debug)]
@@ -87,7 +101,8 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub struct LoadOptions {
     /// Decoded F32 weight budget, checked before reading/allocating the weights.
     pub max_decoded_weight_bytes: usize,
-    /// Requested context, capped at the model's training context. No scaling.
+    /// Requested context, capped at the model's training context. Model-specific
+    /// rotary scaling comes from admitted metadata, not this option.
     pub context_length: usize,
 }
 impl Default for LoadOptions {
@@ -139,7 +154,7 @@ pub struct Model {
     pub(crate) runtime: Executor,
     pub(crate) tokenizer: Tokenizer,
     pub(crate) id: String,
-    pub(crate) template: Option<Vec<u8>>,
+    pub(crate) template: templates::ModelTemplates,
     pub(crate) decoded_weight_bytes: usize,
     pub(crate) context_limit: usize,
     pub(crate) embedding_pooling: Option<Pooling>,
@@ -166,6 +181,28 @@ impl Model {
     pub fn load_from_gguf(files: llama_gguf::GgufSet, options: &LoadOptions) -> Result<Self> {
         let path = files.primary_path().to_path_buf();
         loader::load_files(files, &path, options)
+    }
+    /// Opt in to compact Gemma/Gemma2 packed weights without changing other
+    /// architecture loaders or the eager defaults. The separate initial budget
+    /// bounds retained tensor payload, excluding tokenizer/cache/temporary data.
+    /// The usual decoded F32 budget still bounds the full logical weight size:
+    /// explicit runtime Matrix::values()/row() calls can materialize that cache.
+    /// Generation and embedding gathers keep compact matrices unmaterialized.
+    pub fn load_compact_gemma(
+        path: impl AsRef<Path>,
+        options: &LoadOptions,
+        max_initial_weight_bytes: usize,
+    ) -> Result<Self> {
+        loader::load_compact_gemma(path.as_ref(), options, max_initial_weight_bytes)
+    }
+    /// The compact path for a checked GGUF set, including explicit split lists.
+    pub fn load_compact_gemma_from_gguf(
+        files: llama_gguf::GgufSet,
+        options: &LoadOptions,
+        max_initial_weight_bytes: usize,
+    ) -> Result<Self> {
+        let path = files.primary_path().to_path_buf();
+        loader::load_compact_gemma_files(files, &path, options, max_initial_weight_bytes)
     }
     pub fn model_id(&self) -> &str {
         &self.id
@@ -277,6 +314,11 @@ impl Model {
     pub fn chat_template_bytes(&self) -> Option<&[u8]> {
         self.template.as_deref()
     }
+    /// Named source reranking template, including its C-string byte semantics.
+    /// This is independent of the ordinary chat template and Jinja formatter.
+    pub fn rerank_template_bytes(&self) -> Result<Option<&[u8]>> {
+        self.template.rerank()
+    }
     pub fn render_chat(&self, messages: &[(&str, &str)], add_assistant: bool) -> Result<String> {
         let bytes = self.chat_template_bytes().ok_or_else(|| {
             Error::Unsupported("model has no chat template; use a text completion prompt".into())
@@ -344,12 +386,35 @@ impl Model {
         cancel: &dyn Fn() -> bool,
         emit: &mut dyn FnMut(&str) -> bool,
     ) -> Result<GenerationStats> {
+        let mut session = session::CpuSession::new(self);
+        self.generate_with_session(prompt, options, cancel, emit, &mut session)
+    }
+    /// Generate with a fresh session for these model weights. Sampling, token
+    /// decoding, stop handling and UTF-8 streaming are shared with CPU generation.
+    /// The caller must pair the session with the same model, not merely matching
+    /// dimensions; the interface cannot identify arbitrary external weights.
+    pub fn generate_with_session(
+        &self,
+        prompt: &str,
+        options: &GenerationOptions,
+        cancel: &dyn Fn() -> bool,
+        emit: &mut dyn FnMut(&str) -> bool,
+        session: &mut dyn DecoderSession,
+    ) -> Result<GenerationStats> {
         if cancel() {
             return Err(Error::Cancelled);
         }
         if !self.supports_generation() {
             return Err(Error::Unsupported(
                 "BERT is an embedding model; generation is unavailable".into(),
+            ));
+        }
+        if session.next_position() != 0
+            || session.vocabulary_size() != self.vocabulary_size()
+            || session.context_length() < self.context_length()
+        {
+            return Err(Error::Invalid(
+                "generation requires a fresh compatible decoder session".into(),
             ));
         }
         if !options.temperature.is_finite() || options.temperature < 0. {
@@ -402,31 +467,7 @@ impl Model {
         for &token in &tokens {
             sampler.accept(token)?
         }
-        let mut context = self.context()?;
-        let mut logits = Vec::new();
-        for (chunk_index, chunk) in tokens.chunks(512).enumerate() {
-            let start = chunk_index * 512;
-            let batch: Vec<_> = chunk
-                .iter()
-                .enumerate()
-                .map(|(i, &id)| BatchToken {
-                    sequence: 0,
-                    position: start + i,
-                    input: Input::Token(id as u32),
-                    output: if start + i + 1 == tokens.len() {
-                        OutputSelection::Logits
-                    } else {
-                        OutputSelection::None
-                    },
-                })
-                .collect();
-            let outputs = context.decode_batch_with_cancel(&batch, cancel)?;
-            for output in outputs {
-                if let Some(v) = output.logits {
-                    logits = v
-                }
-            }
-        }
+        let mut logits = session.evaluate(&tokens, cancel)?;
         if logits.is_empty() {
             return Err(Error::Internal("prefill produced no logits".into()));
         }
@@ -435,6 +476,11 @@ impl Model {
         for step in 0..limit {
             if cancel() {
                 return Err(Error::Cancelled);
+            }
+            if logits.len() != self.vocabulary_size() || logits.iter().any(|v| !v.is_finite()) {
+                return Err(Error::Internal(
+                    "decoder produced invalid vocabulary logits".into(),
+                ));
             }
             let token = sampler.sample_and_accept(&logits)?;
             stats.completion_tokens += 1;
@@ -450,18 +496,7 @@ impl Model {
                 break;
             }
             if step + 1 < limit {
-                let batch = [BatchToken {
-                    sequence: 0,
-                    position: tokens.len() + step,
-                    input: Input::Token(token as u32),
-                    output: OutputSelection::Logits,
-                }];
-                logits = context
-                    .decode_batch_with_cancel(&batch, cancel)?
-                    .into_iter()
-                    .next()
-                    .and_then(|v| v.logits)
-                    .ok_or_else(|| Error::Internal("decode produced no logits".into()))?;
+                logits = session.evaluate(&[token], cancel)?;
             }
         }
         if cancel() {

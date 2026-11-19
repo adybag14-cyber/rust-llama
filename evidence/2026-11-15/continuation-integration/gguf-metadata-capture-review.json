@@ -1,0 +1,1953 @@
+{
+  "schema": "rust-llama-reviewed-native-captures-v1",
+  "status": "passed",
+  "reviewed_utc": "2026-11-15T01:34:27Z",
+  "scope": "Exact-byte artifact and raw-stream data classification review; no captured content, oracle, test or build executed.",
+  "source_worktree": "C:\\Users\\adyba\\rust-llama-worktrees\\ffi-prerequisites-20261115",
+  "source_branch": "work/ffi-prerequisites-20261115",
+  "source_commit": "56eaf88825b3152dce588e2f756858aadac80a0c",
+  "commit_observation": "Worktree .git pointer, worktree HEAD and branch loose ref read natively; branch ref unchanged at review end.",
+  "evidence_directory": "evidence/2026-11-15/c-gguf-metadata",
+  "artifacts_manifest": {
+    "path": "evidence/2026-11-15/c-gguf-metadata/artifacts.json",
+    "bytes": 22191,
+    "sha256": "976b53972bbaa1d9691e5111643587b6b3975322b070b509a62718a236653a08"
+  },
+  "seal": {
+    "path": "evidence/2026-11-15/c-gguf-metadata/seal.json",
+    "bytes": 376,
+    "sha256": "f3dbe3dfb6a0123a9758f418ec15b33f40630420e7c3740ae9749e7d61d62d2e"
+  },
+  "classifier_review": {
+    "path": "crates/llama-conformance/src/package.rs",
+    "worktree": "C:\\Users\\adyba\\rust-llama-worktrees\\integration-night-20261114",
+    "bytes": 50594,
+    "sha256": "da4afdac1602ceabcc5f1e6feede4a394579512fe106883655008453e4569a3b",
+    "evaluation": "Read-only inspection of role() and reviewed_evidence_sha256(): all 94 raw paths are absent from exact reviewed pins and match no generic role. No Rust code executed.",
+    "recommended_change": "Add only the 94 exact path/SHA-256 pairs in raw_captures to REVIEWED_NATIVE_CAPTURE_FILES; retain byte verification and unknown-path rejection."
+  },
+  "inventory_checks": {
+    "manifest_unique_members": 140,
+    "manifest_member_bytes": 1713262,
+    "native_directory_files": 142,
+    "directory_exactly_manifest_plus_artifacts_and_seal": true,
+    "total_directory_bytes_including_manifest_and_seal": 1735829,
+    "all_members_match_declared_size_and_sha256": true,
+    "seal_member_and_byte_totals_match": true,
+    "artifacts_and_seal_bytes_unchanged": true,
+    "branch_ref_unchanged": true,
+    "complete_native_text_reads": 126,
+    "complete_native_hash_only_reads": 14,
+    "raw_capture_files": 94,
+    "raw_capture_bytes": 57027,
+    "empty_raw_streams": 47,
+    "nonempty_raw_streams": 47,
+    "raw_utf8_replacement_count": 0,
+    "raw_non_ascii_files": 0,
+    "raw_unexpected_control_files": 0,
+    "classified_raw_streams": 94,
+    "classification_counts": {
+      "Rust compiler/build diagnostic": 18,
+      "empty process stdout/stderr": 47,
+      "Rust test result stream": 12,
+      "native replay JSON summary": 4,
+      "native symbol listing": 2,
+      "Rust compiler identity": 5,
+      "native stage JSONL summaries": 1,
+      "historical rejected Clippy diagnostic": 1,
+      "original caller build log": 2,
+      "original caller CMake configure log": 2
+    }
+  },
+  "review_notes": [
+    "All 94 raw files were read completely as data. Native read SHA-256 covers original bytes, including CRLF; no transcoding or file rewrite was performed.",
+    "The two GNU nm streams each contain 307 well-formed address/type/symbol lines. They are textual observations, not native object or library files.",
+    "msvc-debug-v1/clippy.stderr.bin is preserved historical failure evidence: its matching report has passed=false and Clippy exit 101. The later msvc-debug-v2 capture is distinct.",
+    "The 47 empty streams are valid exact-byte observations and retain the SHA-256 of the empty byte string.",
+    "Artifact membership and SHA identities were checked for every declared member. Source guards and numerical/ABI qualification are reviewed separately.",
+    "Reads are individual native snapshots, not an atomic filesystem snapshot. Artifacts.json, seal.json and the source branch ref were read again and remained unchanged.",
+    "No repository source, manifest, seal, fixture, capture, classifier or qualified input was modified. The only written file is this external review receipt."
+  ],
+  "raw_captures": [
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/build-debug.stderr.bin",
+      "bytes": 182,
+      "sha256": "1d5fb770317eb5ff916e0379d598f2a1a2c417bc52dec5d7510965dec2236d55",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust compiler/build diagnostic",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/build-debug.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/clippy.stderr.bin",
+      "bytes": 1665,
+      "sha256": "1534ac22e614a3114339313c7320d8b1aca082e78b8d146ab40cee24c1470c02",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust compiler/build diagnostic",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/clippy.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/ffi-debug.stderr.bin",
+      "bytes": 1540,
+      "sha256": "d9f8f933b669c142551d057bbb7ba1dce85909661897335d649e6030137aee28",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust compiler/build diagnostic",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/ffi-debug.stdout.bin",
+      "bytes": 382,
+      "sha256": "5710e27d021b003833d232c3850d8a419c055628bcab0b59764758d29548a23b",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust test result stream",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/format.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/format.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/gguf-debug.stderr.bin",
+      "bytes": 552,
+      "sha256": "2db89f23bc5bd0ffd3f6ef0c1593134d35b7159793852ad2780263609d5e024b",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust compiler/build diagnostic",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/gguf-debug.stdout.bin",
+      "bytes": 1679,
+      "sha256": "b0e3bf6ef8c3e8cf58cfeaea657dc772eeb61696dd78e5c7ab24cfb19e0eb1d1",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust test result stream",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/native-c-replay.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/native-c-replay.stdout.bin",
+      "bytes": 140,
+      "sha256": "3dcb1484a462b35172bf7830fc9354bf3e6f946f365c706c01b6066469aa58d5",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "native replay JSON summary",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/native-c/0-debug.nm.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/native-c/0-debug.nm.stdout.bin",
+      "bytes": 12543,
+      "sha256": "379fa2bbeb2a86a0bda8bbaea88497e518a6f9ddfead06a65d73f5cfcf5c8ec6",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "native symbol listing",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved",
+      "symbol_lines": 307
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/native-c/0-debug.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/native-c/0-debug.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/rust-version.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/rust-version.stdout.bin",
+      "bytes": 196,
+      "sha256": "f22d5e4e9ced367e774ce5bc140d9e6b1235c1882fec80d011044851f3ae6369",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust compiler identity",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-host-v1/stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-host-v1/stdout.bin",
+      "bytes": 396,
+      "sha256": "47d873cb557073c819e4426ea632c8e7d2632ab0b064ebca852e298235c04e80",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "native stage JSONL summaries",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/build-release.stderr.bin",
+      "bytes": 1407,
+      "sha256": "afe533faa22c284ae085d35c89a4465000def6224e73658923e2103613420acf",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust compiler/build diagnostic",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/build-release.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/ffi-release.stderr.bin",
+      "bytes": 1531,
+      "sha256": "850c279daf3fdf6c6d9b9ee41385c83276c8463fa595c56f78977cf35cecc4eb",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust compiler/build diagnostic",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/ffi-release.stdout.bin",
+      "bytes": 382,
+      "sha256": "5710e27d021b003833d232c3850d8a419c055628bcab0b59764758d29548a23b",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust test result stream",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/format.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/format.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/gguf-release.stderr.bin",
+      "bytes": 543,
+      "sha256": "8a1359713a2843b83507331967b76988b46915cf3665e918ceb3f85787b8b174",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust compiler/build diagnostic",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/gguf-release.stdout.bin",
+      "bytes": 1679,
+      "sha256": "88fd808ed10a81e2b6c5508528c646d36c25bf447301818baa0c33b2df4b689c",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust test result stream",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/native-c-replay.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/native-c-replay.stdout.bin",
+      "bytes": 142,
+      "sha256": "441eb9128e625bc1e6e9a8178a2a443c6ca9fd49ba3d0db9a0d6f2734fae4f06",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "native replay JSON summary",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/native-c/0-release.nm.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/native-c/0-release.nm.stdout.bin",
+      "bytes": 12543,
+      "sha256": "16818c60fb7ba04a98c9e480355c5d95c91f81233f5272f95830defffbbf8a4f",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "native symbol listing",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved",
+      "symbol_lines": 307
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/native-c/0-release.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/native-c/0-release.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/rust-version.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/rust-version.stdout.bin",
+      "bytes": 196,
+      "sha256": "f22d5e4e9ced367e774ce5bc140d9e6b1235c1882fec80d011044851f3ae6369",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust compiler identity",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-check-v1/format.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-check-v1/format.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-check-v1/gguf-context.stderr.bin",
+      "bytes": 569,
+      "sha256": "378c2c391ca499044a7912308fa1f6ea329b5a9118229fe1af19f18556df07ff",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust compiler/build diagnostic",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-check-v1/gguf-context.stdout.bin",
+      "bytes": 357,
+      "sha256": "63acea1f9486ccdafc8a81efb0790d47bd6d4e0aedd752ac01732bf35a389d22",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust test result stream",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-check-v2/ffi-gguf.stderr.bin",
+      "bytes": 1525,
+      "sha256": "2c6eb7515600bb89eb84019ac67dca5869f591e92fed23953883454a8ee7d5b8",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust compiler/build diagnostic",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-check-v2/ffi-gguf.stdout.bin",
+      "bytes": 382,
+      "sha256": "b11272caf52f02615d63914866d14693c61fa8b5555be811f6fe9a762c56aaf6",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust test result stream",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v1/clippy.stderr.bin",
+      "bytes": 2151,
+      "sha256": "2e11f53f71ea8b40559c547089b65eed3d1e323d32ddf1dbd26f2362c66f0cc9",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "historical rejected Clippy diagnostic",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v1/clippy.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v1/ffi-debug.stderr.bin",
+      "bytes": 795,
+      "sha256": "46fc64666abf165e370c63756222c1f3b4a65727fd390dbd8df10afb2ed2a738",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust compiler/build diagnostic",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v1/ffi-debug.stdout.bin",
+      "bytes": 382,
+      "sha256": "b11272caf52f02615d63914866d14693c61fa8b5555be811f6fe9a762c56aaf6",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust test result stream",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v1/format.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v1/format.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v1/gguf-debug.stderr.bin",
+      "bytes": 331,
+      "sha256": "d07ad3d27c8c1c90c508451c0c33d42575ed31fc6d43a13dd9cb3fc1ae155e54",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust compiler/build diagnostic",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v1/gguf-debug.stdout.bin",
+      "bytes": 1679,
+      "sha256": "1ad93ac90efa645d25a2c86ca4a1419a62c4df5d58b524f889a201d28c4f2771",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust test result stream",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v1/rust-version.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v1/rust-version.stdout.bin",
+      "bytes": 194,
+      "sha256": "341fed434cf52bd9ba5ab2f3507dbd943a2062212028574e529fc3e7e5ecd7a8",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust compiler identity",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/build-debug.stderr.bin",
+      "bytes": 178,
+      "sha256": "4c19c45cae2b89b169430a249ad020bf97b3b48843082c7114e48090d98d6116",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust compiler/build diagnostic",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/build-debug.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/clippy.stderr.bin",
+      "bytes": 286,
+      "sha256": "4e6059c6f9758de51b5ad12425fd599422b6db9a2604f0bf2d04ce8ad02f0aa2",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust compiler/build diagnostic",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/clippy.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/ffi-debug.stderr.bin",
+      "bytes": 328,
+      "sha256": "978c9638b99a7fe52c42222aeac07ac6d86db257e59b721bcd43ed7effea2397",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust compiler/build diagnostic",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/ffi-debug.stdout.bin",
+      "bytes": 382,
+      "sha256": "b11272caf52f02615d63914866d14693c61fa8b5555be811f6fe9a762c56aaf6",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust test result stream",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/format.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/format.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/gguf-debug.stderr.bin",
+      "bytes": 223,
+      "sha256": "9ef00cd363d59d35a2ff3e3409976f941d0c3526551e833eeb632424dac9b9c4",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust compiler/build diagnostic",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/gguf-debug.stdout.bin",
+      "bytes": 1679,
+      "sha256": "88fd808ed10a81e2b6c5508528c646d36c25bf447301818baa0c33b2df4b689c",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust test result stream",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/native-c-replay.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/native-c-replay.stdout.bin",
+      "bytes": 172,
+      "sha256": "5330232f41adf081a3ec40391672851bd8437743180e92df54ae8031a08dd91e",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "native replay JSON summary",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved",
+      "crlf_pairs": 1
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/native-c/0-debug.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/native-c/0-debug.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/rust-version.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/rust-version.stdout.bin",
+      "bytes": 194,
+      "sha256": "341fed434cf52bd9ba5ab2f3507dbd943a2062212028574e529fc3e7e5ecd7a8",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust compiler identity",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/build-release.stderr.bin",
+      "bytes": 1363,
+      "sha256": "c0ec2d9bad366964f6bfe288e6e095737ecc8115a8b3af27d14bd5e0aee409aa",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust compiler/build diagnostic",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/build-release.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/ffi-release.stderr.bin",
+      "bytes": 1516,
+      "sha256": "3eab22e533b308196c4ca00633b86f65fa3b5fecd7db51ecb0fb28fb6a3eeeb5",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust compiler/build diagnostic",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/ffi-release.stdout.bin",
+      "bytes": 382,
+      "sha256": "bdcc56108d042d8d5a65e421b315a6eafdb01ff32c4c015a045c4c76a6bfbad2",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust test result stream",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/format.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/format.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/gguf-release.stderr.bin",
+      "bytes": 561,
+      "sha256": "2505bb0693d9e0609b1b33bc25bf3e618649847360527f4cb3c19d79353b4fd8",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust compiler/build diagnostic",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/gguf-release.stdout.bin",
+      "bytes": 1679,
+      "sha256": "fd7b28802ebc76e5f9a2c47d89abc9aa6c2fd08b6ed89eec1fcc66255a4eaada",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust test result stream",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/native-c-replay.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/native-c-replay.stdout.bin",
+      "bytes": 174,
+      "sha256": "cf82a60d06795597e7c47b86062439ebf266e5cd230363e26b8fef444be17e20",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "native replay JSON summary",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved",
+      "crlf_pairs": 1
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/native-c/0-release.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/native-c/0-release.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/rust-version.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/rust-version.stdout.bin",
+      "bytes": 194,
+      "sha256": "341fed434cf52bd9ba5ab2f3507dbd943a2062212028574e529fc3e7e5ecd7a8",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "Rust compiler identity",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/original-gnu-v1/compile.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/original-gnu-v1/compile.stdout.bin",
+      "bytes": 182,
+      "sha256": "8f7890f92278e59617aa73dcba5817c7693933e1ea62b3f3688c2c949a667562",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "original caller build log",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/original-gnu-v1/configure.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/original-gnu-v1/configure.stdout.bin",
+      "bytes": 408,
+      "sha256": "eda24ed6b5171b5e6ab7946c95848a2101891331bed3e0cac61fc02380bbc745",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "original caller CMake configure log",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/original-gnu-v1/original-capture.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/original-gnu-v1/original-capture.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/original-msvc-v1/compile.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/original-msvc-v1/compile.stdout.bin",
+      "bytes": 470,
+      "sha256": "dd25ba38c9a149bac6a10d3332cc6e8be6686866aeaa0ce05a6bd5cf811e637f",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "original caller build log",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved",
+      "crlf_pairs": 7
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/original-msvc-v1/configure.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/original-msvc-v1/configure.stdout.bin",
+      "bytes": 593,
+      "sha256": "8418ed774fb3a18dae95801331cc6c24e3efb7c1f9b77afe83afe7c5c12f31de",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "original caller CMake configure log",
+      "raw_bytes_match_artifacts": true,
+      "encoding": "ASCII; raw line endings preserved"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/original-msvc-v1/original-capture.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/original-msvc-v1/original-capture.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "current_package_role": null,
+      "recommended_package_role": "hash-pinned native observations",
+      "content_class": "empty process stdout/stderr",
+      "raw_bytes_match_artifacts": true
+    }
+  ],
+  "verified_manifest_members": [
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/capture-original.py.txt",
+      "bytes": 3564,
+      "sha256": "eea1d9e886eb32914be90a41cfc34e39e6b8cab0535abe7efb6ee55c0e85d756",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/check-msvc.py.txt",
+      "bytes": 2418,
+      "sha256": "493db931457680857c230233f6a478a024125ffd5fcdb2ee3a27e8fa25901429",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/execution-receipts/gnu-release-v1-completed.json",
+      "bytes": 1451,
+      "sha256": "27345b41225f954d0d0a7fcc05d82348a45fee86c28b9f8b2828926fabaff34d",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/execution-receipts/msvc-release-v1-completed.json",
+      "bytes": 1451,
+      "sha256": "0c587623041556fd3a506028f1882eb306327f3de7a083a7ba74289553e74b2e",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/execution-receipts/msvc-release-v1-no-work.json",
+      "bytes": 3236,
+      "sha256": "9137c5dff9957334ccb446d54a2f5c6a72016525ff3ab3000cf336752f897c05",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/execution-receipts/msvc-validation-v1-no-work.json",
+      "bytes": 3236,
+      "sha256": "50c9bd0c18853c2907725be745a8267c6423810271c30cf0103e02d91d7c649f",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/generate-requests.py.txt",
+      "bytes": 3137,
+      "sha256": "095ae46e2785a22ae93c458c579815ebdf06b7b84d50a5c24dd56c3dac98a9ec",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/build-debug.stderr.bin",
+      "bytes": 182,
+      "sha256": "1d5fb770317eb5ff916e0379d598f2a1a2c417bc52dec5d7510965dec2236d55",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/build-debug.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/clippy.stderr.bin",
+      "bytes": 1665,
+      "sha256": "1534ac22e614a3114339313c7320d8b1aca082e78b8d146ab40cee24c1470c02",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/clippy.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/ffi-debug.stderr.bin",
+      "bytes": 1540,
+      "sha256": "d9f8f933b669c142551d057bbb7ba1dce85909661897335d649e6030137aee28",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/ffi-debug.stdout.bin",
+      "bytes": 382,
+      "sha256": "5710e27d021b003833d232c3850d8a419c055628bcab0b59764758d29548a23b",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/format.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/format.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/gguf-debug.stderr.bin",
+      "bytes": 552,
+      "sha256": "2db89f23bc5bd0ffd3f6ef0c1593134d35b7159793852ad2780263609d5e024b",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/gguf-debug.stdout.bin",
+      "bytes": 1679,
+      "sha256": "b0e3bf6ef8c3e8cf58cfeaea657dc772eeb61696dd78e5c7ab24cfb19e0eb1d1",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/inputs-after.json",
+      "bytes": 77796,
+      "sha256": "ab361528fcf6b68e0146aa25237d6a6e227b2b4ab4fc78103c9b85d6547fd36a",
+      "matches_artifacts": true,
+      "verification": "complete native file-state SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/inputs-before.json",
+      "bytes": 77796,
+      "sha256": "ab361528fcf6b68e0146aa25237d6a6e227b2b4ab4fc78103c9b85d6547fd36a",
+      "matches_artifacts": true,
+      "verification": "complete native file-state SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/native-c/0-debug.json",
+      "bytes": 157854,
+      "sha256": "fb64f382383b2494ffb18bc276d907fc3598037a04eede44fccb453701026dee",
+      "matches_artifacts": true,
+      "verification": "complete native file-state SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/native-c/0-debug.nm.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/native-c/0-debug.nm.stdout.bin",
+      "bytes": 12543,
+      "sha256": "379fa2bbeb2a86a0bda8bbaea88497e518a6f9ddfead06a65d73f5cfcf5c8ec6",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/native-c/0-debug.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/native-c/0-debug.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/native-c/report.json",
+      "bytes": 14771,
+      "sha256": "a7baa502600425d3267f98ffbb829def112f98d6a1b49c55a4ac149a2c119c2d",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/native-c-replay.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/native-c-replay.stdout.bin",
+      "bytes": 140,
+      "sha256": "3dcb1484a462b35172bf7830fc9354bf3e6f946f365c706c01b6066469aa58d5",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/report.json",
+      "bytes": 6151,
+      "sha256": "703cdac0b88b413b57dafc410a786a10a8fa0e0b05f8f6ed924711479dc02010",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/rust-version.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-debug-v1/rust-version.stdout.bin",
+      "bytes": 196,
+      "sha256": "f22d5e4e9ced367e774ce5bc140d9e6b1235c1882fec80d011044851f3ae6369",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-host-v1/receipt.json",
+      "bytes": 998,
+      "sha256": "13e0a6c4c0364a1b495470598c83e6a5c05dabd4eee1b31559fe5cc5d6f32685",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-host-v1/stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-host-v1/stdout.bin",
+      "bytes": 396,
+      "sha256": "47d873cb557073c819e4426ea632c8e7d2632ab0b064ebca852e298235c04e80",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/build-release.stderr.bin",
+      "bytes": 1407,
+      "sha256": "afe533faa22c284ae085d35c89a4465000def6224e73658923e2103613420acf",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/build-release.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/ffi-release.stderr.bin",
+      "bytes": 1531,
+      "sha256": "850c279daf3fdf6c6d9b9ee41385c83276c8463fa595c56f78977cf35cecc4eb",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/ffi-release.stdout.bin",
+      "bytes": 382,
+      "sha256": "5710e27d021b003833d232c3850d8a419c055628bcab0b59764758d29548a23b",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/format.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/format.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/gguf-release.stderr.bin",
+      "bytes": 543,
+      "sha256": "8a1359713a2843b83507331967b76988b46915cf3665e918ceb3f85787b8b174",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/gguf-release.stdout.bin",
+      "bytes": 1679,
+      "sha256": "88fd808ed10a81e2b6c5508528c646d36c25bf447301818baa0c33b2df4b689c",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/inputs-after.json",
+      "bytes": 77796,
+      "sha256": "ab361528fcf6b68e0146aa25237d6a6e227b2b4ab4fc78103c9b85d6547fd36a",
+      "matches_artifacts": true,
+      "verification": "complete native file-state SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/inputs-before.json",
+      "bytes": 77796,
+      "sha256": "ab361528fcf6b68e0146aa25237d6a6e227b2b4ab4fc78103c9b85d6547fd36a",
+      "matches_artifacts": true,
+      "verification": "complete native file-state SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/native-c/0-release.json",
+      "bytes": 157854,
+      "sha256": "fb64f382383b2494ffb18bc276d907fc3598037a04eede44fccb453701026dee",
+      "matches_artifacts": true,
+      "verification": "complete native file-state SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/native-c/0-release.nm.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/native-c/0-release.nm.stdout.bin",
+      "bytes": 12543,
+      "sha256": "16818c60fb7ba04a98c9e480355c5d95c91f81233f5272f95830defffbbf8a4f",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/native-c/0-release.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/native-c/0-release.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/native-c/report.json",
+      "bytes": 14782,
+      "sha256": "b16660ea003092dd36ac98667da6e5195066a6b609f61f25e1d96e2068f9e26e",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/native-c-replay.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/native-c-replay.stdout.bin",
+      "bytes": 142,
+      "sha256": "441eb9128e625bc1e6e9a8178a2a443c6ca9fd49ba3d0db9a0d6f2734fae4f06",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/report.json",
+      "bytes": 5436,
+      "sha256": "62f347689e87f19763ffc079cc1f77f302914b3d4193f59be948ab6af26a3356",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/rust-version.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/gnu-release-v1/rust-version.stdout.bin",
+      "bytes": 196,
+      "sha256": "f22d5e4e9ced367e774ce5bc140d9e6b1235c1882fec80d011044851f3ae6369",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-check-v1/format.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-check-v1/format.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-check-v1/gguf-context.stderr.bin",
+      "bytes": 569,
+      "sha256": "378c2c391ca499044a7912308fa1f6ea329b5a9118229fe1af19f18556df07ff",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-check-v1/gguf-context.stdout.bin",
+      "bytes": 357,
+      "sha256": "63acea1f9486ccdafc8a81efb0790d47bd6d4e0aedd752ac01732bf35a389d22",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-check-v1/steps.json",
+      "bytes": 1764,
+      "sha256": "cfd8c302efb575967c38ca25e7292a4faf6649b1a35292a28d3694232c4e03d4",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-check-v2/ffi-gguf.stderr.bin",
+      "bytes": 1525,
+      "sha256": "2c6eb7515600bb89eb84019ac67dca5869f591e92fed23953883454a8ee7d5b8",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-check-v2/ffi-gguf.stdout.bin",
+      "bytes": 382,
+      "sha256": "b11272caf52f02615d63914866d14693c61fa8b5555be811f6fe9a762c56aaf6",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-check-v2/steps.json",
+      "bytes": 900,
+      "sha256": "99e8ae7e9015be5f718c1704e2ea5d469c98d97fb856fc50d87cca73f924fef7",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v1/clippy.stderr.bin",
+      "bytes": 2151,
+      "sha256": "2e11f53f71ea8b40559c547089b65eed3d1e323d32ddf1dbd26f2362c66f0cc9",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v1/clippy.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v1/ffi-debug.stderr.bin",
+      "bytes": 795,
+      "sha256": "46fc64666abf165e370c63756222c1f3b4a65727fd390dbd8df10afb2ed2a738",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v1/ffi-debug.stdout.bin",
+      "bytes": 382,
+      "sha256": "b11272caf52f02615d63914866d14693c61fa8b5555be811f6fe9a762c56aaf6",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v1/format.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v1/format.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v1/gguf-debug.stderr.bin",
+      "bytes": 331,
+      "sha256": "d07ad3d27c8c1c90c508451c0c33d42575ed31fc6d43a13dd9cb3fc1ae155e54",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v1/gguf-debug.stdout.bin",
+      "bytes": 1679,
+      "sha256": "1ad93ac90efa645d25a2c86ca4a1419a62c4df5d58b524f889a201d28c4f2771",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v1/inputs-after.json",
+      "bytes": 80228,
+      "sha256": "788982d83836d4a64654e22206271c10f174dc8e2173da822bf3aba918ac04b3",
+      "matches_artifacts": true,
+      "verification": "complete native file-state SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v1/inputs-before.json",
+      "bytes": 80228,
+      "sha256": "788982d83836d4a64654e22206271c10f174dc8e2173da822bf3aba918ac04b3",
+      "matches_artifacts": true,
+      "verification": "complete native file-state SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v1/report.json",
+      "bytes": 6380,
+      "sha256": "2b6b85a425967cb16309e97f8e694e4dc1ed091ddedf8e4fc80fcd50566e0929",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v1/rust-version.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v1/rust-version.stdout.bin",
+      "bytes": 194,
+      "sha256": "341fed434cf52bd9ba5ab2f3507dbd943a2062212028574e529fc3e7e5ecd7a8",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/build-debug.stderr.bin",
+      "bytes": 178,
+      "sha256": "4c19c45cae2b89b169430a249ad020bf97b3b48843082c7114e48090d98d6116",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/build-debug.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/clippy.stderr.bin",
+      "bytes": 286,
+      "sha256": "4e6059c6f9758de51b5ad12425fd599422b6db9a2604f0bf2d04ce8ad02f0aa2",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/clippy.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/ffi-debug.stderr.bin",
+      "bytes": 328,
+      "sha256": "978c9638b99a7fe52c42222aeac07ac6d86db257e59b721bcd43ed7effea2397",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/ffi-debug.stdout.bin",
+      "bytes": 382,
+      "sha256": "b11272caf52f02615d63914866d14693c61fa8b5555be811f6fe9a762c56aaf6",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/format.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/format.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/gguf-debug.stderr.bin",
+      "bytes": 223,
+      "sha256": "9ef00cd363d59d35a2ff3e3409976f941d0c3526551e833eeb632424dac9b9c4",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/gguf-debug.stdout.bin",
+      "bytes": 1679,
+      "sha256": "88fd808ed10a81e2b6c5508528c646d36c25bf447301818baa0c33b2df4b689c",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/inputs-after.json",
+      "bytes": 80228,
+      "sha256": "15f3fc2ebd61b6baffab6c29b75d64d8a07ed13d4c257aaf1f665644e140be65",
+      "matches_artifacts": true,
+      "verification": "complete native file-state SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/inputs-before.json",
+      "bytes": 80228,
+      "sha256": "15f3fc2ebd61b6baffab6c29b75d64d8a07ed13d4c257aaf1f665644e140be65",
+      "matches_artifacts": true,
+      "verification": "complete native file-state SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/native-c/0-debug.json",
+      "bytes": 157854,
+      "sha256": "fb64f382383b2494ffb18bc276d907fc3598037a04eede44fccb453701026dee",
+      "matches_artifacts": true,
+      "verification": "complete native file-state SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/native-c/0-debug.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/native-c/0-debug.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/native-c/report.json",
+      "bytes": 15335,
+      "sha256": "5e413d143a475b00cb993422b67e91ede05f69d02b8bbebc07893656ea577f75",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/native-c-replay.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/native-c-replay.stdout.bin",
+      "bytes": 172,
+      "sha256": "5330232f41adf081a3ec40391672851bd8437743180e92df54ae8031a08dd91e",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/report.json",
+      "bytes": 9216,
+      "sha256": "83d45a146a79d5932ccc54232100bcb19abfdf43194292a2c6d8d51547e2f84e",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/rust-version.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-debug-v2/rust-version.stdout.bin",
+      "bytes": 194,
+      "sha256": "341fed434cf52bd9ba5ab2f3507dbd943a2062212028574e529fc3e7e5ecd7a8",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/build-release.stderr.bin",
+      "bytes": 1363,
+      "sha256": "c0ec2d9bad366964f6bfe288e6e095737ecc8115a8b3af27d14bd5e0aee409aa",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/build-release.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/ffi-release.stderr.bin",
+      "bytes": 1516,
+      "sha256": "3eab22e533b308196c4ca00633b86f65fa3b5fecd7db51ecb0fb28fb6a3eeeb5",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/ffi-release.stdout.bin",
+      "bytes": 382,
+      "sha256": "bdcc56108d042d8d5a65e421b315a6eafdb01ff32c4c015a045c4c76a6bfbad2",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/format.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/format.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/gguf-release.stderr.bin",
+      "bytes": 561,
+      "sha256": "2505bb0693d9e0609b1b33bc25bf3e618649847360527f4cb3c19d79353b4fd8",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/gguf-release.stdout.bin",
+      "bytes": 1679,
+      "sha256": "fd7b28802ebc76e5f9a2c47d89abc9aa6c2fd08b6ed89eec1fcc66255a4eaada",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/inputs-after.json",
+      "bytes": 80228,
+      "sha256": "15f3fc2ebd61b6baffab6c29b75d64d8a07ed13d4c257aaf1f665644e140be65",
+      "matches_artifacts": true,
+      "verification": "complete native file-state SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/inputs-before.json",
+      "bytes": 80228,
+      "sha256": "15f3fc2ebd61b6baffab6c29b75d64d8a07ed13d4c257aaf1f665644e140be65",
+      "matches_artifacts": true,
+      "verification": "complete native file-state SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/native-c/0-release.json",
+      "bytes": 157854,
+      "sha256": "fb64f382383b2494ffb18bc276d907fc3598037a04eede44fccb453701026dee",
+      "matches_artifacts": true,
+      "verification": "complete native file-state SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/native-c/0-release.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/native-c/0-release.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/native-c/report.json",
+      "bytes": 15346,
+      "sha256": "702f6082ca84864a0edccd60080fd5f4f7be8754d06cdd98108601ec5e2e14f3",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/native-c-replay.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/native-c-replay.stdout.bin",
+      "bytes": 174,
+      "sha256": "cf82a60d06795597e7c47b86062439ebf266e5cd230363e26b8fef444be17e20",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/report.json",
+      "bytes": 8090,
+      "sha256": "5ed06167362c3bd4c9818c9437e86505ae8f726c5aac287d8c329593c8cf1f80",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/rust-version.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/msvc-release-v1/rust-version.stdout.bin",
+      "bytes": 194,
+      "sha256": "341fed434cf52bd9ba5ab2f3507dbd943a2062212028574e529fc3e7e5ecd7a8",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/oracle/CMakeLists.txt",
+      "bytes": 369,
+      "sha256": "bf8096389210d740a9f4f2c2f4a29c08aaa9ddb1f7c3d7c65781033dc043ad78",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/oracle/gguf-metadata-oracle.cpp.txt",
+      "bytes": 13695,
+      "sha256": "44ae7a5dd2ff963f1974102c9caea37c786f8575e55bbfd1b055885fc9622826",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/original-gnu-v1/compile.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/original-gnu-v1/compile.stdout.bin",
+      "bytes": 182,
+      "sha256": "8f7890f92278e59617aa73dcba5817c7693933e1ea62b3f3688c2c949a667562",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/original-gnu-v1/configure.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/original-gnu-v1/configure.stdout.bin",
+      "bytes": 408,
+      "sha256": "eda24ed6b5171b5e6ab7946c95848a2101891331bed3e0cac61fc02380bbc745",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/original-gnu-v1/original-capture.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/original-gnu-v1/original-capture.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/original-gnu-v1/report.json",
+      "bytes": 3861,
+      "sha256": "b8be9810b1627d058a72d5ba5fa5d1e2b563ffabc5d42d0454d3fa1195a7d7af",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/original-gnu-v1/steps.json",
+      "bytes": 1208,
+      "sha256": "476b24b02d82240a746f5892e5bc3234791d625b408d7609cf451daa76a65260",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/original-msvc-v1/compile.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/original-msvc-v1/compile.stdout.bin",
+      "bytes": 470,
+      "sha256": "dd25ba38c9a149bac6a10d3332cc6e8be6686866aeaa0ce05a6bd5cf811e637f",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/original-msvc-v1/configure.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/original-msvc-v1/configure.stdout.bin",
+      "bytes": 593,
+      "sha256": "8418ed774fb3a18dae95801331cc6c24e3efb7c1f9b77afe83afe7c5c12f31de",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/original-msvc-v1/original-capture.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/original-msvc-v1/original-capture.stdout.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/original-msvc-v1/report.json",
+      "bytes": 4129,
+      "sha256": "b6846675e9f0c9af52258f80c58458ce6bc53961c0ffad92eb452850b46a7326",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/original-msvc-v1/steps.json",
+      "bytes": 1336,
+      "sha256": "23a244b9f279acbd6dba60e0501926908567fbf289694f15839bae2e993776a9",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/package-gguf-context.py.txt",
+      "bytes": 11022,
+      "sha256": "b2bae54d9f321b6bbd972089cb2c752a53bc9858f1790182308c1a1740e2cf9b",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/README.md",
+      "bytes": 1883,
+      "sha256": "448322029c7a40a5b3c43059ed8cc26997dff67950769008f1e9969f1acf5a10",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/replay-metadata-libraries.py.txt",
+      "bytes": 7966,
+      "sha256": "b4831112bafb609d7ed1972a9d733c9f6113b3e8dd2e99e57f99b11da32bc64c",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/run-gnu-gguf-validation.py.txt",
+      "bytes": 2164,
+      "sha256": "1e4d35882e421962b6866430c6bd7cfd2d7f3a00d777e767a8966e44de99b9f5",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/validate-gguf-context-gnu.py.txt",
+      "bytes": 7784,
+      "sha256": "f7efe0db4136d3f98ebe9dbb3dd10c230110574e407d7decbaf12e5d6fb15e6e",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/validate-gguf-context.py.txt",
+      "bytes": 7363,
+      "sha256": "51f64ce143928cbe4685f4a6973f85bfc1e9d43c249edb5c38b92c26c2cb4d59",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    },
+    {
+      "path": "evidence/2026-11-15/c-gguf-metadata/validation-index.json",
+      "bytes": 51825,
+      "sha256": "bc64d89d35962579b78587dcc5716ad78c2f4d79c2a2515558524768cc8f80e6",
+      "matches_artifacts": true,
+      "verification": "complete native UTF-8 read with raw-byte SHA-256"
+    }
+  ]
+}

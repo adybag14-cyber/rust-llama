@@ -1,0 +1,310 @@
+{
+  "schema": 1,
+  "status": "succeeded",
+  "profile": "linux-gnu",
+  "driver": {
+    "bytes": 7312,
+    "sha256": "470a0f0e760374149a2be94832f7ef932a1ab11a22aed6dadc411c6cab9cd9fe"
+  },
+  "started_utc": "2026-11-14T17:30:22.307270+00:00",
+  "source_receipt": {
+    "bytes": 132052,
+    "sha256": "457cf457e0d77a832872919035602ebe5249adc975f277a90a39b0dbb8403d5f"
+  },
+  "model": {
+    "bytes": 1185376,
+    "sha256": "270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d"
+  },
+  "reference": {
+    "bytes": 1216369,
+    "sha256": "7257424f731065eb8bd664b4dc1ca9d545b212cb1271fee5b47fc00708609015"
+  },
+  "profiles": {
+    "debug": {
+      "binary": {
+        "bytes": 40544168,
+        "sha256": "abc95540c762a9f4e22ae3f0c2208de34a6d40a62677c67b1fd83cad808c5019"
+      },
+      "argv": [
+        "/home/tdamre/rust-llama-target-continue/debug/llama-server",
+        "--backend",
+        "cuda",
+        "--model",
+        "/mnt/c/Users/adyba/rust-llama-reference/models/stories260K.gguf",
+        "--ctx-size",
+        "512",
+        "--max-weight-mib",
+        "16",
+        "--max-generations",
+        "5",
+        "--bind",
+        "127.0.0.1:0",
+        "--device",
+        "0",
+        "--max-gpu-mib",
+        "64"
+      ],
+      "http": [
+        {
+          "route": "/health",
+          "body": {
+            "status": "ok"
+          }
+        },
+        {
+          "route": "/props",
+          "body": {
+            "implementation": "rust-transport-checkpoint",
+            "max_generations": 1,
+            "replay_bytes": 4194304,
+            "replay_ttl_seconds": 300,
+            "runtime_connected": true,
+            "stream_replay": true,
+            "ui": "rust-diagnostics-only"
+          }
+        },
+        {
+          "route": "/completion",
+          "body": {
+            "content": ", there was a little girl named Lily. She loved to play",
+            "stop": true,
+            "stopped_eos": false,
+            "stopped_limit": true,
+            "stopped_word": false,
+            "tokens_evaluated": 5,
+            "tokens_predicted": 16
+          }
+        },
+        {
+          "route": "/v1/completions",
+          "stream": true,
+          "bytes": 2844,
+          "sha256": "0d3a220703ee0f6d9c4115dc03201b65abe03e570c690c5c9638b9065093a386",
+          "exact_generated_hex": "2c207468657265207761732061206c6974746c65206769726c206e616d6564204c696c792e20536865206c6f76656420746f20706c6179",
+          "finish_reason": "length"
+        }
+      ],
+      "rejections": [
+        {
+          "name": "invalid-device",
+          "argv": [
+            "/home/tdamre/rust-llama-target-continue/debug/llama-server",
+            "--backend",
+            "cuda",
+            "--model",
+            "/mnt/c/Users/adyba/rust-llama-reference/models/stories260K.gguf",
+            "--ctx-size",
+            "512",
+            "--max-weight-mib",
+            "16",
+            "--max-generations",
+            "5",
+            "--bind",
+            "127.0.0.1:0",
+            "--device",
+            "2147483647",
+            "--max-gpu-mib",
+            "64"
+          ],
+          "exit_code": 1,
+          "stdout": {
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stderr": {
+            "bytes": 49,
+            "sha256": "7a578a4bba65491d5edcaa65f06799e3b322410e86bd4914bf4f7674fc5d1d28"
+          }
+        },
+        {
+          "name": "insufficient-budget",
+          "argv": [
+            "/home/tdamre/rust-llama-target-continue/debug/llama-server",
+            "--backend",
+            "cuda",
+            "--model",
+            "/mnt/c/Users/adyba/rust-llama-reference/models/stories260K.gguf",
+            "--ctx-size",
+            "512",
+            "--max-weight-mib",
+            "16",
+            "--max-generations",
+            "5",
+            "--bind",
+            "127.0.0.1:0",
+            "--device",
+            "0",
+            "--max-gpu-mib",
+            "1"
+          ],
+          "exit_code": 1,
+          "stdout": {
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stderr": {
+            "bytes": 93,
+            "sha256": "bab99f5d0cf9ec559a1ba3c29c751af5dce36bcc4c0037d6890e24f42b0fc555"
+          }
+        }
+      ],
+      "device": "NVIDIA GeForce RTX 4090",
+      "allocated_bytes": 1885652,
+      "uploaded_bytes": 1187584,
+      "exit_code": 0,
+      "stdout": {
+        "bytes": 62,
+        "sha256": "3a6c4e0cacc4a4a5b365857bf33828b32837ca13a7a8281abbb434642ad475a8"
+      },
+      "stderr": {
+        "bytes": 119,
+        "sha256": "7c8b8770014780a3de6fce28c5401b7075cd61ea2d06da137c902ec8e4834359"
+      },
+      "status": "passed"
+    },
+    "release": {
+      "binary": {
+        "bytes": 2926960,
+        "sha256": "2a01d17aeb56a0d5c50ccbfd3c2a3ab3dac3240d3e9ad452a33b9818cd1daff8"
+      },
+      "argv": [
+        "/home/tdamre/rust-llama-target-continue/release/llama-server",
+        "--backend",
+        "cuda",
+        "--model",
+        "/mnt/c/Users/adyba/rust-llama-reference/models/stories260K.gguf",
+        "--ctx-size",
+        "512",
+        "--max-weight-mib",
+        "16",
+        "--max-generations",
+        "5",
+        "--bind",
+        "127.0.0.1:0",
+        "--device",
+        "0",
+        "--max-gpu-mib",
+        "64"
+      ],
+      "http": [
+        {
+          "route": "/health",
+          "body": {
+            "status": "ok"
+          }
+        },
+        {
+          "route": "/props",
+          "body": {
+            "implementation": "rust-transport-checkpoint",
+            "max_generations": 1,
+            "replay_bytes": 4194304,
+            "replay_ttl_seconds": 300,
+            "runtime_connected": true,
+            "stream_replay": true,
+            "ui": "rust-diagnostics-only"
+          }
+        },
+        {
+          "route": "/completion",
+          "body": {
+            "content": ", there was a little girl named Lily. She loved to play",
+            "stop": true,
+            "stopped_eos": false,
+            "stopped_limit": true,
+            "stopped_word": false,
+            "tokens_evaluated": 5,
+            "tokens_predicted": 16
+          }
+        },
+        {
+          "route": "/v1/completions",
+          "stream": true,
+          "bytes": 2844,
+          "sha256": "89d9cc6ae8e523316989e0ec345a408c60288d2cb9c272bb89b9fbc50989b2db",
+          "exact_generated_hex": "2c207468657265207761732061206c6974746c65206769726c206e616d6564204c696c792e20536865206c6f76656420746f20706c6179",
+          "finish_reason": "length"
+        }
+      ],
+      "rejections": [
+        {
+          "name": "invalid-device",
+          "argv": [
+            "/home/tdamre/rust-llama-target-continue/release/llama-server",
+            "--backend",
+            "cuda",
+            "--model",
+            "/mnt/c/Users/adyba/rust-llama-reference/models/stories260K.gguf",
+            "--ctx-size",
+            "512",
+            "--max-weight-mib",
+            "16",
+            "--max-generations",
+            "5",
+            "--bind",
+            "127.0.0.1:0",
+            "--device",
+            "2147483647",
+            "--max-gpu-mib",
+            "64"
+          ],
+          "exit_code": 1,
+          "stdout": {
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stderr": {
+            "bytes": 49,
+            "sha256": "7a578a4bba65491d5edcaa65f06799e3b322410e86bd4914bf4f7674fc5d1d28"
+          }
+        },
+        {
+          "name": "insufficient-budget",
+          "argv": [
+            "/home/tdamre/rust-llama-target-continue/release/llama-server",
+            "--backend",
+            "cuda",
+            "--model",
+            "/mnt/c/Users/adyba/rust-llama-reference/models/stories260K.gguf",
+            "--ctx-size",
+            "512",
+            "--max-weight-mib",
+            "16",
+            "--max-generations",
+            "5",
+            "--bind",
+            "127.0.0.1:0",
+            "--device",
+            "0",
+            "--max-gpu-mib",
+            "1"
+          ],
+          "exit_code": 1,
+          "stdout": {
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stderr": {
+            "bytes": 93,
+            "sha256": "bab99f5d0cf9ec559a1ba3c29c751af5dce36bcc4c0037d6890e24f42b0fc555"
+          }
+        }
+      ],
+      "device": "NVIDIA GeForce RTX 4090",
+      "allocated_bytes": 1885652,
+      "uploaded_bytes": 1187584,
+      "exit_code": 0,
+      "stdout": {
+        "bytes": 62,
+        "sha256": "c05597ac60e246879c404409fc3fd604239d45819402bf1e307fcb26124645b9"
+      },
+      "stderr": {
+        "bytes": 119,
+        "sha256": "7c8b8770014780a3de6fce28c5401b7075cd61ea2d06da137c902ec8e4834359"
+      },
+      "status": "passed"
+    }
+  },
+  "unchanged_inputs": true,
+  "finished_utc": "2026-11-14T17:30:33.518423+00:00"
+}

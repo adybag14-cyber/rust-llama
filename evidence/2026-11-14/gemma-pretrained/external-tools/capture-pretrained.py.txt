@@ -1,0 +1,80 @@
+from pathlib import Path
+import ctypes,datetime,hashlib,json,os,subprocess,sys,time
+WIN=os.name=='nt'
+REF=Path(r'C:\Users\adyba\rust-llama-reference') if WIN else Path('/mnt/c/Users/adyba/rust-llama-reference')
+BASE=REF/'continue-20261114-evening/gemma-runtime'
+PROFILE='msvc' if WIN else 'gnu'
+OUT=BASE/('pretrained-native-'+PROFILE);OUT.mkdir(exist_ok=False)
+def now():return datetime.datetime.now(datetime.timezone.utc).isoformat()
+def ident(p):
+ with p.open('rb') as f:d=hashlib.file_digest(f,'sha256').hexdigest()
+ return {'bytes':p.stat().st_size,'sha256':d}
+def put(p,d):p.write_text(json.dumps(d,indent=2)+'\n',encoding='utf8',newline='\n')
+def memory():
+ if WIN:
+  class Mem(ctypes.Structure):
+   _fields_=[('length',ctypes.c_ulong),('load_percent',ctypes.c_ulong)]+[(n,ctypes.c_ulonglong) for n in ['total_phys','available_phys','total_commit','available_commit','total_virtual','available_virtual','extended']]
+  m=Mem();m.length=ctypes.sizeof(m);assert ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+  return {n:getattr(m,n) for n,t in m._fields_}
+ m=dict(x.split(':',1) for x in Path('/proc/meminfo').read_text().splitlines())
+ return {n:int(m[n].split()[0])*1024 for n in ['MemTotal','MemAvailable','Cached','SwapTotal','SwapFree']}
+class PMem(ctypes.Structure):
+ _fields_=[('cb',ctypes.c_ulong),('PageFaultCount',ctypes.c_ulong)]+[(n,ctypes.c_size_t) for n in ['PeakWorkingSetSize','WorkingSetSize','QuotaPeakPagedPoolUsage','QuotaPagedPoolUsage','QuotaPeakNonPagedPoolUsage','QuotaNonPagedPoolUsage','PagefileUsage','PeakPagefileUsage','PrivateUsage']]
+if WIN:
+ from ctypes import wintypes
+ K=ctypes.windll.kernel32;P=ctypes.windll.psapi
+ K.OpenProcess.argtypes=[wintypes.DWORD,wintypes.BOOL,wintypes.DWORD];K.OpenProcess.restype=wintypes.HANDLE
+ K.CloseHandle.argtypes=[wintypes.HANDLE];K.CloseHandle.restype=wintypes.BOOL
+ P.GetProcessMemoryInfo.argtypes=[wintypes.HANDLE,ctypes.POINTER(PMem),wintypes.DWORD];P.GetProcessMemoryInfo.restype=wintypes.BOOL
+ K.SetErrorMode(0x0001|0x0002|0x8000)
+LIB=REF/('build/bin/Release' if WIN else 'build-ggml-linux-llama/bin')
+EXE=BASE/('native-build/Release/gemma-inference-oracle.exe' if WIN else 'native-build-gnu/gemma-inference-oracle')
+env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1'}
+if WIN:env['PATH']=str(LIB)+os.pathsep+env.get('PATH','')
+else:
+ env['LD_LIBRARY_PATH']=str(BASE/'native-libs-gnu')+os.pathsep+str(LIB)
+ env['GGML_BACKEND_PATH']=str(BASE/'native-libs-gnu')
+acq=json.loads((BASE/'pretrained-acquisition/manifest.json').read_text());assert acq['status']=='succeeded'
+contract=json.loads((BASE/'pretrained-contract.json').read_text())
+report={'schema':1,'status':'running','profile':PROFILE,'started_utc':now(),'executable':ident(EXE),'harness':ident(BASE/'gemma-inference-oracle.cpp'),'driver':ident(Path(__file__)),'acquisition':ident(BASE/'pretrained-acquisition/manifest.json'),'contract':contract,'cases':[]}
+put(OUT/'capture-report.json',report)
+try:
+ for model in acq['models']:
+  before=memory();available=before['available_phys' if WIN else 'MemAvailable']
+  if available<6*1024**3:raise RuntimeError('Insufficient available memory for bounded native capture: '+json.dumps(before))
+  path=REF/'models'/model['cache_name'];expected={'bytes':model['bytes'],'sha256':model['sha256']};assert ident(path)==expected
+  name=model['name'];request={'n_ctx':contract['n_ctx'],'max_tokens':contract['max_tokens'],'cases':[{'name':n,'prompt':p,'add_special':True,'parse_special':True} for n,p in zip(['hello','story','code'],contract['prompts'])],'embedding_cases':[]}
+  req=OUT/(name+'.request.json');put(req,request);output=OUT/(name+'.json')
+  args=[str(EXE),str(path),str(req),str(output)]
+  resource=OUT/(name+'.resource.txt')
+  if not WIN:args=['/usr/bin/time','-v','-o',str(resource)]+args
+  print(json.dumps({'profile':PROFILE,'starting':name,'memory_before':before}),flush=True)
+  start=time.monotonic();peak={'peak_working_set_bytes':0,'peak_private_commit_bytes':0,'samples':0}
+  with (OUT/(name+'.stdout.log')).open('wb') as so,(OUT/(name+'.stderr.log')).open('wb') as se:
+   child=subprocess.Popen(args,env=env,stdout=so,stderr=se)
+   handle=K.OpenProcess(0x1000|0x0010,False,child.pid) if WIN else None
+   try:
+    while True:
+     if WIN and handle:
+      m=PMem();m.cb=ctypes.sizeof(m)
+      if P.GetProcessMemoryInfo(handle,ctypes.byref(m),m.cb):
+       peak['peak_working_set_bytes']=max(peak['peak_working_set_bytes'],m.PeakWorkingSetSize)
+       peak['peak_private_commit_bytes']=max(peak['peak_private_commit_bytes'],m.PeakPagefileUsage);peak['samples']+=1
+     try:code=child.wait(timeout=0.2);break
+     except subprocess.TimeoutExpired:
+      if time.monotonic()-start>1800:
+       child.kill();child.wait();raise RuntimeError('Owned native capture exceeded 1800-second deadline')
+   finally:
+    if handle:K.CloseHandle(handle)
+  record={'name':name,'exit_code':code,'runtime_seconds':time.monotonic()-start,'argv':args,'memory_before':before,'memory_after':memory(),'model':ident(path),'request':ident(req),'stdout':ident(OUT/(name+'.stdout.log')),'stderr':ident(OUT/(name+'.stderr.log'))}
+  if WIN:record['resource']=peak
+  elif resource.exists():record['resource']=ident(resource)
+  if output.exists():record['reference']=ident(output)
+  report['cases'].append(record);put(OUT/'capture-report.json',report)
+  print(json.dumps({'profile':PROFILE,'finished':name,'exit_code':code,'runtime_seconds':record['runtime_seconds'],'resource':record.get('resource')}),flush=True)
+  if code:raise RuntimeError('Original pretrained inference rejected '+name)
+ report['libraries']={n:ident(LIB/n) for n in (['llama.dll','ggml-base.dll','ggml-cpu.dll','ggml.dll'] if WIN else ['libllama.so.0.9.0','libggml-base.so.0.29.0','libggml-cpu.so.0.29.0','libggml.so.0.29.0'])}
+ report['status']='succeeded';report['finished_utc']=now();put(OUT/'capture-report.json',report)
+except BaseException as e:
+ report['status']='failed';report['error']=repr(e);report['failed_utc']=now();put(OUT/'capture-report.json',report)
+ raise

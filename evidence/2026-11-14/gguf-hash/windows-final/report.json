@@ -1,0 +1,122 @@
+{
+  "utc": "2026-11-14T20:56:44.894316+00:00",
+  "root": "C:\\Users\\adyba\\rust-llama-worktrees\\tools-evening-20261114",
+  "steps": [
+    {
+      "stage": "fmt",
+      "argv": [
+        "cargo",
+        "fmt",
+        "-p",
+        "rust-llama-cli",
+        "-p",
+        "llama-digest",
+        "-p",
+        "llama-conformance"
+      ],
+      "exit": 0,
+      "stdout": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "stage": "debug",
+      "argv": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-digest",
+        "-p",
+        "llama-conformance",
+        "-p",
+        "rust-llama-cli"
+      ],
+      "exit": 0,
+      "stdout": {
+        "bytes": 3146,
+        "sha256": "b4eeaf08b5e036601d8892cd2b1bf2021b0cae7c1faae8f3dabd3c14810dc90e"
+      },
+      "stderr": {
+        "bytes": 1220,
+        "sha256": "72b0e81907d273e625441f2d02cd6d1bf4b414258a2083d7f1e43e70fa0a3938"
+      }
+    },
+    {
+      "stage": "release",
+      "argv": [
+        "cargo",
+        "test",
+        "--release",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-digest",
+        "-p",
+        "llama-conformance",
+        "-p",
+        "rust-llama-cli"
+      ],
+      "exit": 0,
+      "stdout": {
+        "bytes": 3146,
+        "sha256": "49f5e60fbf3dedd1b96c91c99750982e6eef5a1e7b602c5757fe1296b3a394e9"
+      },
+      "stderr": {
+        "bytes": 2380,
+        "sha256": "6ea30919bb71164f9bea60556ff31e8d2ae0cedce7a88fb2dca148e5ef76eb1a"
+      }
+    },
+    {
+      "stage": "clippy",
+      "argv": [
+        "cargo",
+        "clippy",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-digest",
+        "-p",
+        "llama-conformance",
+        "-p",
+        "rust-llama-cli",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit": 0,
+      "stdout": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stderr": {
+        "bytes": 1569,
+        "sha256": "2c5de0482e3840b7ce7c6a3fb95bd713ff8619c74c5114fc520ad603d3c0916c"
+      }
+    },
+    {
+      "stage": "fixtures",
+      "argv": [
+        "cargo",
+        "xtask",
+        "fixtures"
+      ],
+      "exit": 0,
+      "stdout": {
+        "bytes": 200,
+        "sha256": "9da627590d726ca43f919fb62c49e137303320f340b6b27c09277c164860d661"
+      },
+      "stderr": {
+        "bytes": 328,
+        "sha256": "ed14382ef84b7e269bf889c522506e0330b4d9cc585e71d437d2aff2199816a0"
+      }
+    }
+  ]
+}

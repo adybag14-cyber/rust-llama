@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "created_utc": "2026-11-14T23:52:24.574934+00:00",
+  "baseline_archive_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+  "component": "standalone local tokenizer command",
+  "redirected_cases_per_host": 130,
+  "successes_per_host": 118,
+  "expected_errors_per_host": 12,
+  "windows_ansi_cases": 6,
+  "windows_console_cases": 36,
+  "debug_and_release_profiles": [
+    "windows-msvc",
+    "linux-gnu"
+  ],
+  "strict_clippy_profiles": [
+    "windows-msvc",
+    "linux-gnu"
+  ],
+  "comparison": "exact stdout and exit; native console exact normalized UTF-16 returned units/cursor/codepage/exit",
+  "diagnostics": "original stderr is retained for redirected cases and hash-bound for console; Rust diagnostic wording is not claimed identical",
+  "historical_failures": [
+    {
+      "receipt": "validation-msvc-v1",
+      "reason": "test-only SHA helper type mismatch, repaired without product/expectation changes"
+    },
+    {
+      "receipt": "validation-msvc-final",
+      "reason": "test incorrectly required returned UTF-16 units equal requested console cell count; original-only v2 capture and Rust harness now retain actual count and normalize UTF-16 consistently"
+    }
+  ],
+  "passed": true,
+  "validation_reports": [
+    "validation-msvc-v2",
+    "validation-gnu-v1",
+    "validation-msvc-final-v2"
+  ]
+}

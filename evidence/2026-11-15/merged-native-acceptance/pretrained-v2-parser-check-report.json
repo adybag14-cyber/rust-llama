@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "status": "passed",
+  "scope": "Syntax and focused harness/parser checks only; no product build or model invocation",
+  "driver": {
+    "bytes": 4879,
+    "sha256": "b6389cc8c16fee8345ed612ecf2d4367b18ada8198fcb3f3ed0e1fc2e146ffb7"
+  },
+  "pins": {
+    "pretrained-platform-v1.py": "4bca55739dacabe3d8dd769c9c5d5caf61c92a4841079102b9e94a46633afc6b",
+    "replay-pretrained-v1.py": "25f3ff0559adbf21fa054c7142e0cfd4fa4b163c5cca053da854f90678f0baee",
+    "qwen-pretrained-platform-v1.py": "d628807ccf0427635af631117778872ba2bf9ac4175e82399021ede203a87f7f",
+    "replay-qwen-pretrained-v1.py": "cde896298620a859e45f9c6f74b546f43af404b1509bc5cff3865ab4f439c860",
+    "pretrained-platform-v2.py": "ba63ebbd1b8f33bb716553dd564434dd4adbd59bf316e8a735800e91d4a5bfb6",
+    "replay-pretrained-v2.py": "eb688640f0df68222f025997ace5051078d6cd48b2a98ecd2b46299e3d069d50",
+    "qwen-pretrained-platform-v2.py": "31d2b2bca768a2d0813ace25340f93225c534d0051f198a64ea604b4ceb90d5d",
+    "replay-qwen-pretrained-v2.py": "f7bb942fc6f28d60678746f40af6401d89919a95a36d06f0878ec3092fa64317",
+    "launch-final-matrix-v1.py": "c78d0661be1948a8642b56e7354691704a85ff3682b79327b909a2ecec47b091",
+    "replay-native-v1.py": "3070d779fd522762b177c033373590467807428f898d83cdcc5b6526333c5983"
+  },
+  "checks": [
+    {
+      "driver": "pretrained-platform-v2.py",
+      "method": "run_self_tests",
+      "observations": [
+        {
+          "status": "passed",
+          "checks": 46,
+          "retained_libtest_parser_checks": 27,
+          "scope": "pure harness parser, Cargo artifact binding, and rejection checks"
+        }
+      ]
+    },
+    {
+      "driver": "replay-pretrained-v2.py",
+      "method": "self_test",
+      "observations": [
+        {
+          "status": "passed",
+          "checks": 46,
+          "retained_libtest_parser_checks": 27,
+          "scope": "pure harness parser, Cargo artifact binding, and rejection checks"
+        },
+        {
+          "status": "passed",
+          "controller_tag_checks": 9,
+          "controller_binding_checks": 13
+        }
+      ]
+    },
+    {
+      "driver": "replay-qwen-pretrained-v2.py",
+      "method": "self_test",
+      "observations": [
+        {
+          "status": "passed",
+          "checks": 20,
+          "scope": "Qwen parser and exact Cargo/test binding harness only"
+        },
+        {
+          "status": "passed",
+          "controller_tag_checks": 9,
+          "controller_binding_checks": 15,
+          "platform_parser_checks": 20,
+          "scope": "Harness-only checks, no model or build execution"
+        }
+      ]
+    }
+  ],
+  "retained_log": {
+    "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-night-20261114\\integration\\merged-pretrained-v1\\msvc\\stages\\mpt-convert\\mpt-convert.stdout.log",
+    "bytes": 633,
+    "sha256": "45d212ab65b474f008ba28b98de9c1a89e22b8091c9b2cb80dd9cb4c29127825",
+    "parsed": {
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0,
+      "filtered": 0,
+      "exact_test": "pretrained_mpt_native_files"
+    }
+  },
+  "all_v1_drivers_unchanged": true,
+  "all_bound_drivers_unchanged": true,
+  "product_invocations": 0,
+  "model_invocations": 0,
+  "finished_utc": "2026-11-15T13:25:39.002530+00:00"
+}

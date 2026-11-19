@@ -1,0 +1,924 @@
+{
+  "schema": 1,
+  "scope": "Eight new frozen GGUF buffer/header helpers: owned header parse for params.ctx NULL and seven tensor descriptor queries. Existing 45 metadata helpers are retained.",
+  "rust_base": "d66b45a61ce4647810528500fb83d931d4b9d5f7",
+  "frozen_zip_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+  "expected_outputs_from_unchanged_original_libraries_only": true,
+  "candidate_implementation_prepared_before_original_capture": true,
+  "original_capture_precedes_candidate_execution_and_comparisons": true,
+  "native_profiles_have_identical_complete_supported_outputs": true,
+  "counts": {
+    "requests": 384,
+    "loads": 368,
+    "accepted": 158,
+    "rejected": 210,
+    "records": 533,
+    "snapshots": 164,
+    "metadata_bytes": 27934,
+    "tensor_views": 146
+  },
+  "allocation_boundary_counts": {
+    "msvc": {
+      "requests": 6,
+      "loads": 6,
+      "accepted": 5,
+      "rejected": 1,
+      "records": 11,
+      "snapshots": 5,
+      "metadata_bytes": 256,
+      "tensor_views": 3
+    },
+    "gnu": {
+      "requests": 6,
+      "loads": 6,
+      "accepted": 5,
+      "rejected": 1,
+      "records": 11,
+      "snapshots": 5,
+      "metadata_bytes": 256,
+      "tensor_views": 3
+    }
+  },
+  "isolated_original_assertions_per_profile": 5,
+  "preserved_first_capture_failure": {
+    "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\failed-capture-v1\\preservation.json",
+    "bytes": 12998,
+    "sha256": "d245cc4c06afb87697a44ca31588780e5be1127ac334b81619be277728cfdebd"
+  },
+  "fixture_installer": {
+    "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\install-fixtures.py",
+    "bytes": 9609,
+    "sha256": "a5ace010c7c0ead27453a62af4f0d5435e15efe578bbf7ac7075753f46c67446"
+  },
+  "original_reports": {
+    "msvc": {
+      "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-msvc-v2\\report.json",
+      "bytes": 19904,
+      "sha256": "c667e34372b1dc4644398056f921ae2bc2f39ea86267302628ce115c71c71b5b"
+    },
+    "gnu": {
+      "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-gnu-v2\\report.json",
+      "bytes": 18853,
+      "sha256": "2eef08f323a193c1fee6c0dbed67b3826ae194b5d0308ca3cfc59a9191dad14f"
+    }
+  },
+  "profiles": {
+    "msvc": {
+      "status": "passed",
+      "profile": "msvc",
+      "frozen_zip_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+      "sources": [
+        {
+          "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\capture-original-v2.py",
+          "bytes": 8321,
+          "sha256": "c8e53e1d4f7c9d32a3b0c1640f19bccc1a1b8a5417c189b6022e12bf83a737c5"
+        },
+        {
+          "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-night-20261114\\integration\\launch-final-matrix-v1.py",
+          "bytes": 22171,
+          "sha256": "c78d0661be1948a8642b56e7354691704a85ff3682b79327b909a2ecec47b091"
+        },
+        {
+          "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\capture-both-v2.py",
+          "bytes": 2748,
+          "sha256": "949b2a6cec132cfa847c24a381d53c2919ed2989f44f4f39016cc57b825feace"
+        },
+        {
+          "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\generate-requests-v2.py",
+          "bytes": 10114,
+          "sha256": "33dbab16ef4768bc8235e5aa6c8957c9f0ef1e5b7d433005db7155b243d5659a"
+        },
+        {
+          "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\oracle\\gguf-buffer-oracle.cpp",
+          "bytes": 17466,
+          "sha256": "9ab8345be6e7cce76b59e1c7a5667d7eb1e3487b90dec57827ecd283fc8b9192"
+        },
+        {
+          "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\oracle\\CMakeLists.txt",
+          "bytes": 357,
+          "sha256": "b731c28ff62d5c8154a7d7aad2bd0783d1ce29181d561eee106fd12f1eb1a8b8"
+        },
+        {
+          "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\inputs-v2\\requests.tsv",
+          "bytes": 74088,
+          "sha256": "07d1a7a86fe3fa9a2f84adb915a511bbc176d56f638bca51cd9fcb3af941807a"
+        },
+        {
+          "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\inputs-v2\\boundary.tsv",
+          "bytes": 909,
+          "sha256": "4197603cc58ec8be414d0d00ade98abca62a3e86f6517121f818cacaa84babdd"
+        },
+        {
+          "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\inputs-v2\\cases.json",
+          "bytes": 69804,
+          "sha256": "b6d554225222ee289087e59a8ff2639983744f2aa9ad61aa6469a5073a608780"
+        },
+        {
+          "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\inputs-v2\\abort-cases.json",
+          "bytes": 1466,
+          "sha256": "cf52b73f1706b8eb4a3a1d341df8f5e924ba579c836e5854ce9a49d476ed556b"
+        },
+        {
+          "path": "C:\\Users\\adyba\\Downloads\\llama.cpp-master (4)\\llama.cpp-master\\ggml\\include\\gguf.h",
+          "bytes": 11355,
+          "sha256": "e56714aab702e5ce62ee587a409643c08f7e93e8fbb77f48ef7cc85075f96fa4"
+        },
+        {
+          "path": "C:\\Users\\adyba\\Downloads\\llama.cpp-master (4)\\llama.cpp-master\\ggml\\include\\ggml.h",
+          "bytes": 119446,
+          "sha256": "c9400b4ea60067c690fa08fcdf365e0b2b747bd815db84d26c562eda8e99ba25"
+        },
+        {
+          "path": "C:\\Users\\adyba\\Downloads\\llama.cpp-master (4)\\llama.cpp-master\\ggml\\src\\gguf.cpp",
+          "bytes": 60086,
+          "sha256": "51bd966ab0494aa20d4087975f17d8b9b8ed9c4b63d7cbffe9315ed45de5dd78"
+        },
+        {
+          "path": "C:\\Users\\adyba\\Downloads\\llama.cpp-master (4)\\llama.cpp-master\\ggml\\src\\ggml.c",
+          "bytes": 267312,
+          "sha256": "c1e5efc6e21fbfa967b19dff2d3a3dd765cb937696bd74bc9417eb8a1ac5989f"
+        },
+        {
+          "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\inputs-v2\\abort-empty-scalar-set.tsv",
+          "bytes": 89,
+          "sha256": "fa64784267c0f6349a27ed2681fd745e693484f7cd5a1ae879764fbcb549e5ac"
+        },
+        {
+          "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\inputs-v2\\abort-nul-prefix-array-set.tsv",
+          "bytes": 106,
+          "sha256": "8236f55c11c0c0ee502e8aadcbcf502a4cd94e55377c1ca1b349689af57515d8"
+        },
+        {
+          "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\inputs-v2\\abort-nul-prefix-string-set.tsv",
+          "bytes": 102,
+          "sha256": "ac7949a54492af9eab69dd7d8dd826a580ab73e58936e8679f5c0dc1b660c444"
+        },
+        {
+          "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\inputs-v2\\abort-nul-prefix-string-array-set.tsv",
+          "bytes": 106,
+          "sha256": "a0a73f90209777029cd9e026a731d40f136e3e548fdb87adbf8a07869aa461fc"
+        },
+        {
+          "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\inputs-v2\\abort-nul-prefix-string-copy.tsv",
+          "bytes": 319,
+          "sha256": "4ef8e8db9cc2b3a27c6c32f083626602740b5109cfb96a5f9d88d9ca207520cc"
+        }
+      ],
+      "library": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\abi-evening-20261114\\reference-msvc-native\\bin\\Release\\ggml-base.dll",
+        "bytes": 716288,
+        "sha256": "7d34968486e9c86783527ed202ddb6cf39c57d0565b8250b92a1ce3906278a5e"
+      },
+      "steps": [
+        {
+          "name": "configure",
+          "argv": [
+            "cmake",
+            "-S",
+            "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\oracle",
+            "-B",
+            "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\build-msvc-v2",
+            "-DFROZEN_ROOT=C:\\Users\\adyba\\Downloads\\llama.cpp-master (4)\\llama.cpp-master",
+            "-G",
+            "Visual Studio 18 2026",
+            "-A",
+            "x64"
+          ],
+          "started_utc": "2026-11-15T13:01:30.477885+00:00",
+          "exit": 0,
+          "seconds": 2.567175999999563
+        },
+        {
+          "name": "compile",
+          "argv": [
+            "cmake",
+            "--build",
+            "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\build-msvc-v2",
+            "--config",
+            "Release",
+            "--parallel",
+            "1"
+          ],
+          "started_utc": "2026-11-15T13:01:33.045580+00:00",
+          "exit": 0,
+          "seconds": 2.06123209999987
+        },
+        {
+          "name": "requests",
+          "argv": [
+            "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\build-msvc-v2\\Release\\gguf-buffer-oracle.exe",
+            "C:\\Users\\adyba\\rust-llama-reference\\abi-evening-20261114\\reference-msvc-native\\bin\\Release\\ggml-base.dll",
+            "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\inputs-v2\\requests.tsv",
+            "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-msvc-v2\\requests.json"
+          ],
+          "started_utc": "2026-11-15T13:01:35.108563+00:00",
+          "exit": 0,
+          "seconds": 0.026721899999756715
+        },
+        {
+          "name": "boundary",
+          "argv": [
+            "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\build-msvc-v2\\Release\\gguf-buffer-oracle.exe",
+            "C:\\Users\\adyba\\rust-llama-reference\\abi-evening-20261114\\reference-msvc-native\\bin\\Release\\ggml-base.dll",
+            "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\inputs-v2\\boundary.tsv",
+            "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-msvc-v2\\boundary.json"
+          ],
+          "started_utc": "2026-11-15T13:01:35.139114+00:00",
+          "exit": 0,
+          "seconds": 0.008942499999648135
+        },
+        {
+          "name": "abort-empty-scalar-set",
+          "argv": [
+            "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\build-msvc-v2\\Release\\gguf-buffer-oracle.exe",
+            "C:\\Users\\adyba\\rust-llama-reference\\abi-evening-20261114\\reference-msvc-native\\bin\\Release\\ggml-base.dll",
+            "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\inputs-v2\\abort-empty-scalar-set.tsv",
+            "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-msvc-v2\\abort-empty-scalar-set.json"
+          ],
+          "started_utc": "2026-11-15T13:01:35.150554+00:00",
+          "exit": 3221226505,
+          "seconds": 0.08149869999942894,
+          "assertion": "GGML_ASSERT(!key.empty()) failed",
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-msvc-v2\\abort-empty-scalar-set.stdout.bin",
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-msvc-v2\\abort-empty-scalar-set.stderr.bin",
+            "bytes": 120,
+            "sha256": "61b691fe86941cc111cbb841dc065f7e5b80b55f0cce03dccc85ff63819fccf6"
+          }
+        },
+        {
+          "name": "abort-nul-prefix-array-set",
+          "argv": [
+            "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\build-msvc-v2\\Release\\gguf-buffer-oracle.exe",
+            "C:\\Users\\adyba\\rust-llama-reference\\abi-evening-20261114\\reference-msvc-native\\bin\\Release\\ggml-base.dll",
+            "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\inputs-v2\\abort-nul-prefix-array-set.tsv",
+            "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-msvc-v2\\abort-nul-prefix-array-set.json"
+          ],
+          "started_utc": "2026-11-15T13:01:35.233584+00:00",
+          "exit": 3221226505,
+          "seconds": 0.05017700000007608,
+          "assertion": "GGML_ASSERT(!key.empty()) failed",
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-msvc-v2\\abort-nul-prefix-array-set.stdout.bin",
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-msvc-v2\\abort-nul-prefix-array-set.stderr.bin",
+            "bytes": 120,
+            "sha256": "10f5846556d8c586e07995a81dbf0b49d9f37950385ec4db53dd25909130de1a"
+          }
+        },
+        {
+          "name": "abort-nul-prefix-string-set",
+          "argv": [
+            "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\build-msvc-v2\\Release\\gguf-buffer-oracle.exe",
+            "C:\\Users\\adyba\\rust-llama-reference\\abi-evening-20261114\\reference-msvc-native\\bin\\Release\\ggml-base.dll",
+            "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\inputs-v2\\abort-nul-prefix-string-set.tsv",
+            "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-msvc-v2\\abort-nul-prefix-string-set.json"
+          ],
+          "started_utc": "2026-11-15T13:01:35.285699+00:00",
+          "exit": 3221226505,
+          "seconds": 0.052195499999470485,
+          "assertion": "GGML_ASSERT(!key.empty()) failed",
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-msvc-v2\\abort-nul-prefix-string-set.stdout.bin",
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-msvc-v2\\abort-nul-prefix-string-set.stderr.bin",
+            "bytes": 120,
+            "sha256": "f0afcd08626c29e45e233baf8671c1eddde5d8e5d69fbb2ce5c1436f33a1b4c8"
+          }
+        },
+        {
+          "name": "abort-nul-prefix-string-array-set",
+          "argv": [
+            "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\build-msvc-v2\\Release\\gguf-buffer-oracle.exe",
+            "C:\\Users\\adyba\\rust-llama-reference\\abi-evening-20261114\\reference-msvc-native\\bin\\Release\\ggml-base.dll",
+            "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\inputs-v2\\abort-nul-prefix-string-array-set.tsv",
+            "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-msvc-v2\\abort-nul-prefix-string-array-set.json"
+          ],
+          "started_utc": "2026-11-15T13:01:35.339507+00:00",
+          "exit": 3221226505,
+          "seconds": 0.04681799999980285,
+          "assertion": "GGML_ASSERT(!key.empty()) failed",
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-msvc-v2\\abort-nul-prefix-string-array-set.stdout.bin",
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-msvc-v2\\abort-nul-prefix-string-array-set.stderr.bin",
+            "bytes": 120,
+            "sha256": "416fdd0e9f06c59cd0d9e7c146ea048f30eaeac6d3da878ac70ece1e36da9005"
+          }
+        },
+        {
+          "name": "abort-nul-prefix-string-copy",
+          "argv": [
+            "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\build-msvc-v2\\Release\\gguf-buffer-oracle.exe",
+            "C:\\Users\\adyba\\rust-llama-reference\\abi-evening-20261114\\reference-msvc-native\\bin\\Release\\ggml-base.dll",
+            "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\inputs-v2\\abort-nul-prefix-string-copy.tsv",
+            "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-msvc-v2\\abort-nul-prefix-string-copy.json"
+          ],
+          "started_utc": "2026-11-15T13:01:35.388838+00:00",
+          "exit": 3221226505,
+          "seconds": 0.054639000000861415,
+          "assertion": "GGML_ASSERT(!key.empty()) failed",
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-msvc-v2\\abort-nul-prefix-string-copy.stdout.bin",
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-msvc-v2\\abort-nul-prefix-string-copy.stderr.bin",
+            "bytes": 120,
+            "sha256": "f0afcd08626c29e45e233baf8671c1eddde5d8e5d69fbb2ce5c1436f33a1b4c8"
+          }
+        }
+      ],
+      "caller": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\build-msvc-v2\\Release\\gguf-buffer-oracle.exe",
+        "bytes": 89600,
+        "sha256": "b4ef8a57f57aeeaa3e127e763a5a8d47db7219384d006044953ece9381466647"
+      },
+      "cmake_cache": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\build-msvc-v2\\CMakeCache.txt",
+        "bytes": 13244,
+        "sha256": "fdc1adbd5b765bd5f78061557c405250dd6c23719f142514b025217c81aa3e79"
+      },
+      "requests": {
+        "requests": 384,
+        "loads": 368,
+        "accepted": 158,
+        "rejected": 210,
+        "snapshots": 164,
+        "capture": {
+          "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-msvc-v2\\requests.json",
+          "bytes": 174922,
+          "sha256": "685c339a3184cf8b403371a0d4f64ead6b0acf7db66395d23fc5f4e8ccb06b13"
+        }
+      },
+      "boundary": {
+        "requests": 6,
+        "loads": 6,
+        "accepted": 5,
+        "rejected": 1,
+        "snapshots": 5,
+        "capture": {
+          "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-msvc-v2\\boundary.json",
+          "bytes": 2459,
+          "sha256": "f1393718233760c9947d31b57d8b12962ad19e7ce6cc9d313b3c2c5284e4f729"
+        }
+      },
+      "aborts": [
+        {
+          "label": "empty-scalar-set",
+          "request": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\inputs-v2\\abort-empty-scalar-set.tsv",
+            "bytes": 89,
+            "sha256": "fa64784267c0f6349a27ed2681fd745e693484f7cd5a1ae879764fbcb549e5ac"
+          },
+          "requests": 2,
+          "exit": 3221226505,
+          "assertion": "GGML_ASSERT(!key.empty()) failed",
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-msvc-v2\\abort-empty-scalar-set.stdout.bin",
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-msvc-v2\\abort-empty-scalar-set.stderr.bin",
+            "bytes": 120,
+            "sha256": "61b691fe86941cc111cbb841dc065f7e5b80b55f0cce03dccc85ff63819fccf6"
+          }
+        },
+        {
+          "label": "nul-prefix-array-set",
+          "request": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\inputs-v2\\abort-nul-prefix-array-set.tsv",
+            "bytes": 106,
+            "sha256": "8236f55c11c0c0ee502e8aadcbcf502a4cd94e55377c1ca1b349689af57515d8"
+          },
+          "requests": 2,
+          "exit": 3221226505,
+          "assertion": "GGML_ASSERT(!key.empty()) failed",
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-msvc-v2\\abort-nul-prefix-array-set.stdout.bin",
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-msvc-v2\\abort-nul-prefix-array-set.stderr.bin",
+            "bytes": 120,
+            "sha256": "10f5846556d8c586e07995a81dbf0b49d9f37950385ec4db53dd25909130de1a"
+          }
+        },
+        {
+          "label": "nul-prefix-string-set",
+          "request": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\inputs-v2\\abort-nul-prefix-string-set.tsv",
+            "bytes": 102,
+            "sha256": "ac7949a54492af9eab69dd7d8dd826a580ab73e58936e8679f5c0dc1b660c444"
+          },
+          "requests": 2,
+          "exit": 3221226505,
+          "assertion": "GGML_ASSERT(!key.empty()) failed",
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-msvc-v2\\abort-nul-prefix-string-set.stdout.bin",
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-msvc-v2\\abort-nul-prefix-string-set.stderr.bin",
+            "bytes": 120,
+            "sha256": "f0afcd08626c29e45e233baf8671c1eddde5d8e5d69fbb2ce5c1436f33a1b4c8"
+          }
+        },
+        {
+          "label": "nul-prefix-string-array-set",
+          "request": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\inputs-v2\\abort-nul-prefix-string-array-set.tsv",
+            "bytes": 106,
+            "sha256": "a0a73f90209777029cd9e026a731d40f136e3e548fdb87adbf8a07869aa461fc"
+          },
+          "requests": 2,
+          "exit": 3221226505,
+          "assertion": "GGML_ASSERT(!key.empty()) failed",
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-msvc-v2\\abort-nul-prefix-string-array-set.stdout.bin",
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-msvc-v2\\abort-nul-prefix-string-array-set.stderr.bin",
+            "bytes": 120,
+            "sha256": "416fdd0e9f06c59cd0d9e7c146ea048f30eaeac6d3da878ac70ece1e36da9005"
+          }
+        },
+        {
+          "label": "nul-prefix-string-copy",
+          "request": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\inputs-v2\\abort-nul-prefix-string-copy.tsv",
+            "bytes": 319,
+            "sha256": "4ef8e8db9cc2b3a27c6c32f083626602740b5109cfb96a5f9d88d9ca207520cc"
+          },
+          "requests": 3,
+          "exit": 3221226505,
+          "assertion": "GGML_ASSERT(!key.empty()) failed",
+          "stdout": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-msvc-v2\\abort-nul-prefix-string-copy.stdout.bin",
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "stderr": {
+            "path": "C:\\Users\\adyba\\rust-llama-reference\\gguf-buffer-20261115\\original-msvc-v2\\abort-nul-prefix-string-copy.stderr.bin",
+            "bytes": 120,
+            "sha256": "f0afcd08626c29e45e233baf8671c1eddde5d8e5d69fbb2ce5c1436f33a1b4c8"
+          }
+        }
+      ],
+      "sources_unchanged": true,
+      "library_unchanged": true,
+      "caller_unchanged": true,
+      "cache_unchanged": true,
+      "completed_utc": "2026-11-15T13:01:35.453616+00:00"
+    },
+    "gnu": {
+      "status": "passed",
+      "profile": "gnu",
+      "frozen_zip_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+      "sources": [
+        {
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/capture-original-v2.py",
+          "bytes": 8321,
+          "sha256": "c8e53e1d4f7c9d32a3b0c1640f19bccc1a1b8a5417c189b6022e12bf83a737c5"
+        },
+        {
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration/launch-final-matrix-v1.py",
+          "bytes": 22171,
+          "sha256": "c78d0661be1948a8642b56e7354691704a85ff3682b79327b909a2ecec47b091"
+        },
+        {
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/capture-both-v2.py",
+          "bytes": 2748,
+          "sha256": "949b2a6cec132cfa847c24a381d53c2919ed2989f44f4f39016cc57b825feace"
+        },
+        {
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/generate-requests-v2.py",
+          "bytes": 10114,
+          "sha256": "33dbab16ef4768bc8235e5aa6c8957c9f0ef1e5b7d433005db7155b243d5659a"
+        },
+        {
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/oracle/gguf-buffer-oracle.cpp",
+          "bytes": 17466,
+          "sha256": "9ab8345be6e7cce76b59e1c7a5667d7eb1e3487b90dec57827ecd283fc8b9192"
+        },
+        {
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/oracle/CMakeLists.txt",
+          "bytes": 357,
+          "sha256": "b731c28ff62d5c8154a7d7aad2bd0783d1ce29181d561eee106fd12f1eb1a8b8"
+        },
+        {
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/inputs-v2/requests.tsv",
+          "bytes": 74088,
+          "sha256": "07d1a7a86fe3fa9a2f84adb915a511bbc176d56f638bca51cd9fcb3af941807a"
+        },
+        {
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/inputs-v2/boundary.tsv",
+          "bytes": 909,
+          "sha256": "4197603cc58ec8be414d0d00ade98abca62a3e86f6517121f818cacaa84babdd"
+        },
+        {
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/inputs-v2/cases.json",
+          "bytes": 69804,
+          "sha256": "b6d554225222ee289087e59a8ff2639983744f2aa9ad61aa6469a5073a608780"
+        },
+        {
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/inputs-v2/abort-cases.json",
+          "bytes": 1466,
+          "sha256": "cf52b73f1706b8eb4a3a1d341df8f5e924ba579c836e5854ce9a49d476ed556b"
+        },
+        {
+          "path": "/mnt/c/Users/adyba/Downloads/llama.cpp-master (4)/llama.cpp-master/ggml/include/gguf.h",
+          "bytes": 11355,
+          "sha256": "e56714aab702e5ce62ee587a409643c08f7e93e8fbb77f48ef7cc85075f96fa4"
+        },
+        {
+          "path": "/mnt/c/Users/adyba/Downloads/llama.cpp-master (4)/llama.cpp-master/ggml/include/ggml.h",
+          "bytes": 119446,
+          "sha256": "c9400b4ea60067c690fa08fcdf365e0b2b747bd815db84d26c562eda8e99ba25"
+        },
+        {
+          "path": "/mnt/c/Users/adyba/Downloads/llama.cpp-master (4)/llama.cpp-master/ggml/src/gguf.cpp",
+          "bytes": 60086,
+          "sha256": "51bd966ab0494aa20d4087975f17d8b9b8ed9c4b63d7cbffe9315ed45de5dd78"
+        },
+        {
+          "path": "/mnt/c/Users/adyba/Downloads/llama.cpp-master (4)/llama.cpp-master/ggml/src/ggml.c",
+          "bytes": 267312,
+          "sha256": "c1e5efc6e21fbfa967b19dff2d3a3dd765cb937696bd74bc9417eb8a1ac5989f"
+        },
+        {
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/inputs-v2/abort-empty-scalar-set.tsv",
+          "bytes": 89,
+          "sha256": "fa64784267c0f6349a27ed2681fd745e693484f7cd5a1ae879764fbcb549e5ac"
+        },
+        {
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/inputs-v2/abort-nul-prefix-array-set.tsv",
+          "bytes": 106,
+          "sha256": "8236f55c11c0c0ee502e8aadcbcf502a4cd94e55377c1ca1b349689af57515d8"
+        },
+        {
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/inputs-v2/abort-nul-prefix-string-set.tsv",
+          "bytes": 102,
+          "sha256": "ac7949a54492af9eab69dd7d8dd826a580ab73e58936e8679f5c0dc1b660c444"
+        },
+        {
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/inputs-v2/abort-nul-prefix-string-array-set.tsv",
+          "bytes": 106,
+          "sha256": "a0a73f90209777029cd9e026a731d40f136e3e548fdb87adbf8a07869aa461fc"
+        },
+        {
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/inputs-v2/abort-nul-prefix-string-copy.tsv",
+          "bytes": 319,
+          "sha256": "4ef8e8db9cc2b3a27c6c32f083626602740b5109cfb96a5f9d88d9ca207520cc"
+        }
+      ],
+      "library": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so",
+        "bytes": 937384,
+        "sha256": "868d7c7020ac5e26210d83c469c8daf195d9612d3f005cdf7ccdf8870648024c"
+      },
+      "steps": [
+        {
+          "name": "configure",
+          "argv": [
+            "cmake",
+            "-S",
+            "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/oracle",
+            "-B",
+            "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/build-gnu-v2",
+            "-DFROZEN_ROOT=/mnt/c/Users/adyba/Downloads/llama.cpp-master (4)/llama.cpp-master",
+            "-DCMAKE_BUILD_TYPE=Release"
+          ],
+          "started_utc": "2026-11-15T13:01:35.813228+00:00",
+          "exit": 0,
+          "seconds": 3.5437418109995633
+        },
+        {
+          "name": "compile",
+          "argv": [
+            "cmake",
+            "--build",
+            "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/build-gnu-v2",
+            "--config",
+            "Release",
+            "--parallel",
+            "1"
+          ],
+          "started_utc": "2026-11-15T13:01:39.360303+00:00",
+          "exit": 0,
+          "seconds": 2.325725068999418
+        },
+        {
+          "name": "requests",
+          "argv": [
+            "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/build-gnu-v2/gguf-buffer-oracle",
+            "/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so",
+            "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/inputs-v2/requests.tsv",
+            "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/original-gnu-v2/requests.json"
+          ],
+          "started_utc": "2026-11-15T13:01:41.692770+00:00",
+          "exit": 0,
+          "seconds": 0.11839225399944553
+        },
+        {
+          "name": "boundary",
+          "argv": [
+            "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/build-gnu-v2/gguf-buffer-oracle",
+            "/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so",
+            "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/inputs-v2/boundary.tsv",
+            "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/original-gnu-v2/boundary.json"
+          ],
+          "started_utc": "2026-11-15T13:01:41.822158+00:00",
+          "exit": 0,
+          "seconds": 0.0195719140001529
+        },
+        {
+          "name": "abort-empty-scalar-set",
+          "argv": [
+            "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/build-gnu-v2/gguf-buffer-oracle",
+            "/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so",
+            "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/inputs-v2/abort-empty-scalar-set.tsv",
+            "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/original-gnu-v2/abort-empty-scalar-set.json"
+          ],
+          "started_utc": "2026-11-15T13:01:41.851832+00:00",
+          "exit": -6,
+          "seconds": 0.21895871800006717,
+          "assertion": "GGML_ASSERT(!key.empty()) failed",
+          "stdout": {
+            "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/original-gnu-v2/abort-empty-scalar-set.stdout.bin",
+            "bytes": 1322,
+            "sha256": "61eb3e677ce1856006aeedc09a3135ea774a0303f30481894368f868f4bc1a3f"
+          },
+          "stderr": {
+            "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/original-gnu-v2/abort-empty-scalar-set.stderr.bin",
+            "bytes": 113,
+            "sha256": "7dc4750feef91e70d55f4c81ba064874683b24b126d62c7432f0a6771cad4e54"
+          }
+        },
+        {
+          "name": "abort-nul-prefix-array-set",
+          "argv": [
+            "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/build-gnu-v2/gguf-buffer-oracle",
+            "/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so",
+            "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/inputs-v2/abort-nul-prefix-array-set.tsv",
+            "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/original-gnu-v2/abort-nul-prefix-array-set.json"
+          ],
+          "started_utc": "2026-11-15T13:01:42.081821+00:00",
+          "exit": -6,
+          "seconds": 0.16875411399996665,
+          "assertion": "GGML_ASSERT(!key.empty()) failed",
+          "stdout": {
+            "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/original-gnu-v2/abort-nul-prefix-array-set.stdout.bin",
+            "bytes": 1452,
+            "sha256": "39f685136598565ccf56a9d9c9b0c32328f1d21c7d73128cd4a98b29b54ecdf5"
+          },
+          "stderr": {
+            "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/original-gnu-v2/abort-nul-prefix-array-set.stderr.bin",
+            "bytes": 113,
+            "sha256": "77a9d9eef93c74f7f76cf81cb3e44b2c5cd7dbc4b6ae3caeecc8805224a16f8c"
+          }
+        },
+        {
+          "name": "abort-nul-prefix-string-set",
+          "argv": [
+            "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/build-gnu-v2/gguf-buffer-oracle",
+            "/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so",
+            "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/inputs-v2/abort-nul-prefix-string-set.tsv",
+            "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/original-gnu-v2/abort-nul-prefix-string-set.json"
+          ],
+          "started_utc": "2026-11-15T13:01:42.261583+00:00",
+          "exit": -6,
+          "seconds": 0.1692310649996216,
+          "assertion": "GGML_ASSERT(!key.empty()) failed",
+          "stdout": {
+            "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/original-gnu-v2/abort-nul-prefix-string-set.stdout.bin",
+            "bytes": 1514,
+            "sha256": "695892199d258218123586bb4c338a85f11f962243ccf12cee43c6994263a81b"
+          },
+          "stderr": {
+            "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/original-gnu-v2/abort-nul-prefix-string-set.stderr.bin",
+            "bytes": 113,
+            "sha256": "6a80c70e2ad616932a5c10bc9e83bb39beca887240e699fae125580754b7af3a"
+          }
+        },
+        {
+          "name": "abort-nul-prefix-string-array-set",
+          "argv": [
+            "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/build-gnu-v2/gguf-buffer-oracle",
+            "/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so",
+            "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/inputs-v2/abort-nul-prefix-string-array-set.tsv",
+            "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/original-gnu-v2/abort-nul-prefix-string-array-set.json"
+          ],
+          "started_utc": "2026-11-15T13:01:42.441692+00:00",
+          "exit": -6,
+          "seconds": 0.16861044300003414,
+          "assertion": "GGML_ASSERT(!key.empty()) failed",
+          "stdout": {
+            "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/original-gnu-v2/abort-nul-prefix-string-array-set.stdout.bin",
+            "bytes": 1427,
+            "sha256": "e1214835be6c531a158efdb5109f977cbac5b17158dd5ded7f06a241800f27f2"
+          },
+          "stderr": {
+            "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/original-gnu-v2/abort-nul-prefix-string-array-set.stderr.bin",
+            "bytes": 113,
+            "sha256": "c6fb589ba705913c8caa8271b11f43971b48d6df41b7805a91a0a7a5d9795360"
+          }
+        },
+        {
+          "name": "abort-nul-prefix-string-copy",
+          "argv": [
+            "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/build-gnu-v2/gguf-buffer-oracle",
+            "/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so",
+            "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/inputs-v2/abort-nul-prefix-string-copy.tsv",
+            "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/original-gnu-v2/abort-nul-prefix-string-copy.json"
+          ],
+          "started_utc": "2026-11-15T13:01:42.621371+00:00",
+          "exit": -6,
+          "seconds": 0.16836324199994124,
+          "assertion": "GGML_ASSERT(!key.empty()) failed",
+          "stdout": {
+            "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/original-gnu-v2/abort-nul-prefix-string-copy.stdout.bin",
+            "bytes": 1643,
+            "sha256": "2babe8624b4a912a35ee75c73e0e5497be8869bcf3b5a105d6ec5ffc284df627"
+          },
+          "stderr": {
+            "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/original-gnu-v2/abort-nul-prefix-string-copy.stderr.bin",
+            "bytes": 113,
+            "sha256": "6a80c70e2ad616932a5c10bc9e83bb39beca887240e699fae125580754b7af3a"
+          }
+        }
+      ],
+      "caller": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/build-gnu-v2/gguf-buffer-oracle",
+        "bytes": 79264,
+        "sha256": "a9a2683a3fa621cd0bcb99e08d0b6cac61264e7a63e4ec59a96f647670610539"
+      },
+      "cmake_cache": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/build-gnu-v2/CMakeCache.txt",
+        "bytes": 12581,
+        "sha256": "f97df1d550dba7ad9e45855a6dd7545ad7ba51ba8775bd29dbb284132e23a5f5"
+      },
+      "requests": {
+        "requests": 384,
+        "loads": 368,
+        "accepted": 158,
+        "rejected": 210,
+        "snapshots": 164,
+        "capture": {
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/original-gnu-v2/requests.json",
+          "bytes": 174922,
+          "sha256": "685c339a3184cf8b403371a0d4f64ead6b0acf7db66395d23fc5f4e8ccb06b13"
+        }
+      },
+      "boundary": {
+        "requests": 6,
+        "loads": 6,
+        "accepted": 5,
+        "rejected": 1,
+        "snapshots": 5,
+        "capture": {
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/original-gnu-v2/boundary.json",
+          "bytes": 2459,
+          "sha256": "f1393718233760c9947d31b57d8b12962ad19e7ce6cc9d313b3c2c5284e4f729"
+        }
+      },
+      "aborts": [
+        {
+          "label": "empty-scalar-set",
+          "request": {
+            "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/inputs-v2/abort-empty-scalar-set.tsv",
+            "bytes": 89,
+            "sha256": "fa64784267c0f6349a27ed2681fd745e693484f7cd5a1ae879764fbcb549e5ac"
+          },
+          "requests": 2,
+          "exit": -6,
+          "assertion": "GGML_ASSERT(!key.empty()) failed",
+          "stdout": {
+            "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/original-gnu-v2/abort-empty-scalar-set.stdout.bin",
+            "bytes": 1322,
+            "sha256": "61eb3e677ce1856006aeedc09a3135ea774a0303f30481894368f868f4bc1a3f"
+          },
+          "stderr": {
+            "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/original-gnu-v2/abort-empty-scalar-set.stderr.bin",
+            "bytes": 113,
+            "sha256": "7dc4750feef91e70d55f4c81ba064874683b24b126d62c7432f0a6771cad4e54"
+          }
+        },
+        {
+          "label": "nul-prefix-array-set",
+          "request": {
+            "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/inputs-v2/abort-nul-prefix-array-set.tsv",
+            "bytes": 106,
+            "sha256": "8236f55c11c0c0ee502e8aadcbcf502a4cd94e55377c1ca1b349689af57515d8"
+          },
+          "requests": 2,
+          "exit": -6,
+          "assertion": "GGML_ASSERT(!key.empty()) failed",
+          "stdout": {
+            "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/original-gnu-v2/abort-nul-prefix-array-set.stdout.bin",
+            "bytes": 1452,
+            "sha256": "39f685136598565ccf56a9d9c9b0c32328f1d21c7d73128cd4a98b29b54ecdf5"
+          },
+          "stderr": {
+            "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/original-gnu-v2/abort-nul-prefix-array-set.stderr.bin",
+            "bytes": 113,
+            "sha256": "77a9d9eef93c74f7f76cf81cb3e44b2c5cd7dbc4b6ae3caeecc8805224a16f8c"
+          }
+        },
+        {
+          "label": "nul-prefix-string-set",
+          "request": {
+            "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/inputs-v2/abort-nul-prefix-string-set.tsv",
+            "bytes": 102,
+            "sha256": "ac7949a54492af9eab69dd7d8dd826a580ab73e58936e8679f5c0dc1b660c444"
+          },
+          "requests": 2,
+          "exit": -6,
+          "assertion": "GGML_ASSERT(!key.empty()) failed",
+          "stdout": {
+            "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/original-gnu-v2/abort-nul-prefix-string-set.stdout.bin",
+            "bytes": 1514,
+            "sha256": "695892199d258218123586bb4c338a85f11f962243ccf12cee43c6994263a81b"
+          },
+          "stderr": {
+            "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/original-gnu-v2/abort-nul-prefix-string-set.stderr.bin",
+            "bytes": 113,
+            "sha256": "6a80c70e2ad616932a5c10bc9e83bb39beca887240e699fae125580754b7af3a"
+          }
+        },
+        {
+          "label": "nul-prefix-string-array-set",
+          "request": {
+            "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/inputs-v2/abort-nul-prefix-string-array-set.tsv",
+            "bytes": 106,
+            "sha256": "a0a73f90209777029cd9e026a731d40f136e3e548fdb87adbf8a07869aa461fc"
+          },
+          "requests": 2,
+          "exit": -6,
+          "assertion": "GGML_ASSERT(!key.empty()) failed",
+          "stdout": {
+            "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/original-gnu-v2/abort-nul-prefix-string-array-set.stdout.bin",
+            "bytes": 1427,
+            "sha256": "e1214835be6c531a158efdb5109f977cbac5b17158dd5ded7f06a241800f27f2"
+          },
+          "stderr": {
+            "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/original-gnu-v2/abort-nul-prefix-string-array-set.stderr.bin",
+            "bytes": 113,
+            "sha256": "c6fb589ba705913c8caa8271b11f43971b48d6df41b7805a91a0a7a5d9795360"
+          }
+        },
+        {
+          "label": "nul-prefix-string-copy",
+          "request": {
+            "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/inputs-v2/abort-nul-prefix-string-copy.tsv",
+            "bytes": 319,
+            "sha256": "4ef8e8db9cc2b3a27c6c32f083626602740b5109cfb96a5f9d88d9ca207520cc"
+          },
+          "requests": 3,
+          "exit": -6,
+          "assertion": "GGML_ASSERT(!key.empty()) failed",
+          "stdout": {
+            "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/original-gnu-v2/abort-nul-prefix-string-copy.stdout.bin",
+            "bytes": 1643,
+            "sha256": "2babe8624b4a912a35ee75c73e0e5497be8869bcf3b5a105d6ec5ffc284df627"
+          },
+          "stderr": {
+            "path": "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115/original-gnu-v2/abort-nul-prefix-string-copy.stderr.bin",
+            "bytes": 113,
+            "sha256": "6a80c70e2ad616932a5c10bc9e83bb39beca887240e699fae125580754b7af3a"
+          }
+        }
+      ],
+      "sources_unchanged": true,
+      "library_unchanged": true,
+      "caller_unchanged": true,
+      "cache_unchanged": true,
+      "completed_utc": "2026-11-15T13:01:42.854589+00:00"
+    }
+  },
+  "notes": [
+    "The input generator and frozen-header caller contain no candidate implementation and do not load a Rust library when capturing originals.",
+    "The main corpus captures both accepted and cleanly rejected wire inputs; native assertion/invalid-caller errors are tested separately as Rust checked extensions.",
+    "The allocation boundary corpus characterizes real original GGML context allocation. Rust explicitly rejects params.ctx != NULL; no allocation parity is claimed.",
+    "All inputs are synthetic header data. No pretrained-model, backend, hardware, or complete-public-ABI qualification is implied."
+  ]
+}

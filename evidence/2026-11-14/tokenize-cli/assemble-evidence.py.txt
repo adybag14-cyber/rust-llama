@@ -1,0 +1,49 @@
+from pathlib import Path
+import json,hashlib,shutil,datetime
+root=Path(r'C:\Users\adyba\rust-llama-worktrees\integration-night-20261114')
+ref=Path(r'C:\Users\adyba\rust-llama-reference\tokenize-night-20261114')
+out=root/'evidence/2026-11-14/tokenize-cli'
+def sha(b):return hashlib.sha256(b).hexdigest()
+def dump(p,v):p.parent.mkdir(parents=True,exist_ok=True);p.write_text(json.dumps(v,indent=2)+'\n',encoding='utf-8',newline='\n')
+required={'validation-msvc-v2':4,'validation-gnu-v1':3,'validation-msvc-final-v2':6}
+reports={}
+for folder,n in required.items():
+ data=json.loads((ref/folder/'report.json').read_text())
+ assert len(data)==n,(folder,len(data),n)
+ assert all(d['exit']==0 for d in data),folder
+ reports[folder]=data
+out.mkdir(parents=True,exist_ok=True)
+# Retain raw bytes in an explicitly inert JSON transport; source streams include NUL/non-UTF8.
+for name in ['windows-msvc','linux-gnu','console-original','console-original-v2']:
+ rows=[]
+ for p in sorted((ref/name).rglob('*')):
+  if p.is_file():
+   b=p.read_bytes()
+   rows.append({'path':p.relative_to(ref/name).as_posix(),'bytes':len(b),'sha256':sha(b),'hex':b.hex()})
+ dump(out/(name+'-raw.json'),{'schema':1,'encoding':'lossless hexadecimal','members':rows})
+for name in ['validation-msvc-v1','validation-msvc-v2','validation-msvc-final','validation-msvc-final-v2','validation-gnu-v1']:
+ shutil.copytree(ref/name,out/name,dirs_exist_ok=True)
+for p in sorted(ref.iterdir()):
+ if p.is_file() and (p.suffix=='.py' or p.name.startswith('build-') and p.suffix in ['.json','.log']):
+  shutil.copyfile(p,out/(p.name+'.txt' if p.suffix=='.py' else p.name))
+dlls=[]
+for p in sorted(Path(r'C:\Users\adyba\rust-llama-reference\build-server\bin\Release').glob('*.dll')):
+ b=p.read_bytes();dlls.append({'path':str(p),'bytes':len(b),'sha256':sha(b)})
+dump(out/'msvc-reference-dlls.json',dlls)
+sources=[]
+for p in sorted((root/'crates').rglob('*.rs')):
+ b=p.read_bytes();sources.append({'path':p.relative_to(root).as_posix(),'bytes':len(b),'sha256':sha(b)})
+dump(out/'source-identity-at-completion.json',{'utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'base':'c599691488f582e1b0795d46c86db0cfe18ba92f','scope':'Post-validation snapshot of crate Rust source; merged replay must retain its own before/after source binding.','files':sources})
+summary={'schema':1,'created_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'baseline_archive_sha256':'2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122','component':'standalone local tokenizer command','redirected_cases_per_host':130,'successes_per_host':118,'expected_errors_per_host':12,'windows_ansi_cases':6,'windows_console_cases':36,'debug_and_release_profiles':['windows-msvc','linux-gnu'],'strict_clippy_profiles':['windows-msvc','linux-gnu'],'comparison':'exact stdout and exit; native console exact normalized UTF-16 returned units/cursor/codepage/exit','diagnostics':'original stderr is retained for redirected cases and hash-bound for console; Rust diagnostic wording is not claimed identical','historical_failures':[{'receipt':'validation-msvc-v1','reason':'test-only SHA helper type mismatch, repaired without product/expectation changes'},{'receipt':'validation-msvc-final','reason':'test incorrectly required returned UTF-16 units equal requested console cell count; original-only v2 capture and Rust harness now retain actual count and normalize UTF-16 consistently'}],'passed':True,'validation_reports':list(required)}
+dump(out/'summary.json',summary)
+rows=['path\tbytes\tsha256\tpurpose']
+for p in sorted((root/'fixtures/tokenize-cli').rglob('*')):
+ if p.is_file():
+  b=p.read_bytes();rows.append(f'{p.relative_to(root).as_posix()}\t{len(b)}\t{sha(b)}\tFrozen original standalone tokenizer observation or hash-bound vocabulary input; see docs/TOKENIZE_CLI.md')
+(root/'docs/tokenize-cli-fixture-manifest.tsv').write_text('\n'.join(rows)+'\n',encoding='utf-8',newline='\n')
+inventory=[]
+for p in sorted(out.rglob('*')):
+ if p.is_file() and p.name!='artifact-manifest.json':
+  b=p.read_bytes();inventory.append({'path':p.relative_to(out).as_posix(),'bytes':len(b),'sha256':sha(b)})
+dump(out/'artifact-manifest.json',inventory)
+print(json.dumps({'passed':True,'files':len(inventory),'evidence_bytes':sum(x['bytes'] for x in inventory),'fixture_files':len(rows)-1}))

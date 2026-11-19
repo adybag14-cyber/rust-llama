@@ -1,0 +1,428 @@
+{
+  "schema": 1,
+  "status": "failed",
+  "profile": "msvc",
+  "revision": "e2ea612e557bca52b3f60aacbad4cedbf3221cff",
+  "binding_sha256": "4d469b5d13136c66d71c773f18e20d2b593a40c0aaeae015a2b9bf69607a25b7",
+  "execution_inputs": 1959,
+  "driver": {
+    "bytes": 29193,
+    "sha256": "6d9d90bce68f261449132ab8a2375c6cd885849bebd8f7f602f1c3bc548924d8"
+  },
+  "steps": [
+    {
+      "name": "cargo-version",
+      "argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "--version"
+      ],
+      "controller_argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "--version"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "seconds": 0.054,
+      "status": "passed",
+      "memory_before": {
+        "available_physical": 30795005952,
+        "available_commit": 37345640448
+      },
+      "memory_after": {
+        "available_physical": 30803828736,
+        "available_commit": 37341806592
+      },
+      "stdout": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\mamba-recovery-20261115\\qualification-v3\\msvc\\stages\\cargo-version\\cargo-version.stdout.log",
+        "bytes": 36,
+        "sha256": "c35608815f43d0b8788a9b826fad2bb17384f49fb328dc4fe64da9db5f5ef4d6"
+      },
+      "stderr": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\mamba-recovery-20261115\\qualification-v3\\msvc\\stages\\cargo-version\\cargo-version.stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "rustc-version",
+      "argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\rustc.exe",
+        "-vV"
+      ],
+      "controller_argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\rustc.exe",
+        "-vV"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "seconds": 0.024,
+      "status": "passed",
+      "memory_before": {
+        "available_physical": 30804029440,
+        "available_commit": 37341634560
+      },
+      "memory_after": {
+        "available_physical": 30801281024,
+        "available_commit": 37341958144
+      },
+      "stdout": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\mamba-recovery-20261115\\qualification-v3\\msvc\\stages\\rustc-version\\rustc-version.stdout.log",
+        "bytes": 194,
+        "sha256": "341fed434cf52bd9ba5ab2f3507dbd943a2062212028574e529fc3e7e5ecd7a8"
+      },
+      "stderr": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\mamba-recovery-20261115\\qualification-v3\\msvc\\stages\\rustc-version\\rustc-version.stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "fmt-check",
+      "argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "fmt",
+        "--all",
+        "--",
+        "--check"
+      ],
+      "controller_argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "fmt",
+        "--all",
+        "--",
+        "--check"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "seconds": 2.268,
+      "status": "passed",
+      "memory_before": {
+        "available_physical": 30798737408,
+        "available_commit": 37341974528
+      },
+      "memory_after": {
+        "available_physical": 30875459584,
+        "available_commit": 37351436288
+      },
+      "stdout": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\mamba-recovery-20261115\\qualification-v3\\msvc\\stages\\fmt-check\\fmt-check.stdout.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stderr": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\mamba-recovery-20261115\\qualification-v3\\msvc\\stages\\fmt-check\\fmt-check.stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "debug-build-llama-convert",
+      "argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-convert",
+        "--lib",
+        "--test",
+        "mamba_conversion",
+        "--test",
+        "pipeline",
+        "--test",
+        "bert_conversion",
+        "--test",
+        "mpt_conversion",
+        "--no-run",
+        "--message-format=json"
+      ],
+      "controller_argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-convert",
+        "--lib",
+        "--test",
+        "mamba_conversion",
+        "--test",
+        "pipeline",
+        "--test",
+        "bert_conversion",
+        "--test",
+        "mpt_conversion",
+        "--no-run",
+        "--message-format=json"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "seconds": 0.123,
+      "status": "passed",
+      "memory_before": {
+        "available_physical": 30875729920,
+        "available_commit": 37350830080
+      },
+      "memory_after": {
+        "available_physical": 30883844096,
+        "available_commit": 37349888000
+      },
+      "stdout": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\mamba-recovery-20261115\\qualification-v3\\msvc\\stages\\debug-build-llama-convert\\debug-build-llama-convert.stdout.log",
+        "bytes": 22623,
+        "sha256": "f56f94ab8586343d56da348ab7017f8e6fe161ed43cefbc50c2eac2a82b57c0d"
+      },
+      "stderr": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\mamba-recovery-20261115\\qualification-v3\\msvc\\stages\\debug-build-llama-convert\\debug-build-llama-convert.stderr.log",
+        "bytes": 73,
+        "sha256": "6f10ef1d898043dbb70b2ba3763de4c262d54b5350ae3f0b182ee6908f4265e5"
+      }
+    },
+    {
+      "name": "debug-build-llama-gguf",
+      "argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-gguf",
+        "--lib",
+        "--no-run",
+        "--message-format=json"
+      ],
+      "controller_argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-gguf",
+        "--lib",
+        "--no-run",
+        "--message-format=json"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "seconds": 0.058,
+      "status": "passed",
+      "memory_before": {
+        "available_physical": 30878511104,
+        "available_commit": 37349711872
+      },
+      "memory_after": {
+        "available_physical": 30878072832,
+        "available_commit": 37350080512
+      },
+      "stdout": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\mamba-recovery-20261115\\qualification-v3\\msvc\\stages\\debug-build-llama-gguf\\debug-build-llama-gguf.stdout.log",
+        "bytes": 3169,
+        "sha256": "740c684af14955d03102939be03ff9a520047916eeeee720a5d6e1f122944932"
+      },
+      "stderr": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\mamba-recovery-20261115\\qualification-v3\\msvc\\stages\\debug-build-llama-gguf\\debug-build-llama-gguf.stderr.log",
+        "bytes": 73,
+        "sha256": "3cdcc26dce290237397897dbec7cf666385f6a0ac426dbb14d6bf7b992e5a6cf"
+      }
+    },
+    {
+      "name": "debug-build-llama-conformance",
+      "argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-conformance",
+        "--lib",
+        "--no-run",
+        "--message-format=json"
+      ],
+      "controller_argv": [
+        "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "llama-conformance",
+        "--lib",
+        "--no-run",
+        "--message-format=json"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "seconds": 0.059,
+      "status": "passed",
+      "memory_before": {
+        "available_physical": 30878687232,
+        "available_commit": 37349928960
+      },
+      "memory_after": {
+        "available_physical": 30883721216,
+        "available_commit": 37349474304
+      },
+      "stdout": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\mamba-recovery-20261115\\qualification-v3\\msvc\\stages\\debug-build-llama-conformance\\debug-build-llama-conformance.stdout.log",
+        "bytes": 4179,
+        "sha256": "4e0da2db1b8507b0f3dee4479ea7390f436559bdd53c19c539dc571fefcd96d9"
+      },
+      "stderr": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\mamba-recovery-20261115\\qualification-v3\\msvc\\stages\\debug-build-llama-conformance\\debug-build-llama-conformance.stderr.log",
+        "bytes": 73,
+        "sha256": "3cdcc26dce290237397897dbec7cf666385f6a0ac426dbb14d6bf7b992e5a6cf"
+      }
+    },
+    {
+      "name": "debug-list-llama_convert",
+      "argv": [
+        "C:\\Users\\adyba\\rust-llama-worktrees\\mamba-converter-recovery-20261115\\target-mamba-recovery\\debug\\deps\\llama_convert-bbcbea117a97a3d6.exe",
+        "--list"
+      ],
+      "controller_argv": [
+        "C:\\Users\\adyba\\rust-llama-worktrees\\mamba-converter-recovery-20261115\\target-mamba-recovery\\debug\\deps\\llama_convert-bbcbea117a97a3d6.exe",
+        "--list"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "seconds": 0.011,
+      "status": "passed",
+      "memory_before": {
+        "available_physical": 30898188288,
+        "available_commit": 37349789696
+      },
+      "memory_after": {
+        "available_physical": 30892765184,
+        "available_commit": 37346283520
+      },
+      "stdout": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\mamba-recovery-20261115\\qualification-v3\\msvc\\stages\\debug-list-llama_convert\\debug-list-llama_convert.stdout.log",
+        "bytes": 3832,
+        "sha256": "77313367a5f1d3b4d8be3991eab635e8def0bc8fce1c79c340cc7ea5bd3bcc0f"
+      },
+      "stderr": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\mamba-recovery-20261115\\qualification-v3\\msvc\\stages\\debug-list-llama_convert\\debug-list-llama_convert.stderr.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "debug-test-llama_convert",
+      "argv": [
+        "C:\\Users\\adyba\\rust-llama-worktrees\\mamba-converter-recovery-20261115\\target-mamba-recovery\\debug\\deps\\llama_convert-bbcbea117a97a3d6.exe",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "controller_argv": [
+        "C:\\Users\\adyba\\rust-llama-worktrees\\mamba-converter-recovery-20261115\\target-mamba-recovery\\debug\\deps\\llama_convert-bbcbea117a97a3d6.exe",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "cleanup_ok": true,
+      "seconds": 29.92,
+      "status": "passed",
+      "memory_before": {
+        "available_physical": 30887170048,
+        "available_commit": 37346156544
+      },
+      "memory_after": {
+        "available_physical": 30771593216,
+        "available_commit": 37241237504
+      },
+      "stdout": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\mamba-recovery-20261115\\qualification-v3\\msvc\\stages\\debug-test-llama_convert\\debug-test-llama_convert.stdout.log",
+        "bytes": 4905,
+        "sha256": "2351cdb43f84323762c8b585320239adb3e7f6d1e5c1dbfcd52cd16ed8c7b648"
+      },
+      "stderr": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\mamba-recovery-20261115\\qualification-v3\\msvc\\stages\\debug-test-llama_convert\\debug-test-llama_convert.stderr.log",
+        "bytes": 712,
+        "sha256": "32a53b5f5013b70227728fafd517ac5d73d11d71740187b79dc3e6ad4710eb5b"
+      }
+    }
+  ],
+  "test_binaries": {
+    "debug/llama_convert": {
+      "path": "C:\\Users\\adyba\\rust-llama-worktrees\\mamba-converter-recovery-20261115\\target-mamba-recovery\\debug\\deps\\llama_convert-bbcbea117a97a3d6.exe",
+      "bytes": 57280000,
+      "sha256": "d697496e1c6c0e77d1998ab9f766e497ba9454156a5e5823ec7b903d3e2b39e4",
+      "cargo_artifact": {
+        "reason": "compiler-artifact",
+        "package_id": "path+file:///C:/Users/adyba/rust-llama-worktrees/mamba-converter-recovery-20261115/crates/convert#llama-convert@0.1.0",
+        "manifest_path": "C:\\Users\\adyba\\rust-llama-worktrees\\mamba-converter-recovery-20261115\\crates\\convert\\Cargo.toml",
+        "target": {
+          "kind": [
+            "lib"
+          ],
+          "crate_types": [
+            "lib"
+          ],
+          "name": "llama_convert",
+          "src_path": "C:\\Users\\adyba\\rust-llama-worktrees\\mamba-converter-recovery-20261115\\crates\\convert\\src\\lib.rs",
+          "edition": "2024",
+          "doc": true,
+          "doctest": true,
+          "test": true
+        },
+        "profile": {
+          "opt_level": "0",
+          "debuginfo": 2,
+          "debug_assertions": true,
+          "overflow_checks": true,
+          "test": true
+        },
+        "features": [],
+        "filenames": [
+          "C:\\Users\\adyba\\rust-llama-worktrees\\mamba-converter-recovery-20261115\\target-mamba-recovery\\debug\\deps\\llama_convert-bbcbea117a97a3d6.exe",
+          "C:\\Users\\adyba\\rust-llama-worktrees\\mamba-converter-recovery-20261115\\target-mamba-recovery\\debug\\deps\\llama_convert-bbcbea117a97a3d6.pdb"
+        ],
+        "executable": "C:\\Users\\adyba\\rust-llama-worktrees\\mamba-converter-recovery-20261115\\target-mamba-recovery\\debug\\deps\\llama_convert-bbcbea117a97a3d6.exe",
+        "fresh": true
+      },
+      "source": "crates/convert/src/lib.rs",
+      "source_identity": {
+        "bytes": 6475,
+        "sha256": "49f009f61624e716c19a596948ed59e2aa6b2c6a970fa4bdcad5d20c32122ed5"
+      },
+      "build_stage": "debug-build-llama-convert"
+    }
+  },
+  "metrics": {},
+  "scope": "Bounded Mamba F16/operator/converter subset, shared BERT/MPT/pipeline, GGUF writer, and exact tokenizer package admission.",
+  "prepared_f32_supported": false,
+  "pretrained_conversion_claimed": false,
+  "source_before": {
+    "files": 1959,
+    "bytes": 1662017344,
+    "all_bound_bytes_match": true
+  },
+  "toolchain_binaries": {
+    "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\cargo.exe": {
+      "bytes": 27543552,
+      "sha256": "aa5b8980be3681899fde765ba47e2ed361463ae9dd8ee7cd1963c18d23743a0f"
+    },
+    "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\rustc.exe": {
+      "bytes": 110592,
+      "sha256": "ba03e3ba03a73d9fef19ab3659140f94b43615ec1d587fe9befc9aed3bd5aa72"
+    }
+  },
+  "build_environment": {
+    "RUSTC": "C:\\Users\\adyba\\.rustup\\toolchains\\1.99.1-x86_64-pc-windows-msvc\\bin\\rustc.exe",
+    "CARGO_TARGET_DIR": "C:\\Users\\adyba\\rust-llama-worktrees\\mamba-converter-recovery-20261115\\target-mamba-recovery",
+    "CARGO_BUILD_JOBS": "1",
+    "RUST_TEST_THREADS": "1"
+  },
+  "cargo_version": "cargo 1.99.1 (5f94df478 2026-08-27)",
+  "rustc_version": "rustc 1.99.1 (58cf8f9c3 2026-10-13)\nbinary: rustc\ncommit-hash: 58cf8f9c35b355199727627d07ae34a4e2846d67\ncommit-date: 2026-10-13\nhost: x86_64-pc-windows-msvc\nrelease: 1.99.1\nLLVM version: 23.1.1",
+  "error": "ValueError('tests were skipped or failed')",
+  "traceback": "Traceback (most recent call last):\n  File \"C:\\Users\\adyba\\rust-llama-reference\\mamba-recovery-20261115\\qualify-platform-v3.py\", line 399, in main\n    record[\"test_counts\"] = require_suite(test_stdout, names, test_stderr)\n                            ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\adyba\\rust-llama-reference\\mamba-recovery-20261115\\qualify-platform-v3.py\", line 125, in require_suite\n    need(passed == len(names) and failed == ignored == measured == 0, \"tests were skipped or failed\")\n    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\adyba\\rust-llama-reference\\mamba-recovery-20261115\\qualify-platform-v3.py\", line 44, in need\n    raise ValueError(message)\nValueError: tests were skipped or failed\n",
+  "elapsed_seconds": 35.212
+}

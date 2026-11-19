@@ -1,0 +1,36 @@
+    Checking llama-quant v0.1.0 (C:\Users\adyba\rust-llama-worktrees\models-evening-20261114\crates\quant)
+    Checking llama-platform-loader v0.1.0 (C:\Users\adyba\rust-llama-worktrees\models-evening-20261114\crates\platform-loader)
+    Checking llama-behavior v0.1.0 (C:\Users\adyba\rust-llama-worktrees\models-evening-20261114\crates\llama-behavior)
+    Checking llama-model-runtime v0.1.0 (C:\Users\adyba\rust-llama-worktrees\models-evening-20261114\crates\model-runtime)
+    Checking llama-gguf v0.1.0 (C:\Users\adyba\rust-llama-worktrees\models-evening-20261114\crates\gguf)
+    Checking llama-tokenizer v0.1.0 (C:\Users\adyba\rust-llama-worktrees\models-evening-20261114\crates\tokenizer)
+    Checking llama-conformance v0.1.0 (C:\Users\adyba\rust-llama-worktrees\models-evening-20261114\crates\llama-conformance)
+error: unnecessary `if let` since only the `Some` variant of the iterator element is used
+   --> crates\model-runtime\src\gemma.rs:542:13
+    |
+542 | /             for norm in [&layer.attention_post_norm, &layer.feed_forward_post_norm] {
+543 | |                 if let Some(norm) = norm {
+544 | |                     hash.floats(norm);
+545 | |                 }
+546 | |             }
+    | |_____________^
+    |
+help: try `.flatten()` and remove the `if let` statement in the for loop
+   --> crates\model-runtime\src\gemma.rs:543:17
+    |
+543 | /                 if let Some(norm) = norm {
+544 | |                     hash.floats(norm);
+545 | |                 }
+    | |_________________^
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#manual_flatten
+    = note: `-D clippy::manual-flatten` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::manual_flatten)]`
+help: try
+    |
+542 ~             for norm in [&layer.attention_post_norm, &layer.feed_forward_post_norm].into_iter().flatten() {
+543 +                 hash.floats(norm);
+544 +             }
+    |
+
+error: could not compile `llama-model-runtime` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...

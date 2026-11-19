@@ -1,0 +1,453 @@
+"""Owned native qualification of the frozen GNU math implementation.
+
+This external driver never regenerates expectations or modifies Rust source.
+The same GNU test executables also run with the privately extracted glibc 2.43.
+"""
+from __future__ import annotations
+import argparse
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import time
+import traceback
+import types
+
+sys.dont_write_bytecode = True
+GIB = 1024 ** 3
+WINDOWS_BASE = r'C:\Users\adyba\rust-llama-reference\gnu-math-20261115'
+BASE = Path(WINDOWS_BASE if os.name == 'nt' else '/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115')
+INTEGRATION = BASE.parent / 'continue-night-20261114' / 'integration'
+MAMBA = BASE.parent / 'mamba-recovery-20261115'
+PINS = {
+    INTEGRATION / 'launch-final-matrix-v1.py': 'c78d0661be1948a8642b56e7354691704a85ff3682b79327b909a2ecec47b091',
+    INTEGRATION / 'pretrained-platform-v1.py': '4bca55739dacabe3d8dd769c9c5d5caf61c92a4841079102b9e94a46633afc6b',
+    MAMBA / 'qualify-platform-v4.py': '993a406c59bed93726cdead0f9961200b57a4014c298f5d298997a4e720bb04f',
+    BASE / 'replay-libm-v1.py': '8835991b5e700cdb6b6bf4d097c5cb95875766a04cf0676606c1700d7d87ff82',
+}
+RUNTIME = {
+    'ld-linux-x86-64.so.2': {'bytes': 254864, 'sha256': 'c0b20d6e1ced12abfe0b1ef2b5b68017950beaaea3df69eb6949d73e0ecf7b40'},
+    'libc.so.6': {'bytes': 2190608, 'sha256': '9941dc28e68bc5fd788d9cd024c69e68c791d63799e7538a97b6040dd9f50fb6'},
+    'libm.so.6': {'bytes': 1198376, 'sha256': '37b9e6c977b2a0b02a110d93eb8f01b643c9848653f18bd51682c5279ac88f54'},
+}
+EXPANDED_IMPORT_RECEIPT = {'bytes': 19069, 'sha256': '8ee3459e5d1b8d72239333164849cc0ffd57d552804ea33c5f60673faab86534'}
+HISTORY_PINS = {'qualification-v1/report.json': {'bytes': 40899, 'sha256': '52ba1fe185378950a3ab8d6e2e3a86908dccbcf9a6681f1d0ea4777968c99ffc'}, 'qualification-v1/msvc/report.json': {'bytes': 336687, 'sha256': '431c1793d72ee126ac917863a673850f62fad19653727285bfb323dd9790602c'}, 'qualification-v1/gnu/report.json': {'bytes': 164246, 'sha256': '877db24e357f7ea563bead2284c1a2ab04ee52fcbe00e2e4c891cf60cb9f300f'}, 'qualification-v1/gnu/stages/debug-glibc243-test-tensor_row_policy/stdout.log': {'bytes': 837, 'sha256': '0caae19abb3f86618fc3d8df09ce81ec64a02f9a95e10f8b7b89b227f076585f'}, 'qualification-v1/gnu/stages/debug-glibc243-test-tensor_row_policy/stderr.log': {'bytes': 727, 'sha256': '5c9cfd51608ecd653339d5c2858a2b161535ed303ab816f4066424024560678c'}, 'qualify-math-v1.py': {'bytes': 18319, 'sha256': '327db8985fbe17c86fc716e3169067ed2fddee139d57d4e6cbdc29a19fb2e678'}, 'qualify-math-platform-v1.py': {'bytes': 27088, 'sha256': 'bde8077a10fc6e569723b2963fdd87877598decf085da129eb648cbe8272f54e'}, 'expanded-fixture-import-v1.json': {'bytes': 19069, 'sha256': '8ee3459e5d1b8d72239333164849cc0ffd57d552804ea33c5f60673faab86534'}, 'import-expanded-reference-v1.py': {'bytes': 15587, 'sha256': 'b10ff72606a98b11b7f8a929631985cb48f93e063d4fbfcc8962e94458165f02'}}
+HISTORY_PINS.update({'qualification-v2/report.json': {'bytes': 42456, 'sha256': 'a422794692855abbf60c11c9988fa2249f9a47feb7cd77cee5ca8d4736878bfa'}, 'qualification-v2/strict-whitespace.stdout.log': {'bytes': 5099, 'sha256': 'bc686d89e6e257b6a494af9f983fd97e29a8a2496ca7fefa67623adf273a01b3'}, 'qualify-math-platform-v2.py': {'bytes': 31239, 'sha256': 'ecafc9f91f2497ac4f71de2025bd9464895230b27cf5a007429841bc2e03c263'}, 'qualify-math-v2.py': {'bytes': 21650, 'sha256': 'a3ce1bb0b482775df529a52e407a11a0a726e3503ee1e1b2e0f2567829555332'}, 'expanded-source-write-v1.json': {'bytes': 4005, 'sha256': 'f783d27eebd6943f10e148d940268dde337a959e1f67547b4bf02d3cc09ec11e'}})
+MODELS = {
+    'LLAMA_TEST_BERT_MODEL': ('bert-bge-small-f16.gguf', 'f0b2fef971e8366438bfd2d9aefea1b0115919389448806d290237f638bae999'),
+    'LLAMA_TEST_BERT_BE_MODEL': ('bert-bge-small-f16-big-endian.gguf', '0e68255af91c707227f4840603bcbd0555054b921f757d79efdb2652ae8bb952'),
+}
+IGNORED = {
+    'gemma': {
+        'source': 'crates/inference/tests/gemma.rs',
+        'sha256': '432761c9d987969b1f775fad56623c36b27f28ae8ad0b3537110ada2ef2c8638',
+        'tests': {
+            'pretrained_gemma2_2b_it_q4_k_m_matches_original_native_profile': 'requires pinned public Gemma2-2B-it Q4_K_M via LLAMA_TEST_GEMMA2_MODEL',
+            'pretrained_gemma_2b_q4_k_m_matches_original_native_profile': 'requires pinned public Gemma-2B Q4_K_M via LLAMA_TEST_GEMMA_MODEL',
+        },
+    },
+    'bert_reference': {
+        'source': 'crates/inference/tests/bert_reference.rs',
+        'sha256': 'e9126626bcd344092212cc29bfb0e820ed5ef4670b19efe4aba676806e4eb5e2',
+        'tests': {
+            'big_endian_bert_preserves_the_same_native_model_outputs': 'requires hash-pinned big-endian BERT model; set LLAMA_TEST_BERT_BE_MODEL and run --release --ignored --nocapture',
+            'trained_bert_full_sequence_and_all_pooling_modes': 'requires hash-pinned external BERT model; set LLAMA_TEST_BERT_MODEL and run --release --ignored --nocapture',
+        },
+    },
+}
+
+def need(value, message):
+    if not value:
+        raise ValueError(message)
+
+def no_links(path):
+    path = Path(path)
+    need(path.is_absolute(), 'absolute path required')
+    for part in (path, *path.parents):
+        need(not part.is_symlink() and not getattr(part, 'is_junction', lambda: False)(), 'linked path rejected: ' + str(part))
+
+def identity(path):
+    path = Path(path)
+    no_links(path)
+    need(stat.S_ISREG(path.lstat().st_mode), 'regular file required: ' + str(path))
+    digest, size = hashlib.sha256(), 0
+    with path.open('rb') as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b''):
+            size += len(block)
+            digest.update(block)
+    return {'bytes': size, 'sha256': digest.hexdigest()}
+
+def check(path, pin):
+    actual = identity(path)
+    need(actual == {key: pin[key] for key in ('bytes', 'sha256')}, 'bound file changed: ' + str(path))
+    return actual
+
+def module(path, name, expected):
+    before = identity(path)
+    need(before['sha256'] == expected and before['bytes'] <= 1024 ** 2, 'helper identity differs')
+    raw = Path(path).read_bytes()
+    need(hashlib.sha256(raw).hexdigest() == expected and len(raw) == before['bytes'], 'helper changed during read')
+    result = types.ModuleType(name)
+    result.__file__ = str(path)
+    sys.modules[name] = result
+    exec(compile(raw, str(path), 'exec', dont_inherit=True), result.__dict__)
+    return result
+
+def dependencies():
+    result = []
+    for index, (path, pin) in enumerate(PINS.items()):
+        result.append(module(path, 'gnu_math_bound_helper_' + str(index), pin))
+    return tuple(result)
+
+def specs(profile, mode):
+    def test(package, target, count, required):
+        return {'package': 'llama-' + package, 'target': target, 'kind': 'test',
+                'source': 'crates/' + package + '/tests/' + target + '.rs',
+                'compiled_count': count, 'active_count': count, 'required': required}
+    result = {
+        'quant_lib': {'package': 'llama-quant', 'target': 'llama_quant', 'kind': 'lib',
+            'source': 'crates/quant/src/lib.rs', 'required': [
+                'gnu_math::reference::tanh_matches_independently_captured_glibc_235_words',
+                'gnu_math::reference::internal_expm1_matches_independently_captured_glibc_235_words',
+                'gnu_math::reference::erf_matches_independently_captured_glibc_235_words',
+                'gnu_math::reference::internal_exp_matches_independently_captured_glibc_235_words',
+                'gnu_math::reference::internal_log1p_matches_independently_captured_glibc_235_words',
+                'gnu_math::reference::internal_log1p_exp_composition_matches_independently_captured_glibc_235_words',
+                'gnu_math::reference::softplus_matches_independently_captured_glibc_235_words',
+                'gnu_math::reference::scaled_erf_matches_independently_captured_glibc_235_words'],
+            'compiled_count': 20, 'active_count': 20},
+        'quant_reference': test('quant', 'reference', 8, ['half_ieee_boundaries_and_ties_are_explicit']),
+        'cpu_math_scalar': test('quant', 'cpu_math_scalar', 1, ['scalar_quick_gelu_matches_original_inline_function_on_this_host']),
+        'model_reference': test('model-runtime', 'numerical_reference', 3, ['bert_outputs_match_frozen_ggml_including_half_precision_gelu_table']),
+        'model_runtime': test('model-runtime', 'runtime', 29, ['bert_is_bidirectional_and_pooling_preserves_token_results']),
+        'native_rows_graphs': test('model-runtime', 'native_rows_graphs', 1, ['actual_original_graphs_preserve_row_boundaries_scaling_and_platform_policy']),
+        'native_rows_native': test('model-runtime', 'native_rows_native', 2 if profile == 'gnu' else 1, ['explicit_sse2_prefix_matches_original_bits_on_either_host']),
+        'native_rows_variance': test('model-runtime', 'native_rows_variance', 2, ['actual_original_norm_graphs_match_native_policy_and_rounding']),
+        'tensor_reference': test('tensor', 'reference', 8, ['cpu_dag_matches_65_frozen_ggml_graph_cases']),
+        'tensor_extended': test('tensor', 'extended', 5, ['extended_cpu_graphs_match_independent_native_outputs']),
+        'tensor_row_policy': test('tensor', 'row_policy', 4, ['native_tensor_row_policies_and_system_erf_match_original_graph_bytes']),
+        'tensor_vision_loss': test('tensor', 'vision_loss', 4, ['windows_relative_positions_solve_and_losses_match_every_native_output_byte']),
+        'gemma': test('inference', 'gemma', 9, [
+            'original_gemma_graphs_swa_softcaps_storage_gqa_biases_and_embeddings',
+            'gemma_compact_weights_preserve_frozen_outputs_fingerprints_and_cross_storage_state',
+            'gemma_swa_and_physical_padding_after_position_256_match_original']),
+        'bert_defaults': test('inference', 'bert_defaults', 1, ['missing_pooling_metadata_keeps_original_unpooled_default']),
+    }
+    result['gemma'].update(active_count=7, ignored=list(IGNORED['gemma']['tests']))
+    if mode == 'release':
+        result['bert_reference'] = test('inference', 'bert_reference', 2, list(IGNORED['bert_reference']['tests']))
+        result['bert_reference'].update(execute_ignored=True, ignored=list(IGNORED['bert_reference']['tests']))
+    need(profile in ('msvc', 'gnu') and mode in ('debug', 'release'), 'native configuration differs')
+    return result
+
+def verify_ignored(root, source):
+    for declaration in IGNORED.values():
+        path = root / declaration['source']
+        need(source[declaration['source']]['sha256'] == declaration['sha256'] and
+             identity(path)['sha256'] == declaration['sha256'], 'ignored prerequisite source changed')
+        text = path.read_text(encoding='utf8')
+        for name, reason in declaration['tests'].items():
+            pattern = r'#\[test\]\s*#\[ignore = "' + re.escape(reason) + r'"\]\s*fn ' + re.escape(name) + r'\(\)'
+            need(len(re.findall(pattern, text)) == 1, 'compiled prerequisite declaration changed')
+    return IGNORED
+
+def census(parser, all_text, ignored_text, selected_text, spec):
+    if not spec.get('execute_ignored'):
+        return parser.compiled_census(all_text, ignored_text, selected_text, spec)
+    all_names, ignored, active = map(parser.compiled_listing, (all_text, ignored_text, selected_text))
+    need(all_names == ignored == active == spec['ignored'] == spec['required'], 'trained BERT exact complete execution census differs')
+    need(len(active) == spec['compiled_count'] == spec['active_count'] == 2, 'trained BERT complete count differs')
+    return {'all_names': all_names, 'scoped_names': all_names, 'ignored_prerequisite_names': ignored,
+            'executed_prerequisite_names': ignored, 'active_names': active,
+            'intentionally_filtered_names': [], 'expected_filtered': 0}
+
+def metrics(parser, captures, profile, mode):
+    primitive = '\n'.join(captures['quant_lib'])
+    result = {'primitive_exact_words': {str(column): parser.metric(primitive,
+        r'Frozen GNU math column ' + str(column) + r': (\d+) exact raw F32 outputs', (165496,))[0]
+        for column in (1, 2)}}
+    result['expanded_primitive_exact_words'] = {str(column): parser.metric(primitive,
+        r'Frozen GNU expanded math column ' + str(column) + r': (\d+) exact raw F32 outputs', (650577,))[0]
+        for column in (1, 2, 3, 4, 5, 7)}
+    row_text = '\n'.join(captures['tensor_row_policy'])
+    result['tensor_row_policy'] = {
+        'main': list(parser.metric(row_text, r'(935) source-native tensor row cases; output bytes (2894848); differing cases (\d+); differing values (\d+); finite differing values (\d+)', (935, 2894848, 0, 0, 0))),
+        'odd_glu': list(parser.metric(row_text, r'(72) source-native tensor row cases; output bytes (14208); differing cases (\d+); differing values (\d+); finite differing values (\d+)', (72, 14208, 0, 0, 0))),
+        'portable_quick_gelu': parser.metric(row_text, r'Portable SSE2 quick GELU prefix: (\d+) exact GNU source output words', (47736,))[0],
+    }
+    text = '\n'.join(captures['gemma'])
+    pattern = (r'gemma-native: (.+) host=' + profile + r' rows=(\d+) floats=(\d+) bitwise_equal=(\d+) greedy_ids=(\d+)'
+               r' maximum_absolute=([0-9.eE+-]+) maximum_budget_fraction=([0-9.eE+-]+)')
+    rows = re.findall(pattern, text)
+    labels = {'57 executable tiny variants / 22 checked boundaries', 'positions through 259, sliding windows 3 and 257',
+              '57 compact variants, native rows and eager state identity'}
+    need(len(rows) == 3 and {row[0] for row in rows} == labels, 'complete ordinary Gemma metrics absent')
+    result['gemma'] = {}
+    for label, nrows, nfloats, nbits, nids, maximum, fraction in rows:
+        numbers = tuple(map(int, (nrows, nfloats, nbits, nids)))
+        need(numbers[0] > 0 and numbers[1] == numbers[2] > 0 and
+             float(maximum) == float(fraction) == 0.0, 'Gemma raw F32 expectation changed')
+        result['gemma'][label] = dict(zip(('rows', 'floats', 'bitwise_equal', 'greedy_ids'), numbers))
+    if mode == 'release':
+        bert = re.findall(r'BERT conformance \((LLAMA_TEST_BERT(?:_BE)?_MODEL)\): cases=3 token_vectors=25 pooled_vectors=9 compared_values=(\d+) max_abs=([0-9.eE+-]+)', '\n'.join(captures['bert_reference']))
+        need(len(bert) == 2 and {r[0] for r in bert} == set(MODELS), 'both existing trained BERT comparisons required')
+        need(all(int(r[1]) == 13056 and math.isfinite(float(r[2])) and float(r[2]) >= 0 for r in bert), 'trained BERT coverage differs')
+        result['bert_existing_tolerance'] = {r[0]: {'compared_values': int(r[1]), 'max_abs': float(r[2])} for r in bert}
+    return result
+
+def self_tests(parser):
+    count = parser.run_self_tests()
+    for profile in ('msvc', 'gnu'):
+        for mode in ('debug', 'release'):
+            configured = specs(profile, mode)
+            need(len(configured) == (15 if mode == 'release' else 14), 'suite configuration changed')
+            need(len({s['source'] for s in configured.values()}) == len(configured), 'duplicate component source')
+            count += 2
+            quant = configured['quant_lib']
+            need(quant['compiled_count'] == quant['active_count'] == 20 and len(quant['required']) == 8,
+                 'expanded primitive census changed')
+            count += 1
+    spec = specs('gnu', 'release')['bert_reference']
+    listing = '\n'.join(n + ': test' for n in spec['ignored']) + '\n2 tests, 0 benchmarks\n'
+    need(census(parser, listing, listing, listing, spec)['expected_filtered'] == 0, 'trained exact census selfcheck')
+    count += 1
+    for candidate in (listing.replace('2 tests', '1 test'), listing.replace(spec['ignored'][0], 'unknown'), '0 tests, 0 benchmarks\n'):
+        try:
+            census(parser, listing, candidate, listing, spec)
+        except ValueError:
+            count += 1
+        else:
+            raise ValueError('incomplete trained BERT census admitted')
+    return count
+
+def verify_source(root, source):
+    for relative, pin in source.items():
+        need(not relative.startswith('/') and '\\' not in relative and ':' not in relative and
+             all(part not in ('', '.', '..') for part in relative.split('/')), 'unsafe execution input path')
+        check(root / relative, pin)
+    return {'files': len(source), 'bytes': sum(v['bytes'] for v in source.values()), 'all_bound_bytes_match': True}
+
+def original_files(diagnosis, profile):
+    paths = {str(BASE / 'diagnosis-v1' / name): pin for name, pin in {
+        'old-values.u32le.bin': {'bytes': 1985952, 'sha256': 'c086516f45047cae12e18e48108a4ae1231bd63e492d2198d327c76d94f7142c'},
+        'report.json': {'bytes': 125363, 'sha256': 'be4105b02e7ae2e63f14a9cd4213605b1210459f3046ce64ed87c7e0e2995759'},
+    }.items()}
+    for name, pin in RUNTIME.items():
+        paths[str(BASE / 'diagnosis-v1' / 'private-runtime' / name)] = pin
+    for filename, digest in MODELS.values():
+        paths[str(BASE.parent / 'models' / filename)] = {'bytes': 67308128, 'sha256': digest}
+    for relative, pin in HISTORY_PINS.items():
+        paths[str(BASE / relative)] = pin
+    receipt_path = BASE / 'expanded-fixture-import-v1.json'
+    check(receipt_path, EXPANDED_IMPORT_RECEIPT)
+    raw = receipt_path.read_bytes()
+    need({'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()} == EXPANDED_IMPORT_RECEIPT,
+         'expanded import changed during read')
+    receipt = json.loads(raw)
+    need(receipt['status'] == 'passed' and receipt['product_or_reference_executions'] == 0 and
+         receipt['numeric_expectations_changed'] is False and receipt['rows'] == {'primary': 262459, 'intermediate': 388118},
+         'expanded independent reference contract differs')
+    for path, pin in receipt['original_files'].items():
+        if profile == 'gnu':
+            need(path.startswith('C:\\'), 'explicit original drive required')
+            path = '/mnt/c/' + path[3:].replace('\\', '/')
+        paths[str(Path(path))] = pin
+    for path, pin in paths.items():
+        check(path, pin)
+    if profile == 'gnu':
+        for name, digest in diagnosis.BINARIES.items():
+            # /lib is the original observation's symlink alias. The resolved
+            # regular file is pinned before and after; no old binary is run.
+            path = Path(name).resolve()
+            pin = identity(path)
+            need(pin['sha256'] == digest, 'old original/binary identity changed: ' + name)
+            paths[str(path)] = pin
+    return paths
+
+def main():
+    ap = argparse.ArgumentParser()
+    for key in ('profile', 'root', 'target', 'output', 'binding', 'binding-sha256'):
+        ap.add_argument('--' + key, required=True)
+    args = ap.parse_args()
+    need(not sys.flags.optimize and args.profile in ('msvc', 'gnu') and
+         (os.name == 'nt') == (args.profile == 'msvc'), 'native unoptimized profile required')
+    need(sys.byteorder == 'little' and platform.machine().lower() in ('amd64', 'x86_64'), 'native x64 required')
+    if args.profile == 'gnu':
+        need(sys.platform == 'linux' and os.environ.get('RUST_LLAMA_ACCEPTANCE_GROUP') and
+             os.getpid() == os.getpgrp(), 'owned GNU group required')
+    root, target, out = (Path(getattr(args, name)) for name in ('root', 'target', 'output'))
+    for path in (root, target, out, Path(args.binding)):
+        no_links(path)
+    need(not target.exists() and not out.exists() and not target.is_relative_to(root) and
+         not out.is_relative_to(root), 'fresh isolated target/output required')
+    helper, common, parser, diagnosis = dependencies()
+    binding, digest = helper.read_pinned_json(args.binding, args.binding_sha256)
+    need(binding['schema'] == 1 and binding['kind'] == 'gnu-math-qualification', 'wrong binding')
+    for name, path in (('root', root), ('target', target), ('output', out)):
+        need(binding['profiles'][args.profile][name] == str(path), 'bound native path differs')
+    for path, pin in binding['driver_pins'].items():
+        need(identity(common.native_path(path, args.profile))['sha256'] == pin, 'bound driver changed')
+    target.mkdir(parents=True, exist_ok=False)
+    out.mkdir(parents=True, exist_ok=False)
+    report = {'schema': 1, 'status': 'running', 'profile': args.profile, 'revision': binding['base'],
+              'binding_sha256': digest, 'driver': identity(__file__), 'steps': [], 'test_binaries': {},
+              'compiled_test_census': {}, 'metrics': {}, 'no_preload_or_shim': True,
+              'scope': 'Frozen GNU tanh/erf/log1p/softplus with private expm1/exp and explicit FMA; unchanged ordinary model/tensor references and trained BERT tolerance.'}
+    started = time.monotonic()
+    def save():
+        helper.write_json(out / 'report.json', report)
+    save()
+    try:
+        report['source_before'] = verify_source(root, binding['execution_inputs'])
+        report['ignored_declarations'] = verify_ignored(root, binding['execution_inputs'])
+        report['original_before'] = original_files(diagnosis, args.profile)
+        need(min(shutil.disk_usage(p).free for p in (out, target)) >= 8 * GIB, '8 GiB native disk headroom required')
+        for key in ('RUSTFLAGS', 'CARGO_ENCODED_RUSTFLAGS', 'RUSTC_WRAPPER', 'RUSTC_WORKSPACE_WRAPPER', 'CARGO_BUILD_TARGET',
+                    'LD_PRELOAD', 'LD_LIBRARY_PATH', 'LD_AUDIT'):
+            need(not os.environ.get(key), 'unreviewed override: ' + key)
+        need(not any(v and k.startswith('CARGO_PROFILE_') for k, v in os.environ.items()), 'profile override rejected')
+        need(not any(v and k.startswith('CARGO_TARGET_') and k.endswith(('_RUSTFLAGS', '_LINKER', '_RUNNER'))
+                     for k, v in os.environ.items()), 'target compiler/runner override rejected')
+        for key in list(os.environ):
+            if key.startswith('LLAMA_TEST_'):
+                del os.environ[key]
+        os.environ.update(CARGO_TARGET_DIR=str(target), CARGO_BUILD_JOBS='1', RUST_TEST_THREADS='1', PYTHONDONTWRITEBYTECODE='1')
+        for key, (filename, _) in MODELS.items():
+            os.environ[key] = str(BASE.parent / 'models' / filename)
+        if args.profile == 'msvc':
+            tool = Path(r'C:\Users\adyba\.rustup\toolchains\1.99.1-x86_64-pc-windows-msvc\bin')
+            cargo, rustc = str(tool / 'cargo.exe'), str(tool / 'rustc.exe')
+            os.environ['PATH'] = str(tool) + os.pathsep + os.environ['PATH']
+        else:
+            tool = Path('/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin')
+            cargo, rustc = str(tool / 'cargo'), str(tool / 'rustc')
+            os.environ['PATH'] = str(tool) + ':/usr/bin:/bin'
+            os.environ['CARGO_HOME'] = '/home/tdamre/rust-llama-hf-converter-cargo-home'
+        os.environ['RUSTC'] = rustc
+        report['toolchain'] = {path: identity(path) for path in (cargo, rustc)}
+        report['environment'] = {k: v for k, v in os.environ.items() if k in ('CARGO_TARGET_DIR', 'CARGO_BUILD_JOBS', 'CARGO_HOME', 'RUSTC', 'RUST_TEST_THREADS') or k in MODELS}
+        def run(name, argv, timeout=900):
+            memory = common.memory()
+            need(min(memory.values()) >= 2 * GIB, 'insufficient stage memory: ' + name)
+            stage = out / 'stages' / name
+            stage.mkdir(parents=True, exist_ok=False)
+            tick = time.monotonic()
+            if args.profile == 'msvc':
+                record = helper.run_owned(name, argv, root, stage, timeout)
+                so, se = stage / (name + '.stdout.log'), stage / (name + '.stderr.log')
+            else:
+                so, se = stage / 'stdout.log', stage / 'stderr.log'
+                timed_out = False
+                with so.open('xb') as stdout, se.open('xb') as stderr:
+                    child = subprocess.Popen(argv, cwd=root, stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr)
+                    try:
+                        child.wait(timeout=timeout)
+                    except subprocess.TimeoutExpired:
+                        timed_out = True
+                    record = {'name': name, 'argv': argv, 'exit_code': child.poll(), 'timed_out': timed_out,
+                              'cleanup_ok': None if timed_out else True, 'cleanup_owner': 'outer private GNU group',
+                              'status': 'passed' if not timed_out and child.returncode == 0 else 'failed'}
+                helper.write_json(stage / 'completion.json', record)
+            record.update(name=name, argv=argv, seconds=round(time.monotonic() - tick, 3), memory_before=memory)
+            if args.profile == 'gnu' and record.get('timed_out'):
+                record.update(stdout={'path': str(so), 'hash_deferred_until_cleanup': True}, stderr={'path': str(se), 'hash_deferred_until_cleanup': True})
+            else:
+                record.update(stdout={'path': str(so), **identity(so)}, stderr={'path': str(se), **identity(se)}, memory_after=common.memory())
+            report['steps'].append(record)
+            save()
+            print(json.dumps({key: record.get(key) for key in ('name', 'status', 'exit_code', 'seconds')}), flush=True)
+            need(record['status'] == 'passed' and record['exit_code'] == 0 and record.get('cleanup_ok') is True and
+                 not record.get('timed_out'), 'native stage failed: ' + name)
+            return so.read_text(encoding='utf8', errors='strict'), se.read_text(encoding='utf8', errors='strict'), record
+        cargo_version, _, _ = run('cargo-version', [cargo, '--version'], 60)
+        rustc_version, _, _ = run('rustc-version', [rustc, '-vV'], 60)
+        need('1.99.1' in cargo_version and '1.99.1' in rustc_version, 'wrong native Rust version')
+        report.update(cargo_version=cargo_version.strip(), rustc_version=rustc_version.strip())
+        run('fmt-check', [cargo, 'fmt', '--all', '--', '--check'], 300)
+        runtime = BASE / 'diagnosis-v1' / 'private-runtime'
+        for mode in ('debug', 'release'):
+            configured, builds = specs(args.profile, mode), {}
+            for package in ('llama-quant', 'llama-model-runtime', 'llama-tensor', 'llama-inference'):
+                argv = [cargo, 'test', '--offline', '--locked', '-p', package]
+                for spec in configured.values():
+                    if spec['package'] == package:
+                        argv += ['--lib'] if spec['kind'] == 'lib' else ['--test', spec['target']]
+                if mode == 'release':
+                    argv += ['--release']
+                argv += ['--no-run', '--message-format=json']
+                stdout, _, record = run(mode + '-build-' + package, argv, 3600)
+                builds[package] = (stdout, record['name'])
+            captures = {'native': {}, 'glibc243': {}}
+            for name, spec in configured.items():
+                stdout, build_stage = builds[spec['package']]
+                executable, artifact = parser.choose_artifact(stdout, spec['target'], spec, root, target, mode)
+                key = mode + '/' + name
+                report['test_binaries'][key] = {'path': str(executable), **identity(executable), 'cargo_artifact': artifact,
+                    'source': spec['source'], 'source_identity': binding['execution_inputs'][spec['source']], 'build_stage': build_stage}
+                argv = [str(executable)]
+                all_text, _, _ = run(mode + '-all-list-' + name, argv + ['--list'], 60)
+                ignored_text, _, _ = run(mode + '-ignored-list-' + name, argv + ['--ignored', '--list'], 60)
+                if spec.get('execute_ignored'):
+                    argv += ['--include-ignored']
+                else:
+                    for ignored_name in spec.get('ignored', []):
+                        argv += ['--skip', ignored_name]
+                selected_text, _, _ = run(mode + '-selected-list-' + name, argv + ['--list'], 60)
+                chosen = census(parser, all_text, ignored_text, selected_text, spec)
+                report['compiled_test_census'][key] = chosen
+                for provider in ('native', 'glibc243') if args.profile == 'gnu' else ('native',):
+                    prefix = [str(runtime / 'ld-linux-x86-64.so.2'), '--library-path', str(runtime)] if provider == 'glibc243' else []
+                    if provider == 'glibc243':
+                        linked, _, linked_record = run(mode + '-glibc243-linked-' + name, prefix + ['--list', str(executable)], 60)
+                        need('libfrozen' not in linked and 'preload' not in linked.lower(), 'diagnostic shim is forbidden')
+                        resolved = {}
+                        for library in ('libc.so.6', 'libm.so.6'):
+                            pattern = r'^\s*' + re.escape(library) + r' => (\S+) \('
+                            matches = re.findall(pattern, linked, re.MULTILINE)
+                            need(matches in ([], [str(runtime / library)]), 'private runtime resolution differs: ' + library)
+                            need(matches or library == 'libm.so.6' and name not in ('gemma', 'cpu_math_scalar'),
+                                 'required private runtime dependency absent: ' + library)
+                            resolved[library] = matches
+                        linked_record['resolved_libraries'] = resolved
+                        linked_record['runtime'] = {library: check(runtime / library, pin) for library, pin in RUNTIME.items()}
+                    result, error, record = run(mode + '-' + provider + '-test-' + name,
+                                                prefix + argv + ['--nocapture', '--test-threads=1'], 1800 if name == 'bert_reference' else 900)
+                    record['test_counts'] = parser.require_census_suite(result, chosen, error)
+                    record['test_names'], record['provider'] = chosen['active_names'], provider
+                    record['test_binary'] = {'path': str(executable), **check(executable, report['test_binaries'][key])}
+                    captures[provider][name] = (result, error)
+                    save()
+            for provider in ('native', 'glibc243') if args.profile == 'gnu' else ('native',):
+                report['metrics'][mode + '/' + provider] = metrics(parser, captures[provider], args.profile, mode)
+            save()
+        run('focused-clippy', [cargo, 'clippy', '--offline', '--locked', '-p', 'llama-quant', '-p', 'llama-model-runtime',
+                              '-p', 'llama-tensor', '-p', 'llama-inference', '--all-targets', '--', '-D', 'warnings'], 3600)
+        for pin in report['test_binaries'].values():
+            check(pin['path'], pin)
+        for path, pin in report['toolchain'].items():
+            check(path, pin)
+        report['source_after'] = verify_source(root, binding['execution_inputs'])
+        report['original_after'] = original_files(diagnosis, args.profile)
+        need(report['source_before'] == report['source_after'] and report['original_before'] == report['original_after'], 'source/original inventory drift')
+        for path, pin in binding['driver_pins'].items():
+            need(identity(common.native_path(path, args.profile))['sha256'] == pin, 'final bound driver drift')
+        need(identity(args.binding)['sha256'] == digest, 'binding changed')
+        report.update(status='passed', source_unchanged=True, originals_unchanged=True, test_binaries_unchanged=True,
+            passed_tests=sum(step.get('test_counts', {}).get('passed', 0) for step in report['steps']))
+    except BaseException as error:
+        report.update(status='failed', error=repr(error), traceback=traceback.format_exc())
+        print(report['traceback'], file=sys.stderr, flush=True)
+    report['elapsed_seconds'] = round(time.monotonic() - started, 3)
+    save()
+    print(json.dumps({key: report.get(key) for key in ('status', 'profile', 'passed_tests', 'error', 'elapsed_seconds')}), flush=True)
+    return 0 if report['status'] == 'passed' else 1
+
+if __name__ == '__main__':
+    raise SystemExit(main())

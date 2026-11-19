@@ -476,9 +476,12 @@ fn extraction3d_shape(
     nonempty(image)?;
     positive(channels)?;
     validate_convolution(&p.stride, &p.padding, &p.dilation)?;
-    if !kernel[3].is_multiple_of(channels) || !image[3].is_multiple_of(channels) {
+    // Frozen IM2COL_3D floors the packed input batch count and never uses
+    // the kernel's packed output-channel quotient. Retain any remainder.
+    // Its nonempty kernel divides by N; the public scheduler skips N=0.
+    if image[3] / channels == 0 {
         return Err(TensorError::Shape(
-            "3D packed channel dimensions are incompatible",
+            "3D extraction requires at least one complete input batch",
         ));
     }
     let width = output_axis(
@@ -591,10 +594,16 @@ fn col2im(
     padding: usize,
     cancel: &AtomicBool,
 ) -> Result<Tensor> {
-    let n = nonempty(source.shape())?;
+    let n = source.shape();
+    for dimension in n {
+        size32(dimension)?;
+    }
+    positive(n[0])?;
     positive(stride)?;
     positive(channels)?;
     size32(padding)?;
+    // Tin=0 is source-defined when the kernel still gives positive Tout:
+    // the gather bounds are empty and each output is rounded positive zero.
     if n[2] != 1 || n[3] != 1 || !n[0].is_multiple_of(channels) || !source.desc.is_contiguous() {
         return Err(TensorError::Shape(
             "col2im requires a contiguous matrix with complete output-channel blocks",

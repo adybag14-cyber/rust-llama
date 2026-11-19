@@ -1,0 +1,460 @@
+{
+  "schema": 1,
+  "source_zip_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+  "base_commit": "6d198c4a3b59ef657a8497db40ee5387b7b2bfdb",
+  "expected_source": "Frozen original C API outputs only; no Rust-generated expected values or tolerance adjustment.",
+  "contracts": {
+    "ordinary": {
+      "schema": 1,
+      "fixed_utc": "2026-11-15T00:18:46.143486+00:00",
+      "source_zip_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+      "base_commit": "6d198c4a3b59ef657a8497db40ee5387b7b2bfdb",
+      "scope": "Dense causal Qwen2 and Qwen3 native C physical-cache/state execution; retain existing RoPE, MoE, sliding, pooled/reranker, vector-storage and nonflash-worker boundaries.",
+      "expected_source": "Frozen original C API only. Existing independent GGUF inputs are reused without changes. No Rust-derived expected values.",
+      "comparison": {
+        "qwen2": {
+          "absolute": 2e-06,
+          "relative": 2e-06
+        },
+        "qwen3": {
+          "absolute": 0.0002,
+          "relative": 2e-05
+        },
+        "additional_measured_profile_requirement": "exact F32 words; exact state/session bytes and metadata/operation results"
+      },
+      "models": 58,
+      "cases": 104,
+      "source_files": {
+        "include/llama.h": {
+          "bytes": 91177,
+          "sha256": "a806cb05ff2f218945acefc0d5e49681f41d76af5d7ef7613d954fc18c81fe2a"
+        },
+        "src/models/qwen2.cpp": {
+          "bytes": 5134,
+          "sha256": "154669efdee6d73585ef5ffc5785d10249f29e92c0dfa097806b72e024d78616"
+        },
+        "src/models/qwen3.cpp": {
+          "bytes": 5828,
+          "sha256": "7df64f8b1914a10106dead976a756d796e570ed52f5d638a59f8a4497f35ac34"
+        },
+        "src/llama-model.cpp": {
+          "bytes": 197576,
+          "sha256": "9956da154d2a34fdb2ae627a4c70ef34f046b86c145039de754a7ad7a4b67667"
+        },
+        "src/llama-graph.cpp": {
+          "bytes": 167817,
+          "sha256": "62418701824f9fc78bbd47b5f8b3fd142c6aa9e243273ff9ef3878761b98048f"
+        },
+        "src/llama-context.cpp": {
+          "bytes": 181137,
+          "sha256": "4a6a7b8cac76b79aa067d2aa393158ffd2dce97b06048a1d206ccad3edd0357d"
+        },
+        "src/llama-kv-cache.cpp": {
+          "bytes": 104089,
+          "sha256": "7f7bdb698d6db40b9a57cfa6be7f40396efdd8ea76e2fbce8b1f54d5f9142f6b"
+        },
+        "ggml/src/ggml-cpu/binary-ops.cpp": {
+          "bytes": 6709,
+          "sha256": "2df261aadce36a20f5e3bf6961d4ca27b8c2d461afc41488361ee6ad09c1730d"
+        },
+        "ggml/src/ggml-cpu/ops.cpp": {
+          "bytes": 430182,
+          "sha256": "5283309a129fb6f135e38dde140932bff0cd527c5e166f8a733a0946c94a22a6"
+        }
+      },
+      "external_oracle": {
+        "oracle.cpp": {
+          "bytes": 18002,
+          "sha256": "ab46975568d3f592af37717f4ab87ac13a87685802d922f90c45d7aa1031d842"
+        },
+        "build-msvc/Release/gemma-native-oracle.exe": {
+          "bytes": 239616,
+          "sha256": "0a9451a78769ff828722a16eec41bd70a83606de552d9fad85afe04612cfcd37"
+        },
+        "build-gnu/gemma-native-oracle": {
+          "bytes": 306368,
+          "sha256": "2dcaf8b0e5617acd73572b7b6e5002ed5df51f6789574e4b2d92a96bd65cba90"
+        }
+      },
+      "large_pretrained": "not part of this ordinary capture; serialized fresh guard required separately"
+    },
+    "vectors": {
+      "schema": 1,
+      "fixed_utc": "2026-11-15T00:19:54.380251+00:00",
+      "source_zip_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+      "base_commit": "6d198c4a3b59ef657a8497db40ee5387b7b2bfdb",
+      "expected_source": "Original CPU C API; frozen original Python GGUF writer/quantization generates inputs only; no Rust outputs.",
+      "vector_storage_source": "Active F32 activation as binary src0, norm/bias as src1; characterize original process result before enforcing Rust rejection.",
+      "generator": {
+        "bytes": 5814,
+        "sha256": "bbe4487221867657681a1030816d933027a16cbf05db26175f3fdeeedf4c0a19"
+      },
+      "dependencies": {
+        "gguf-py\\gguf\\gguf_reader.py": {
+          "bytes": 16321,
+          "sha256": "d0ea743200e19d7ef0a4c969edcc4a6dba8e3656a790b217e3bdc7b31170718e"
+        },
+        "gguf-py\\gguf\\gguf_writer.py": {
+          "bytes": 82905,
+          "sha256": "a5c910b3a7181b0b94d6f838e5f183f3ecc2a5cec19249dfa10b1b33a15be372"
+        },
+        "gguf-py\\gguf\\quants.py": {
+          "bytes": 67627,
+          "sha256": "f896726209ba8c91afd083dd87031c2d39dc4ef6a78e8a6c12763eeb8ed6ff84"
+        },
+        "ggml\\src\\ggml-cpu\\binary-ops.cpp": {
+          "bytes": 6709,
+          "sha256": "2df261aadce36a20f5e3bf6961d4ca27b8c2d461afc41488361ee6ad09c1730d"
+        }
+      },
+      "numpy": "2.4.1",
+      "python": "3.14.2 (tags/v3.14.2:df79316, Dec  5 2025, 17:18:21) [MSC v.1944 64 bit (AMD64)]",
+      "expected_cases": 14
+    },
+    "metadata": {
+      "schema": 1,
+      "fixed_utc": "2026-11-15T00:46:06.501081+00:00",
+      "source_zip_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+      "base_commit": "6d198c4a3b59ef657a8497db40ee5387b7b2bfdb",
+      "scope": "Original nondefault family RoPE bases and Qwen2 model pooling metadata, fixed before changing the pooling admission guard.",
+      "generator": {
+        "bytes": 4132,
+        "sha256": "b205ac22c0d6526fd9bcb1a15610425c22378ca09d6e5c60286d62efb4754336"
+      },
+      "expected_source": "Frozen original CPU C API only; original GGUF writer changes metadata while tensor bytes remain exact.",
+      "source_files": {
+        "src\\llama-model.cpp": {
+          "bytes": 197576,
+          "sha256": "9956da154d2a34fdb2ae627a4c70ef34f046b86c145039de754a7ad7a4b67667"
+        },
+        "gguf-py\\gguf\\gguf_writer.py": {
+          "bytes": 82905,
+          "sha256": "a5c910b3a7181b0b94d6f838e5f183f3ecc2a5cec19249dfa10b1b33a15be372"
+        }
+      }
+    }
+  },
+  "original_source_files": {
+    "include/llama.h": {
+      "bytes": 91177,
+      "sha256": "a806cb05ff2f218945acefc0d5e49681f41d76af5d7ef7613d954fc18c81fe2a"
+    },
+    "src/models/qwen2.cpp": {
+      "bytes": 5134,
+      "sha256": "154669efdee6d73585ef5ffc5785d10249f29e92c0dfa097806b72e024d78616"
+    },
+    "src/models/qwen3.cpp": {
+      "bytes": 5828,
+      "sha256": "7df64f8b1914a10106dead976a756d796e570ed52f5d638a59f8a4497f35ac34"
+    },
+    "src/llama-model.cpp": {
+      "bytes": 197576,
+      "sha256": "9956da154d2a34fdb2ae627a4c70ef34f046b86c145039de754a7ad7a4b67667"
+    },
+    "src/llama-graph.cpp": {
+      "bytes": 167817,
+      "sha256": "62418701824f9fc78bbd47b5f8b3fd142c6aa9e243273ff9ef3878761b98048f"
+    },
+    "src/llama-context.cpp": {
+      "bytes": 181137,
+      "sha256": "4a6a7b8cac76b79aa067d2aa393158ffd2dce97b06048a1d206ccad3edd0357d"
+    },
+    "src/llama-kv-cache.cpp": {
+      "bytes": 104089,
+      "sha256": "7f7bdb698d6db40b9a57cfa6be7f40396efdd8ea76e2fbce8b1f54d5f9142f6b"
+    },
+    "ggml/src/ggml-cpu/binary-ops.cpp": {
+      "bytes": 6709,
+      "sha256": "2df261aadce36a20f5e3bf6961d4ca27b8c2d461afc41488361ee6ad09c1730d"
+    },
+    "ggml/src/ggml-cpu/ops.cpp": {
+      "bytes": 430182,
+      "sha256": "5283309a129fb6f135e38dde140932bff0cd527c5e166f8a733a0946c94a22a6"
+    },
+    "src\\llama-model.cpp": {
+      "bytes": 197576,
+      "sha256": "9956da154d2a34fdb2ae627a4c70ef34f046b86c145039de754a7ad7a4b67667"
+    },
+    "gguf-py\\gguf\\gguf_writer.py": {
+      "bytes": 82905,
+      "sha256": "a5c910b3a7181b0b94d6f838e5f183f3ecc2a5cec19249dfa10b1b33a15be372"
+    }
+  },
+  "source_captures": {
+    "original-msvc": {
+      "report": {
+        "bytes": 977651,
+        "sha256": "2acb3a2f65674f3629fade0c6abbc82ea4c10fb05dc64bf200c9ce0a2c509bc6"
+      },
+      "oracle": {
+        "bytes": 239616,
+        "sha256": "0a9451a78769ff828722a16eec41bd70a83606de552d9fad85afe04612cfcd37"
+      },
+      "library": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\build\\bin\\Release\\llama.dll",
+        "bytes": 3211264,
+        "sha256": "42689f712beaaa3fbcada31b10a05e62730e6ca3e5f7e46a9d741cc5c41f63f3"
+      },
+      "driver": {
+        "bytes": 5463,
+        "sha256": "8a4c2b4547f5153256f34f0485e059275ca4f79e8a0f12e84bb7950e3e95f83e"
+      },
+      "started_utc": "2026-11-15T00:20:57.720806+00:00",
+      "finished_utc": "2026-11-15T00:21:09.573990+00:00",
+      "cases": 104
+    },
+    "vectors-original-msvc": {
+      "report": {
+        "bytes": 59970,
+        "sha256": "7308f4c2222c08e1b9d86f01dec034707d76901bb0b9d03b477da9be6c8ea391"
+      },
+      "oracle": {
+        "bytes": 239616,
+        "sha256": "0a9451a78769ff828722a16eec41bd70a83606de552d9fad85afe04612cfcd37"
+      },
+      "library": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\build\\bin\\Release\\llama.dll",
+        "bytes": 3211264,
+        "sha256": "42689f712beaaa3fbcada31b10a05e62730e6ca3e5f7e46a9d741cc5c41f63f3"
+      },
+      "driver": {
+        "bytes": 5463,
+        "sha256": "8a4c2b4547f5153256f34f0485e059275ca4f79e8a0f12e84bb7950e3e95f83e"
+      },
+      "started_utc": "2026-11-15T00:21:30.789442+00:00",
+      "finished_utc": "2026-11-15T00:21:32.312841+00:00",
+      "cases": 14
+    },
+    "metadata-original-msvc": {
+      "report": {
+        "bytes": 27970,
+        "sha256": "97d4cba081a52e062caa7fd50a1e69882e262bd88fbaeb38615d3091c87894af"
+      },
+      "oracle": {
+        "bytes": 239616,
+        "sha256": "0a9451a78769ff828722a16eec41bd70a83606de552d9fad85afe04612cfcd37"
+      },
+      "library": {
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\build\\bin\\Release\\llama.dll",
+        "bytes": 3211264,
+        "sha256": "42689f712beaaa3fbcada31b10a05e62730e6ca3e5f7e46a9d741cc5c41f63f3"
+      },
+      "driver": {
+        "bytes": 5615,
+        "sha256": "10d7ba4fd5c326d28c71f2347c98e43c1770909afce4a9e024f0eee6e8fbab96"
+      },
+      "started_utc": "2026-11-15T00:46:10.543466+00:00",
+      "finished_utc": "2026-11-15T00:46:10.883055+00:00",
+      "cases": 4
+    },
+    "original-gnu": {
+      "report": {
+        "bytes": 975432,
+        "sha256": "540c3d2b0b501c795dc9ae68ad9d50a8519a8e846ffd9598d598dccacf851089"
+      },
+      "oracle": {
+        "bytes": 306368,
+        "sha256": "2dcaf8b0e5617acd73572b7b6e5002ed5df51f6789574e4b2d92a96bd65cba90"
+      },
+      "library": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so",
+        "bytes": 5499792,
+        "sha256": "9b1e5f5ab3fb33912903f035e0fbe018d18a2a78b20b56bce8100ba51b4b15b9"
+      },
+      "driver": {
+        "bytes": 5463,
+        "sha256": "8a4c2b4547f5153256f34f0485e059275ca4f79e8a0f12e84bb7950e3e95f83e"
+      },
+      "started_utc": "2026-11-15T00:21:44.647425+00:00",
+      "finished_utc": "2026-11-15T00:23:03.115096+00:00",
+      "cases": 104
+    },
+    "vectors-original-gnu": {
+      "report": {
+        "bytes": 59648,
+        "sha256": "d427497d1f3e99d334b4c98d111202b76893a4c00b3990c6dff078b26a77da6e"
+      },
+      "oracle": {
+        "bytes": 306368,
+        "sha256": "2dcaf8b0e5617acd73572b7b6e5002ed5df51f6789574e4b2d92a96bd65cba90"
+      },
+      "library": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so",
+        "bytes": 5499792,
+        "sha256": "9b1e5f5ab3fb33912903f035e0fbe018d18a2a78b20b56bce8100ba51b4b15b9"
+      },
+      "driver": {
+        "bytes": 5463,
+        "sha256": "8a4c2b4547f5153256f34f0485e059275ca4f79e8a0f12e84bb7950e3e95f83e"
+      },
+      "started_utc": "2026-11-15T00:23:14.058067+00:00",
+      "finished_utc": "2026-11-15T00:23:23.770645+00:00",
+      "cases": 14
+    },
+    "metadata-original-gnu": {
+      "report": {
+        "bytes": 27899,
+        "sha256": "cbe9df32a2633de00b2a43e9e27dffa01d5e2d627ba21f3c74f40b5904f9dbbb"
+      },
+      "oracle": {
+        "bytes": 306368,
+        "sha256": "2dcaf8b0e5617acd73572b7b6e5002ed5df51f6789574e4b2d92a96bd65cba90"
+      },
+      "library": {
+        "path": "/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so",
+        "bytes": 5499792,
+        "sha256": "9b1e5f5ab3fb33912903f035e0fbe018d18a2a78b20b56bce8100ba51b4b15b9"
+      },
+      "driver": {
+        "bytes": 5615,
+        "sha256": "10d7ba4fd5c326d28c71f2347c98e43c1770909afce4a9e024f0eee6e8fbab96"
+      },
+      "started_utc": "2026-11-15T00:46:14.293178+00:00",
+      "finished_utc": "2026-11-15T00:46:16.646029+00:00",
+      "cases": 4
+    }
+  },
+  "capture_ordering": [
+    {
+      "capture": "original-msvc",
+      "finished_utc": "2026-11-15T00:21:09.573990+00:00",
+      "corresponding_product_edit_utc": "2026-11-15T00:25:06.156455+00:00",
+      "capture_preceded_edit": true
+    },
+    {
+      "capture": "vectors-original-msvc",
+      "finished_utc": "2026-11-15T00:21:32.312841+00:00",
+      "corresponding_product_edit_utc": "2026-11-15T00:25:06.156455+00:00",
+      "capture_preceded_edit": true
+    },
+    {
+      "capture": "metadata-original-msvc",
+      "finished_utc": "2026-11-15T00:46:10.883055+00:00",
+      "corresponding_product_edit_utc": "2026-11-15T00:46:42.536107+00:00",
+      "capture_preceded_edit": true
+    },
+    {
+      "capture": "original-gnu",
+      "finished_utc": "2026-11-15T00:23:03.115096+00:00",
+      "corresponding_product_edit_utc": "2026-11-15T00:25:06.156455+00:00",
+      "capture_preceded_edit": true
+    },
+    {
+      "capture": "vectors-original-gnu",
+      "finished_utc": "2026-11-15T00:23:23.770645+00:00",
+      "corresponding_product_edit_utc": "2026-11-15T00:25:06.156455+00:00",
+      "capture_preceded_edit": true
+    },
+    {
+      "capture": "metadata-original-gnu",
+      "finished_utc": "2026-11-15T00:46:16.646029+00:00",
+      "corresponding_product_edit_utc": "2026-11-15T00:46:42.536107+00:00",
+      "capture_preceded_edit": true
+    }
+  ],
+  "original_artifacts": {
+    "path": "evidence/2026-11-15/qwen-native-context/raw-original-artifacts.json",
+    "bytes": 2513433,
+    "sha256": "9c0cb4f08fb21cca28411771b70cd90418e6568d7af01c2b15ef1bbeedd97544"
+  },
+  "data_files": {
+    "data.bin": {
+      "bytes": 24305532,
+      "sha256": "3bd42b5aca8008a7633642887a64d0285b7d20c6c4d4ee17821c43417afe84ca"
+    },
+    "inputs.bin": {
+      "bytes": 1107168,
+      "sha256": "f5dc50ad6d445d5370b5d2c7a961e0efecfe39d577791db3db0e499cf18b274a"
+    },
+    "reference.json": {
+      "bytes": 8899064,
+      "sha256": "b4be49342f63cf844dd89cc5f3f5a4d3aae7e23cf8f0d7706bfb34a23829ed75"
+    }
+  },
+  "legacy_corpus_preserved": {
+    "models": 72,
+    "cases": 118,
+    "source_reference": {
+      "bytes": 8683136,
+      "sha256": "7407371d07c7a8906062acd4e55e204d1fbb4da097ea9df4167212712e09cf70"
+    },
+    "source_data": {
+      "bytes": 23657308,
+      "sha256": "f4c2da7c85b60a478a1353d92e76f1af21d4438cb028b13ff2dbb8875ede0764"
+    },
+    "source_inputs": {
+      "bytes": 467648,
+      "sha256": "d2bbdac4c41d305081fb9a3879c613136a661f3e414ed5a111088248e2d7880e"
+    },
+    "exact_case_model_capture_and_count_prefix": true,
+    "exact_data_and_input_prefix": true
+  },
+  "models": 76,
+  "cases": 122,
+  "executed_counts_per_profile": {
+    "msvc": {
+      "cases": 108,
+      "decode_steps": 1074,
+      "logit_words": 901120,
+      "embedding_words": 20760,
+      "state_files": 3614,
+      "state_bytes": 22351158,
+      "binary_files": 5686,
+      "binary_bytes": 29679994,
+      "snapshot_files": 508,
+      "session_files": 252
+    },
+    "gnu": {
+      "cases": 108,
+      "decode_steps": 1074,
+      "logit_words": 901120,
+      "embedding_words": 20760,
+      "state_files": 3614,
+      "state_bytes": 22351158,
+      "binary_files": 5686,
+      "binary_bytes": 29679994,
+      "snapshot_files": 508,
+      "session_files": 252
+    }
+  },
+  "rejection_counts_per_profile": {
+    "nonflash_multiple_workers": 2,
+    "active_non_f32_qwen2_vectors": 10,
+    "qwen2_pooling_metadata": 2
+  },
+  "previous_qwen3_geometry_rejection_inputs": 11,
+  "source_pools": {
+    "fixtures/inference/qwen3/tiny-inputs.bin": {
+      "bytes": 25199968,
+      "sha256": "04c331fdf68d9cb2311631904099d674ce1f17def63abf93c908a856147c49bd"
+    },
+    "fixtures/inference/qwen3/vectors-inputs.bin": {
+      "bytes": 9168000,
+      "sha256": "69dc2175a31be9be8f28d8cfaa875ab99943071378740f9372079c1eff8184db"
+    }
+  },
+  "qwen3_negative_source_index": {
+    "bytes": 26728,
+    "sha256": "898e84c2567d91f1a5ac8132ddb82ca5034fce399a6b0e4645e5774798220b61"
+  },
+  "reused_oracle_provenance": {
+    "path": "fixtures/ffi/gemma-context/provenance.json",
+    "bytes": 21210,
+    "sha256": "7a40ec5f7458152db338b6f91a30c85d15cabefedf41aa1746b0529f1dc27acf"
+  },
+  "resource_contract": {
+    "c_decoded_weight_budget_bytes": 2147483648,
+    "c_default_budget_unchanged": true,
+    "large_pretrained_execution_claimed": false,
+    "native_cache_and_work_budgets_unchanged": true
+  },
+  "limitations": [
+    "nonflash multiple workers",
+    "active non-F32 norm/bias storage",
+    "scaled/custom RoPE",
+    "MoE and sliding caches",
+    "pooled/reranker models",
+    "model save",
+    "unchanged pretrained C acceptance is not established by this tiny corpus"
+  ]
+}

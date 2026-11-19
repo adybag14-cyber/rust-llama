@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "fixed_utc": "2026-11-14T22:58:43.479182+00:00",
+  "source_zip_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+  "model": {
+    "name": "gemma-2b-q4_k_m",
+    "source_repo": "mradermacher/gemma-2b-GGUF",
+    "source_revision": "f19bd461ed945ea910fa222b988bbd703750b0bc",
+    "model_bytes": 1630263104,
+    "model_sha256": "d0303d2fb2399cba8a60ed5adf60e65c8380b4131eee3916e2f99e8db762baf8"
+  },
+  "model_cache_name": "gemma-2b.Q4_K_M.gguf",
+  "prompt_token_source": {
+    "path": "C:\\Users\\adyba\\rust-llama-worktrees\\models-evening-20261114\\fixtures\\inference\\gemma\\pretrained-gemma-msvc-reference.json",
+    "bytes": 4952,
+    "sha256": "327da4afdb390f9e82e0ac8fa36262ae778ba4bc2834c47a2f654e316d692f46",
+    "prompt": "Once upon a time",
+    "prompt_tokens": [
+      2,
+      14326,
+      3054,
+      476,
+      1069
+    ],
+    "fixed_continuation_tokens": [
+      235269,
+      1104,
+      729
+    ]
+  },
+  "request": {
+    "bytes": 3978,
+    "sha256": "e99ce44f190164de84d80244534b46bbd92920205c20f59438655bddbebf174b"
+  },
+  "absolute_budget": 0.0002,
+  "relative_budget": 2e-05,
+  "required_comparison": "exact native MSVC/GNU F32 words and complete native state/session bytes, getters and operation results",
+  "initial_weight_budget": 2147483648,
+  "logical_weight_budget": 17179869184,
+  "required_available_host_physical_bytes": 4294967296,
+  "required_available_host_commit_bytes": 4294967296,
+  "required_available_guest_physical_bytes": 4294967296,
+  "resource_rationale": "Previous compact Gemma1 RSS was below 1.76 GB and source native below 2.2 GB; 4 GiB available physical/commit leaves approximately 2 GiB reserve. Check immediately before each single-worker model process; all large runs serialized.",
+  "scope": "Pinned public pretrained Gemma1 2B Q4_K_M through the original C caller: native microbatches, shared-prefix branch, NeoX key shift, full/sequence/legacy state, full/sequence sessions and embeddings. Unified F32/nonflash, one worker, 13 full-vocabulary outputs. Other real-model cache/flash layouts are not claimed. Gemma2 native C ISWA and Gemma model save remain unsupported."
+}

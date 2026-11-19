@@ -1,0 +1,111 @@
+"""Post-acceptance CI-only source guard; external validation adapter.
+
+The original binder and its core/source provenance remain unchanged. Final-only
+helpers call configure_transition(path, expected_sha) before source_guard.
+"""
+from pathlib import Path
+import hashlib,importlib.util,json,re
+BASE=Path(__file__).resolve().parent
+BINDER_PATH=BASE/'bind-core-artifacts-v1.py'
+BINDER_ID={'bytes':15900,'sha256':'ca908ccec5788190501eb4278f2b2713e39e629db7a5a4fe5e9d1346b3d1f368'}
+OLD_WORKFLOW={'bytes':20241,'sha256':'1ddfe489b2ac1ce5affde30c26f12163488c7840dc61e6b74fee8875791c3127'}
+NEW_WORKFLOW={'bytes':20298,'sha256':'7ef4ef29cfa661988e563ca19f7815fc7960f131c02b5db8b0bcd0e631891106'}
+PROOF_ID={'bytes':30153,'sha256':'1e08ab43536c88ad7cbad2cb2dc3754a721fb26d01e4762763d6d704d25d6fcc'}
+CHANGED_PATH='.github/workflows/ci.yml'
+OLD_COMMAND='cargo test --release --offline --locked -p llama-inference -p llama-server --tests -- --ignored --nocapture --skip official_bloom_560m --skip starcoder'
+NEW_COMMAND=OLD_COMMAND+' --skip pretrained_phi --skip cuda_http_ --test-threads=1'
+def _identity(path):
+ data=Path(path).read_bytes()
+ return {'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest()}
+assert _identity(BINDER_PATH)==BINDER_ID,'original binder drifted'
+_spec=importlib.util.spec_from_file_location('post_ci_original_binder',BINDER_PATH)
+_BINDING=importlib.util.module_from_spec(_spec);_spec.loader.exec_module(_BINDING)
+_CONTEXT=None
+
+def __getattr__(name):
+ return getattr(_BINDING,name)
+
+def _basic(row):return {key:row[key] for key in ('bytes','sha256')}
+def _read(row):
+ path=_BINDING.local(row['path'])
+ assert _identity(path)==_basic(row),('CI transition reference changed',str(path))
+ return path.read_bytes()
+def _guard(context):
+ for name,expected in context['guards'].items():
+  assert _identity(Path(name))==expected,('post-CI immutable input changed',name)
+ assert _identity(_BINDING.REPO/CHANGED_PATH)==NEW_WORKFLOW,'current CI workflow differs from accepted after snapshot'
+
+def configure_transition(path,expected_sha):
+ """Require one finalized, caller-SHA-pinned workflow-only transition."""
+ global _CONTEXT
+ path=_BINDING.local(path)
+ assert re.fullmatch('[0-9a-f]{64}',expected_sha)
+ assert _identity(path)['sha256']==expected_sha,'CI transition caller pin differs'
+ record=json.loads(path.read_bytes())
+ assert record['schema']==1 and record['status']=='succeeded'
+ assert record['changed_path']==CHANGED_PATH and record['old_command']==OLD_COMMAND and record['new_command']==NEW_COMMAND
+ for side,expected in [('before',OLD_WORKFLOW),('after',NEW_WORKFLOW)]:
+  row=record[side]['workflow']
+  assert _basic(row)==expected and str(row['path']).endswith('.yml.txt')
+  assert _BINDING.local(row['path']).resolve()!=(_BINDING.REPO/CHANGED_PATH).resolve()
+ old=_read(record['before']['workflow']);new=_read(record['after']['workflow'])
+ assert old.count(OLD_COMMAND.encode())==1 and old.replace(OLD_COMMAND.encode(),NEW_COMMAND.encode())==new
+ before_bytes=_read(record['before']['execution_inputs']);after_bytes=_read(record['after']['execution_inputs'])
+ before=json.loads(before_bytes);after=json.loads(after_bytes)
+ assert len(before)==record['before']['execution_inputs']['files']
+ assert len(after)==record['after']['execution_inputs']['files']==len(before)
+ bm={row['path']:row for row in before};am={row['path']:row for row in after}
+ assert len(bm)==len(before) and len(am)==len(after) and set(bm)==set(am)
+ delta=[{'path':name,'before':bm.get(name),'after':am.get(name)} for name in sorted(bm.keys()|am.keys()) if bm.get(name)!=am.get(name)]
+ expected=[{'path':CHANGED_PATH,'before':{'path':CHANGED_PATH,**OLD_WORKFLOW},'after':{'path':CHANGED_PATH,**NEW_WORKFLOW}}]
+ assert delta==expected==record['changed_execution_inputs'],'transition contains a non-CI source delta'
+ assert _basic(record['selection_proof'])==PROOF_ID
+ proof=json.loads(_read(record['selection_proof']))
+ assert proof['status']=='reviewed' and proof['old_command']==OLD_COMMAND and proof['new_command']==NEW_COMMAND
+ assert proof['counts']=={'ignored_inventory':22,'selected_before':17,'selected_after':11,'new_phi_prerequisites_removed':3,'new_cuda_prerequisites_removed':3}
+ assert proof['no_required_cpu_coverage_dropped'] is True
+ assert _BINDING.local(record['current_workflow_location']).resolve()==(_BINDING.REPO/CHANGED_PATH).resolve()
+ assert _basic(record['adapter'])==_identity(Path(__file__).resolve()),'configured adapter differs from transition'
+ guards={str(path.resolve()):_identity(path),str(Path(__file__).resolve()):_identity(Path(__file__).resolve()),str(BINDER_PATH):BINDER_ID}
+ def collect(value):
+  if isinstance(value,dict):
+   if all(key in value for key in ('path','bytes','sha256')) and _BINDING.absolute(value['path']):
+    p=_BINDING.local(value['path']).resolve();assert _identity(p)==_basic(value)
+    guards[str(p)]=_basic(value)
+   for child in value.values():collect(child)
+  elif isinstance(value,list):
+   for child in value:collect(child)
+ collect(record)
+ _CONTEXT={'record':record,'reference':{'path':str(path),**_identity(path)},'before':before,'after':after,'guards':guards}
+ _guard(_CONTEXT)
+ return _CONTEXT['reference']
+
+def _bound(index,host=None):
+ assert _CONTEXT is not None,'configure_transition must precede final source checks'
+ context=_CONTEXT;_guard(context)
+ assert index['schema']==1 and index['status']=='succeeded'
+ assert set(index['profiles'])==set(_BINDING.HOSTS)
+ for name in _BINDING.HOSTS:
+  original=index['profiles'][name]['execution_inputs']
+  assert _basic(original)==_basic(context['record']['before']['execution_inputs'])
+  assert original['files']==len(context['before'])
+  assert json.loads(_read(original))==context['before'],'original core source manifest was replaced'
+ if host is not None:assert host in _BINDING.HOSTS
+ return context
+
+def accepted_execution_inputs(index,host):
+ """Identity/reference of final selected inputs; original core rows stay intact."""
+ context=_bound(index,host)
+ return dict(context['record']['after']['execution_inputs'])
+
+def source_guard(runner,index,label,report):
+ context=_bound(index)
+ actual=_BINDING.selected_inputs(runner)
+ assert actual==context['after'],('selected inputs differ from the exact accepted post-CI state',label)
+ _guard(context)
+ report.setdefault('source_guard_checks',[]).append({
+  'phase':label,'files':len(actual),'utc':_BINDING.now(),'unchanged':True,
+  'ci_transition':context['reference'],
+  'original_core_execution_inputs':context['record']['before']['execution_inputs'],
+  'accepted_execution_inputs':context['record']['after']['execution_inputs'],
+  'scope':'Exact single workflow-command transition only; Rust implementation, tests, fixtures, toolchain and comparison rules remain the completed core/runtime state.'})

@@ -1,0 +1,67 @@
+{
+  "application_executed": false,
+  "changes": [
+    {
+      "after": {
+        "bytes": 16009,
+        "sha256": "2f46855f4a6ea011a1f36c6682db535b0977560f28895abc583968c8e933b0b1"
+      },
+      "after_snapshot": {
+        "bytes": 16009,
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\stale-documentation-corrections-v1\\prepared\\after\\docs\\CUDA_RUNTIME.md",
+        "sha256": "2f46855f4a6ea011a1f36c6682db535b0977560f28895abc583968c8e933b0b1"
+      },
+      "before": {
+        "bytes": 15713,
+        "sha256": "d775e0bf0843c9f463c664af310a69ffc06ac827d529c18fda6b69b9866d6350"
+      },
+      "before_snapshot": {
+        "bytes": 15713,
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\stale-documentation-corrections-v1\\prepared\\before\\docs\\CUDA_RUNTIME.md",
+        "sha256": "d775e0bf0843c9f463c664af310a69ffc06ac827d529c18fda6b69b9866d6350"
+      },
+      "new": "| HTTP | Explicit CUDA HTTP/SSE generation for the admitted dense models; CPU is the default; one generation at a time. See [CUDA_SERVER.md](CUDA_SERVER.md) |\n| Frozen C API | Retains its existing CPU execution scope |\n\nPhi-2 and Phi-3 are admitted through the separate CPU `Context` path.\nTheir admission does not add CUDA or native C context execution.\nSee [phi-inference.md](phi-inference.md).\n",
+      "old": "| Other public routes | The HTTP server and frozen C API retain their existing CPU execution scope |\n",
+      "path": "docs/CUDA_RUNTIME.md"
+    },
+    {
+      "after": {
+        "bytes": 25161,
+        "sha256": "30722da5712ba4fe47eb9002651c6bceb0a12b7053af64f023dfe98d67032a94"
+      },
+      "after_snapshot": {
+        "bytes": 25161,
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\stale-documentation-corrections-v1\\prepared\\after\\crates\\ffi\\README.md",
+        "sha256": "30722da5712ba4fe47eb9002651c6bceb0a12b7053af64f023dfe98d67032a94"
+      },
+      "before": {
+        "bytes": 24690,
+        "sha256": "402e18c0f62a481b4eec62a5218fcf18107894819100e4c6cc442bd7cd3aba02"
+      },
+      "before_snapshot": {
+        "bytes": 24690,
+        "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\stale-documentation-corrections-v1\\prepared\\before\\crates\\ffi\\README.md",
+        "sha256": "402e18c0f62a481b4eec62a5218fcf18107894819100e4c6cc442bd7cd3aba02"
+      },
+      "new": "prefix/suffix contract. Recurrent native caches, unsupported backend sampler\nstages and other encoder architectures remain absent. Context performance\nand dense warmup are covered in CONTEXT_PERFORMANCE.md.\n\n`llama_model_save_to_file` supports the fully loaded dense Llama and BERT\nmodels already admitted by this C API. [MODEL_SAVE.md](MODEL_SAVE.md) describes\ncanonical output, owned weights and atomic publication. The frozen BERT saver\nomits the token embedding tensor, so its output cannot reload; Rust preserves\nthat behavior. Vocabulary-only models and nonempty UGM character maps are\nchecked save errors that preserve the destination. Saving does not broaden\nmodel-loading admission.\n",
+      "old": "prefix/suffix contract. Recurrent native caches, unsupported backend sampler\nstages, other encoder architectures and model saving remain absent. Context performance\nand dense warmup are covered in CONTEXT_PERFORMANCE.md.\n",
+      "path": "crates/ffi/README.md"
+    }
+  ],
+  "created_utc": "2026-11-14T19:36:44.448368+00:00",
+  "helper": {
+    "bytes": 8492,
+    "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\stale-documentation-corrections-v1\\apply-stale-docs-v1.py",
+    "sha256": "d37fb9986f08019c71558691d6e76bbb9574bd96d188ab1f76b976576c8ccdfd"
+  },
+  "main_documents_unchanged": true,
+  "native_execution_inputs_untouched": true,
+  "patch": {
+    "bytes": 2169,
+    "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\stale-documentation-corrections-v1\\exact-replacements.diff.txt",
+    "sha256": "ad42af5df07c139a44440c3ce8b84bd9b22e1b49eb093e362ca074c5b474ec92"
+  },
+  "schema": 1,
+  "status": "prepared_not_applied",
+  "syntax_checked": true
+}

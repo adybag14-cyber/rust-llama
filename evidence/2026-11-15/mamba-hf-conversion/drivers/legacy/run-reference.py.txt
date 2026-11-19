@@ -1,0 +1,13 @@
+from pathlib import Path
+import os,sys,subprocess,json,time
+HERE=Path(__file__).resolve().parent;REF=HERE.parents[1]
+host="windows" if os.name=="nt" else "linux"
+py=REF/"hf-converter-port"/"python-reference"/host/"venv"/("Scripts/python.exe" if host=="windows" else "bin/python")
+env=dict(os.environ,PYTHONDONTWRITEBYTECODE="1",PYTHONHASHSEED="0",PYTHONNOUSERSITE="1",HF_HUB_OFFLINE="1",TRANSFORMERS_OFFLINE="1",OMP_NUM_THREADS="1",MKL_NUM_THREADS="1",TOKENIZERS_PARALLELISM="false",PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION="python")
+script=sys.argv[1];tag=sys.argv[2]
+command=[str(py),"-X","utf8","-B",str(HERE/script),*sys.argv[3:]]
+started=time.time()
+with (HERE/(tag+"-"+host+".stdout.log")).open("xb") as out,(HERE/(tag+"-"+host+".stderr.log")).open("xb") as err:
+ r=subprocess.run(command,env=env,stdout=out,stderr=err,stdin=subprocess.DEVNULL,timeout=14400)
+(HERE/(tag+"-"+host+".report.json")).write_text(json.dumps({"argv":command,"exit_code":r.returncode,"seconds":time.time()-started},indent=2)+"\n",encoding="utf-8")
+raise SystemExit(r.returncode)

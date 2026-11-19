@@ -5,7 +5,6 @@
 //! default unordered-map semantics in Rust. It does not call a C++ library.
 //! The independent corpus includes duplicate keys, rehash boundaries, a million
 //! entries, and raw IEEE float patterns. Allocation payloads and work are bounded.
-use std::fmt::Write;
 use std::mem::size_of;
 
 type Result<T> = std::result::Result<T, String>;
@@ -16,11 +15,7 @@ const GNU_GROWTH: &[usize] = &[
     712697, 1447153,
 ];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Profile {
-    Msvc,
-    Gnu,
-}
+pub(crate) use llama_gguf::native_scalar::{Profile, format_f32, format_f64};
 #[derive(Clone, Copy)]
 pub(crate) struct Limits {
     pub max_bytes: usize,
@@ -344,50 +339,6 @@ fn string_hash(bytes: &[u8], profile: Profile) -> u64 {
             hash ^ (hash >> 47)
         }
     }
-}
-pub(crate) fn format_f32(value: f32, profile: Profile) -> Result<String> {
-    // std::to_string(float) promotes to double; that conversion quiets sNaNs.
-    // Preserve this explicitly instead of relying on target FP exceptions.
-    let bits = value.to_bits();
-    if value.is_nan() {
-        let negative = bits >> 31 != 0;
-        return Ok(if profile == Profile::Msvc && bits == 0xffc0_0000 {
-            "-nan(ind)"
-        } else if negative {
-            "-nan"
-        } else {
-            "nan"
-        }
-        .into());
-    }
-    format_f64(value as f64, profile)
-}
-pub(crate) fn format_f64(value: f64, profile: Profile) -> Result<String> {
-    let bits = value.to_bits();
-    if value.is_nan() {
-        let sign = if bits >> 63 != 0 { "-" } else { "" };
-        let spelling = if profile == Profile::Msvc {
-            if bits == 0xfff8_0000_0000_0000 {
-                return Ok("-nan(ind)".into());
-            }
-            if bits & (1 << 51) == 0 {
-                "nan(snan)"
-            } else {
-                "nan"
-            }
-        } else {
-            "nan"
-        };
-        return Ok(format!("{sign}{spelling}"));
-    }
-    let mut text = String::new();
-    text.try_reserve_exact(317)
-        .map_err(|_| "metadata float formatting allocation")?;
-    write!(text, "{value:.6}").map_err(|_| "metadata float formatting failed")?;
-    if text.len() > 317 {
-        return Err("metadata float format exceeds its IEEE bound".into());
-    }
-    Ok(text)
 }
 
 #[cfg(test)]

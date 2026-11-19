@@ -1,0 +1,24 @@
+import pathlib,subprocess,os,json,hashlib,datetime,sys
+r=pathlib.Path(r'C:\Users\adyba\rust-llama-reference\tokenize-night-20261114')
+r.mkdir(parents=True,exist_ok=True)
+src=pathlib.Path(r'C:\Users\adyba\Downloads\llama.cpp-master (4)\llama.cpp-master')
+ref=pathlib.Path(r'C:\Users\adyba\rust-llama-reference\build-server')
+vs=pathlib.Path(r'C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat')
+p=subprocess.run(f'cmd.exe /d /s /c ""{vs}" >nul && set"',capture_output=True,timeout=60)
+p.check_returncode()
+env=dict(os.environ)
+for line in p.stdout.decode(errors='replace').splitlines():
+ if '=' in line:
+  k,v=line.split('=',1);env[k]=v
+cl=next(pathlib.Path(r'C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC').glob('14.51.*/bin/Hostx64/x64/cl.exe'))
+inputs=[src/'tools/tokenize/tokenize.cpp']
+libs=[ref/'common/Release/llama-common.lib',ref/'src/Release/llama.lib',ref/'ggml/src/Release/ggml.lib',ref/'ggml/src/Release/ggml-base.lib']
+command=[str(cl),'/nologo','/std:c++17','/EHsc','/MD','/O2','/DGGML_SHARED','/DLLAMA_SHARED',f'/I{src/"ggml/include"}',f'/I{src/"include"}',f'/I{src/"common"}',f'/I{src/"vendor"}',*map(str,inputs),*map(str,libs),f'/Fe:{r/"llama-tokenize-original.exe"}']
+run=subprocess.run(command,cwd=r,env=env,capture_output=True,timeout=180)
+(r/'build-msvc.stdout.log').write_bytes(run.stdout);(r/'build-msvc.stderr.log').write_bytes(run.stderr)
+report={'utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'argv':command,'exit':run.returncode,'inputs':[{'path':str(p),'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'bytes':p.stat().st_size} for p in inputs+libs]}
+if not run.returncode:
+ f=r/'llama-tokenize-original.exe';report['executable']={'path':str(f),'sha256':hashlib.sha256(f.read_bytes()).hexdigest(),'bytes':f.stat().st_size}
+(r/'build-msvc.json').write_text(json.dumps(report,indent=2)+'\n')
+print(json.dumps(report,indent=2));print(run.stdout.decode(errors='replace'));print(run.stderr.decode(errors='replace'))
+raise SystemExit(run.returncode)

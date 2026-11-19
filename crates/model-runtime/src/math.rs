@@ -4,12 +4,26 @@ pub mod native_rows;
 
 use crate::{Error, Result};
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct Matrix {
     rows: usize,
     cols: usize,
-    values: Vec<f32>,
+    // Eager constructors initialize this immediately. Compact matrices retain
+    // packed bytes and only initialize it on explicit full-value access.
+    values: std::sync::OnceLock<Result<Vec<f32>>>,
     packed: Option<(llama_quant::DType, Vec<u8>)>,
+}
+impl PartialEq for Matrix {
+    fn eq(&self, other: &Self) -> bool {
+        if self.rows != other.rows || self.cols != other.cols {
+            return false;
+        }
+        match (&self.packed, &other.packed) {
+            (Some(left), Some(right)) => left == right,
+            (None, None) => self.values.get() == other.values.get(),
+            _ => false,
+        }
+    }
 }
 impl Matrix {
     /// Row-major weights: rows are output units, columns input units. This is
@@ -25,19 +39,16 @@ impl Matrix {
         Ok(Self {
             rows,
             cols,
-            values,
+            values: std::sync::OnceLock::from(Ok(values)),
             packed: None,
         })
     }
-    /// Keep the original GGML representation for native activation quantization.
-    /// Unsupported native dot formats are rejected at load rather than falling
-    /// back to decoded-F32 multiplication.
-    pub fn from_quantized(
+    fn packed_elements(
         rows: usize,
         cols: usize,
         dtype: llama_quant::DType,
-        bytes: Vec<u8>,
-    ) -> Result<Self> {
+        byte_count: usize,
+    ) -> Result<usize> {
         llama_quant::matvec_activation_dtype(dtype)
             .map_err(|e| Error::Unsupported(e.to_string()))?;
         if rows == 0 || cols == 0 {
@@ -51,21 +62,64 @@ impl Matrix {
         let expected = row_bytes
             .checked_mul(rows)
             .ok_or_else(|| Error::Shape("quantized matrix size overflow".into()))?;
-        if bytes.len() != expected {
+        if byte_count != expected {
             return Err(Error::Shape(format!(
-                "quantized matrix expected {expected} bytes, got {}",
-                bytes.len()
+                "quantized matrix expected {expected} bytes, got {byte_count}"
             )));
         }
         let elements = rows
             .checked_mul(cols)
             .ok_or_else(|| Error::Shape("quantized matrix element overflow".into()))?;
+        elements
+            .checked_mul(std::mem::size_of::<f32>())
+            .filter(|bytes| *bytes <= isize::MAX as usize)
+            .ok_or_else(|| Error::Shape("decoded matrix byte size overflow".into()))?;
+        Ok(elements)
+    }
+    /// Keep the original GGML representation and an eager decoded F32 cache.
+    /// Unsupported native dot formats are rejected rather than substituting
+    /// decoded-F32 multiplication.
+    pub fn from_quantized(
+        rows: usize,
+        cols: usize,
+        dtype: llama_quant::DType,
+        bytes: Vec<u8>,
+    ) -> Result<Self> {
+        let elements = Self::packed_elements(rows, cols, dtype, bytes.len())?;
         let values = llama_quant::dequantize(dtype, &bytes, elements)
             .map_err(|e| Error::Shape(e.to_string()))?;
         let mut matrix = Self::new(rows, cols, values)?;
         if dtype != llama_quant::DType::F32 {
             matrix.packed = Some((dtype, bytes));
         }
+        Ok(matrix)
+    }
+    /// Validate packed weights with at most 256 KiB of decoded scratch and
+    /// retain only their original bytes. Native matvec arithmetic is unchanged.
+    /// F32 input remains eager. Use row_owned() for bounded embedding reads.
+    ///
+    /// Explicit values()/row() access materializes and retains the full F32
+    /// matrix; try_values_with_budget() provides a fallible budgeted alternative.
+    /// The loading caller must still bound the packed input and logical decoded
+    /// size. A failed full materialization is cached; packed execution remains
+    /// available and does not retry the large allocation.
+    pub fn from_quantized_compact(
+        rows: usize,
+        cols: usize,
+        dtype: llama_quant::DType,
+        bytes: Vec<u8>,
+    ) -> Result<Self> {
+        Self::packed_elements(rows, cols, dtype, bytes.len())?;
+        if dtype == llama_quant::DType::F32 {
+            return Self::from_quantized(rows, cols, dtype, bytes);
+        }
+        let matrix = Self {
+            rows,
+            cols,
+            values: std::sync::OnceLock::new(),
+            packed: Some((dtype, bytes)),
+        };
+        matrix.for_each_decoded_chunk(|values| finite(values, "matrix weights"))?;
         Ok(matrix)
     }
     /// Included by the model fingerprint because activation conversion changes
@@ -75,9 +129,13 @@ impl Matrix {
             .as_ref()
             .map(|(dtype, bytes)| (dtype.id(), bytes.as_slice()))
     }
+    /// Owned tensor payload, including a materialized decoded cache when present.
+    /// Small object headers, temporary rows and allocator overhead are excluded.
     pub fn owned_bytes(&self) -> Result<usize> {
         self.values
-            .capacity()
+            .get()
+            .and_then(|values| values.as_ref().ok())
+            .map_or(0, Vec::capacity)
             .checked_mul(4)
             .and_then(|bytes| {
                 bytes.checked_add(
@@ -96,16 +154,28 @@ impl Matrix {
             out.extend_from_slice(source);
             Ok(out)
         }
+        let values = match self.values.get() {
+            None => std::sync::OnceLock::new(),
+            Some(Ok(values)) => std::sync::OnceLock::from(Ok(copy(values)?)),
+            Some(Err(error)) => std::sync::OnceLock::from(Err(error.clone())),
+        };
         Ok(Self {
             rows: self.rows,
             cols: self.cols,
-            values: copy(&self.values)?,
+            values,
             packed: self
                 .packed
                 .as_ref()
                 .map(|(dtype, bytes)| Ok((*dtype, copy(bytes)?)))
                 .transpose()?,
         })
+    }
+    /// Original immutable packed storage for device upload. F32 matrices expose
+    /// their scalar storage through values(); no re-quantization is performed.
+    pub fn packed_bytes(&self) -> Option<(llama_quant::DType, &[u8])> {
+        self.packed
+            .as_ref()
+            .map(|(dtype, bytes)| (*dtype, bytes.as_slice()))
     }
     pub fn storage_dtype(&self) -> llama_quant::DType {
         self.packed
@@ -129,9 +199,45 @@ impl Matrix {
     pub fn cols(&self) -> usize {
         self.cols
     }
-    pub fn values(&self) -> &[f32] {
-        &self.values
+    pub fn has_decoded_values(&self) -> bool {
+        matches!(self.values.get(), Some(Ok(_)))
     }
+    /// Access all F32 weights. Compact matrices lazily allocate their full
+    /// decoded size and retain it. Use try_values_with_budget() when allocation
+    /// failure or an explicit size bound must be reported as an error.
+    pub fn values(&self) -> &[f32] {
+        self.try_values()
+            .expect("explicit F32 matrix materialization failed; use try_values_with_budget")
+    }
+    pub fn try_values(&self) -> Result<&[f32]> {
+        match self.values.get_or_init(|| {
+            let (dtype, bytes) = self.packed.as_ref().ok_or_else(|| {
+                Error::InvalidState("matrix has neither decoded nor packed storage".into())
+            })?;
+            llama_quant::dequantize(*dtype, bytes, self.rows * self.cols)
+                .map_err(|e| Error::Shape(e.to_string()))
+        }) {
+            Ok(values) => Ok(values),
+            Err(error) => Err(error.clone()),
+        }
+    }
+    /// Check the entire logical decoded size before accessing/materializing it.
+    /// The limit concerns F32 payload; retained packed bytes are additional.
+    pub fn try_values_with_budget(&self, max_decoded_bytes: usize) -> Result<&[f32]> {
+        let bytes = self
+            .rows
+            .checked_mul(self.cols)
+            .and_then(|n| n.checked_mul(4))
+            .ok_or_else(|| Error::Shape("decoded matrix byte size overflow".into()))?;
+        if bytes > max_decoded_bytes {
+            return Err(Error::Shape(format!(
+                "decoded matrix requires {bytes} bytes, exceeding budget {max_decoded_bytes}"
+            )));
+        }
+        self.try_values()
+    }
+    /// Borrow a row from the full decoded cache, materializing it when compact.
+    /// row_owned() decodes only the requested row without retaining a full cache.
     pub fn row(&self, row: usize) -> Result<&[f32]> {
         if row >= self.rows {
             return Err(Error::Shape(format!(
@@ -139,7 +245,59 @@ impl Matrix {
                 self.rows
             )));
         }
-        Ok(&self.values[row * self.cols..(row + 1) * self.cols])
+        Ok(&self.try_values()?[row * self.cols..(row + 1) * self.cols])
+    }
+    pub fn row_owned(&self, row: usize) -> Result<Vec<f32>> {
+        if row >= self.rows {
+            return Err(Error::Shape(format!(
+                "row {row} outside {} rows",
+                self.rows
+            )));
+        }
+        if let Some(Ok(values)) = self.values.get() {
+            let mut result = Vec::new();
+            result
+                .try_reserve_exact(self.cols)
+                .map_err(|_| Error::Shape("matrix row allocation".into()))?;
+            result.extend_from_slice(&values[row * self.cols..(row + 1) * self.cols]);
+            return Ok(result);
+        }
+        let (dtype, bytes) = self.packed.as_ref().ok_or_else(|| {
+            Error::InvalidState("matrix has neither decoded nor packed storage".into())
+        })?;
+        let stride = dtype
+            .row_bytes(self.cols)
+            .map_err(|e| Error::Shape(e.to_string()))?;
+        llama_quant::dequantize(*dtype, &bytes[row * stride..(row + 1) * stride], self.cols)
+            .map_err(|e| Error::Shape(e.to_string()))
+    }
+    /// Visit F32 values in original element order without materializing a
+    /// compact matrix. Quant blocks fit in at most 65,536 scratch elements.
+    pub(crate) fn for_each_decoded_chunk(
+        &self,
+        mut visit: impl FnMut(&[f32]) -> Result<()>,
+    ) -> Result<()> {
+        if let Some(Ok(values)) = self.values.get() {
+            return visit(values);
+        }
+        let (dtype, bytes) = self.packed.as_ref().ok_or_else(|| {
+            Error::InvalidState("matrix has neither decoded nor packed storage".into())
+        })?;
+        let blocks = 65_536 / dtype.block_size();
+        let chunk_bytes = blocks * dtype.type_size();
+        let scratch_elements = (self.rows * self.cols).min(blocks * dtype.block_size());
+        let mut scratch = Vec::new();
+        scratch
+            .try_reserve_exact(scratch_elements)
+            .map_err(|_| Error::Shape("compact matrix scratch allocation".into()))?;
+        scratch.resize(scratch_elements, 0.0);
+        for chunk in bytes.chunks(chunk_bytes) {
+            let elements = chunk.len() / dtype.type_size() * dtype.block_size();
+            llama_quant::dequantize_into(*dtype, chunk, &mut scratch[..elements])
+                .map_err(|e| Error::Shape(e.to_string()))?;
+            visit(&scratch[..elements])?;
+        }
+        Ok(())
     }
     pub fn multiply(&self, input: &[f32]) -> Result<Vec<f32>> {
         if input.len() != self.cols {
@@ -150,11 +308,32 @@ impl Matrix {
             )));
         }
         finite(input, "matrix input")?;
+        let decoded = self.values.get().and_then(|values| values.as_ref().ok());
         let output: Vec<f32> = if let Some((dtype, bytes)) = &self.packed {
-            llama_quant::matvec(*dtype, bytes, self.rows, self.cols, input)
-                .map_err(|e| Error::Shape(e.to_string()))?
+            if *dtype == llama_quant::DType::F16
+                && let Some(decoded) = decoded
+            {
+                // Cached immutable F16 values use the established F32 product /
+                // F64 accumulation path. A compact cache miss calls the exact
+                // packed native kernel, including its activation conversion.
+                let mut output = Vec::new();
+                output.try_reserve_exact(self.rows).map_err(|_| {
+                    Error::Shape(llama_quant::QuantError::AllocationFailed.to_string())
+                })?;
+                for row in decoded.chunks_exact(self.cols) {
+                    let mut sum = 0.0_f64;
+                    for (&a, &b) in row.iter().zip(input) {
+                        sum += (a * b) as f64;
+                    }
+                    output.push(sum as f32);
+                }
+                output
+            } else {
+                llama_quant::matvec(*dtype, bytes, self.rows, self.cols, input)
+                    .map_err(|e| Error::Shape(e.to_string()))?
+            }
         } else {
-            self.values
+            self.try_values()?
                 .chunks_exact(self.cols)
                 .map(|row| {
                     row.iter()
@@ -233,7 +412,33 @@ pub(crate) fn layer_norm(
     bias: &[f32],
     epsilon: f32,
 ) -> Result<Vec<f32>> {
-    if input.is_empty() || input.len() != weight.len() || input.len() != bias.len() {
+    layer_norm_optional_bias(input, weight, Some(bias), epsilon)
+}
+/// Affine NORM without synthesizing an ADD when the source omits the bias.
+/// Adding positive zero would erase a negative-zero result.
+pub(crate) fn layer_norm_optional_bias(
+    input: &[f32],
+    weight: &[f32],
+    bias: Option<&[f32]>,
+    epsilon: f32,
+) -> Result<Vec<f32>> {
+    layer_norm_affine(input, Some(weight), bias, epsilon)
+}
+/// OLMo's source graph omits both affine operations. Preserve the same native
+/// centering/variance profile without allocating synthetic weights or adding zero.
+pub(crate) fn layer_norm_unweighted(input: &[f32], epsilon: f32) -> Result<Vec<f32>> {
+    layer_norm_affine(input, None, None, epsilon)
+}
+fn layer_norm_affine(
+    input: &[f32],
+    weight: Option<&[f32]>,
+    bias: Option<&[f32]>,
+    epsilon: f32,
+) -> Result<Vec<f32>> {
+    if input.is_empty()
+        || weight.is_some_and(|weight| input.len() != weight.len())
+        || bias.is_some_and(|bias| input.len() != bias.len())
+    {
         return Err(Error::Shape("invalid layer normalization row".into()));
     }
     let mean = input.iter().map(|x| *x as f64).sum::<f64>() as f32 / input.len() as f32;
@@ -249,8 +454,19 @@ pub(crate) fn layer_norm(
     if !scale.is_finite() || scale <= 0.0 {
         return Err(Error::NonFinite("layer normalization scale".into()));
     }
-    for ((value, weight), bias) in centered.iter_mut().zip(weight).zip(bias) {
-        *value = *value * scale * weight + bias;
+    if let Some(weight) = weight {
+        for (value, weight) in centered.iter_mut().zip(weight) {
+            *value = *value * scale * weight;
+        }
+    } else {
+        for value in &mut centered {
+            *value *= scale;
+        }
+    }
+    if let Some(bias) = bias {
+        for (value, bias) in centered.iter_mut().zip(bias) {
+            *value += bias;
+        }
     }
     finite(&centered, "layer normalization output")?;
     Ok(centered)
@@ -267,7 +483,10 @@ pub(crate) fn gelu(x: f32) -> f32 {
         return x;
     }
     let x = round_f16(x);
-    round_f16(0.5 * x * (1.0 + (0.797_884_6 * x * (1.0 + 0.044_715 * x * x)).tanh()))
+    round_f16(
+        0.5 * x
+            * (1.0 + llama_quant::cpu_math::tanh_f32(0.797_884_6 * x * (1.0 + 0.044_715 * x * x))),
+    )
 }
 fn round_f16(x: f32) -> f32 {
     let bits = x.to_bits();
@@ -696,5 +915,161 @@ mod native_attention_tests {
         }
         assert_eq!(offset, bytes.len());
         assert_eq!(compared, 46_080);
+    }
+}
+
+#[cfg(test)]
+mod compact_matrix_tests {
+    use super::*;
+    use crate::Fingerprint;
+    use llama_quant::DType;
+
+    fn bits(values: &[f32]) -> Vec<u32> {
+        values.iter().map(|x| x.to_bits()).collect()
+    }
+
+    #[test]
+    fn compact_native_formats_preserve_rows_products_and_fingerprints_without_caching() {
+        let mut admitted = 0;
+        for dtype in DType::ALL {
+            if llama_quant::matvec_activation_dtype(dtype).is_err() {
+                continue;
+            }
+            let cols = 256;
+            let rows = 3;
+            let bytes = vec![0u8; dtype.row_bytes(cols).unwrap() * rows];
+            let eager = Matrix::from_quantized(rows, cols, dtype, bytes.clone()).unwrap();
+            let compact = Matrix::from_quantized_compact(rows, cols, dtype, bytes).unwrap();
+            let before = compact.owned_bytes().unwrap();
+            let input: Vec<_> = (0..cols).map(|i| (i as f32 * 0.031).sin()).collect();
+            assert_eq!(compact, eager, "{dtype:?}");
+            for row in 0..rows {
+                assert_eq!(
+                    bits(&compact.row_owned(row).unwrap()),
+                    bits(eager.row(row).unwrap())
+                );
+            }
+            assert!(compact.row_owned(rows).is_err());
+            assert_eq!(
+                bits(&compact.multiply(&input).unwrap()),
+                bits(&eager.multiply(&input).unwrap())
+            );
+            let mut old = Fingerprint::new();
+            old.bytes(b"preceding model state");
+            old.matrix(&eager);
+            let mut streamed = Fingerprint::new();
+            streamed.bytes(b"preceding model state");
+            streamed.try_matrix(&compact).unwrap();
+            assert_eq!(streamed.finish(), old.finish(), "{dtype:?}");
+            assert_eq!(compact.owned_bytes().unwrap(), before);
+            assert_eq!(compact.has_decoded_values(), dtype == DType::F32);
+            assert_eq!(compact.try_clone().unwrap(), compact);
+            assert_eq!(compact.clone().owned_bytes().unwrap(), before);
+            admitted += 1;
+        }
+        assert!(admitted >= 25);
+    }
+
+    #[test]
+    fn nonzero_compact_formats_and_explicit_materialization_keep_exact_bits_and_accounting() {
+        let cols = 256;
+        let rows = 4;
+        let source: Vec<f32> = (0..rows * cols)
+            .map(|i| ((i * 31 % 113) as f32 - 56.0) / 17.0)
+            .collect();
+        let input: Vec<f32> = (0..cols).map(|i| (i as f32 * 0.137).cos()).collect();
+        for dtype in [
+            DType::F16,
+            DType::BF16,
+            DType::Q4_0,
+            DType::Q8_0,
+            DType::Q4_K,
+            DType::Q6_K,
+        ] {
+            let bytes = llama_quant::quantize(dtype, &source).unwrap();
+            let eager = Matrix::from_quantized(rows, cols, dtype, bytes.clone()).unwrap();
+            let compact = Matrix::from_quantized_compact(rows, cols, dtype, bytes.clone()).unwrap();
+            assert_eq!(compact.owned_bytes().unwrap(), bytes.len());
+            let expected = bits(&eager.multiply(&input).unwrap());
+            assert_eq!(
+                bits(&compact.multiply(&input).unwrap()),
+                expected,
+                "{dtype:?}"
+            );
+            assert!(!compact.has_decoded_values());
+            assert!(compact.try_values_with_budget(rows * cols * 4 - 1).is_err());
+            assert!(!compact.has_decoded_values());
+            assert_eq!(compact.owned_bytes().unwrap(), bytes.len());
+            assert_eq!(
+                bits(compact.try_values_with_budget(rows * cols * 4).unwrap()),
+                bits(eager.values())
+            );
+            assert!(compact.has_decoded_values());
+            assert_eq!(compact.owned_bytes().unwrap(), eager.owned_bytes().unwrap());
+            assert_eq!(
+                bits(&compact.multiply(&input).unwrap()),
+                expected,
+                "{dtype:?}"
+            );
+            assert_eq!(compact, eager);
+            assert_eq!(compact.try_clone().unwrap(), eager);
+        }
+    }
+
+    #[test]
+    fn compact_validation_rejects_nonfinite_storage_and_invalid_shapes_before_use() {
+        for dtype in [DType::F16, DType::BF16, DType::F32] {
+            let raw = match dtype {
+                DType::F16 => vec![0x00, 0x7e],
+                DType::BF16 => vec![0xc0, 0x7f],
+                DType::F32 => f32::NAN.to_le_bytes().to_vec(),
+                _ => unreachable!(),
+            };
+            assert!(matches!(
+                Matrix::from_quantized_compact(1, 1, dtype, raw),
+                Err(Error::NonFinite(_))
+            ));
+        }
+        for (rows, cols, bytes) in [
+            (0, 32, 18),
+            (1, 0, 0),
+            (1, 33, 18),
+            (1, 32, 17),
+            (usize::MAX, 32, 0),
+            (usize::MAX / 4, 4, 0),
+        ] {
+            assert!(
+                Matrix::from_quantized_compact(rows, cols, DType::Q4_0, vec![0; bytes]).is_err()
+            );
+        }
+        assert!(Matrix::from_quantized_compact(1, 1, DType::I32, vec![0; 4]).is_err());
+    }
+
+    #[test]
+    fn shared_explicit_materialization_has_one_stable_cache_and_does_not_change_identity() {
+        use std::sync::{Arc, Barrier};
+        let bytes = llama_quant::quantize(DType::Q4_0, &vec![0.25; 4096]).unwrap();
+        let matrix = Arc::new(Matrix::from_quantized_compact(128, 32, DType::Q4_0, bytes).unwrap());
+        let before = matrix.clone();
+        let gate = Arc::new(Barrier::new(8));
+        let addresses = std::thread::scope(|scope| {
+            let workers: Vec<_> = (0..8)
+                .map(|_| {
+                    let matrix = matrix.clone();
+                    let gate = gate.clone();
+                    scope.spawn(move || {
+                        gate.wait();
+                        matrix.try_values_with_budget(4096 * 4).unwrap().as_ptr() as usize
+                    })
+                })
+                .collect();
+            workers
+                .into_iter()
+                .map(|worker| worker.join().unwrap())
+                .collect::<Vec<_>>()
+        });
+        assert!(addresses.windows(2).all(|pair| pair[0] == pair[1]));
+        assert_eq!(matrix, before);
+        assert!(matrix.has_decoded_values());
     }
 }

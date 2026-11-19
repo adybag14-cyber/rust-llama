@@ -1,0 +1,141 @@
+"""Replay the unchanged frozen-header GGUF caller against supplied Rust libraries."""
+from pathlib import Path
+import argparse
+import datetime
+import hashlib
+import json
+import os
+import re
+import struct
+import subprocess
+import time
+
+BASE = Path(__file__).resolve().parent
+WINDOWS = os.name == "nt"
+PROFILE = "msvc" if WINDOWS else "gnu"
+PREFIX = Path("C:/Users/adyba") if WINDOWS else Path("/mnt/c/Users/adyba")
+FROZEN = PREFIX / "Downloads/llama.cpp-master (4)/llama.cpp-master"
+MISSING_LLAMA = {"llama_model_init_from_user", "llama_numa_init", "llama_opt_init", "llama_opt_epoch"}
+DIAGNOSTICS = {"llama_rust_abi_layout", "llama_rust_clear_error", "llama_rust_last_error", "llama_rust_sampler_abi_layout"}
+POOL = {"ggml_threadpool_free", "ggml_threadpool_new", "ggml_threadpool_params_default", "ggml_threadpool_params_init", "ggml_threadpool_params_match", "ggml_threadpool_pause", "ggml_threadpool_resume"}
+MISSING_GGUF = {
+    "gguf_init_from_file_ptr", "gguf_init_from_file", "gguf_init_from_buffer", "gguf_init_from_callback",
+    "gguf_get_n_tensors", "gguf_find_tensor", "gguf_get_tensor_offset", "gguf_get_tensor_name",
+    "gguf_get_tensor_ne", "gguf_get_tensor_type", "gguf_get_tensor_size", "gguf_add_tensor",
+    "gguf_set_tensor_type", "gguf_set_tensor_data", "gguf_write_to_file_ptr", "gguf_write_to_file",
+}
+REFERENCE_SHA = "fb64f382383b2494ffb18bc276d907fc3598037a04eede44fccb453701026dee"
+
+
+def identity(path):
+    digest = hashlib.sha256()
+    count = 0
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+            count += len(block)
+    return {"path": str(path), "bytes": count, "sha256": digest.hexdigest()}
+
+
+def header_symbols(path, macro, prefix):
+    source = re.sub(r"/\*.*?\*/|//[^\n]*", "", path.read_text(encoding="utf-8"), flags=re.S)
+    return set(re.findall(macro + r"[^;]*?\b(" + prefix + r"[A-Za-z0-9_]+)\s*\(", source, re.S))
+
+
+def pe_exports(path):
+    data = path.read_bytes()
+    def u16(offset): return struct.unpack_from("<H", data, offset)[0]
+    def u32(offset): return struct.unpack_from("<I", data, offset)[0]
+    pe = u32(0x3c)
+    assert data[pe:pe + 4] == b"PE\0\0"
+    optional = pe + 24
+    assert u16(optional) == 0x20b
+    sections = optional + u16(pe + 20)
+    def offset(rva):
+        for index in range(u16(pe + 6)):
+            section = sections + 40 * index
+            start = u32(section + 12)
+            if start <= rva < start + max(u32(section + 8), u32(section + 16)):
+                return u32(section + 20) + rva - start
+        raise ValueError(f"unmapped PE RVA {rva}")
+    exports = offset(u32(optional + 112))
+    names = offset(u32(exports + 32))
+    result = set()
+    for index in range(u32(exports + 24)):
+        start = offset(u32(names + 4 * index))
+        result.add(data[start:data.index(b"\0", start)].decode("ascii"))
+    return result
+
+
+def main():
+    assert __debug__
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repository", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--revision", required=True)
+    parser.add_argument("libraries", type=Path, nargs="+")
+    args = parser.parse_args()
+    args.output.mkdir(parents=True, exist_ok=False)
+    original = json.loads((BASE / f"original-{PROFILE}-v1/report.json").read_text())
+    caller = BASE / ("build-msvc/Release/gguf-metadata-oracle.exe" if WINDOWS else "build-gnu/gguf-metadata-oracle")
+    caller_before = identity(caller)
+    assert caller_before["sha256"] == original["caller"]["sha256"]
+    sources = [BASE / "oracle/gguf-metadata-oracle.cpp", BASE / "oracle/CMakeLists.txt", BASE / "requests.tsv", FROZEN / "ggml/include/gguf.h", FROZEN / "ggml/include/ggml.h", FROZEN / "ggml/src/gguf.cpp"]
+    sources_before = [identity(path) for path in sources]
+    assert [(row["bytes"], row["sha256"]) for row in sources_before] == [(row["bytes"], row["sha256"]) for row in original["sources"]]
+    expected_path = BASE / f"original-{PROFILE}-v1/reference.json"
+    expected = expected_path.read_bytes()
+    assert hashlib.sha256(expected).hexdigest() == REFERENCE_SHA
+    fixture = args.repository / "fixtures/ffi/gguf-metadata"
+    assert (fixture / "reference.json").read_bytes() == expected
+    assert (fixture / "requests.tsv").read_bytes() == (BASE / "requests.tsv").read_bytes()
+    fixture_before = [identity(fixture / name) for name in ["requests.tsv", "reference.json", "provenance.json"]]
+    llama = header_symbols(FROZEN / "include/llama.h", "LLAMA_API", "llama_")
+    gguf = header_symbols(FROZEN / "ggml/include/gguf.h", "GGML_API", "gguf_")
+    assert len(llama) == 255, len(llama)
+    assert len(gguf) == 61, sorted(gguf)
+    assert MISSING_GGUF <= gguf
+    expected_exports = (llama - MISSING_LLAMA) | (gguf - MISSING_GGUF) | DIAGNOSTICS | POOL
+    assert len(expected_exports) == 307
+    report = {"profile": PROFILE, "revision": args.revision, "utc": datetime.datetime.now(datetime.timezone.utc).isoformat(), "caller": caller_before, "sources": sources_before, "fixtures": fixture_before, "reference": identity(expected_path), "libraries": [], "passed": False}
+    receipt = args.output / "report.json"
+    receipt.write_text(json.dumps(report, indent=2) + "\n")
+    for index, library in enumerate(args.libraries):
+        library = library.resolve(strict=True)
+        before = identity(library)
+        tag = f"{index}-{library.parent.name}"
+        if WINDOWS:
+            exports = pe_exports(library)
+        else:
+            symbols = subprocess.run(["/usr/bin/nm", "-D", "--defined-only", str(library)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=20)
+            (args.output / f"{tag}.nm.stdout.bin").write_bytes(symbols.stdout)
+            (args.output / f"{tag}.nm.stderr.bin").write_bytes(symbols.stderr)
+            assert symbols.returncode == 0
+            exports = {line.split()[-1].split("@")[0] for line in symbols.stdout.decode("utf-8").splitlines() if line.split()}
+        entry = {"library": before, "exports": sorted(exports), "llama_count": len(exports & llama), "gguf_count": len(exports & gguf), "missing_llama": sorted(llama - exports), "missing_gguf": sorted(gguf - exports)}
+        report["libraries"].append(entry)
+        assert exports == expected_exports, {"missing": sorted(expected_exports - exports), "extra": sorted(exports - expected_exports)}
+        output = args.output / f"{tag}.json"
+        argv = [str(caller), str(library), str(BASE / "requests.tsv"), str(output)]
+        started = time.monotonic()
+        result = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=20)
+        (args.output / f"{tag}.stdout.bin").write_bytes(result.stdout)
+        (args.output / f"{tag}.stderr.bin").write_bytes(result.stderr)
+        entry.update(argv=argv, exit=result.returncode, seconds=time.monotonic() - started)
+        assert result.returncode == 0, entry
+        actual = output.read_bytes()
+        entry.update(capture=identity(output), complete_bytes_equal=actual == expected, requests=110, records=26, snapshots=16, helpers=45)
+        receipt.write_text(json.dumps(report, indent=2) + "\n")
+        assert actual == expected, f"native GGUF replay differs: {library}"
+        assert identity(library) == before
+        entry["library_unchanged"] = True
+        print(json.dumps({"profile": PROFILE, "library": str(library), "exact_requests": 110, "exports": len(exports)}), flush=True)
+    assert identity(caller) == caller_before
+    assert [identity(path) for path in sources] == sources_before
+    assert [identity(fixture / name) for name in ["requests.tsv", "reference.json", "provenance.json"]] == fixture_before
+    report.update(passed=True, caller_unchanged=True, sources_unchanged=True, fixtures_unchanged=True)
+    receipt.write_text(json.dumps(report, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()

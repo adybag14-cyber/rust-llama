@@ -1,7 +1,7 @@
 # Rust model server
 
 The executable loads supported GGUF models through the native Rust
-llama-inference crate. It serves real CPU text generation and dense BERT
+llama-inference crate. It serves real CPU/CUDA text generation and dense BERT
 embeddings. A failed model load stops startup. Without --model, it runs a
 diagnostics service whose inference requests return HTTP 503.
 
@@ -32,6 +32,20 @@ The /tokenize and /detokenize routes use the loaded model vocabulary. The
 transport currently parses special strings; parse_special=false and
 with_pieces=true still return explicit unsupported errors.
 
+## CUDA generation
+
+Use `--backend cuda --device 0 --max-gpu-mib 8192` with a supported dense
+Llama, Qwen2 or Qwen3 model in F32/F16/Q4_0/Q8_0. The permanent CUDA worker
+retains weights and resets the sequence between requests. Startup failures
+are explicit. CPU remains the default backend.
+
+GPU generation admits one request at a time; the server caps its configured
+generation limit to one and returns HTTP 429 to excess requests before SSE
+headers. Existing native/OpenAI completions, stop strings, SSE and replay use
+the same protocol implementation. GPU embedding mode is not implemented.
+
+See [the CUDA server contract](../../docs/CUDA_SERVER.md) for ownership,
+cancellation, allocation budgets, direct Rust APIs and independent tests.
 ## BERT embeddings
 
 ~~~sh
@@ -40,7 +54,7 @@ llama-server --model /path/to/bert.gguf --embeddings \
 ~~~
 
 The --embedding flag is an alias of --embeddings. Pooling accepts model, none,
-mean, cls and last. The model setting uses the GGUF default; missing BERT
+mean, cls, last and rank. The model setting uses the GGUF default; missing BERT
 pooling metadata means none. The cls setting selects the first token.
 Unsupported embedding architectures fail at startup when embedding execution
 is requested.
@@ -101,14 +115,35 @@ Unknown embedding fields are ignored where the frozen handler ignores them;
 for example, dimensions does not project or shorten the output.
 
 Media inputs require a multimodal runtime and currently return an explicit
-unsupported error. Reranking and decoder-model embedding execution remain
-separate open requirements.
+unsupported error. Decoder-model embedding execution remains a separate
+open requirement. The prepared text-reranking addition is described below.
+
+## BERT text reranking
+
+The prepared reranking implementation has independent original HTTP captures.
+V2 passed the full GNU original cohort and strict Clippy in the isolated cloud;
+native integration qualification remains pending. It adds all four aliases: `/rerank`,
+`/reranking`, `/v1/rerank`, and `/v1/reranking`. Start with `--reranking` (alias
+`--rerank`) or `--embeddings --pooling rank` on an admitted dense BERT model.
+
+The request accepts a query and documents, or the source TEI `texts` shape.
+Responses sort the raw first classifier outputs; scores are not probabilities
+and bypass `--embd-normalize`. Source pair-token flags and the named rerank
+template have explicit handling. `top_n=0` still executes all pairs and counts
+their tokens. The active generation permit remains owned through cancellation
+and cleanup, as for embedding work.
+
+The default aggregate pair-token limit is 262144, configurable with
+`--max-rerank-tokens`; document count uses `--max-embedding-inputs`. See the
+[reranking contract](../../docs/RERANKING.md) for exact source quirks, template
+and sort boundaries, runtime behavior and pending qualification. This addition
+does not establish decoder, multimodal, pretrained or complete server parity.
 
 ## Resource and lifecycle behavior
 
 The --ctx-size / -c option sets the requested model context (default 1024, capped at the trained limit). The --max-weight-mib option sets the decoded F32 weight-cache budget (default 2048 MiB). Packed tensors, context state and other allocations are additional; this is not an RSS limit. Arithmetic overflow and invalid/zero model bounds fail before the listener starts. RuntimeProvider::load_with_options exposes the same LoadOptions contract to Rust callers. The pinned Qwen2.5-0.5B Q4_K_M input needs --max-weight-mib 3072.
 
-Generation and embedding work share --max-generations admission capacity.
+Generation, embedding and reranking work share --max-generations admission capacity.
 The --max-embedding-inputs limit defaults to 64 per request. Each input must fit
 the loaded model context. The server bounds request bytes, response bytes,
 connections, worker admission and deadlines through ServerConfig.

@@ -9,6 +9,36 @@
 //! not overlap inputs. Strings marked NUL-terminated must contain a terminator.
 //! Handles must originate from this library; owning handles are freed exactly
 //! once, and borrowed model/vocabulary/output pointers must not be freed.
+//! For `ggml_backend_tensor_set_2d`, `ggml_backend_tensor_get_2d`,
+//! `ggml_backend_tensor_set_2d_async`, `ggml_backend_tensor_get_2d_async`,
+//! `ggml_backend_tensor_set_n`, `ggml_backend_tensor_get_n` and
+//! `ggml_backend_tensor_copy_n` only, source-defined ordered payload dependencies
+//! may cross rows/entries. Each individual nonzero memcpy read/write pair must
+//! remain disjoint. Descriptor and request-array storage must never overlap
+//! written payloads.
+//! `ggml_unravel_index` copies its dimensions before writing optional coordinates
+//! in i0, i1, i2, i3 order. These coordinate outputs may overlap each other or
+//! the input descriptor; every non-null output supplies a writable i64 slot.
+//! `ggml_acc_inplace`, `ggml_set_inplace`, and `ggml_soft_max_inplace` retain
+//! their source payload. ACC/SET graph execution preserves ordered scalar
+//! reads when the contribution aliases that payload; descriptor storage
+//! must remain separate from payload writes. All payload owners stay live
+//! and exclusively available through graph execution.
+//! During graph execution, PAD, PAD_REFLECT_1D, ROLL and TRI scalar payload
+//! sequences may alias and retain their frozen single-worker read/write order.
+//! Each individual nonzero PAD memcpy read/write pair must remain disjoint.
+//! Descriptors must never overlap written payloads.
+//! TOP_K_MASK graph execution also preserves the frozen single-worker fill,
+//! index/score reads and payload copies across aliases. Each nonzero memcpy
+//! source/destination pair must remain disjoint. ARGSORT and TOP_K input/output
+//! overlap is checked and rejected; admitted sort keys exclude NaNs and use
+//! the qualified GNU/Linux or MSVC ordering profile.
+//! LEAKY_RELU and parameterized XIELU also preserve their frozen single-worker
+//! scalar read/write order across overlapping payloads; descriptors stay separate.
+//! WIN_PART, WIN_UNPART and GET_REL_POS graph execution also permit payload
+//! aliases and retain the frozen scalar copy order across flat arrays.
+//! All other APIs retain the no-overlap contract above.
+//! A `GgmlTallocr` value borrows its buffer; its copies do not retain ownership.
 //! Context operations require exclusive access (including getters while decoding).
 //! Callbacks must not unwind, free/reenter their active handle, or retain transient
 //! pointers. The library catches Rust panics, but cannot validate arbitrary foreign
@@ -21,10 +51,89 @@ mod batch;
 mod batch_ext;
 mod chat;
 mod context;
+mod context_perf;
 mod enum_names;
+mod file_pointer;
+mod ggml;
+mod ggml_activation;
+mod ggml_alias_constructors;
+mod ggml_attention_aux;
+mod ggml_backend;
+mod ggml_backend_execution;
+mod ggml_backward_constructors;
+mod ggml_clamp;
+mod ggml_context;
+mod ggml_context_views;
+mod ggml_conv_composites;
+mod ggml_conv_constructors;
+mod ggml_convenience;
+mod ggml_conversions;
+#[cfg(test)]
+mod ggml_conversions_tests;
+mod ggml_dataset;
+mod ggml_flash_constructors;
+mod ggml_gallocr;
+mod ggml_geometry;
+#[cfg(test)]
+mod ggml_geometry_tests;
+mod ggml_graph;
+mod ggml_graph_control;
+mod ggml_hyperconnection;
+mod ggml_indexing;
+mod ggml_inplace_constructors;
+mod ggml_layout;
+mod ggml_memory;
+mod ggml_metadata;
+mod ggml_moe;
+mod ggml_names;
+mod ggml_ops;
+mod ggml_opt;
+mod ggml_optimizer;
+mod ggml_parameterized_activation;
+mod ggml_pointwise;
+#[cfg(test)]
+mod ggml_pointwise_tests;
+mod ggml_quantize;
+mod ggml_recurrent_constructors;
+mod ggml_result;
+mod ggml_scalar;
+#[cfg(test)]
+mod ggml_scalar_source_tests;
+mod ggml_sequence;
+#[cfg(test)]
+mod ggml_shape_tests;
+mod ggml_spatial;
+mod ggml_storage;
+mod ggml_tensor;
+mod ggml_time;
+mod ggml_training_constructors;
+mod ggml_typed_aux;
+mod ggml_types;
+mod ggml_value_constructors;
+mod ggml_window;
+pub use ggml::{GgmlBackend, GgmlBufferType, GgmlContext, GgmlGraph, GgmlScheduler};
+pub use ggml_backend::GgmlTallocr;
+pub use ggml_gallocr::GgmlGallocr;
+pub use ggml_opt::{GgmlDataset, GgmlOptimizer, GgmlResult};
+pub use ggml_tensor::GgmlTensor;
+pub use ggml_types::{
+    GgmlAdamWParams, GgmlEpochCallback, GgmlGetOptimizerParams, GgmlInitParams,
+    GgmlOptOptimizerParams, GgmlOptParams, GgmlSgdParams, LlamaOptParamFilter, LlamaOptParams,
+};
+mod gguf;
+mod gguf_io;
+pub use gguf::{GgufContext, GgufInitParams, GgufReaderCallback};
+mod llama_opt;
+mod llama_training_bindings;
+mod llama_training_graph;
 mod logging;
 mod memory;
 mod model;
+mod user_model;
+pub use user_model::ModelSetTensorData;
+mod model_save;
+mod numa;
+pub use numa::GgmlNumaStrategy;
 mod quantization;
 pub use quantization::{
     LlamaModelImatrixData, LlamaModelKvOverride, LlamaModelKvOverrideValue,
@@ -37,6 +146,8 @@ mod sampler_grammar;
 mod sampler_vocab;
 mod split_path;
 mod state;
+mod threadpool;
+pub use threadpool::{GgmlThreadpoolParams, ThreadPoolHandle};
 mod vocab;
 pub use abi::*;
 pub use adapter::AdapterHandle;
@@ -178,6 +289,19 @@ ffi!(llama_version() -> *const c_char, ptr::null(), {
 });
 ffi!(llama_backend_init() -> (), (), { Ok(()) });
 ffi!(llama_backend_free() -> (), (), { Ok(()) });
+// Frozen src/llama-context.cpp ignores both arguments. This predicate has no
+// tensor ownership or training-runtime dependency, and accepts null arguments.
+ffi!(
+    llama_opt_param_filter_all(
+        tensor: *const std::ffi::c_void,
+        userdata: *mut std::ffi::c_void,
+    ) -> bool,
+    true,
+    {
+        let _ = (tensor, userdata);
+        Ok(true)
+    }
+);
 ffi!(llama_model_default_params() -> LlamaModelParams, LlamaModelParams::default(), {
     Ok(LlamaModelParams::default())
 });
@@ -288,3 +412,43 @@ mod model_metadata_reference_tests;
     )
 ))]
 mod sampler_perf_reference_tests;
+
+#[cfg(all(
+    test,
+    target_arch = "x86_64",
+    any(
+        all(target_os = "windows", target_env = "msvc"),
+        all(target_os = "linux", target_env = "gnu")
+    )
+))]
+mod threadpool_reference_tests;
+
+#[cfg(all(
+    test,
+    target_arch = "x86_64",
+    any(
+        all(target_os = "windows", target_env = "msvc"),
+        all(target_os = "linux", target_env = "gnu")
+    )
+))]
+mod gemma_context_reference_tests;
+
+#[cfg(all(
+    test,
+    target_arch = "x86_64",
+    any(
+        all(target_os = "windows", target_env = "msvc"),
+        all(target_os = "linux", target_env = "gnu")
+    )
+))]
+mod qwen_context_reference_tests;
+
+#[cfg(all(
+    test,
+    target_arch = "x86_64",
+    any(
+        all(target_os = "windows", target_env = "msvc"),
+        all(target_os = "linux", target_env = "gnu")
+    )
+))]
+mod mpt_context_reference_tests;

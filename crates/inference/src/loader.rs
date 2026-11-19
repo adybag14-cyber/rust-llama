@@ -126,6 +126,16 @@ pub(super) fn matrix(
     rows: usize,
     cols: usize,
 ) -> Result<Matrix> {
+    matrix_with_storage(g, used, name, rows, cols, false)
+}
+pub(super) fn matrix_with_storage(
+    g: &mut GgufSet,
+    used: &mut BTreeSet<String>,
+    name: &str,
+    rows: usize,
+    cols: usize,
+    compact: bool,
+) -> Result<Matrix> {
     let t = g
         .tensor(name)
         .ok_or_else(|| Error::Invalid(format!("missing tensor {name}")))?;
@@ -150,7 +160,11 @@ pub(super) fn matrix(
             return Err(unsupported("big-endian packed matrix arithmetic"));
         }
     }
-    Ok(Matrix::from_quantized(rows, cols, dtype, bytes)?)
+    Ok(if compact {
+        Matrix::from_quantized_compact(rows, cols, dtype, bytes)?
+    } else {
+        Matrix::from_quantized(rows, cols, dtype, bytes)?
+    })
 }
 pub(super) fn bias(
     g: &mut GgufSet,
@@ -165,11 +179,30 @@ pub(super) fn bias(
     }
 }
 
+fn llama_scales(
+    g: &mut GgufSet,
+    used: &mut BTreeSet<String>,
+    scales: &mut BTreeMap<String, f32>,
+    stem: &str,
+) -> Result<()> {
+    for suffix in ["scale", "input_scale"] {
+        let name = format!("{stem}.{suffix}");
+        if let Some(tensor) = g.tensor(&name) {
+            if tensor.dtype.id() != 0 {
+                return Err(unsupported(format!("non-F32 Llama scalar tensor {name}")));
+            }
+            let value = vector(g, used, &name, 1)?;
+            scales.insert(name, value[0]);
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn details(
     g: &GgufSet,
     path: &Path,
     options: &LoadOptions,
-) -> Result<(String, Option<Vec<u8>>, usize)> {
+) -> Result<(String, crate::templates::ModelTemplates, usize)> {
     let m = g.metadata();
     let id = m
         .get("general.name")
@@ -182,20 +215,7 @@ pub(super) fn details(
                 .to_string_lossy()
                 .into_owned()
         });
-    let template = match m.get("tokenizer.chat_template") {
-        Some(value @ (Value::String(_) | Value::ByteString(_))) => {
-            let bytes = value.as_bytes().ok_or_else(|| {
-                Error::Invalid("string metadata has no byte representation".into())
-            })?;
-            let mut copy = Vec::new();
-            copy.try_reserve_exact(bytes.len())
-                .map_err(|_| Error::Invalid("chat template byte allocation".into()))?;
-            copy.extend_from_slice(bytes);
-            Some(copy)
-        }
-        Some(_) => return Err(unsupported("multiple/nonstrings chat templates")),
-        None => None,
-    };
+    let template = crate::templates::ModelTemplates::from_gguf(g)?;
     let mut decoded_weight_bytes = 0usize;
     for tensor in g.tensors() {
         decoded_weight_bytes = decoded_weight_bytes
@@ -239,6 +259,45 @@ fn validate_options(options: &LoadOptions) -> Result<()> {
     Ok(())
 }
 
+pub(crate) fn load_compact_gemma(
+    path: &Path,
+    options: &LoadOptions,
+    max_initial_weight_bytes: usize,
+) -> Result<Model> {
+    validate_options(options)?;
+    load_compact_gemma_files(
+        GgufSet::open(path)?,
+        path,
+        options,
+        max_initial_weight_bytes,
+    )
+}
+pub(crate) fn load_compact_gemma_files(
+    g: GgufSet,
+    path: &Path,
+    options: &LoadOptions,
+    max_initial_weight_bytes: usize,
+) -> Result<Model> {
+    validate_options(options)?;
+    if max_initial_weight_bytes == 0 {
+        return Err(Error::Invalid(
+            "compact weight budget must be nonzero".into(),
+        ));
+    }
+    let m = g.metadata();
+    let architecture = m
+        .get("general.architecture")
+        .and_then(Value::as_str)
+        .ok_or_else(|| Error::Invalid("missing general.architecture".into()))?;
+    shared_metadata(m, architecture)?;
+    if !matches!(architecture, "gemma" | "gemma2") {
+        return Err(unsupported(
+            "compact model loading currently requires Gemma or Gemma2",
+        ));
+    }
+    crate::gemma_loader::load_storage(g, path, options, Some(max_initial_weight_bytes))
+}
+
 pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result<Model> {
     validate_options(options)?;
     let m = g.metadata();
@@ -256,11 +315,41 @@ pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> 
     if architecture == "bloom" {
         return crate::bloom_loader::load(g, path, options);
     }
+    if architecture == "mpt" {
+        return crate::mpt_loader::load(g, path, options);
+    }
+    if architecture == "starcoder" {
+        return crate::starcoder_loader::load(g, path, options);
+    }
+    if matches!(architecture, "gemma" | "gemma2") {
+        return crate::gemma_loader::load(g, path, options);
+    }
+    if matches!(architecture, "phi2" | "phi3") {
+        return crate::phi_loader::load(g, path, options);
+    }
+    if architecture == "starcoder2" {
+        return crate::starcoder2_loader::load(g, path, options);
+    }
+    if architecture == "falcon" {
+        return crate::falcon_loader::load(g, path, options);
+    }
     if architecture == "bert" {
         return crate::bert_loader::load(g, path, options);
     }
+    if architecture == "qwen2moe" {
+        return crate::qwen2moe_loader::load(g, path, options);
+    }
+    if architecture == "qwen3moe" {
+        return crate::qwen3moe_loader::load(g, path, options);
+    }
     if architecture == "qwen3" {
         return crate::qwen3_loader::load(g, path, options);
+    }
+    if architecture == "olmo" {
+        return crate::olmo_loader::load(g, path, options);
+    }
+    if architecture == "olmo2" {
+        return crate::olmo2_loader::load(g, path, options);
     }
     if architecture == "qwen2" {
         return crate::qwen2_loader::load(g, path, options);
@@ -268,9 +357,12 @@ pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> 
     if architecture == "mamba" {
         return crate::mamba_loader::load(g, path, options);
     }
+    if crate::serial_loader::family_for_name(architecture).is_some() {
+        return crate::serial_loader::load(g, path, options);
+    }
     if architecture != "llama" {
         return Err(unsupported(format!(
-            "model architecture {architecture}; this loader currently executes dense llama, qwen2, qwen3, gpt2, gptneox, bloom, bert and mamba"
+            "model architecture {architecture}; this loader currently executes dense llama, qwen2, qwen3, gpt2, gptneox, bloom, falcon, bert and mamba"
         )));
     }
     if let Some(t) = m.get("general.type").and_then(Value::as_str)
@@ -352,6 +444,8 @@ pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> 
     } else {
         None
     };
+    let mut tensor_scales = BTreeMap::new();
+    llama_scales(&mut g, &mut used, &mut tensor_scales, "output")?;
     let mut weights = Vec::with_capacity(layers);
     for i in 0..layers {
         let key = |s: &str| format!("blk.{i}.{s}");
@@ -391,6 +485,17 @@ pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> 
             up_bias: bias(&mut g, &mut used, &key("ffn_up.bias"), feed_forward)?,
             down_bias: bias(&mut g, &mut used, &key("ffn_down.bias"), width)?,
         });
+        for stem in [
+            "attn_q",
+            "attn_k",
+            "attn_v",
+            "attn_output",
+            "ffn_gate",
+            "ffn_up",
+            "ffn_down",
+        ] {
+            llama_scales(&mut g, &mut used, &mut tensor_scales, &key(stem))?;
+        }
     }
     if let Some(t) = g.tensor("rope_freqs.weight") {
         let n = t.elements()?;
@@ -420,7 +525,8 @@ pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> 
             output_norm,
             output,
         },
-    )?;
+    )?
+    .with_tensor_scales(tensor_scales)?;
     Ok(Model {
         runtime: Executor::Decoder(Arc::new(llama_model_runtime::Model::Llama(llama))),
         tokenizer,

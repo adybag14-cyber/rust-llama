@@ -1,0 +1,430 @@
+"""Focused native qualification of the preserved Mamba converter recovery.
+
+Executed only by qualify-recovery-v2.py under the shared owned-process helper.
+Original captures are never regenerated from product results.
+"""
+from __future__ import annotations
+import argparse, hashlib, importlib.util, json, os, pathlib, platform, re
+import shutil, stat, subprocess, sys, time, traceback
+sys.dont_write_bytecode = True
+GIB = 1024 ** 3
+INTEGRATION = pathlib.Path(r"C:\Users\adyba\rust-llama-reference\continue-night-20261114\integration") if os.name == "nt" else pathlib.Path("/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration")
+PINS = {
+    INTEGRATION / "launch-final-matrix-v1.py": "c78d0661be1948a8642b56e7354691704a85ff3682b79327b909a2ecec47b091",
+    INTEGRATION / "pretrained-platform-v1.py": "4bca55739dacabe3d8dd769c9c5d5caf61c92a4841079102b9e94a46633afc6b",
+}
+SPECS = {
+    "llama_convert": {"package": "llama-convert", "kind": "lib", "source": "crates/convert/src/lib.rs",
+        "required": ["mamba_math::reference::frozen_mamba_f16_all_encodings_and_lengths",
+                     "mamba_math::reference::portable_mamba_nan_rejection_precedes_mutation",
+                     "tensors::mamba_alias_reference::frozen_mamba_alias_lookup",
+                     "tensors::mpt_alias_reference::frozen_mpt_alias_lookup",
+                     "tensors::bert_alias_reference::frozen_bert_alias_lookup"]},
+    "mamba_conversion": {"package": "llama-convert", "kind": "test", "source": "crates/convert/tests/mamba_conversion.rs",
+        "required": ["frozen_mamba_native_rust_complete_files",
+                     "mamba_prepared_f32_missing_transform_precedes_output",
+                     "mamba_tied_comparison_streams_with_bounded_working_memory",
+                     "frozen_mamba_recovery_tying_and_rank_boundaries"], "count": 4},
+    "pipeline": {"package": "llama-convert", "kind": "test", "source": "crates/convert/tests/pipeline.rs",
+        "required": ["complete_files_match_original_converter_for_native_source_profile",
+                     "atomic_publication_preserves_destination_and_source_on_failure",
+                     "command_line_converts_exact_bytes_and_dry_run_does_not_publish"], "count": 3},
+    "bert_conversion": {"package": "llama-convert", "kind": "test", "source": "crates/convert/tests/bert_conversion.rs",
+        "required": ["frozen_bert_complete_files", "frozen_bert_vocab_text_fallback"], "count": 2},
+    "mpt_conversion": {"package": "llama-convert", "kind": "test", "source": "crates/convert/tests/mpt_conversion.rs",
+        "required": ["frozen_mpt_complete_files", "mpt_tokenizer_fallback_preserves_declared_limits"], "count": 2},
+    "llama_gguf": {"package": "llama-gguf", "kind": "lib", "source": "crates/gguf/src/lib.rs",
+        "required": ["writer::tests::source_conversion_rank_does_not_widen_native_admission"]},
+    "llama_conformance": {"package": "llama-conformance", "kind": "lib", "source": "crates/llama-conformance/src/lib.rs",
+        "required": ["package::tests::builtin_tokenizer_data_is_byte_bound_without_directory_admission"],
+        "filter": "package::tests::builtin_tokenizer_data_is_byte_bound_without_directory_admission", "count": 1},
+}
+def need(value, message):
+    if not value:
+        raise ValueError(message)
+def file_identity(path):
+    path = pathlib.Path(path)
+    digest = hashlib.sha256()
+    size = 0
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            size += len(block)
+            digest.update(block)
+    return {"bytes": size, "sha256": digest.hexdigest()}
+def load_module(path, name):
+    spec = importlib.util.spec_from_file_location(name, str(path))
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+def dependencies():
+    for path, expected in PINS.items():
+        need(file_identity(path)["sha256"] == expected, "shared helper drift: " + str(path))
+    helper = load_module(INTEGRATION / "launch-final-matrix-v1.py", "mamba_owned_qualification")
+    common = load_module(INTEGRATION / "pretrained-platform-v1.py", "mamba_common_qualification")
+    return helper, common
+def verify_source(root, manifest, common):
+    for name, expected in manifest.items():
+        common.safe_relative(name)
+        path = root / name
+        need(stat.S_ISREG(path.lstat().st_mode) and not path.is_symlink(), "nonregular bound input: " + name)
+        need(path.resolve().is_relative_to(root.resolve()), "source path escaped root")
+        need(file_identity(path) == expected, "bound execution input changed: " + name)
+    return {"files": len(manifest), "bytes": sum(item["bytes"] for item in manifest.values()),
+            "all_bound_bytes_match": True}
+def choose_artifact(stdout, name, spec, root, target, mode):
+    candidates, finished = [], []
+    for line in stdout.splitlines():
+        if not line.strip():
+            continue
+        item = json.loads(line)
+        if item.get("reason") == "build-finished":
+            finished.append(item.get("success"))
+        if (item.get("reason") == "compiler-artifact" and item.get("target", {}).get("name") == name
+                and spec["kind"] in item.get("target", {}).get("kind", [])
+                and item.get("profile", {}).get("test") is True and item.get("executable")):
+            candidates.append(item)
+    need(finished == [True] and len(candidates) == 1, "Cargo did not identify one exact test executable: " + name)
+    item = candidates[0]
+    executable = pathlib.Path(item["executable"]).resolve()
+    need(pathlib.Path(item["target"]["src_path"]).resolve() == (root / spec["source"]).resolve(),
+         "Cargo source differs: " + name)
+    need(executable.parent == (target / mode / "deps").resolve(), "test executable escaped target")
+    need(str(item["profile"].get("opt_level")) == ("3" if mode == "release" else "0"),
+         "unexpected Cargo optimization profile")
+    return executable, item
+def listed_tests(stdout, spec):
+    names = [line[:-6] for line in stdout.splitlines() if line.endswith(": test")]
+    need(names and len(names) == len(set(names)), "missing/duplicate listed test names")
+    need(set(spec["required"]).issubset(names), "required focused tests absent")
+    if "count" in spec:
+        need(len(names) == spec["count"], "focused test count differs")
+    return names
+def require_suite(stdout, names, stderr=""):
+    # Serial libtest emits a start marker, then arbitrary --nocapture output,
+    # then its terminal status. Require one ordered success event per exact
+    # listed test, including when the status is on a separate line.
+    need(names and len(names) == len(set(names)), "nonempty unique expected test names required")
+    lines, error_lines = stdout.splitlines(), stderr.splitlines()
+    all_lines = lines + error_lines
+    combined = stdout + "\n" + stderr
+    starts = [(index, re.fullmatch(r"test (\S+) \.\.\.(.*)", line))
+              for index, line in enumerate(lines) if re.fullmatch(r"test (\S+) \.\.\.(.*)", line)]
+    need([match.group(1) for _, match in starts] == names, "executed test order/names differ from exact listing")
+    need(len(re.findall(r"\btest \S+ \.\.\.", combined)) == len(names), "extra test start marker")
+    wanted_banner = "running " + str(len(names)) + (" test" if len(names) == 1 else " tests")
+    banners = [line for line in all_lines if re.fullmatch(r"running \d+ tests?", line)]
+    need(banners == [wanted_banner] and wanted_banner in lines, "exact suite count/banner required")
+    summaries = [line for line in all_lines if "test result:" in line]
+    need(len(summaries) == 1 and summaries[0] in lines, "exactly one stdout libtest result required")
+    summary = re.fullmatch(
+        r"test result: ok\. (\d+) passed; (\d+) failed; (\d+) ignored; "
+        r"(\d+) measured; (\d+) filtered out;(?: finished in [^\r\n]+)?", summaries[0])
+    need(summary is not None, "suite result is unsuccessful or malformed")
+    passed, failed, ignored, measured, filtered = map(int, summary.groups())
+    need(passed == len(names) and failed == ignored == measured == 0, "tests were skipped or failed")
+    summary_index = lines.index(summaries[0])
+    need(lines.index(wanted_banner) < starts[0][0] and starts[-1][0] < summary_index,
+         "suite control records are out of order")
+    statuses = [(index, line.strip()) for index, line in enumerate(all_lines)
+                if re.fullmatch(r"ok|FAILED|ignored(?:,.*)?|bench:.*", line.strip())]
+    used = set()
+    for position, (start_index, start) in enumerate(starts):
+        end = starts[position + 1][0] if position + 1 < len(starts) else summary_index
+        tail = start.group(2).strip()
+        need(not re.fullmatch(r"FAILED|ignored(?:,.*)?|bench:.*", tail), "nonsuccess inline test status")
+        terminals = [(index, status) for index, status in statuses if start_index < index < end]
+        if tail == "ok":
+            need(not terminals, "extra terminal status after inline success")
+        else:
+            need(len(terminals) == 1 and terminals[0][1] == "ok", "missing/ambiguous successful terminal status")
+            used.add(terminals[0][0])
+    need(used == {index for index, _ in statuses}, "misplaced or stderr terminal test status")
+    return {"passed": passed, "failed": failed, "ignored": ignored, "measured": measured, "filtered": filtered}
+
+def metric(text, pattern, expected):
+    rows = re.findall(pattern, text)
+    need(len(rows) == 1, "missing/duplicate independent metric: " + pattern)
+    row = rows[0] if isinstance(rows[0], tuple) else (rows[0],)
+    values = tuple(map(int, row))
+    need(values == expected, "independent metric mismatch: " + repr((values, expected)))
+    return list(values)
+def mamba_metrics(library_stdout, library_stderr, integration_stdout, integration_stderr):
+    lib = library_stdout + "\n" + library_stderr
+    test = integration_stdout + "\n" + integration_stderr
+    return {
+        "f16": metric(lib, r"Mamba exact F16 arithmetic: (\d+) cases, (\d+) values, (\d+) input encodings;", (1080, 236579, 65536)),
+        "baseline": metric(test, r"Mamba native Rust subset: (\d+) complete original files \((\d+) with tensors, (\d+) vocabulary-only\), (\d+) original rejections, (\d+) exact bytes; (\d+) source-accepted F32 provider cases remain separately identified", (120, 7, 113, 64, 39134791, 67)),
+        "missing_f32": metric(test, r"Mamba explicit missing-provider checks: (\d+) source-accepted F32 cases, no output mutation", (67,)),
+        "recovery": metric(test, r"Mamba recovery original cases: (\d+) complete original files, (\d+) original rejection, (\d+) exact bytes; 8 tying and 4 rank requests", (11, 1, 802304)),
+    }
+def run_suite_output_parser_checks():
+    inline = ("running 2 tests\ntest alpha ... ok\ntest beta ... ok\n"
+              "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n")
+    interposed = ("running 2 tests\ntest alpha ... original metric=12\nmore data\nok\n"
+                  "test beta ... second metric\nanother line\nok\n"
+                  "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n")
+    mixed = inline.replace("test beta ... ok", "test beta ... metric\nok")
+    observed = "\nrunning 1 test\ntest pretrained_mpt_native_files ... windows titulm-mpt-1b-v1.0 f16: 2641861344 exact bytes, SHA-256 236c819d8b3d7eab4a188ba0c5c7ce4ad5a527a541a4042d1bac9c8dfeabe205\nwindows titulm-mpt-1b-v1.0 q8_0: 1413399264 exact bytes, SHA-256 91f448e00baace84efafd4cd9fe1b5264c08b4493346510d8ac04e9577325ac9\nwindows titulm-mpt-1b-v1.0 auto: 2641861344 exact bytes, SHA-256 43aedcaadf8da66a3653e33283f54bb3f141734fd1a24e759a1518111350320c\nwindows titulm-mpt-1b-v1.0: three exact complete files, 6697121952 bytes; inputs unchanged\nok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 85.76s\n\n"
+    need(hashlib.sha256(observed.encode("utf8")).hexdigest() == "45d212ab65b474f008ba28b98de9c1a89e22b8091c9b2cb80dd9cb4c29127825",
+         "retained libtest observation changed")
+    checks = 0
+    for stdout, names, stderr in (
+        (inline, ["alpha", "beta"], ""),
+        (mixed, ["alpha", "beta"], ""),
+        (interposed, ["alpha", "beta"], "independent arithmetic metric\n"),
+        (interposed.replace("\n", "\r\n"), ["alpha", "beta"], ""),
+        (observed, ["pretrained_mpt_native_files"], ""),
+    ):
+        need(require_suite(stdout, names, stderr)["passed"] == len(names), "valid suite rejected")
+        checks += 1
+    invalid = [
+        (mixed.replace("running 2 tests", "running 1 test"), ["alpha", "beta"], ""),
+        (mixed.replace("running 2 tests\n", ""), ["alpha", "beta"], ""),
+        (mixed.replace("test alpha ... ok\n", ""), ["alpha", "beta"], ""),
+        (mixed.replace("test beta ... metric", "test gamma ... metric"), ["alpha", "beta"], ""),
+        (mixed, ["beta", "alpha"], ""),
+        (mixed, ["alpha", "alpha"], ""),
+        (mixed + "test other ... ok\n", ["alpha", "beta"], ""),
+        (mixed.replace(" ... metric", " ... test other ... metric"), ["alpha", "beta"], ""),
+        (mixed.replace("\nok\n", "\n"), ["alpha", "beta"], ""),
+        (mixed.replace("\nok\n", "\nok\nok\n"), ["alpha", "beta"], ""),
+        (mixed.replace("\nok\n", "\nFAILED\n"), ["alpha", "beta"], ""),
+        (mixed.replace("\nok\n", "\nignored\n"), ["alpha", "beta"], ""),
+        (mixed.replace("test alpha ... ok", "test alpha ... ignored"), ["alpha", "beta"], ""),
+        (mixed.replace("2 passed", "1 passed"), ["alpha", "beta"], ""),
+        (mixed.replace("0 failed", "1 failed"), ["alpha", "beta"], ""),
+        (mixed.replace("0 ignored", "1 ignored"), ["alpha", "beta"], ""),
+        (mixed.replace("0 measured", "1 measured"), ["alpha", "beta"], ""),
+        (mixed.replace("test result: ok.", "test result: FAILED."), ["alpha", "beta"], ""),
+        (mixed + mixed, ["alpha", "beta"], ""),
+        ("ok\n" + mixed, ["alpha", "beta"], ""),
+        (mixed.replace("\nok\n", "\n") + "ok\n", ["alpha", "beta"], ""),
+        (mixed, ["alpha", "beta"], "test other ... ok\n"),
+        (mixed, ["alpha", "beta"], "running 2 tests\n"),
+        (mixed, ["alpha", "beta"], "test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out;\n"),
+        (mixed, ["alpha", "beta"], "ok\n"),
+    ]
+    for stdout, names, stderr in invalid:
+        try:
+            require_suite(stdout, names, stderr)
+        except ValueError:
+            checks += 1
+        else:
+            raise AssertionError("invalid/ambiguous suite accepted")
+    return checks
+
+def run_self_tests():
+    checks = 0
+    def rejected(action):
+        nonlocal checks
+        try:
+            action()
+        except ValueError:
+            checks += 1
+            return
+        raise AssertionError("invalid acceptance observation admitted")
+    sample = "running 1 test\ntest one ... ok\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.0s\n"
+    need(require_suite(sample, ["one"])["passed"] == 1, "valid libtest")
+    checks += 1
+    rejected(lambda: require_suite(sample.replace("1 passed", "0 passed"), ["one"]))
+    rejected(lambda: require_suite(sample.replace("0 ignored", "1 ignored"), ["one"]))
+    rejected(lambda: require_suite(sample + sample, ["one"]))
+    rejected(lambda: require_suite(sample.replace("test one ... ok\n", ""), ["one"]))
+    need(listed_tests("one: test\n", {"required": ["one"], "count": 1}) == ["one"], "valid list")
+    checks += 1
+    rejected(lambda: listed_tests("one: test\none: test\n", {"required": ["one"]}))
+    rejected(lambda: listed_tests("two: test\n", {"required": ["one"]}))
+    need(metric("values=123", r"values=(\d+)", (123,)) == [123], "valid metric")
+    checks += 1
+    rejected(lambda: metric("values=124", r"values=(\d+)", (123,)))
+    rejected(lambda: metric("values=123 values=123", r"values=(\d+)", (123,)))
+    root, target = pathlib.Path.cwd(), pathlib.Path.cwd() / "synthetic-target"
+    item = {"reason": "compiler-artifact", "target": {"name": "unit", "kind": ["lib"], "src_path": str(root / "unit.rs")},
+            "profile": {"test": True, "opt_level": "3"}, "executable": str(target / "release" / "deps" / "unit-test")}
+    data = json.dumps(item) + "\n" + json.dumps({"reason": "build-finished", "success": True})
+    need(choose_artifact(data, "unit", {"kind": "lib", "source": "unit.rs"}, root, target, "release")[0].name == "unit-test",
+         "valid Cargo artifact")
+    checks += 1
+    rejected(lambda: choose_artifact(data.replace('"opt_level": "3"', '"opt_level": "0"'), "unit", {"kind": "lib", "source": "unit.rs"}, root, target, "release"))
+    rejected(lambda: choose_artifact(data + "\n" + json.dumps(item), "unit", {"kind": "lib", "source": "unit.rs"}, root, target, "release"))
+    checks += run_suite_output_parser_checks()
+    print(json.dumps({"self_test": "passed", "checks": checks}), flush=True)
+    return checks
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--self-test", action="store_true")
+    for key in ("profile", "root", "target", "output", "binding", "binding-sha256"):
+        parser.add_argument("--" + key)
+    args = parser.parse_args()
+    need(not sys.flags.optimize, "optimized Python not admitted")
+    if args.self_test:
+        run_self_tests()
+        return 0
+    need(all(getattr(args, key.replace("-", "_")) for key in ("profile", "root", "target", "output", "binding", "binding-sha256")),
+         "all native binding arguments required")
+    need(args.profile in ("msvc", "gnu") and ((args.profile == "msvc") == (os.name == "nt")), "native profile mismatch")
+    need(sys.byteorder == "little" and platform.machine().lower() in ("amd64", "x86_64"), "measured x64 profile required")
+    if args.profile == "gnu":
+        need(sys.platform == "linux" and os.environ.get("RUST_LLAMA_ACCEPTANCE_GROUP")
+             and os.getpgrp() == os.getpid(), "GNU owned private-group supervisor required")
+    for name in ("root", "target", "output", "binding"):
+        need(pathlib.Path(getattr(args, name)).is_absolute(), "absolute native path required")
+    root, target, out = (pathlib.Path(getattr(args, key)).resolve() for key in ("root", "target", "output"))
+    need(not out.is_relative_to(root) and not out.is_relative_to(target), "external fresh output required")
+    need(sys.pycache_prefix and not pathlib.Path(sys.pycache_prefix).exists() and sys.flags.dont_write_bytecode,
+         "fresh private helper bytecode prefix required")
+    helper, common = dependencies()
+    binding, binding_sha = helper.read_pinned_json(args.binding, args.binding_sha256)
+    need(binding["kind"] == "mamba-converter-recovery-qualification" and binding["schema"] == 1, "wrong binding kind")
+    selected = binding["profiles"][args.profile]
+    for name, actual in (("root", root), ("target", target), ("output", out)):
+        need(pathlib.Path(selected[name]).resolve() == actual, "profile path differs from binding")
+    pins = {common.native_path(path, args.profile): digest for path, digest in binding["driver_pins"].items()}
+    helper.verify_pins(pins)
+    out.mkdir(parents=True, exist_ok=False)
+    target.mkdir(parents=True, exist_ok=True)
+    report = {
+        "schema": 1, "status": "running", "profile": args.profile, "revision": binding["base"],
+        "binding_sha256": binding_sha, "execution_inputs": len(binding["execution_inputs"]),
+        "driver": file_identity(__file__), "steps": [], "test_binaries": {}, "metrics": {},
+        "scope": "Bounded Mamba F16/operator/converter subset, shared BERT/MPT/pipeline, GGUF writer, and exact tokenizer package admission.",
+        "prepared_f32_supported": False, "pretrained_conversion_claimed": False,
+    }
+    helper.write_json(out / "report.json", report)
+    started_all = time.monotonic()
+    try:
+        report["source_before"] = verify_source(root, binding["execution_inputs"], common)
+        need(min(shutil.disk_usage(path).free for path in (out, target)) >= 8 * GIB, "8 GiB native disk headroom required")
+        for key in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "CARGO_BUILD_TARGET"):
+            need(not os.environ.get(key), "unexpected compiler override: " + key)
+        need(not any(value and key.startswith("CARGO_PROFILE_") for key, value in os.environ.items()), "profile overrides not admitted")
+        os.environ.update(CARGO_TARGET_DIR=str(target), CARGO_BUILD_JOBS="1", RUST_TEST_THREADS="1", PYTHONDONTWRITEBYTECODE="1")
+        if args.profile == "msvc":
+            tool = pathlib.Path(r"C:\Users\adyba\.rustup\toolchains\1.99.1-x86_64-pc-windows-msvc\bin")
+            cargo, rustc = str(tool / "cargo.exe"), str(tool / "rustc.exe")
+            os.environ["PATH"] = str(tool) + os.pathsep + os.environ["PATH"]
+        else:
+            tool = pathlib.Path("/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin")
+            cargo, rustc = str(tool / "cargo"), str(tool / "rustc")
+            os.environ["PATH"] = str(tool) + ":/usr/bin:/bin"
+            os.environ["CARGO_HOME"] = "/home/tdamre/rust-llama-hf-converter-cargo-home"
+        os.environ["RUSTC"] = rustc
+        report["toolchain_binaries"] = {path: file_identity(path) for path in (cargo, rustc)}
+        report["build_environment"] = {key: value for key, value in os.environ.items() if key in
+            ("CARGO_TARGET_DIR", "CARGO_HOME", "CARGO_BUILD_JOBS", "RUSTC", "RUST_TEST_THREADS")}
+        def run_stage(name, argv, timeout=1800, min_memory=2 * GIB):
+            before = common.memory()
+            if min(before.values()) < min_memory:
+                raise ValueError("insufficient fresh headroom for " + name + ": " + repr(before))
+            stage = out / "stages" / name
+            stage.mkdir(parents=True, exist_ok=False)
+            started = time.monotonic()
+            if args.profile == "msvc":
+                record = helper.run_owned(name, argv, root, stage, timeout)
+                so, se = stage / (name + ".stdout.log"), stage / (name + ".stderr.log")
+            else:
+                # Inherit the owned group. The shared outer supervisor retains its
+                # group leader and cleans descendants on failure or deadline.
+                so, se = stage / "stdout.log", stage / "stderr.log"
+                timed_out = False
+                with so.open("xb") as stdout, se.open("xb") as stderr:
+                    child = subprocess.Popen(argv, cwd=root, stdout=stdout, stderr=stderr,
+                                             stdin=subprocess.DEVNULL)
+                    try:
+                        child.wait(timeout=timeout)
+                    except subprocess.TimeoutExpired:
+                        timed_out = True
+                    record = {"name": name, "argv": argv, "exit_code": child.poll(),
+                              "timed_out": timed_out,
+                              "cleanup_ok": None if timed_out else True,
+                              "cleanup_owner": "shared GNU private-group supervisor"}
+                record["status"] = "passed" if not timed_out and child.returncode == 0 else "failed"
+                if timed_out:
+                    record["failure"] = "stage deadline; exit for outer owned-group cleanup"
+                helper.write_json(stage / "completion.json", record)
+            record.update(name=name, argv=argv, memory_before=before,
+                          seconds=round(time.monotonic() - started, 3))
+            if record.get("timed_out") and args.profile == "gnu":
+                record.update(stdout={"path": str(so), "hash_deferred_until_cleanup": True},
+                              stderr={"path": str(se), "hash_deferred_until_cleanup": True})
+            else:
+                record.update(memory_after=common.memory(),
+                              stdout={"path": str(so), **file_identity(so)},
+                              stderr={"path": str(se), **file_identity(se)})
+            report["steps"].append(record)
+            helper.write_json(out / "report.json", report)
+            print(json.dumps({key: record.get(key) for key in
+                              ("name", "exit_code", "timed_out", "cleanup_ok", "seconds")}), flush=True)
+            if (record.get("status") != "passed" or record.get("exit_code") != 0
+                    or record.get("timed_out") or record.get("cleanup_ok") is not True):
+                raise RuntimeError("Mamba qualifier stage failed: " + name)
+            return so.read_text(encoding="utf8", errors="replace"), \
+                se.read_text(encoding="utf8", errors="replace"), record
+
+
+        stdout, _, _ = run_stage("cargo-version", [cargo, "--version"], 60)
+        rustc_version, _, _ = run_stage("rustc-version", [rustc, "-vV"], 60)
+        need("1.99.1" in stdout and "1.99.1" in rustc_version, "unexpected toolchain version")
+        report["cargo_version"], report["rustc_version"] = stdout.strip(), rustc_version.strip()
+        run_stage("fmt-check", [cargo, "fmt", "--all", "--", "--check"], 300)
+        for mode in ("debug", "release"):
+            builds = {}
+            for package in ("llama-convert", "llama-gguf", "llama-conformance"):
+                argv = [cargo, "test", "--offline", "--locked", "-p", package, "--lib"]
+                if package == "llama-convert":
+                    for name in ("mamba_conversion", "pipeline", "bert_conversion", "mpt_conversion"):
+                        argv += ["--test", name]
+                if mode == "release":
+                    argv.append("--release")
+                argv += ["--no-run", "--message-format=json"]
+                build_stdout, _, record = run_stage(mode + "-build-" + package, argv, 2400)
+                builds[package] = (build_stdout, record["name"])
+            captures = {}
+            for name, spec in SPECS.items():
+                build_stdout, build_stage = builds[spec["package"]]
+                executable, artifact = choose_artifact(build_stdout, name, spec, root, target, mode)
+                key = mode + "/" + name
+                report["test_binaries"][key] = {
+                    "path": str(executable), **file_identity(executable), "cargo_artifact": artifact,
+                    "source": spec["source"], "source_identity": binding["execution_inputs"][spec["source"]],
+                    "build_stage": build_stage,
+                }
+                argv = [str(executable)]
+                if spec.get("filter"):
+                    argv += [spec["filter"], "--exact"]
+                listing, _, _ = run_stage(mode + "-list-" + name, argv + ["--list"], 60)
+                names = listed_tests(listing, spec)
+                test_stdout, test_stderr, record = run_stage(mode + "-test-" + name, argv + ["--nocapture", "--test-threads=1"], 900)
+                record["test_counts"] = require_suite(test_stdout, names, test_stderr)
+                record["test_names"] = names
+                record["test_binary"] = common.verify_expected(executable, report["test_binaries"][key])
+                captures[name] = (test_stdout, test_stderr)
+                helper.write_json(out / "report.json", report)
+            report["metrics"][mode] = mamba_metrics(*captures["llama_convert"], *captures["mamba_conversion"])
+            helper.write_json(out / "report.json", report)
+        run_stage("focused-clippy", [cargo, "clippy", "--offline", "--locked", "-p", "llama-convert", "-p",
+                  "llama-gguf", "-p", "llama-conformance", "--all-targets", "--", "-D", "warnings"], 2400)
+        for entry in report["test_binaries"].values():
+            common.verify_expected(entry["path"], entry)
+        for path, identity in report["toolchain_binaries"].items():
+            common.verify_expected(path, identity)
+        helper.verify_pins(pins)
+        need(helper.sha(args.binding) == binding_sha, "binding changed")
+        report["source_after"] = verify_source(root, binding["execution_inputs"], common)
+        need(file_identity(__file__) == report["driver"], "qualification driver changed")
+        report.update(status="passed", source_unchanged=True, test_binaries_unchanged=True,
+                      passed_tests=sum(step.get("test_counts", {}).get("passed", 0) for step in report["steps"]),
+                      missing_source_accepted_f32_cases=67,
+                      elapsed_seconds=round(time.monotonic() - started_all, 3))
+        helper.write_json(out / "report.json", report)
+        print(json.dumps({key: report[key] for key in ("status", "profile", "passed_tests", "missing_source_accepted_f32_cases", "elapsed_seconds")}), flush=True)
+        return 0
+    except BaseException as error:
+        report.update(status="failed", error=repr(error), traceback=traceback.format_exc(),
+                      elapsed_seconds=round(time.monotonic() - started_all, 3))
+        helper.write_json(out / "report.json", report)
+        print(report["traceback"], file=sys.stderr, flush=True)
+        return 1
+if __name__ == "__main__":
+    raise SystemExit(main())

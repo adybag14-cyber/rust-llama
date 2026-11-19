@@ -1,0 +1,22 @@
+from pathlib import Path
+import ctypes,datetime,hashlib,json,os,subprocess
+B=Path(__file__).resolve().parent;R=B.parents[1];O=B/'padding-inputs';O.mkdir(exist_ok=False)
+def ident(p):
+ b=p.read_bytes();return {'bytes':len(b),'sha256':hashlib.sha256(b).hexdigest()}
+def put(p,v):p.write_text(json.dumps(v,indent=2)+'\n',encoding='utf8',newline='\n')
+env={**os.environ,'PATH':str(R/'build/bin/Release')+os.pathsep+os.environ.get('PATH','')}
+cases=[]
+for arch,window in [('gemma',0),('gemma2',3),('gemma2',257)]:
+ c={'name':arch+'-padding-'+str(window),'architecture':arch,'width':16,'heads':2,'kv_heads':1,'feed_forward':32,'layers':2,'positions':512,'omit_qkv_bias':True}
+ if window:c['sliding_window']=window
+ name=c['name'];req=O/(name+'.json');put(req,c);model=O/(name+'.gguf')
+ with (O/(name+'.generate.log')).open('wb') as f:
+  p=subprocess.run([str(B/'native-build/Release/tiny-gemma.exe'),str(R.parent/'rust-llama/fixtures/ffi/native-context-model.gguf'),str(req),str(model)],env=env,stdout=f,stderr=subprocess.STDOUT,timeout=30)
+ assert p.returncode==0
+ cases.append({'name':name,'config':c,'n_ctx':512,'rust_scope':'supported','model':model.name,**ident(model)})
+put(O/'inputs.json',{'schema':1,'cases':cases,'generator':ident(B/'tiny-gemma.cpp')})
+s=(B/'capture-v2.py').read_text().replace("'native-'+PROFILE+'-v2'","'padding-native-'+PROFILE").replace("'tiny-inputs-v2/inputs.json'","'padding-inputs/inputs.json'").replace("BASE/'tiny-inputs-v2'","BASE/'padding-inputs'")
+s=s.replace("'n_ctx':64,'max_tokens':4","'n_ctx':512,'max_tokens':1")
+s=s.replace("for row in range(5)","for row in range(260)")
+(B/'capture-padding.py').write_text(s,encoding='utf8',newline='\n')
+print('Prepared 3 native long position Gemma cases')

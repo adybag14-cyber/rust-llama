@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "utc": "2026-11-14T23:44:45.766665+00:00",
+  "model": "hishab/titulm-mpt-1b-v1.0",
+  "revision": "f12166bd26a3097ef84c606b2e79827674d53869",
+  "safetensors_sha256": "fe658a88df6fccc8157cef995689ab92577f2960ad544c00eefe4ed198529b21",
+  "license": "Apache-2.0, full acquisition and original conversion provenance retained by MPT converter agent",
+  "profiles": [
+    "MSVC CPU one thread",
+    "GNU CPU one thread"
+  ],
+  "formats": [
+    "original F16",
+    "original Q8_0"
+  ],
+  "request": {
+    "n_ctx": 128,
+    "max_tokens": 4,
+    "kv_type": "F32",
+    "flash": false,
+    "prompts": [
+      "Hello",
+      "Once upon a time",
+      "def add(a, b):"
+    ]
+  },
+  "numeric_policy": {
+    "absolute_budget": 0.0002,
+    "relative_budget": 2e-05,
+    "measured_native_profiles": "exact F32 bits required; no tolerance changes after comparison"
+  },
+  "checks": [
+    "all prompt and generation full vocabulary logits",
+    "all prompt final embeddings",
+    "greedy IDs, piece bytes, detokenized bytes and generated output",
+    "strict Context direct embedding input, continuation, fork, truncate, serialized state and checkpoint restore"
+  ],
+  "decoded_weight_budget": 8589934592,
+  "scope": "Actual licensed pretrained model proof in the measured CPU profile; no complete family, backend or repository parity claim."
+}

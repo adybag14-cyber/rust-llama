@@ -45,6 +45,7 @@ name = "llama-conformance"
 version = "0.1.0"
 dependencies = [
  "llama-behavior",
+ "llama-digest",
  "llama-media",
 ]
 
@@ -56,9 +57,26 @@ dependencies = [
  "llama-checkpoint",
  "llama-conformance",
  "llama-gguf",
+ "llama-inference",
  "llama-quant",
  "llama-tokenizer",
  "yaml-rust2",
+]
+
+[[package]]
+name = "llama-cpu-threadpool"
+version = "0.1.0"
+
+[[package]]
+name = "llama-cuda-runtime"
+version = "0.1.0"
+dependencies = [
+ "llama-behavior",
+ "llama-conformance",
+ "llama-device-family",
+ "llama-inference",
+ "llama-model-runtime",
+ "llama-quant",
 ]
 
 [[package]]
@@ -66,7 +84,12 @@ name = "llama-device-family"
 version = "0.1.0"
 dependencies = [
  "llama-platform-loader",
+ "llama-quant",
 ]
+
+[[package]]
+name = "llama-digest"
+version = "0.1.0"
 
 [[package]]
 name = "llama-ffi"
@@ -79,6 +102,7 @@ dependencies = [
  "llama-model-quant",
  "llama-model-runtime",
  "llama-quant",
+ "llama-tensor",
  "llama-tokenizer",
 ]
 
@@ -97,6 +121,8 @@ dependencies = [
  "llama-conformance",
  "llama-gguf",
  "llama-model-runtime",
+ "llama-quant",
+ "llama-tensor",
  "llama-tokenizer",
 ]
 
@@ -123,8 +149,10 @@ dependencies = [
 name = "llama-model-runtime"
 version = "0.1.0"
 dependencies = [
+ "llama-digest",
  "llama-platform-loader",
  "llama-quant",
+ "llama-tensor",
 ]
 
 [[package]]
@@ -142,6 +170,9 @@ dependencies = [
 [[package]]
 name = "llama-quant"
 version = "0.1.0"
+dependencies = [
+ "llama-cpu-threadpool",
+]
 
 [[package]]
 name = "llama-server"
@@ -149,6 +180,7 @@ version = "0.1.0"
 dependencies = [
  "llama-behavior",
  "llama-conformance",
+ "llama-cuda-runtime",
  "llama-inference",
 ]
 
@@ -174,6 +206,7 @@ name = "llama-vendor-remote"
 version = "0.1.0"
 dependencies = [
  "llama-platform-loader",
+ "llama-tensor",
 ]
 
 [[package]]
@@ -182,8 +215,11 @@ version = "0.1.0"
 dependencies = [
  "llama-behavior",
  "llama-conformance",
+ "llama-cuda-runtime",
+ "llama-digest",
  "llama-gguf",
  "llama-inference",
+ "llama-platform-loader",
  "llama-tokenizer",
 ]
 

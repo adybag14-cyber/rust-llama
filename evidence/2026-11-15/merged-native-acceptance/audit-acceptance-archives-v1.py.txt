@@ -1,0 +1,207 @@
+"""Read-only independent archive role/hash audit. Never extract or execute members."""
+import collections
+import gzip
+import hashlib
+import json
+import pathlib
+import re
+import struct
+import sys
+import tarfile
+
+COLLECTION_SHA = "b7e6487d1bc0ce090fdb33d3faabbbfd8c9874b0142835e81715521b25fa2c6e"
+REVISION = "74cc3335747f5780daa9b4fa9134422e2131a572"
+SOURCE_SHA = "a5fa16c7a276407da97c87c2eebacd369a8819811150cab6e09c1bcdadb56aec"
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def ident(data):
+    return {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+
+
+def file_ident(path):
+    require(path.is_file() and not path.is_symlink() and not path.is_junction(), str(path))
+    h = hashlib.sha256()
+    size = 0
+    with path.open("rb") as stream:
+        while chunk := stream.read(1048576):
+            h.update(chunk)
+            size += len(chunk)
+    return {"bytes": size, "sha256": h.hexdigest()}
+
+
+def safe(name):
+    require(isinstance(name, str) and name and name == pathlib.PurePosixPath(name).as_posix()
+            and not name.startswith("/") and "\\" not in name and ":" not in name
+            and all(x not in ("", ".", "..") for x in name.split("/")), "unsafe path " + str(name))
+    return name
+
+
+def json_data(data):
+    return json.loads(data.decode("utf-8"))
+
+
+def audit(base, label, binding):
+    archive_path = base / binding["path"]
+    archive_id = file_ident(archive_path)
+    require(archive_id == {k: binding[k] for k in ("bytes", "sha256")}, "archive identity " + label)
+    manifest_path = base / (label + "-manifest.json")
+    manifest_bytes = manifest_path.read_bytes()
+    manifest_id = ident(manifest_bytes)
+    manifest = json_data(manifest_bytes)
+    expected_status = "failed" if label == "pretrained-failed-v1" else "passed"
+    require(manifest["label"] == label and manifest["revision"] == REVISION
+            and manifest["source_manifest_sha256"] == SOURCE_SHA
+            and manifest["source_status"] == expected_status
+            and manifest["successful_acceptance_claimed"] == (expected_status == "passed"), "stage binding " + label)
+    expected = {"manifest.json": manifest_id}
+    for row in manifest["members"]:
+        name = "data/" + safe(row["path"])
+        require(name not in expected, "duplicate manifest name " + name)
+        expected[name] = {k: row[k] for k in ("bytes", "sha256")}
+    require(len({n.casefold() for n in expected}) == len(expected), "case alias")
+    seen = set()
+    roles = collections.Counter()
+    role_bytes = collections.Counter()
+    expected_binary = {}
+    actual_binary = {}
+    state_architectures = collections.Counter()
+    session_prefixes = collections.Counter()
+    report_data = None
+    payload = 0
+    json_documents = 0
+    trace_documents = 0
+    text_encodings = collections.Counter()
+    with gzip.open(archive_path, "rb") as stream:
+        with tarfile.open(fileobj=stream, mode="r|") as archive:
+            for member in archive:
+                name = safe(member.name)
+                require(member.isfile() and not member.issparse() and not member.pax_headers
+                        and not member.mode & 0o111 and not member.linkname
+                        and name in expected and name not in seen, "unexpected member " + name)
+                seen.add(name)
+                require(0 <= member.size <= 64 * 1024 * 1024, "member size " + name)
+                data = archive.extractfile(member).read(member.size + 1)
+                require(ident(data) == expected[name], "member identity " + name)
+                payload += len(data)
+                require(payload <= 1024 ** 3 and len(seen) <= 30000, "archive bound")
+                if name.endswith(".json"):
+                    value = json_data(data)
+                    json_documents += 1
+                    role = "JSON manifests, reports and native traces"
+                    if name == "data/report.json":
+                        report_data = data
+                        require(value["status"] == expected_status, "report status " + label)
+                    if label == "qwen-native" and name.endswith("/reference.json") and isinstance(value, dict) and "steps" in value:
+                        trace_documents += 1
+                        directory = str(pathlib.PurePosixPath(name).parent)
+                        for step in value["steps"]:
+                            for field, size_field, factor, kind in (
+                                ("logits_file", "logit_words", 4, "native logits F32"),
+                                ("embedding_file", "embedding_words", 4, "native embeddings F32"),
+                                ("state_file", "state_bytes", 1, "native full state"),
+                                ("snapshot_file", "written", 1, "native full/sequence state snapshot"),
+                                ("session_file", "session_bytes", 1, "native full/sequence session"),
+                            ):
+                                if field not in step:
+                                    continue
+                                relative = safe(step[field])
+                                require("/" not in relative, "nonlocal trace reference")
+                                target = directory + "/" + relative
+                                require(target not in expected_binary, "duplicate binary trace reference " + target)
+                                count = step[size_field]
+                                require(isinstance(count, int) and count >= 0, "invalid trace size")
+                                expected_binary[target] = {"bytes": count * factor, "role": kind}
+                elif label == "qwen-native" and re.fullmatch(r"data/(gnu|msvc)/(debug|release)/[^/]+/step-[0-9]+\.(logits\.f32le|embeddings\.f32le|state\.bin|snapshot\.bin|session\.bin)", name):
+                    suffix = pathlib.PurePosixPath(name).name.split(".", 1)[1]
+                    role = {
+                        "logits.f32le": "native logits F32",
+                        "embeddings.f32le": "native embeddings F32",
+                        "state.bin": "native full state",
+                        "snapshot.bin": "native full/sequence state snapshot",
+                        "session.bin": "native full/sequence session",
+                    }[suffix]
+                    if name.endswith(".f32le"):
+                        require(len(data) % 4 == 0, "F32 word alignment")
+                    if name.endswith(".state.bin"):
+                        require(len(data) >= 17 and data[:4] == b"\x05\x00\x00\x00"
+                                and data[4:9] in (b"qwen2", b"qwen3"), "full state architecture framing")
+                        state_architectures[data[4:9].decode("ascii")] += 1
+                    if name.endswith(".session.bin"):
+                        session_prefixes[data[:8].hex()] += 1
+                    actual_binary[name] = {"bytes": len(data), "role": role}
+                elif label == "qwen-native" and re.fullmatch(r"data/(gnu|msvc)/models/[0-9]+/.+\.gguf", name):
+                    require(len(data) >= 24 and data[:8] == b"GGUF\x03\x00\x00\x00", "synthetic GGUF framing " + name)
+                    tensor_count, metadata_count = struct.unpack_from("<QQ", data, 8)
+                    require(tensor_count <= 10000 and metadata_count <= 10000, "synthetic GGUF header counts")
+                    role = "synthetic GGUF model inputs"
+                elif name.endswith(".log"):
+                    data.decode("utf-8")
+                    text_encodings["UTF-8 logs"] += 1
+                    role = "captured process logs"
+                elif label == "native" and re.fullmatch(r"data/(gnu|msvc)/(scheduling|stdio)/library-[01]/.+\.(stdout|stderr|warning)", name):
+                    # These are original/replayed stdio observations, including raw
+                    # platform diagnostics. They are data even when not UTF-8.
+                    try:
+                        data.decode("utf-8")
+                        text_encodings["UTF-8 native stdio"] += 1
+                    except UnicodeDecodeError:
+                        text_encodings["raw native stdio"] += 1
+                    role = "captured native stdio bytes"
+                else:
+                    raise ValueError("unreviewed data role " + label + ":" + name)
+                roles[role] += 1
+                role_bytes[role] += len(data)
+            while block := archive.fileobj.read(1048576):
+                require(not any(block), "nonzero buffered tar trailer")
+        while block := stream.read(1048576):
+            require(not any(block), "nonzero tar trailer")
+    require(seen == set(expected), "member set differs")
+    require(actual_binary == expected_binary, "binary files not exactly covered by native trace roles/sizes")
+    require(len(seen) == binding["members"] and payload == binding["payload_bytes"], "collection counts differ")
+    require(report_data is not None and ident(report_data) == manifest["source_report"], "archived source report binding")
+    require(json_data((base / (label + "-report.json")).read_bytes()) == json_data(report_data), "loose report differs")
+    require(file_ident(archive_path) == archive_id and file_ident(manifest_path) == manifest_id, "input changed during audit")
+    return {"status": "passed", "archive": binding["path"], **archive_id,
+            "manifest": {"path": manifest_path.name, **manifest_id}, "members": len(seen), "payload_bytes": payload,
+            "roles": dict(roles), "role_bytes": dict(role_bytes), "json_documents": json_documents,
+            "trace_documents": trace_documents, "trace_bound_binary_files": len(actual_binary),
+            "state_architectures": dict(state_architectures), "session_prefixes": dict(session_prefixes),
+            "text_encodings": dict(text_encodings), "all_member_bytes_rechecked": True,
+            "gzip_crc_and_end_checked": True, "no_extraction_or_execution": True,
+            "source_status": expected_status, "successful_acceptance_claimed": expected_status == "passed",
+            "external_model_files": len(manifest["excluded_large_models"]),
+            "external_model_bytes": sum(x["bytes"] for x in manifest["excluded_large_models"])}
+
+
+def main():
+    base = pathlib.Path(sys.argv[1])
+    raw = (base / "collection-report.json").read_bytes()
+    require(ident(raw)["sha256"] == COLLECTION_SHA, "collection report pin")
+    report = json_data(raw)
+    require(report["status"] == "passed" and report["revision"] == REVISION, "collection status/revision")
+    require(set(report["archives"]) == {"matrix", "native", "qwen-native", "pretrained", "qwen-pretrained", "pretrained-failed-v1"}, "stage set")
+    result = {"schema": 1, "status": "passed", "review_kind": "independent complete member hash and data-role audit",
+              "tested_revision": REVISION, "source_manifest_sha256": SOURCE_SHA,
+              "collection_report": ident(raw), "archives": {}, "inert_drivers": {}}
+    for label, binding in report["archives"].items():
+        result["archives"][label] = audit(base, label, binding)
+    for name, entry in report["drivers"].items():
+        safe(entry["inert_copy"])
+        require(entry["inert_copy"] == name + ".txt", "inert driver naming")
+        copy = file_ident(base / entry["inert_copy"])
+        require(copy == {k: entry[k] for k in ("bytes", "sha256")}, "inert driver identity")
+        result["inert_drivers"][entry["inert_copy"]] = copy
+    parser = report["parser_check"]
+    require(file_ident(base / safe(parser["copy"])) == {k: parser[k] for k in ("bytes", "sha256")}, "parser receipt")
+    require(file_ident(base / "collection-report.json") == ident(raw), "collection changed")
+    result["scope"] = "Audits preserved data; does not rerun native acceptance or qualify a newer revision. Five passed stages and the failed v1 remain distinct."
+    print(json.dumps(result, indent=2) + "\n", end="")
+
+
+if __name__ == "__main__":
+    main()

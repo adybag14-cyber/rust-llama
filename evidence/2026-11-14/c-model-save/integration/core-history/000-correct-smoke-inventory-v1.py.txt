@@ -1,0 +1,53 @@
+"""Record and correct only the stale smoke inventory expectation after Phi admission."""
+from pathlib import Path
+import datetime,hashlib,json,os,re,subprocess
+ROOT=Path(r'C:\Users\adyba\rust-llama')
+REF=ROOT.parent/'rust-llama-reference/continue-20261114b'
+OLD=REF/'full-validation/integrated-v1-core/windows-msvc'
+OUT=REF/'smoke-inventory-correction-v1';OUT.mkdir(exist_ok=False)
+def ident(p):
+ h=hashlib.sha256()
+ with p.open('rb') as f:
+  while b:=f.read(1048576):h.update(b)
+ return {'bytes':p.stat().st_size,'sha256':h.hexdigest()}
+def inputs():
+ names=subprocess.check_output(['git','ls-files','-co','--exclude-standard'],cwd=ROOT).decode().splitlines()
+ result=[]
+ for n in sorted(set(names)):
+  if n.startswith('evidence/') or n.endswith('.md') or n in ['release/gates.tsv','release/non-rust-allowlist.tsv']:continue
+  if (ROOT/n).is_file():result.append({'path':n,**ident(ROOT/n)})
+ return result
+r=json.loads((OLD/'report.json').read_bytes())
+assert r['status']=='failed' and r['steps'][-1]['name']=='debug-tests' and r['steps'][-1]['exit_code']==101
+for stream in ['stdout','stderr']:assert ident(OLD/('debug-tests.'+stream+'.log'))==r['steps'][-1][stream]
+prior=json.loads((OLD/'execution-inputs.json').read_bytes());assert inputs()==prior,'inputs drifted before correction'
+stdout=(OLD/'debug-tests.stdout.log').read_text(encoding='utf-8')
+stderr=(OLD/'debug-tests.stderr.log').read_text(encoding='utf-8')
+results=[{'status':a,'passed':int(b),'failed':int(c),'ignored':int(d)} for a,b,c,d in re.findall(r'test result: (ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;',stdout)]
+calls=[line for line in stderr.splitlines() if re.match(r'^\s+Running ',line)]
+boundary=next(i for i,line in enumerate(calls) if 'llama_model_runtime-' in line)
+assert len(results)==len(calls)==79 and boundary==66
+retained=results[:boundary]
+counts={key:sum(x[key] for x in retained) for key in ['passed','failed','ignored']};counts['suites']=len(retained)
+assert counts=={'passed':410,'failed':0,'ignored':42,'suites':66}
+assert "smoke_demo_is_real_execution_with_reproducible_state" in stdout and 'left: 13\n right: 11' in stdout
+packages=['llama-behavior','llama-checkpoint','llama-conformance','llama-convert','llama-cuda-runtime','llama-device-family','llama-ffi','llama-gguf','llama-inference','llama-kernel-ir','llama-media','llama-model-quant']
+metadata=subprocess.check_output(['cargo','metadata','--format-version','1','--no-deps','--offline','--locked'],cwd=ROOT,timeout=60)
+(OUT/'workspace-metadata.json').write_bytes(metadata)
+meta=json.loads(metadata);members={p['name'] for p in meta['packages'] if p['id'] in meta['workspace_members']}
+assert set(packages)<=members and len(members)==23
+path=ROOT/'crates/model-runtime/tests/runtime.rs';old=path.read_bytes()
+assert hashlib.sha256(old).hexdigest()=='ef449ae0124fb1fd00f08d7d788f9a293b2570ecdffa2fd0b646e642c8537224'
+needle=b'assert_eq!(report.executable_f32_slices, 11);';assert old.count(needle)==1
+new=old.replace(needle,b'assert_eq!(report.executable_f32_slices, 13);')
+(OUT/'runtime-before.rs.txt').write_bytes(old)
+(OUT/'execution-inputs-before.json').write_bytes((OLD/'execution-inputs.json').read_bytes())
+path.write_bytes(new)
+after=inputs();before_map={x['path']:x for x in prior};after_map={x['path']:x for x in after}
+delta=[{'path':n,'before':before_map.get(n),'after':after_map.get(n)} for n in sorted(before_map.keys()|after_map.keys()) if before_map.get(n)!=after_map.get(n)]
+assert len(delta)==1 and delta[0]['path']=='crates/model-runtime/tests/runtime.rs'
+(OUT/'runtime-after.rs.txt').write_bytes(new)
+(OUT/'execution-inputs-after.json').write_bytes((json.dumps(after,sort_keys=True,separators=(',',':'))+'\n').encode())
+record={'schema':1,'status':'corrected','created_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'failed_report':{'path':str(OLD/'report.json'),**ident(OLD/'report.json')},'changed_execution_inputs':delta,'reason':'Phi2 and Phi3 add two independently executed model families. The existing smoke test still expected11; actual registry count13 is correct. Only that explicit inventory assertion changes. Product source, model weights, numerical/protocol fixtures and comparison budgets are unchanged.','retained_completed_packages':packages,'retained_completed_debug':counts,'retained_target_calls':calls[:boundary],'retained_target_results':retained,'discarded_partial_package':'llama-model-runtime will rerun in full; none of its partial v1 test results count toward final debug coverage','workspace_packages':sorted(members),'before_manifest':ident(OUT/'execution-inputs-before.json'),'after_manifest':ident(OUT/'execution-inputs-after.json'),'driver':ident(Path(__file__))}
+(OUT/'correction.json').write_text(json.dumps(record,indent=2)+'\n',encoding='utf-8')
+print(json.dumps({'status':'corrected','retained':counts,'changed_inputs':delta,'correction':ident(OUT/'correction.json')}))

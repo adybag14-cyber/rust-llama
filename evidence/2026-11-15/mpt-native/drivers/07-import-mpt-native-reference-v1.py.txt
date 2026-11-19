@@ -1,0 +1,421 @@
+"""Derive MPT replay fixtures solely from the completed frozen original-v2 run.
+
+No compiler, model runtime, native library, or original caller is executed.
+The isolated product checkout must remain clean until this external import ends.
+"""
+from pathlib import Path, PurePosixPath
+import argparse
+import collections
+import datetime
+import hashlib
+import json
+import os
+import sys
+import traceback
+import types
+
+sys.dont_write_bytecode = True
+HERE = Path(__file__).resolve().parent
+ROOT = Path("C:/Users/adyba/rust-llama-worktrees/mpt-native-20261115")
+CORPUS = HERE / "corpus-v2"
+ORIGINAL = HERE / "original-v2"
+CAPTURE = HERE / "capture-mpt-native-v2.py"
+CAPTURE_SHA = "cff669b43cd67131efd610460bac157878177932376eae51c9eeb49b170f1e3e"
+PINS = {
+    "corpus-v2/contract.json": (4323, "fc59ef03dc817292faaab644b42d78d662bc1d34575730813bd9abfb1afc327e"),
+    "corpus-v2/request-index.json": (129330, "9099a938754de0533d0cc87a404e0b5fe86872f9b929e6354f941fa4ab1fd8f9"),
+    "original-v2/report.json": (186307, "8641ef2b07018abb9916f4662b63be9e34d0902ec39feb53d88d05f0dd9dd31b"),
+    "original-v2/msvc/report.json": (634020, "4b4db29ff515b2d01dc972e2f0dd1a777eeedb0798ef19a06e25eecd427c9cad"),
+    "original-v2/gnu/report.json": (522122, "fb8e2f8ca870294a40bb7c4802b9ff431cc4a07900ee1882b9b5fff3894e2d35"),
+    "original-v2/inputs.json": (72665, "82b99a3fee30029c84bac6adbfb1c0af1e1e2b00ee772757b82d53b090740c4b"),
+}
+OUTCOMES = {"executed": 135, "executed-with-decode-error": 25, "model-rejected": 5,
+            "source-assertion": 22, "source-process-failed": 3}
+ORIGINAL_TOTALS = {"binary_files": 7628, "binary_bytes": 56309319, "logit_words": 1221120,
+                   "embedding_words": 36020, "nonfinite_words": 512, "state_files": 4817,
+                   "state_bytes": 44044235, "snapshot_files": 674, "session_files": 333}
+MODEL_BOUNDARIES = {
+    "missing-final-norm", "missing-qkv", "bad-norm-shape", "bad-heads", "bad-kv-heads",
+    "negative-epsilon", "missing-epsilon", "qknorm-gqa-invalid", "zero-activation-scales",
+    "norm-f16", "qkv-bias-f16", "scales-f16", "noncausal", "head-array", "unconsumed-output-bias",
+}
+TRACE_NAMES = {"trace-alibi-physical-f0", "trace-alibi-physical-f1"}
+
+
+def require(value, message):
+    if not value:
+        raise RuntimeError(message)
+
+
+def utc():
+    return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
+def no_links(path):
+    require(path.is_absolute(), "absolute path required")
+    for item in (path, *path.parents):
+        require(not item.is_symlink() and not getattr(item, "is_junction", lambda: False)(),
+                "linked path rejected: " + str(item))
+
+
+def identity(path):
+    no_links(path)
+    require(path.is_file(), "regular file required: " + str(path))
+    digest = hashlib.sha256()
+    size = 0
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+            size += len(block)
+    return {"bytes": size, "sha256": digest.hexdigest()}
+
+
+def byte_identity(raw):
+    return {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+
+
+def expected(value):
+    return {name: value[name] for name in ("bytes", "sha256")}
+
+
+def checked(path, wanted):
+    got = identity(path)
+    require(got == expected(wanted), "file changed: " + str(path))
+    return got
+
+
+def safe(root, name):
+    parts = PurePosixPath(name)
+    require(name and not parts.is_absolute() and "\\" not in name
+            and all(part not in (".", "..") and ":" not in part for part in parts.parts),
+            "unsafe relative file name: " + name)
+    path = root.joinpath(*parts.parts)
+    no_links(path)
+    return path
+
+
+def inventory(directory):
+    no_links(directory)
+    require(directory.is_dir(), "regular directory required: " + str(directory))
+    files = []
+    for current, dirs, names in os.walk(directory, followlinks=False):
+        for name in dirs:
+            no_links(Path(current) / name)
+        for name in names:
+            path = Path(current) / name
+            no_links(path)
+            require(path.is_file(), "regular inventory file required")
+            files.append(path)
+    return sorted(files)
+
+
+def create(path, raw):
+    no_links(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    no_links(path)
+    with path.open("xb") as output:
+        output.write(raw)
+    return checked(path, byte_identity(raw))
+
+
+def encoded(document):
+    return (json.dumps(document, indent=2, sort_keys=True) + "\n").encode("utf8")
+
+
+def receipt(path, document, previous=None):
+    no_links(path)
+    if previous is None:
+        require(not path.exists(), "fresh import receipt required")
+    else:
+        checked(path, previous)
+    raw = encoded(document)
+    pending = path.with_name(path.name + ".pending")
+    create(pending, raw)
+    no_links(path)
+    os.replace(pending, path)
+    return checked(path, byte_identity(raw))
+
+
+def module(path, sha, name):
+    no_links(path)
+    with path.open("rb") as source:
+        raw = source.read(1024 * 1024 + 1)
+    require(len(raw) <= 1024 * 1024 and byte_identity(raw)["sha256"] == sha, "helper source changed")
+    value = types.ModuleType(name)
+    value.__file__ = str(path)
+    value.__package__ = ""
+    sys.modules[name] = value
+    exec(compile(raw, str(path), "exec"), value.__dict__)
+    return value
+
+
+def normalize(S, files):
+    result = {}
+    for path, wanted in files.items():
+        key = str(S.host_path(path))
+        require(key not in result or result[key] == wanted, "conflicting native input aliases")
+        result[key] = wanted
+    return result
+
+
+def product_sources(C, S):
+    names = C.git(S, "ls-files", "-z", "--", "crates", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml").decode().split("\0")
+    return {name: identity(ROOT / name) for name in names
+            if name and (name.endswith((".rs", ".toml")) or name == "Cargo.lock")}
+
+
+def classify(case):
+    if case["scope"] == "source-boundary":
+        require(case["model"] in MODEL_BOUNDARIES, "unreviewed model boundary")
+        return "checked-model", "model-input", ""
+    if case["scope"] == "source-reservation-probe":
+        return "checked-context", "qk-reservation", "MPT Q/K normalization requires one microbatch token and one sequence"
+    if case["scope"] == "retained-rust-boundary":
+        require(case["name"] == "nonflash-multiple-workers", "unreviewed retained boundary")
+        return "checked-context", "nonflash-workers", "nonflash multiple-worker execution is not implemented"
+    if case["trace"]:
+        require(case["name"] in TRACE_NAMES, "unreviewed trace request")
+        return "checked-context", "evaluation-callback", "evaluation callbacks"
+    require(case["scope"] in ("execution", "source-mode-probe", "checked-cancellation", "checked-invalid-token"),
+            "unreviewed replay scope")
+    group = "baseline" if case["scope"] == "execution" else (
+        "checked-decode" if case["scope"].startswith("checked-") else "physical-modes")
+    return "replay", group, ""
+
+
+def add_counts(target, values):
+    for key, value in values.items():
+        require(type(value) is int and value >= 0, "invalid measured counter")
+        target[key] += value
+
+
+def package(output):
+    C = module(CAPTURE, CAPTURE_SHA, "mpt_frozen_original_capture")
+    S = C.support()
+    helper_pins = {str(Path(__file__)): identity(Path(__file__)), str(CAPTURE): identity(CAPTURE),
+                   str(C.GUARD): identity(C.GUARD), str(C.LAUNCHER): identity(C.LAUNCHER)}
+    fixed = {}
+    for name, (size, sha) in PINS.items():
+        path = safe(HERE, name)
+        fixed[str(path)] = checked(path, {"bytes": size, "sha256": sha})
+    contract, index, inputs = C.inputs(S)
+    host = C.read(ORIGINAL / "report.json")
+    manifest = C.read(ORIGINAL / "inputs.json")
+    require(host["status"] == "passed" and host["builds_run"] is False
+            and host["rust_runtime_run"] is False and host["pretrained_models_run"] is False,
+            "complete original-only capture required")
+    require(host["baseline_before"] == host["baseline_after"] and
+            host["inputs_before"] == host["inputs_after"] == inputs == manifest["files"],
+            "original/current input binding differs")
+    require(manifest["fixed_before_product_edits"] is True and manifest["baseline"] == host["baseline_before"],
+            "original capture was not frozen before implementation")
+    require(manifest["contract"] == identity(CORPUS / "contract.json") and
+            manifest["index"] == identity(CORPUS / "request-index.json") and
+            host["inputs_manifest"] == identity(ORIGINAL / "inputs.json"), "capture input receipt binding")
+    require(host["counts"] == {"profiles": 2, "requests_per_profile": 190,
+                                "required_executions_per_profile": 48, "native_requests": 380, "models": 63},
+            "original fixed census")
+    before = S.baseline(ROOT)
+    require(before == host["baseline_before"], "frozen source/dependency/caller baseline changed")
+    product_before = product_sources(C, S)
+    source_index_path = S.host_path(contract["source_index"]["path"])
+    source_index = C.read(source_index_path)
+    source_pool_path = S.host_path(contract["source_pool"]["path"])
+    source_pool = source_pool_path.read_bytes()
+    require(byte_identity(source_pool) == expected(contract["source_pool"]), "original input pool changed")
+    input_members = {item["path"]: item for item in source_index["files"]}
+    require(len(input_members) == 63, "model pool member inventory changed")
+    models = []
+    model_indices = {}
+    for number, model in enumerate(index["models"]):
+        item = input_members[model["file"]]
+        start, length = item["offset"], item["bytes"]
+        require(type(start) is int and type(length) is int and 0 <= start <= len(source_pool)
+                and 0 <= length <= len(source_pool) - start, "original input pool bounds")
+        raw = source_pool[start:start + length]
+        require(byte_identity(raw) == expected(item) == model["identity"], "model input pool identity")
+        checked(CORPUS / "models" / model["file"], model["identity"])
+        source = {"path": "fixtures/inference/mpt/tiny-inputs.bin", "offset": start, **expected(item)}
+        models.append({**model, "files": [{"file": model["file"], "source": source, "identity": model["identity"]}]})
+        require(model["name"] not in model_indices, "duplicate model name")
+        model_indices[model["name"]] = number
+    cases = []
+    for case in index["cases"]:
+        request_path = safe(CORPUS / "requests", case["request_file"])
+        checked(request_path, case["request_identity"])
+        request = C.read(request_path)
+        scope, group, message = classify(case)
+        cases.append({"name": case["name"], "model": model_indices[case["model"]],
+                      "original_scope": case["scope"], "scope": scope, "group": group,
+                      "trace": case["trace"], "required_error": message,
+                      "request": request, "request_identity": case["request_identity"]})
+    require(dict(collections.Counter(case["scope"] for case in cases)) ==
+            {"replay": 154, "checked-model": 15, "checked-context": 21}, "reviewed admission census changed")
+    document = {"schema": 1, "architecture": "mpt", "expected_source": "frozen original CPU C API only",
+                "contract": contract, "source_capture": {"tag": "original-v2", "fixed_files": fixed,
+                "input_manifest": manifest, "native_controller": host["counts"]},
+                "source_index": {"path": "fixtures/inference/mpt/tiny-models.json", **expected(contract["source_index"])},
+                "models": models, "cases": cases, "profiles": {}, "data": {}, "counts": {}}
+    seen_inputs = dict(fixed)
+    fixture = output / "fixture"
+    no_links(fixture)
+    fixture.mkdir(exist_ok=False)
+    published = {}
+    for profile in ("msvc", "gnu"):
+        completion = host["profiles"][profile]
+        require(completion["status"] == "passed" and completion["exit_code"] == 0
+                and completion["cleanup_ok"] is True and not completion["timed_out"], "original profile cleanup incomplete")
+        native_path = ORIGINAL / profile / "report.json"
+        checked(native_path, completion["report"])
+        native = C.read(native_path)
+        require(native["status"] == "passed" and native["profile"] == profile and
+                native["inputs_before"] == native["inputs_after"] and
+                normalize(S, native["inputs_before"]) == normalize(S, inputs), "native/host input receipts differ")
+        require(native["counts"]["outcomes"] == OUTCOMES and native["counts"]["requests"] == 190 and
+                native["counts"]["required_executions"] == 48, "native original census changed")
+        checked(S.host_path(native["oracle"]["path"]), native["oracle"])
+        checked(S.host_path(native["library"]["path"]), native["library"])
+        require(len(native["cases"]) == len(cases), "native case census changed")
+        pool = bytearray()
+        offsets = {}
+        results = []
+        original_totals = collections.Counter()
+        replay_totals = collections.Counter()
+        groups = collections.defaultdict(collections.Counter)
+        original_scope_counts = collections.Counter()
+        for number, (case, row) in enumerate(zip(cases, native["cases"], strict=True)):
+            original_case = index["cases"][number]
+            require(row["name"] == case["name"] and row["model"] == original_case["model"] and
+                    row["scope"] == original_case["scope"], "native original case order/binding")
+            original_scope_counts[row["scope"]] += 1
+            artifacts_path = safe(ORIGINAL / profile, row["artifact_manifest_file"])
+            seen_inputs[str(artifacts_path)] = checked(artifacts_path, row["artifact_manifest"])
+            artifacts = C.read(artifacts_path)
+            require(artifacts["case"] == case["name"] and artifacts["counts"] == row["counts"], "artifact manifest binding")
+            folder = safe(ORIGINAL / profile, row["artifacts_directory"])
+            require(row["artifacts_directory"] == case["name"], "native artifact directory binding")
+            actual_files = {path.relative_to(folder).as_posix() for path in inventory(folder)} if folder.exists() else set()
+            require(actual_files == set(artifacts["files"]), "native original artifact inventory drift")
+            report = None
+            binaries = []
+            for name, wanted in sorted(artifacts["files"].items()):
+                path = safe(folder, name)
+                raw = path.read_bytes()
+                require(byte_identity(raw) == wanted, "original captured file drift: " + str(path))
+                seen_inputs[str(path)] = wanted
+                if name == "reference.json":
+                    report = json.loads(raw)
+                    require(row["capture"] == wanted, "native report binding")
+                    continue
+                require(not name.endswith(".json"), "unreviewed native auxiliary JSON")
+                key = (len(raw), wanted["sha256"])
+                offset = offsets.get(key)
+                if offset is None:
+                    offset = len(pool)
+                    offsets[key] = offset
+                    pool.extend(raw)
+                else:
+                    require(pool[offset:offset + len(raw)] == raw, "pool dedup collision")
+                binaries.append({"name": name, "offset": offset, **wanted})
+            process = row["completion"]
+            stem = "case-" + str(number).zfill(3)
+            for kind in ("stdout", "stderr"):
+                path = ORIGINAL / profile / (stem + "." + kind + ".log")
+                seen_inputs[str(path)] = checked(path, process[kind])
+            stderr = (ORIGINAL / profile / (stem + ".stderr.log")).read_bytes()
+            require(C.classify(process["exit_code"], report, stderr) == row["outcome"], "source outcome changed")
+            complete = process["exit_code"] == 0
+            require(row["complete_request_observed"] is complete, "source completeness flag changed")
+            if complete:
+                C.validate_capture(original_case, index["models"][case["model"]], case["request"], report, artifacts["files"])
+            measured = C.measure(folder, artifacts["files"])
+            require(measured == row["counts"], "original output counts changed")
+            add_counts(original_totals, measured)
+            result = {"case": number, "outcome": row["outcome"], "complete_request_observed": complete,
+                      "source_process": process, "report": report, "files": binaries, "counts": measured}
+            results.append(result)
+            if case["scope"] == "replay":
+                require(complete and report["created"] and row["outcome"] in ("executed", "executed-with-decode-error")
+                        and measured["nonfinite_words"] == 0 and not case["trace"], "comparable original request incomplete")
+                counts = {key: value for key, value in measured.items() if key != "nonfinite_words"}
+                counts.update(cases=1, decode_steps=sum(step["op"] == "decode" for step in report["steps"]))
+                add_counts(replay_totals, counts)
+                add_counts(groups[case["group"]], counts)
+            elif case["group"] == "qk-reservation":
+                require(row["outcome"] == "source-assertion" and report is None, "Q/K probe must preserve original assertion")
+            elif case["group"] in ("nonflash-workers", "evaluation-callback"):
+                require(complete and report["created"], "retained C boundary must preserve completed source request")
+        require(dict(original_totals) == ORIGINAL_TOTALS and dict(original_scope_counts) == contract["scopes"],
+                "complete original output census differs")
+        require(replay_totals["cases"] == 154 and replay_totals["binary_files"] == 7569 and
+                replay_totals["binary_bytes"] == 56020195 and replay_totals["logit_words"] == 1217024 and
+                replay_totals["embedding_words"] == 36020 and replay_totals["state_files"] == 4805,
+                "exact comparable corpus census differs")
+        require(len(pool) < 100 * 1024 * 1024, "per-profile fixture pool exceeds repository file bound")
+        name = "data-" + profile + ".bin"
+        published[name] = create(fixture / name, pool)
+        document["data"][profile] = {"path": name, **published[name]}
+        document["profiles"][profile] = results
+        document["counts"][profile] = {"original": dict(original_totals), "outcomes": OUTCOMES,
+                                        "replay": dict(replay_totals), "groups": dict(groups),
+                                        "checked_model": 15, "checked_context": 21}
+        print(json.dumps({"profile": profile, "replay": dict(replay_totals), "pooled_bytes": len(pool)}), flush=True)
+    published["reference.json"] = create(fixture / "reference.json", encoded(document))
+    manifest_lines = ["path\tbytes\tsha256"]
+    for name, wanted in sorted(published.items()):
+        manifest_lines.append("fixtures/ffi/mpt-context/" + name + "\t" + str(wanted["bytes"]) + "\t" + wanted["sha256"])
+    for field in ("source_pool", "source_index"):
+        item = contract[field]
+        name = "fixtures/inference/mpt/" + S.host_path(item["path"]).name
+        manifest_lines.append(name + "\t" + str(item["bytes"]) + "\t" + item["sha256"])
+    published["fixture-manifest.tsv"] = create(fixture / "fixture-manifest.tsv", ("\n".join(manifest_lines) + "\n").encode())
+    # All source, helper, input and captured bytes are rebound after derivation.
+    # Passing metadata is written by main only after these final checks.
+    _, _, after_inputs = C.inputs(S)
+    require(after_inputs == inputs and S.baseline(ROOT) == before, "original inputs or frozen baseline changed during import")
+    require(product_before == product_sources(C, S),
+            "isolated product checkout changed during import")
+    for path, wanted in {**seen_inputs, **helper_pins}.items():
+        checked(Path(path), wanted)
+    for profile in ("msvc", "gnu"):
+        native = C.read(ORIGINAL / profile / "report.json")
+        for row in native["cases"]:
+            folder = safe(ORIGINAL / profile, row["artifacts_directory"])
+            files = C.read(safe(ORIGINAL / profile, row["artifact_manifest_file"]))["files"]
+            require(({path.relative_to(folder).as_posix() for path in inventory(folder)} if folder.exists() else set()) == set(files),
+                    "original artifact inventory changed during import")
+    require({path.name for path in inventory(fixture)} == set(published), "published fixture inventory differs")
+    for name, wanted in published.items():
+        checked(fixture / name, wanted)
+    return {"fixture": str(fixture), "files": published, "helpers": helper_pins,
+            "source_baseline": before, "input_manifest": manifest["contract"],
+            "counts": document["counts"], "original_status": "passed", "rust_candidate_qualification": "not run"}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--tag", default="imported-fixture-v1")
+    args = parser.parse_args()
+    require(os.name == "nt" and not sys.flags.optimize, "native Windows unoptimized import required")
+    require(args.tag and len(args.tag) <= 48 and all(c.isascii() and (c.isalnum() or c in "-_") for c in args.tag),
+            "simple fresh import tag required")
+    output = HERE / args.tag
+    no_links(output)
+    output.mkdir(exist_ok=False)
+    path = output / "receipt.json"
+    document = {"schema": 1, "status": "running", "started_utc": utc(), "driver": identity(Path(__file__)),
+                "product_or_native_execution": False, "repository_modified": False}
+    pin = receipt(path, document)
+    try:
+        result = package(output)
+        checked(Path(__file__), document["driver"])
+        document.update(result, status="passed", finished_utc=utc())
+    except BaseException as error:
+        document.update(status="failed", error=repr(error), traceback=traceback.format_exc(), finished_utc=utc())
+    receipt(path, document, pin)
+    print(json.dumps({"status": document["status"], "receipt": str(path), "error": document.get("error")}), flush=True)
+    return 0 if document["status"] == "passed" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

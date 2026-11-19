@@ -24,6 +24,20 @@ pub struct EmbeddingInfo {
     pub normalization: i32,
 }
 
+/// Fixed text-reranking limits of the loaded rank-mode provider.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RerankInfo {
+    pub vocabulary_size: usize,
+    pub context_length: usize,
+}
+
+/// One formatted pair with its checked expansion/tokenization byte charge.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RerankInput {
+    pub tokens: Vec<i32>,
+    pub prompt_bytes: usize,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChatMessage {
     pub role: String,
@@ -118,6 +132,18 @@ pub trait TokenSink {
     fn send(&mut self, text: &str) -> Result<(), ProviderError>;
 }
 
+/// A validated request with provider-owned execution capacity reserved.
+/// Dropping this value abandons the request and releases its unused capacity.
+/// Execution consumes it; providers retain any necessary reservation through
+/// decoder cleanup even if cancellation returns to the caller first.
+pub trait PreparedGeneration: Send {
+    fn generate(
+        self: Box<Self>,
+        sink: &mut dyn TokenSink,
+        cancel: &CancellationToken,
+    ) -> Result<GenerationSummary, ProviderError>;
+}
+
 /// Synchronous integration boundary for T05. Implementations must honor `cancel`
 /// between decoding steps and return promptly when `sink.send` fails. Transport
 /// limits bound admission, bytes, and queues; they cannot forcibly kill arbitrary
@@ -125,6 +151,12 @@ pub trait TokenSink {
 pub trait InferenceProvider: Send + Sync + 'static {
     fn status(&self) -> ProviderStatus;
     fn models(&self) -> Vec<ModelInfo>;
+    /// Optional hard execution bound. The HTTP server caps its admission limit
+    /// to this value before accepting requests; providers still protect direct
+    /// calls themselves. None leaves the configured server limit in force.
+    fn generation_capacity(&self) -> Option<usize> {
+        None
+    }
     /// Validate embedding availability without executing a model.
     fn embedding_info(&self) -> Result<EmbeddingInfo, ProviderError> {
         Err(ProviderError::unsupported(
@@ -144,10 +176,49 @@ pub trait InferenceProvider: Send + Sync + 'static {
             "This provider does not implement embeddings",
         ))
     }
+    /// Validate reranking mode without executing a model. The capability is
+    /// distinct from generic embeddings because rank pooling and pair formatting
+    /// are required, and scores must bypass vector normalization.
+    fn rerank_info(&self) -> Result<RerankInfo, ProviderError> {
+        Err(ProviderError::unsupported(
+            "This provider does not implement reranking",
+        ))
+    }
+    /// Format and tokenize one query/document pair. Bound expanded template
+    /// bytes before allocation and report their full charge. The server passes
+    /// the remaining aggregate request byte budget, not a renewed per-pair cap.
+    /// Do not execute the classifier here.
+    fn rerank_tokens(
+        &self,
+        _query: &str,
+        _document: &str,
+        _max_prompt_bytes: usize,
+    ) -> Result<RerankInput, ProviderError> {
+        Err(ProviderError::unsupported(
+            "This provider does not implement reranking",
+        ))
+    }
+    /// Return the raw first classifier output, without sigmoid/normalization.
+    /// Implementations must honor cancellation during the complete encoder.
+    fn rerank(&self, _tokens: &[i32], _cancel: &CancellationToken) -> Result<f32, ProviderError> {
+        Err(ProviderError::unsupported(
+            "This provider does not implement reranking",
+        ))
+    }
     /// Validate runtime-owned options before response headers or inference admission.
     /// This must remain bounded and must not run model decoding.
     fn validate_generation(&self, _request: &GenerationRequest) -> Result<(), ProviderError> {
         Ok(())
+    }
+    /// Optionally reserve provider execution after transport admission and before
+    /// response headers. The returned task owns this exact request and releases
+    /// its reservation if transport setup fails. None uses the ordinary generate
+    /// path. This method must remain bounded and must not start model decoding.
+    fn prepare_generation(
+        &self,
+        _request: &GenerationRequest,
+    ) -> Result<Option<Box<dyn PreparedGeneration>>, ProviderError> {
+        Ok(None)
     }
     fn generate(
         &self,

@@ -1,0 +1,251 @@
+#include "llama.h"
+#include "ggml-backend.h"
+#include "nlohmann/json.hpp"
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <fstream>
+#include <iostream>
+#include <limits>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+using json = nlohmann::ordered_json;
+
+static std::string hex_bytes(const std::string & bytes) {
+    static const char chars[] = "0123456789abcdef";
+    std::string out;
+    out.reserve(bytes.size() * 2);
+    for (unsigned char byte : bytes) {
+        out.push_back(chars[byte >> 4]);
+        out.push_back(chars[byte & 15]);
+    }
+    return out;
+}
+
+static std::vector<llama_token> tokenize(const llama_vocab * vocab, const std::string & text,
+                                         bool add_special, bool parse_special) {
+    int32_t required = llama_tokenize(vocab, text.data(), static_cast<int32_t>(text.size()),
+                                     nullptr, 0, add_special, parse_special);
+    if (required == std::numeric_limits<int32_t>::min()) throw std::runtime_error("tokenizer count overflow");
+    if (required == 0) return {};
+    if (required > 0) throw std::runtime_error("count-only tokenize returned unexpected positive result");
+    std::vector<llama_token> tokens(static_cast<size_t>(-required));
+    int32_t count = llama_tokenize(vocab, text.data(), static_cast<int32_t>(text.size()),
+                                  tokens.data(), static_cast<int32_t>(tokens.size()), add_special, parse_special);
+    if (count < 0 || count > static_cast<int32_t>(tokens.size())) throw std::runtime_error("tokenizer count changed");
+    tokens.resize(static_cast<size_t>(count));
+    return tokens;
+}
+
+static std::string piece(const llama_vocab * vocab, llama_token token, bool special) {
+    char local[256];
+    int32_t count = llama_token_to_piece(vocab, token, local, sizeof(local), 0, special);
+    if (count >= 0) return std::string(local, static_cast<size_t>(count));
+    if (count == std::numeric_limits<int32_t>::min()) throw std::runtime_error("piece size overflow");
+    std::string result(static_cast<size_t>(-count), '\0');
+    count = llama_token_to_piece(vocab, token, result.data(), static_cast<int32_t>(result.size()), 0, special);
+    if (count < 0 || count > static_cast<int32_t>(result.size())) throw std::runtime_error("piece size changed");
+    result.resize(static_cast<size_t>(count));
+    return result;
+}
+
+static std::string detokenize(const llama_vocab * vocab, const std::vector<llama_token> & tokens) {
+    int32_t count = llama_detokenize(vocab, tokens.data(), static_cast<int32_t>(tokens.size()),
+                                    nullptr, 0, true, false);
+    if (count == 0) return {};
+    if (count >= 0 || count == std::numeric_limits<int32_t>::min()) throw std::runtime_error("detokenize count invalid");
+    std::string out(static_cast<size_t>(-count), '\0');
+    count = llama_detokenize(vocab, tokens.data(), static_cast<int32_t>(tokens.size()),
+                            out.data(), static_cast<int32_t>(out.size()), true, false);
+    if (count < 0 || count > static_cast<int32_t>(out.size())) throw std::runtime_error("detokenize size changed");
+    out.resize(static_cast<size_t>(count));
+    return out;
+}
+
+struct Batch {
+    llama_batch batch;
+    ~Batch() { llama_batch_free(batch); }
+    explicit Batch(int width=0): batch(llama_batch_init(1, width, 1)) {
+        if ((!batch.token && !batch.embd) || !batch.pos || !batch.n_seq_id || !batch.seq_id || !batch.logits)
+            throw std::runtime_error("batch allocation failed");
+    }
+    Batch(const Batch &) = delete;
+    Batch & operator=(const Batch &) = delete;
+};
+
+static std::vector<float> decode(llama_context * ctx, Batch & batch, llama_token token, int32_t pos, int32_t vocab) {
+    batch.batch.n_tokens = 1;
+    batch.batch.token[0] = token;
+    batch.batch.pos[0] = pos;
+    batch.batch.n_seq_id[0] = 1;
+    batch.batch.seq_id[0][0] = 0;
+    batch.batch.logits[0] = 1;
+    int code = llama_decode(ctx, batch.batch);
+    if (code != 0) throw std::runtime_error("llama_decode returned " + std::to_string(code));
+    const float * values = llama_get_logits_ith(ctx, 0);
+    if (!values) throw std::runtime_error("logits unavailable");
+    std::vector<float> logits(values, values + vocab);
+    for (float value : logits) if (!std::isfinite(value)) throw std::runtime_error("nonfinite oracle logit");
+    return logits;
+}
+
+int main(int argc, char ** argv) {
+    try {
+        if (argc != 4) throw std::runtime_error("usage: inference-oracle MODEL.gguf REQUEST.json OUTPUT.json");
+        std::ifstream request_stream(argv[2], std::ios::binary);
+        if (!request_stream) throw std::runtime_error("cannot open request");
+        json request = json::parse(request_stream);
+        const bool vocab_only = request.value("vocab_only", false);
+        const uint32_t n_ctx = request.value("n_ctx", 512u);
+        const uint32_t max_tokens = request.value("max_tokens", 16u);
+        if (n_ctx > 4096 || n_ctx < 32 || max_tokens > 128) throw std::runtime_error("oracle request budget invalid");
+        ggml_backend_load_all();
+        llama_backend_init();
+        auto model_params = llama_model_default_params();
+        model_params.n_gpu_layers = 0;
+        model_params.load_mode = LLAMA_LOAD_MODE_NONE;
+        model_params.vocab_only = vocab_only;
+        model_params.use_extra_bufts = false;
+        model_params.check_tensors = true;
+        std::vector<std::string> split_storage;
+        std::vector<const char *> split_paths;
+        if (request.contains("split_paths")) {
+            split_storage = request.at("split_paths").get<std::vector<std::string>>();
+            for (const auto & path : split_storage) split_paths.push_back(path.c_str());
+        }
+        std::unique_ptr<llama_model, decltype(&llama_model_free)> model(
+            request.contains("split_paths")
+                ? llama_model_load_from_splits(split_paths.data(), split_paths.size(), model_params)
+                : llama_model_load_from_file(argv[1], model_params), &llama_model_free);
+        if (!model) throw std::runtime_error("model load failed");
+        const llama_vocab * vocab = llama_model_get_vocab(model.get());
+        const int32_t n_vocab = llama_vocab_n_tokens(vocab);
+        std::unique_ptr<llama_context, decltype(&llama_free)> ctx(nullptr, &llama_free);
+        if (!vocab_only) {
+            auto params = llama_context_default_params();
+            params.n_ctx = n_ctx;
+            params.n_batch = n_ctx;
+            params.n_ubatch = n_ctx;
+            params.n_threads = 1;
+            params.n_threads_batch = 1;
+            params.type_k = GGML_TYPE_F32;
+            params.type_v = GGML_TYPE_F32;
+            params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_DISABLED;
+            params.offload_kqv = false;
+            params.op_offload = false;
+            params.no_perf = true;
+            params.embeddings = true;
+            ctx.reset(llama_init_from_model(model.get(), params));
+            if (!ctx) throw std::runtime_error("context initialization failed");
+        }
+        json output;
+        output["schema"] = 1;
+        output["reference"] = "frozen-llama.cpp-master-c-api";
+        output["source_archive_sha256"] = "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122";
+        output["vocab_only"] = vocab_only;
+        output["n_vocab"] = n_vocab;
+        output["model_tensor_bytes"] = llama_model_size(model.get());
+        output["model_parameters"] = llama_model_n_params(model.get());
+        output["n_ctx"] = n_ctx;
+        output["max_tokens"] = max_tokens;
+        output["threads"] = 1;
+        output["kv_type"] = "F32";
+        output["flash_attention"] = false;
+        output["mmap"] = false;
+        output["logits_layout"] = "one full vocabulary row after each prompt token; one row before each greedy prediction";
+        output["detokenize_remove_special"] = true;
+        output["detokenize_unparse_special"] = false;
+        output["cases"] = json::array();
+        Batch batch;
+        const int width=llama_model_n_embd(model.get());
+        Batch embedding_batch(width);
+        for (const auto & entry : request.at("cases")) {
+            const std::string prompt = entry.at("prompt").get<std::string>();
+            if (prompt.size() > 65536) throw std::runtime_error("prompt exceeds oracle budget");
+            const bool add_special = entry.value("add_special", true);
+            const bool parse_special = entry.value("parse_special", true);
+            auto tokens = tokenize(vocab, prompt, add_special, parse_special);
+            json item;
+            item["name"] = entry.at("name");
+            item["prompt"] = prompt;
+            item["add_special"] = add_special;
+            item["parse_special"] = parse_special;
+            item["tokens"] = tokens;
+            item["pieces_hex"] = json::array();
+            item["pieces_special_hex"] = json::array();
+            for (llama_token token : tokens) {
+                item["pieces_hex"].push_back(hex_bytes(piece(vocab, token, false)));
+                item["pieces_special_hex"].push_back(hex_bytes(piece(vocab, token, true)));
+            }
+            item["detokenized_hex"] = hex_bytes(detokenize(vocab, tokens));
+            if (!vocab_only) {
+                if (tokens.empty()) throw std::runtime_error("inference requires a nonempty token prompt");
+                if (tokens.size() + max_tokens > n_ctx) throw std::runtime_error("prompt and generation exceed context");
+                llama_memory_clear(llama_get_memory(ctx.get()), true);
+                item["prompt_logits"] = json::array();
+                item["prompt_embeddings"] = json::array();
+                std::vector<float> logits;
+                for (size_t pos = 0; pos < tokens.size(); ++pos) {
+                    logits = decode(ctx.get(), batch, tokens[pos], static_cast<int32_t>(pos), n_vocab);
+                    item["prompt_logits"].push_back(logits);
+                    const auto *emb=llama_get_embeddings_ith(ctx.get(),0);
+                    if(!emb)throw std::runtime_error("missing final token embedding");
+                    item["prompt_embeddings"].push_back(std::vector<float>(emb,emb+width));
+                }
+                item["greedy_tokens"] = json::array();
+                item["greedy_pieces_hex"] = json::array();
+                item["greedy_logits"] = json::array();
+                item["finished_eog"] = false;
+                std::string generated;
+                for (uint32_t i = 0; i < max_tokens; ++i) {
+                    const llama_token next = static_cast<llama_token>(
+                        std::max_element(logits.begin(), logits.end()) - logits.begin());
+                    item["greedy_tokens"].push_back(next);
+                    item["greedy_logits"].push_back(logits);
+                    const std::string bytes = piece(vocab, next, false);
+                    item["greedy_pieces_hex"].push_back(hex_bytes(bytes));
+                    if (llama_vocab_is_eog(vocab, next)) {
+                        item["finished_eog"] = true;
+                        break;
+                    }
+                    generated += bytes;
+                    if (i + 1 < max_tokens)
+                        logits = decode(ctx.get(), batch, next, static_cast<int32_t>(tokens.size() + i), n_vocab);
+                }
+                item["generated_hex"] = hex_bytes(generated);
+            }
+            output["cases"].push_back(std::move(item));
+        }
+        output["embedding_cases"]=json::array();
+        if(request.contains("embedding_cases") && !vocab_only)for(const auto&entry:request.at("embedding_cases")){
+            llama_memory_clear(llama_get_memory(ctx.get()),true);
+            json item={{"name",entry.at("name")},{"input",entry.at("rows")},{"logits",json::array()},{"embeddings",json::array()}};
+            int pos=0;
+            for(const auto&values:entry.at("rows")){
+                const auto row=values.get<std::vector<float>>();
+                if(row.size()!=static_cast<size_t>(width)||pos>=static_cast<int>(n_ctx))throw std::runtime_error("invalid embedding request");
+                auto&b=embedding_batch.batch;b.n_tokens=1;
+                std::copy(row.begin(),row.end(),b.embd);b.pos[0]=pos++;b.n_seq_id[0]=1;b.seq_id[0][0]=0;b.logits[0]=1;
+                const int code=llama_decode(ctx.get(),b);if(code)throw std::runtime_error("embedding decode failed "+std::to_string(code));
+                const auto*logits=llama_get_logits_ith(ctx.get(),0);const auto*emb=llama_get_embeddings_ith(ctx.get(),0);
+                if(!logits||!emb)throw std::runtime_error("embedding outputs unavailable");
+                item["logits"].push_back(std::vector<float>(logits,logits+n_vocab));
+                item["embeddings"].push_back(std::vector<float>(emb,emb+width));
+            }
+            output["embedding_cases"].push_back(std::move(item));
+        }
+        std::ofstream out(argv[3], std::ios::binary | std::ios::trunc);
+        if (!out) throw std::runtime_error("cannot open output");
+        out << output.dump(-1, ' ', false, json::error_handler_t::strict) << "\n";
+        if (!out) throw std::runtime_error("output write failed");
+        std::cout << "Captured " << output["cases"].size() << " cases, vocab=" << n_vocab
+                  << ", output=" << argv[3] << "\n";
+        return 0;
+    } catch (const std::exception & error) {
+        std::cerr << "inference-oracle: " << error.what() << "\n";
+        return 1;
+    }
+}

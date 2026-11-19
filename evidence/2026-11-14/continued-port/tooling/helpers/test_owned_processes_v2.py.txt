@@ -1,0 +1,68 @@
+"""Native tiny-tree tests; no Cargo, model, or repository mutation."""
+from pathlib import Path
+import ast,hashlib,json,os,signal,subprocess,sys,time,traceback
+from owned_processes_v2 import Runner,Cancelled
+from owned_process_fixture_v2 import HERE,alive,identity,wait_records
+ROOT=Path(sys.argv[1]);ROOT.mkdir(parents=True,exist_ok=False)
+rows=[]
+def case(name,fn):
+ start=time.monotonic()
+ try:extra=fn();rows.append({'name':name,'status':'succeeded','seconds':time.monotonic()-start,'detail':extra})
+ except BaseException as e:
+  rows.append({'name':name,'status':'failed','seconds':time.monotonic()-start,'error':repr(e)})
+  (ROOT/'report.json').write_text(json.dumps({'status':'failed','cases':rows},indent=2));raise
+ print(name,'passed',flush=True)
+def gone(items):
+ until=time.monotonic()+3
+ while time.monotonic()<until:
+  live=[x for x in items if alive(x)]
+  if not live:return
+  time.sleep(.025)
+ raise AssertionError(('survivors',live))
+def basic():
+ r=Runner(ROOT/'basic')
+ try:
+  for rc in [0,7]:
+   with (ROOT/('basic-'+str(rc)+'.stdout.log')).open('wb') as so,(ROOT/('basic-'+str(rc)+'.stderr.log')).open('wb') as se:
+    result=r.run([sys.executable,'-B','-c',"import sys;print('hello');print('error',file=sys.stderr);raise SystemExit("+str(rc)+")"],stdout=so,stderr=se,timeout=10)
+   assert result.returncode==rc
+   assert (ROOT/('basic-'+str(rc)+'.stdout.log')).read_bytes() in [b'hello\n',b'hello\r\n']
+   assert (ROOT/('basic-'+str(rc)+'.stderr.log')).read_bytes() in [b'error\n',b'error\r\n']
+ finally:r.close()
+ return {'exit_codes':[0,7]}
+def tree(mode):
+ out=ROOT/mode;out.mkdir();r=Runner(out/'control')
+ # A direct sibling decoy must remain alive throughout per-command cleanup.
+ decoy=subprocess.Popen([sys.executable,'-B','-c','import time;time.sleep(30)'])
+ did=identity(decoy.pid)
+ try:
+  with (out/'stdout.log').open('wb') as so,(out/'stderr.log').open('wb') as se:
+   cmd=[sys.executable,'-B',str(HERE),'tree',str(out/'tree'),'0','exit' if mode=='orphan' else 'stay']
+   if mode=='timeout':
+    try:r.run(cmd,stdout=so,stderr=se,timeout=1.2);raise AssertionError('expected timeout')
+    except subprocess.TimeoutExpired:pass
+   else:assert r.run(cmd,stdout=so,stderr=se,timeout=10).returncode==0
+  records=wait_records(out/'tree');gone(records);assert alive(did)
+  return {'tree':records,'decoy_survived':True}
+ finally:
+  decoy.terminate();decoy.wait(timeout=5);r.close()
+def interrupted(number):
+ name='signal-'+str(number);out=ROOT/name;out.mkdir()
+ victim=subprocess.Popen([sys.executable,'-B',str(HERE),'victim',str(out)],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=os.name!='nt')
+ try:
+  records=wait_records(out/'tree')
+  if os.name=='nt':victim.terminate()
+  else:victim.send_signal(number)
+  victim.wait(timeout=15);gone(records)
+  return {'tree':records,'supervisor_returncode':victim.returncode,'hard_parent_kill':os.name=='nt'}
+ finally:
+  if victim.poll() is None:victim.kill();victim.wait(timeout=3)
+for name in ['owned_processes_v2.py','owned_process_fixture_v2.py','test_owned_processes_v2.py']:ast.parse((HERE.parent/name).read_text())
+case('exit-and-streams',basic)
+case('timeout-nested-sessions-and-decoy',lambda:tree('timeout'))
+case('normal-exit-cleans-orphan-and-decoy',lambda:tree('orphan'))
+case('parent-sigterm' if os.name!='nt' else 'parent-hard-termination-job-cleanup',lambda:interrupted(signal.SIGTERM))
+if os.name!='nt':case('parent-sigint',lambda:interrupted(signal.SIGINT))
+inputs={n:{'bytes':(HERE.parent/n).stat().st_size,'sha256':hashlib.sha256((HERE.parent/n).read_bytes()).hexdigest()} for n in ['owned_processes_v2.py','owned_process_fixture_v2.py','test_owned_processes_v2.py']}
+(ROOT/'report.json').write_text(json.dumps({'schema':1,'status':'succeeded','host':os.name,'inputs':inputs,'cases':rows},indent=2)+'\n')
+print(json.dumps({'status':'succeeded','cases':len(rows),'report':str(ROOT/'report.json')}),flush=True)

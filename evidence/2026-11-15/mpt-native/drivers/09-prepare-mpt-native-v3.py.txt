@@ -1,0 +1,376 @@
+"""Prepare fixed MPT native-C requests and unchanged original model bytes."""
+from pathlib import Path
+import argparse
+import copy
+import datetime
+import hashlib
+import io
+import json
+import os
+import re
+import struct
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+HERE = Path(__file__).resolve().parent
+CORPUS = HERE/"corpus-v2"
+ROOT = Path(r"C:\Users\adyba\rust-llama-worktrees\mpt-native-20261115")
+BASE_REVISION = "74cc3335747f5780daa9b4fa9134422e2131a572"
+REF = Path(r"C:\Users\adyba\rust-llama-reference")
+ORACLE = REF/"continue-20261114-evening/qwen-native"
+INDEX_PIN = {"bytes":37820,"sha256":"95d4195bdf7f128c93f3353333bf05ddab7c75453eb2683117e7320b19a83143"}
+POOL_PIN = {"bytes":24871936,"sha256":"914e6b7dd862c71ceefca0217bc687704edd0e248a6fe4a18017f91b9eb42a5c"}
+SOURCE_ZIP = "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122"
+ORACLE_PINS = {
+    "oracle.cpp":{"bytes":18002,"sha256":"ab46975568d3f592af37717f4ab87ac13a87685802d922f90c45d7aa1031d842"},
+    "build-msvc/Release/gemma-native-oracle.exe":{"bytes":239616,"sha256":"0a9451a78769ff828722a16eec41bd70a83606de552d9fad85afe04612cfcd37"},
+    "build-gnu/gemma-native-oracle":{"bytes":306368,"sha256":"2dcaf8b0e5617acd73572b7b6e5002ed5df51f6789574e4b2d92a96bd65cba90"},
+}
+PARAMS = {"n_ctx":512,"n_batch":64,"n_ubatch":1,"n_seq_max":4,"threads":1,
+          "threads_batch":1,"type_k":0,"type_v":0,"flash":0,"unified":True,"embeddings":False}
+QNORM = {"qk-norm","qk-norm-bias","q-norm-only","q-norm-k-bias","q-norm-gqa","combined"}
+PREVIOUS = {
+    "contract.json":{"bytes":2718,"sha256":"b82a11f416febeb5ea80bfedbbe8539a4d495891f886b6f66ab2e3dd50a0a495"},
+    "request-index.json":{"bytes":127551,"sha256":"e6c44662678a40526faec8da6c6e855a4d906329c3c7c77c56d7b22f0696da36"},
+    "capture-mpt-native-v1.py":{"bytes":28512,"sha256":"98373c7007813e0516af810dd2aff4a43e8a3c865e65a2d4bd2bb2ec4ecdba34"},
+}
+
+def require(value, label):
+    if not value:
+        raise RuntimeError(label)
+
+def no_links(path):
+    for part in (path,*path.parents):
+        require(not part.is_symlink() and not part.is_junction(), "linked path: "+str(part))
+
+def identity(path):
+    no_links(path)
+    digest = hashlib.sha256()
+    size = 0
+    with path.open("rb") as stream:
+        for block in iter(lambda:stream.read(1024*1024),b""):
+            digest.update(block)
+            size += len(block)
+    return {"bytes":size,"sha256":digest.hexdigest()}
+
+def encoded(value):
+    return (json.dumps(value,indent=2,sort_keys=True)+"\n").encode("utf8")
+
+def put(path, value):
+    no_links(path)
+    path.parent.mkdir(parents=True,exist_ok=True)
+    with path.open("xb") as output:
+        output.write(encoded(value))
+
+def git(*args):
+    return subprocess.check_output(["git","--no-optional-locks","-C",str(ROOT),*args],
+                                   stderr=subprocess.PIPE,timeout=60)
+
+def checkout():
+    require(git("rev-parse","HEAD").decode().strip()==BASE_REVISION,"MPT source revision changed")
+    require(git("branch","--show-current").decode().strip()=="work/mpt-native-20261115","MPT branch changed")
+    require(not git("status","--porcelain=v1","--untracked-files=all").strip(),"MPT source must remain clean before capture")
+
+def metadata(raw_bytes):
+    source = io.BytesIO(raw_bytes)
+    def raw(count):
+        value=source.read(count)
+        require(len(value)==count,"short GGUF metadata")
+        return value
+    def u64():
+        return struct.unpack("<Q",raw(8))[0]
+    def string():
+        count=u64()
+        require(count<=1024*1024,"bounded GGUF string")
+        return raw(count).decode("utf8")
+    def value(kind):
+        formats={0:"B",1:"b",2:"H",3:"h",4:"I",5:"i",6:"f",7:"?",10:"Q",11:"q",12:"d"}
+        if kind in formats:
+            fmt=formats[kind]
+            return struct.unpack("<"+fmt,raw(struct.calcsize(fmt)))[0]
+        if kind==8:
+            return string()
+        require(kind==9,"GGUF type")
+        inner=struct.unpack("<I",raw(4))[0]
+        count=u64()
+        require(count<=1000000,"bounded GGUF array")
+        return [value(inner) for _ in range(count)]
+    require(raw(4)==b"GGUF" and struct.unpack("<I",raw(4))[0]==3,"GGUF v3 required")
+    tensors=u64()
+    count=u64()
+    require(tensors<10000 and count<10000,"bounded structural input")
+    result={}
+    for _ in range(count):
+        key=string()
+        require(key not in result,"duplicate input metadata")
+        result[key]=value(struct.unpack("<I",raw(4))[0])
+    return result
+
+def token(i,p,seq=0,output=True):return {'id':i,'pos':p,'seq':[seq] if isinstance(seq,int) else seq,'output':output}
+def decode(*entries):return {'op':'decode','tokens':list(entries)}
+def lifecycle(width):
+ emb=[[((i*7+j*3)%29-14)/64 for i in range(width)] for j in range(2)]
+ return [
+  decode(*[token(1+2*i,i,output=i%2==0) for i in range(5)]),
+  {'op':'save','label':'full','legacy':False},
+  {'op':'save','label':'sequence','seq':0},
+  {'op':'copy','source':0,'destination':1},
+  decode(token(11,5,0),token(13,5,1),token(15,0,2)),
+  {'op':'remove','seq':0,'begin':1,'end':3},
+  {'op':'keep','seq':1},
+  {'op':'shift','seq':1,'begin':2,'end':-1,'delta':2},
+  decode(token(17,8,1)),
+  {'op':'divide','seq':1,'divisor':2},
+  decode(token(19,5,1)),
+  {'op':'save','label':'shifted-sequence','seq':1},
+  {'op':'remove','seq':1},
+  {'op':'restore','label':'shifted-sequence','seq':3},
+  decode(token(21,6,3)),
+  {'op':'restore','label':'full'},
+  decode(token(23,5,0)),
+  {'op':'restore','label':'sequence','seq':2},
+  decode(token(25,5,2),token(27,6,0)),
+  {'op':'save_session','label':'session','tokens':[1,3,5,7,9]},
+  {'op':'clear','data':False},
+  {'op':'restore_session','label':'session'},
+  decode(token(29,7,0,False),token(31,6,2)),
+  {'op':'save','label':'device','seq':0,'flags':2},
+  {'op':'remove','seq':0},
+  {'op':'restore','label':'device','seq':1,'flags':2},
+  decode(token(33,8,1)),
+  {'op':'save','label':'partial','seq':2,'flags':1},
+  {'op':'restore','label':'partial','seq':3,'flags':1},
+  {'op':'threads','generation':2,'batch':4},
+  {'op':'embeddings','enabled':True},
+  decode(token(35,9,1),token(37,7,2,False)),
+  {'op':'save','label':'legacy','legacy':True},
+  {'op':'save_session','label':'legacy-session','legacy':True,'tokens':[1,3]},
+  {'op':'save_session','label':'sequence-session','seq':1,'tokens':[1,3,35]},
+  {'op':'clear','data':True},
+  {'op':'restore','label':'legacy','legacy':True},
+  decode(token(39,10,1)),
+  {'op':'restore_session','label':'legacy-session','legacy':True},
+  {'op':'restore_session','label':'sequence-session','seq':3},
+  {'op':'restore','label':'full'},
+  {'op':'decode','inputs':'embeddings','tokens':[{'embedding':emb[i],'pos':5+i,'seq':[0],'output':True} for i in range(2)]},
+ ]
+
+def single_sequence_lifecycle(width):
+    """Q/K norm uses one sequence and one token per reserved graph in the source."""
+    operations=lifecycle(width)
+    del operations[3]  # Cross-sequence copy is covered by the other 42 baselines.
+    for operation in operations:
+        if "seq" in operation:
+            operation["seq"]=0
+        for item in operation.get("tokens",[]):
+            if isinstance(item,dict):
+                item["seq"]=[0]
+    # Preserve one continuing sequence across the same state/session operations.
+    operations[3]=decode(token(11,5),token(13,6),token(15,7))
+    operations[6]["begin"]=3
+    operations[7]=decode(token(17,10))
+    operations[9]=decode(token(19,6))
+    operations[13]=decode(token(21,7))
+    operations[17]=decode(token(25,5),token(27,6))
+    operations[21]=decode(token(29,7,output=False),token(31,8))
+    operations[25]=decode(token(33,9))
+    operations[30]=decode(token(35,10),token(37,11,output=False))
+    operations[36]=decode(token(39,12))
+    require(len(operations)==41,"single-sequence lifecycle size")
+    require(all(operation.get("seq",0)==0 for operation in operations),"single-sequence API operation")
+    require(all(item["seq"]==[0] for operation in operations for item in operation.get("tokens",[]) if isinstance(item,dict)),
+            "single-sequence decode operation")
+    return operations
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--capture-driver",type=Path,required=True)
+    args=parser.parse_args()
+    require(os.name=="nt" and not sys.flags.optimize,"native unoptimized Windows preparation required")
+    checkout()
+    no_links(HERE)
+    no_links(CORPUS)
+    require(not CORPUS.exists(),"fresh versioned corpus directory required")
+    for name,pin in PREVIOUS.items():
+        require(identity(HERE/name)==pin,"preserved original-v1 input changed: "+name)
+    previous_files={name:identity(HERE/name) for name in PREVIOUS}
+    for name in ("original-v1/report.json","original-v1/msvc/report.json","original-v1/msvc/case-029.stderr.log"):
+        previous_files[name]=identity(HERE/name)
+    previous_report=json.loads((HERE/"original-v1/msvc/report.json").read_bytes())
+    require(previous_report["status"]=="failed" and len(previous_report["cases"])==30 and
+            all(case["outcome"]=="executed" for case in previous_report["cases"][:29]) and
+            previous_report["cases"][29]["name"]=="base-qk-norm" and
+            previous_report["cases"][29]["outcome"]=="source-assertion","retained original-v1 source observation differs")
+    require(args.capture_driver.resolve().parent==HERE,"capture driver must be owned and colocated")
+    driver=identity(args.capture_driver)
+    source_index=ROOT/"fixtures/inference/mpt/tiny-models.json"
+    source_pool=ROOT/"fixtures/inference/mpt/tiny-inputs.bin"
+    require(identity(source_index)==INDEX_PIN and identity(source_pool)==POOL_PIN,"fixed MPT inputs changed")
+    index=json.loads(source_index.read_bytes())
+    require(len(index["cases"])==len(index["files"])==63,"fixed MPT corpus count changed")
+    require(sum(case["rust_scope"]=="supported" for case in index["cases"])==48,"MPT supported input count")
+    for name,pin in ORACLE_PINS.items():
+        require(identity(ORACLE/name)==pin,"unchanged native caller identity: "+name)
+    CORPUS.mkdir()
+    models_dir=CORPUS/"models"
+    requests_dir=CORPUS/"requests"
+    require(not models_dir.exists() and not requests_dir.exists(),"fresh preparation directories required")
+    require(not (CORPUS/"contract.json").exists() and not (CORPUS/"request-index.json").exists(),"fresh frozen corpus required")
+    models_dir.mkdir()
+    requests_dir.mkdir()
+    models=[]
+    with source_pool.open("rb") as pool:
+        for case in index["cases"]:
+            require(re.fullmatch("[a-z0-9_-]+",case["name"]) is not None,"safe model identifier")
+            require(case["paths"]==[case["model"]] and not case["explicit"],"unchanged single-file MPT input")
+            item=next(value for value in index["files"] if value["path"]==case["model"])
+            require(Path(item["path"]).name==item["path"],"model filename")
+            pool.seek(item["offset"])
+            raw=pool.read(item["bytes"])
+            observed={"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}
+            require(observed=={key:item[key] for key in ("bytes","sha256")},"packed model identity")
+            with (models_dir/item["path"]).open("xb") as output:
+                output.write(raw)
+            values=metadata(raw)
+            require(values["general.architecture"]=="mpt","MPT architecture")
+            models.append({"name":case["name"],"file":item["path"],"identity":observed,
+                           "original_highlevel_scope":case["rust_scope"],"configuration":case["config"],
+                           "width":values["mpt.embedding_length"],"vocabulary":len(values["tokenizer.ggml.tokens"]),
+                           "training_context":values["mpt.context_length"],"metadata":{
+                               key:value for key,value in values.items() if key.startswith("mpt.") or key.startswith("general.")}})
+    cases=[]
+    models_by_name={model["name"]:model for model in models}
+    def add(name,model_name,steps=None,settings=None,scope="execution",trace=False):
+        require(re.fullmatch("[a-z0-9_-]+",name) is not None and len(name)<=90,"safe request identifier")
+        require(not any(case["name"]==name for case in cases),"duplicate request")
+        model=models_by_name[model_name]
+        params={**PARAMS,**(settings or {})}
+        operations=copy.deepcopy(lifecycle(model["width"]) if steps is None else steps)
+        for operation in operations:
+            if operation["op"]=="threads":
+                workers=1 if params["flash"]==0 else params["threads"]
+                operation.update(generation=workers,batch=workers)
+        request={"schema":1,"name":name,"params":params,"steps":operations}
+        file=requests_dir/(name+".json")
+        put(file,request)
+        cases.append({"name":name,"model":model_name,"scope":scope,"trace":trace,
+                      "request_file":file.name,"request_identity":identity(file)})
+    for model in models:
+        if model["original_highlevel_scope"]=="supported":
+            if model["name"] in QNORM:
+                add("base-"+model["name"],model["name"],single_sequence_lifecycle(model["width"]),
+                    {"n_seq_max":1})
+            else:
+                add("base-"+model["name"],model["name"])
+        else:
+            add("boundary-"+model["name"],model["name"],[decode(token(3,0))],scope="source-boundary")
+    controls=["f32-tied","alibi-eight","alibi-heads-three","alibi-heads-five",
+              "alibi-gqa","position-only","position-and-alibi"]
+    for model in controls:
+        for key_type in (0,1):
+            for value_type in (0,1):
+                for flash in (0,1):
+                    if key_type==value_type==flash==0:
+                        continue
+                    unified=(key_type+value_type+flash)%2==0
+                    add("matrix-"+model+"-k"+str(key_type)+"-v"+str(value_type)+"-f"+str(flash),model,
+                        settings={"n_ubatch":4,"type_k":key_type,"type_v":value_type,"flash":flash,
+                                  "unified":unified,"threads":1 if flash==0 else 3,"threads_batch":1 if flash==0 else 3},
+                        scope="source-mode-probe")
+        for unified in (False,True):
+            add("auto-"+model+"-u"+str(int(unified)),model,
+                settings={"flash":-1,"n_ubatch":8,"unified":unified,"type_k":1,"type_v":1,
+                          "threads":3,"threads_batch":3},scope="source-mode-probe")
+    for model in sorted(QNORM):
+        for microbatch,sequences in ((1,4),(2,1),(64,1)):
+            add("qnorm-reservation-"+model+"-u"+str(microbatch)+"-s"+str(sequences),model,[decode(token(3,0))],
+                {"n_ubatch":microbatch,"n_seq_max":sequences},scope="source-reservation-probe")
+    for flash in (1,-1):
+        add("odd-head-flash-"+("on" if flash==1 else "auto"),"odd-head-width",
+            [decode(token(3,0),token(5,1)),decode(token(7,2))],
+            {"flash":flash,"n_ubatch":4,"threads":3,"threads_batch":3},scope="source-mode-probe")
+    for model in ("f32-tied","alibi-eight","alibi-heads-three"):
+        for flash in (0,1):
+            operations=[
+                decode(*[token(3+i%400,i,output=i%31==0 or i==259) for i in range(260)]),
+                {"op":"remove","seq":0,"begin":0,"end":256},
+                decode(*[token(7+i,260+i) for i in range(4)]),
+                {"op":"save","label":"padded"},
+                decode(*[token(11+i%400,264+i,output=i%61==0 or i==259) for i in range(260)]),
+                {"op":"restore","label":"padded"},decode(token(17,264))]
+            add("physical-padding-"+model+"-f"+str(flash),model,operations,
+                {"n_ctx":1024,"n_batch":512,"n_ubatch":128,"n_seq_max":1,"type_k":1,"type_v":1,"flash":flash},
+                scope="source-mode-probe")
+    for flash in (0,1):
+        operations=[decode(*[token(3+i%400,i%64,output=i%31==0 or i==259) for i in range(260)]),
+                    {"op":"save","label":"padded"},
+                    decode(token(7,65)),{"op":"restore","label":"padded"},decode(token(9,66))]
+        add("learned-position-physical-padding-f"+str(flash),"position-and-alibi",operations,
+            {"n_ctx":1024,"n_batch":512,"n_ubatch":128,"n_seq_max":1,"type_k":1,"type_v":1,"flash":flash},
+            scope="source-mode-probe")
+    physical=["f32-tied","alibi-eight","position-and-alibi"]
+    for model in physical:
+        for microbatch in (1,8):
+            for flash in (0,1):
+                add("duplicates-"+model+"-u"+str(microbatch)+"-f"+str(flash),model,
+                    [decode(token(3,0),token(5,0),token(7,1)),decode(token(11,1),token(13,2))],
+                    {"n_ubatch":microbatch,"flash":flash},scope="source-mode-probe")
+        for unified in (False,True):
+            add("ragged-"+model+"-u"+str(int(unified)),model,
+                [decode(token(3,0,1),token(5,0,0),token(7,1,1),token(9,1,0)),
+                 decode(token(13,2,0),token(15,0,2),token(17,2,1)),
+                 {"op":"copy","source":1,"destination":3},decode(token(19,3,3))],
+                {"unified":unified,"flash":1,"n_ubatch":4,"type_k":0,"type_v":1},scope="source-mode-probe")
+        for flash in (0,1):
+            add("shared-prefix-"+model+"-f"+str(flash),model,
+                [decode(token(3,0,[0,1]),token(5,1,[0,1])),decode(token(7,2,0),token(9,2,1))],
+                {"flash":flash,"n_ubatch":4,"type_k":1,"type_v":0},scope="source-mode-probe")
+            add("cancel-first-"+model+"-f"+str(flash),model,
+                [decode(token(3,0),token(5,1)),{"op":"decode","tokens":[token(7,2)],"abort_after":1},
+                 {"op":"clear","data":True},decode(token(11,0))],
+                {"flash":flash,"n_ubatch":4},scope="checked-cancellation")
+        add("invalid-token-"+model,model,
+            [decode(token(3,0)),decode(token(-1,1)),decode(token(7,1))],scope="checked-invalid-token")
+    add("nonflash-multiple-workers","f32-tied",[decode(token(3,0))],
+        {"threads":3,"threads_batch":3},scope="retained-rust-boundary")
+    for flash in (0,1):
+        add("trace-alibi-physical-f"+str(flash),"alibi-heads-three",
+            [decode(token(3,0),token(5,3)),{"op":"copy","source":0,"destination":1},
+             {"op":"shift","seq":1,"delta":2},decode(token(7,4,0),token(9,6,1))],
+            {"flash":flash,"n_ubatch":4,"type_k":1,"type_v":0},scope="source-mode-probe",trace=True)
+    require(len(cases)==190,"reviewed request count")
+    require(sum(case["scope"]=="execution" for case in cases)==48,"required ordinary executions")
+    contract={"schema":1,"corpus_version":2,"fixed_utc":datetime.datetime.now(datetime.timezone.utc).isoformat(),
+              "source_zip_sha256":SOURCE_ZIP,"base_revision":BASE_REVISION,"models":63,"cases":190,
+              "expected_source":"Frozen original CPU C API only; all GGUF bytes are unchanged existing independent inputs.",
+              "comparison":{"same_native_profile":"exact F32 words, complete state/session bytes, C metadata and operation results",
+                            "cross_profile":"retain independent MSVC/GNU observations; do not replace profile-specific bytes"},
+              "scope":"MPT native physical-cache core. Existing 2 GiB decoded C weights and nonflash-one-worker boundaries remain unchanged.",
+              "characterization":"Only source-observed failures qualify a source-invalid mode; probes do not presume rejection.",
+              "qnorm_baseline":"Six active Q/K norm models use n_seq_max=1, n_ubatch=1 and 41 single-sequence lifecycle operations. Other 42 supported baselines retain their unchanged 42-operation, four-sequence lifecycle.",
+              "qnorm_reservations":"Each active Q/K norm model probes (n_ubatch,n_seq_max)=(1,4),(2,1),(64,1), retaining observed failures independently of the source-valid baseline.",
+              "previous_attempt":{"tag":"original-v1","files":previous_files,"disposition":"Preserved failed capture: first 29 baselines executed; base-qk-norm asserted on contiguous Q/K reshape with n_ubatch=1,n_seq_max=4. No prior inputs or outputs are overwritten."},
+              "excluded":["pretrained C qualification","model saving","new ABI exports","adapter/lifetime caller extensions"],
+              "source_pool":{"path":str(source_pool),**POOL_PIN},"source_index":{"path":str(source_index),**INDEX_PIN},
+              "oracle_base":str(ORACLE),"oracle_files":ORACLE_PINS,
+              "drivers":{str(Path(__file__).resolve()):identity(Path(__file__).resolve()),
+                         str(args.capture_driver.resolve()):driver},
+              "scopes":{scope:sum(case["scope"]==scope for case in cases) for scope in sorted({case["scope"] for case in cases})}}
+    put(CORPUS/"contract.json",contract)
+    put(CORPUS/"request-index.json",{"schema":1,"contract":contract,"models":models,"cases":cases})
+    checkout()
+    require(identity(source_index)==INDEX_PIN and identity(source_pool)==POOL_PIN,"source corpus changed during preparation")
+    require(identity(args.capture_driver)==driver,"capture driver changed during preparation")
+    require(all(identity(HERE/name)==pin for name,pin in previous_files.items()),"previous capture changed during preparation")
+    result={"status":"passed","root":str(ROOT),"base_revision":BASE_REVISION,"contract":identity(CORPUS/"contract.json"),
+            "index":identity(CORPUS/"request-index.json"),"models":63,"cases":190,"scopes":contract["scopes"],
+            "product_edits":False,"native_execution":False}
+    put(CORPUS/"preparation-v2.json",result)
+    print(json.dumps(result),flush=True)
+
+if __name__=="__main__":
+    main()
+
+

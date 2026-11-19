@@ -1,0 +1,16 @@
+import pathlib,subprocess,os,json,hashlib,datetime
+base=pathlib.Path('/mnt/c/Users/adyba')
+src=base/'Downloads/llama.cpp-master (4)/llama.cpp-master'
+ref=base/'rust-llama-reference/tokenize-night-20261114'
+libs=base/'rust-llama-reference/build-server-gnu-profile-v1/bin'
+exe=ref/'llama-tokenize-original-gnu'
+command=['/usr/bin/g++','-std=c++17','-O2','-DGGML_SHARED','-DLLAMA_SHARED',str(src/'tools/tokenize/tokenize.cpp'),'-I',str(src/'include'),'-I',str(src/'ggml/include'),'-I',str(src/'common'),'-I',str(src/'vendor'),'-L',str(libs),'-lllama-common','-lllama','-lggml','-lggml-base','-Wl,-rpath,'+str(libs),'-o',str(exe)]
+result=subprocess.run(command,capture_output=True,timeout=240)
+(ref/'build-gnu.stdout.log').write_bytes(result.stdout);(ref/'build-gnu.stderr.log').write_bytes(result.stderr)
+report={'utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'command':command,'exit':result.returncode,
+ 'inputs':[{'path':str(f),'sha256':hashlib.sha256(f.read_bytes()).hexdigest(),'bytes':f.stat().st_size} for f in [src/'tools/tokenize/tokenize.cpp',libs/'libllama-common.so',libs/'libllama.so',libs/'libggml.so',libs/'libggml-base.so']]}
+if result.returncode==0:report['executable']={'path':str(exe),'sha256':hashlib.sha256(exe.read_bytes()).hexdigest(),'bytes':exe.stat().st_size}
+(ref/'build-gnu.json').write_text(json.dumps(report,indent=2)+'\n')
+print(json.dumps(report,indent=2),flush=True)
+result.check_returncode()
+subprocess.run(['/usr/bin/python3',str(ref/'capture-tokenize.py')],check=True,timeout=1200)

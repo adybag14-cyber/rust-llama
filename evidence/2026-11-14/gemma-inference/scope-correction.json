@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "case": "gemma2-all-dense",
+  "initial_scope": "supported",
+  "corrected_scope": "invalid",
+  "basis": "Both original native profiles abort in llama-model.cpp at GGML_ASSERT(hparams.is_swa_any()); the Gemma2 ISWA graph requires at least one sliding layer. Rust reports an InvalidConfig error before inference. No expected numeric values or tolerances change.",
+  "generator_correction": "The initial Gemma2 generator incorrectly named postnorm tensors attn_post_norm/ffn_post_norm; v2 uses the literal frozen tensor registry names post_attention_norm/post_ffw_norm. Initial capture retained externally as native-msvc; no initial Gemma2 acceptance existed."
+}

@@ -1,0 +1,29 @@
+    Checking llama-cpu-threadpool v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/abi-evening-20261114/crates/cpu-threadpool)
+    Checking llama-platform-loader v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/abi-evening-20261114/crates/platform-loader)
+    Checking llama-quant v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/abi-evening-20261114/crates/quant)
+    Checking llama-behavior v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/abi-evening-20261114/crates/llama-behavior)
+    Checking llama-conformance v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/abi-evening-20261114/crates/llama-conformance)
+    Checking llama-model-runtime v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/abi-evening-20261114/crates/model-runtime)
+    Checking llama-gguf v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/abi-evening-20261114/crates/gguf)
+    Checking llama-tokenizer v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/abi-evening-20261114/crates/tokenizer)
+    Checking llama-model-quant v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/abi-evening-20261114/crates/model-quant)
+    Checking llama-inference v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/abi-evening-20261114/crates/inference)
+    Checking llama-tensor v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/abi-evening-20261114/crates/tensor)
+    Checking llama-ffi v0.1.0 (/mnt/c/Users/adyba/rust-llama-worktrees/abi-evening-20261114/crates/ffi)
+error: using `chunks_exact` with a constant chunk size
+   --> crates/ffi/src/threadpool_reference_tests.rs:282:55
+    |
+282 |                 .zip(DATA[offset..offset + count * 4].chunks_exact(4))
+    |                                                       ^^^^^^^^^^^^^^^
+    |
+help: consider using `as_chunks::<4>()` instead
+   --> crates/ffi/src/threadpool_reference_tests.rs:282:55
+    |
+282 |                 .zip(DATA[offset..offset + count * 4].chunks_exact(4))
+    |                                                       ^^^^^^^^^^^^^^^
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#chunks_exact_to_as_chunks
+    = note: `-D clippy::chunks-exact-to-as-chunks` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::chunks_exact_to_as_chunks)]`
+
+error: could not compile `llama-ffi` (lib test) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...

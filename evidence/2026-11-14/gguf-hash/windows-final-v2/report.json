@@ -1,0 +1,85 @@
+{
+  "steps": [
+    {
+      "stage": "fmt",
+      "argv": [
+        "cargo",
+        "fmt",
+        "-p",
+        "rust-llama-cli"
+      ],
+      "exit": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "stage": "debug",
+      "argv": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "rust-llama-cli",
+        "--test",
+        "gguf_hash_native"
+      ],
+      "exit": 0,
+      "stdout_sha256": "a3d59f5b3919e29d6bfdf888f19cb6b23d2bfd84545ba8e9f00ab4748f38fc52",
+      "stderr_sha256": "84a802eba246cfddba82251194e33815c7df44915a3502396cd6016fc6ca7a4b"
+    },
+    {
+      "stage": "release",
+      "argv": [
+        "cargo",
+        "test",
+        "--release",
+        "--offline",
+        "--locked",
+        "-p",
+        "rust-llama-cli",
+        "--test",
+        "gguf_hash_native"
+      ],
+      "exit": 0,
+      "stdout_sha256": "400e7cf38a63fc57c2ccf4321e0f383cb772bb0c7b237d38d932e9d74589908b",
+      "stderr_sha256": "07acbfea689dd445fcd912821c4891d3b3057e41ef3529326c2b7dde1200aef1"
+    },
+    {
+      "stage": "clippy",
+      "argv": [
+        "cargo",
+        "clippy",
+        "--offline",
+        "--locked",
+        "-p",
+        "rust-llama-cli",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "f28e6ee53755e2d91d5dada283e3202b83d13740cbd2d218874cc7d892d71591"
+    },
+    {
+      "stage": "audit",
+      "argv": [
+        "cargo",
+        "run",
+        "--release",
+        "--offline",
+        "--locked",
+        "-p",
+        "xtask",
+        "--",
+        "audit"
+      ],
+      "exit": 0,
+      "stdout_sha256": "08160a2035775dc99ecbc90f30629ae050c64f7ed836a6c7baef12f3a7af328b",
+      "stderr_sha256": "1c8af47582c59bcf77ec97036c906ad76dade1721124a55d1c8451e9efb0f200"
+    }
+  ],
+  "status": "passed"
+}

@@ -1,0 +1,369 @@
+"""Run the two cached high-level Qwen regressions on both final native profiles.
+
+This is separate from native C context acceptance and leaves its 2 GiB cap intact.
+All model executions are sequential; run only after the selected root matrix passes.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import pathlib
+import re
+import shutil
+import sys
+import time
+import traceback
+
+sys.dont_write_bytecode = True
+BASE = pathlib.Path(__file__).resolve().parent
+ROOT = pathlib.Path(r"C:\Users\adyba\rust-llama-worktrees\integration-night-20261114")
+MODELS = pathlib.Path(r"C:\Users\adyba\rust-llama-reference\models")
+GIB = 1024 ** 3
+
+
+def load_module(path, name):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(name, str(path))
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def validate_tag(tag):
+    if not re.fullmatch("[A-Za-z0-9][A-Za-z0-9_-]{0,79}", tag):
+        raise ValueError("tag must be a fresh simple ASCII directory name")
+    return tag
+
+
+def validate_profile(report, profile, revision, source, manifest_sha, binding_sha,
+                     matrix_profile_sha, qwen, selected_models):
+    required = {
+        "status": "passed", "profile": profile, "revision": revision,
+        "binding_sha256": binding_sha, "input_manifest_sha256": manifest_sha,
+        "matrix_profile_report_sha256": matrix_profile_sha,
+        "selected_input_count": len(source), "passed_tests": 2,
+        "compared_f32": 10635520, "bitwise_equal_f32": 10635520, "greedy_ids": 48,
+        "source_unchanged": True, "input_files_unchanged": True,
+        "test_binaries_unchanged": True, "matrix_artifacts_unchanged": True,
+        "native_c_pretrained_claimed": False, "c_decoded_budget_changed": False,
+    }
+    if any(report.get(key) != value for key, value in required.items()):
+        raise ValueError("Qwen profile is not bound to the expected high-level execution")
+    names = {"cargo-version", "rustc-version", "build-native_reference",
+             "build-qwen3", "list-native_reference", "list-qwen3", "qwen2", "qwen3"}
+    if len(report["steps"]) != len(names) or {step["name"] for step in report["steps"]} != names:
+        raise ValueError("Qwen native stages omitted or duplicated")
+    if any(step.get("status") != "passed" or step.get("exit_code") != 0
+           or step.get("timed_out") or step.get("cleanup_ok") is not True
+           for step in report["steps"]):
+        raise ValueError("Qwen native stage did not complete successfully")
+    tests = {step["name"]: step for step in report["steps"] if "test_counts" in step}
+    if set(tests) != set(qwen.TESTS) or len(tests) != 2:
+        raise ValueError("exactly two ignored pretrained tests must execute")
+    if set(report["test_binaries"]) != {"native_reference", "qwen3"}:
+        raise ValueError("missing exact Qwen release test binary")
+    for family, (target, source_path, test_name, _) in qwen.TESTS.items():
+        step = tests[family]
+        executable = report["test_binaries"][target]
+        expected_binary = {key: executable[key] for key in ("path", "bytes", "sha256")}
+        if (executable["source_path"] != source_path
+                or executable["source_sha256"] != source[source_path]
+                or step.get("test_binary") != expected_binary
+                or step["test_counts"].get("exact_test") != test_name
+                or any(step["test_counts"].get(key) != value
+                       for key, value in {"passed": 1, "failed": 0, "ignored": 0}.items())
+                or step["argv"] != [
+                    executable["path"], test_name, "--exact", "--ignored", "--nocapture",
+                    "--test-threads=1"]):
+            raise ValueError("test result is not bound to its selected executable and exact name")
+        expected_input = {"path": selected_models[family],
+                          **{key: qwen.MODELS[family][key] for key in ("bytes", "sha256")}}
+        if (step.get("input_before") != expected_input or step.get("input_after") != expected_input
+                or report["input_before"].get(family) != expected_input
+                or report["input_after"].get(family) != expected_input):
+            raise ValueError("Qwen cached checkpoint binding changed")
+    if set(report["input_before"]) != set(qwen.MODELS) \
+            or report["input_before"] != report["input_after"]:
+        raise ValueError("Qwen model input inventory changed")
+    if report["metrics"] != qwen.EXPECTED_METRICS:
+        raise ValueError("Qwen numerical coverage or exactness differs")
+
+
+def self_test():
+    for good in ("qwen-v1", "highlevel_20261115", "x"):
+        assert validate_tag(good) == good
+    for bad in ("", "../escape", "/abs", "bad tag", "x.y", "é"):
+        try:
+            validate_tag(bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("unsafe tag accepted")
+    qwen = load_module(BASE / "qwen-pretrained-platform-v2.py", "_qwen_selftest_platform")
+    parser_checks = qwen.run_self_tests()
+    digest = "a" * 64
+    source = {item[1]: digest for item in qwen.TESTS.values()}
+    model_paths = {name: str(MODELS / spec["file"]) for name, spec in qwen.MODELS.items()}
+    inputs = {name: {"path": model_paths[name],
+                    **{key: spec[key] for key in ("bytes", "sha256")}}
+              for name, spec in qwen.MODELS.items()}
+    binaries = {item[0]: {"path": item[0], "bytes": 123, "sha256": digest,
+                         "source_path": item[1], "source_sha256": digest}
+                for item in qwen.TESTS.values()}
+    steps = [{"name": name, "status": "passed", "exit_code": 0,
+              "timed_out": False, "cleanup_ok": True}
+             for name in ("cargo-version", "rustc-version", "build-native_reference",
+                          "build-qwen3", "list-native_reference", "list-qwen3")]
+    for family, (target, _, test_name, _) in qwen.TESTS.items():
+        executable = binaries[target]
+        steps.append({
+            "name": family, "status": "passed", "exit_code": 0,
+            "timed_out": False, "cleanup_ok": True,
+            "argv": [executable["path"], test_name, "--exact", "--ignored", "--nocapture", "--test-threads=1"],
+            "test_counts": {"passed": 1, "failed": 0, "ignored": 0, "exact_test": test_name},
+            "test_binary": {key: executable[key] for key in ("path", "bytes", "sha256")},
+            "input_before": inputs[family], "input_after": inputs[family],
+        })
+    sample = {
+        "status": "passed", "profile": "msvc", "revision": "revision",
+        "binding_sha256": digest, "input_manifest_sha256": digest,
+        "matrix_profile_report_sha256": digest, "selected_input_count": len(source),
+        "passed_tests": 2, "compared_f32": 10635520, "bitwise_equal_f32": 10635520,
+        "greedy_ids": 48, "source_unchanged": True, "input_files_unchanged": True,
+        "test_binaries_unchanged": True, "matrix_artifacts_unchanged": True,
+        "native_c_pretrained_claimed": False, "c_decoded_budget_changed": False,
+        "steps": steps, "test_binaries": binaries, "metrics": qwen.EXPECTED_METRICS,
+        "input_before": inputs, "input_after": inputs,
+    }
+    check = lambda value: validate_profile(
+        value, "msvc", "revision", source, digest, digest, digest, qwen, model_paths)
+    check(sample)
+    mutations = [
+        lambda value: value.update(profile="gnu"),
+        lambda value: value.update(input_manifest_sha256="b" * 64),
+        lambda value: value.update(matrix_profile_report_sha256="b" * 64),
+        lambda value: value.update(native_c_pretrained_claimed=True),
+        lambda value: value.update(c_decoded_budget_changed=True),
+        lambda value: value["steps"].pop(),
+        lambda value: value["steps"][0].update(status="failed"),
+        lambda value: value["steps"][0].update(timed_out=True),
+        lambda value: value["steps"][0].update(cleanup_ok=False),
+        lambda value: value["steps"][-1]["test_counts"].update(exact_test="wrong"),
+        lambda value: value["steps"][-1]["argv"].remove("--ignored"),
+        lambda value: value["steps"][-1]["test_binary"].update(sha256="b" * 64),
+        lambda value: value["input_after"]["qwen2"].update(sha256="b" * 64),
+        lambda value: value["metrics"]["qwen2"].update(bitwise_equal=0),
+    ]
+    for mutate in mutations:
+        broken = json.loads(json.dumps(sample))
+        mutate(broken)
+        try:
+            check(broken)
+        except (ValueError, KeyError):
+            pass
+        else:
+            raise AssertionError("mismatched Qwen native receipt accepted")
+    print(json.dumps({"status": "passed", "controller_tag_checks": 9,
+                      "controller_binding_checks": 1 + len(mutations),
+                      "platform_parser_checks": parser_checks,
+                      "scope": "Harness-only checks, no model or build execution"}))
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--matrix-tag")
+    parser.add_argument("--tag")
+    parser.add_argument("--self-test", action="store_true")
+    args = parser.parse_args()
+    if sys.flags.optimize:
+        raise ValueError("Python optimization is not admitted for acceptance")
+    if args.self_test:
+        self_test()
+        return 0
+    if not args.matrix_tag or not args.tag:
+        parser.error("--matrix-tag and a fresh --tag are required")
+    validate_tag(args.matrix_tag)
+    validate_tag(args.tag)
+    if args.matrix_tag == args.tag:
+        raise ValueError("matrix and replay tags must differ")
+    if sys.platform != "win32":
+        raise ValueError("the Qwen replay controller must run on the Windows host")
+    qwen = load_module(BASE / "qwen-pretrained-platform-v2.py", "_qwen_controller_platform")
+    helper, common = qwen.load_dependencies()
+    native = load_module(BASE / "replay-native-v1.py", "_qwen_matrix_binding")
+    matrix, out = BASE / args.matrix_tag, BASE / args.tag
+    if out.exists():
+        raise FileExistsError("choose a fresh tag; existing evidence is retained")
+    matrix_report, revision, source, matrix_profiles, matrix_pins = native.bind_matrix(matrix)
+    qwen.verify_source(ROOT, source, common)
+    pins = dict(matrix_pins)
+    for path in (pathlib.Path(__file__).resolve(), BASE / "qwen-pretrained-platform-v2.py",
+                 BASE / "launch-final-matrix-v1.py", BASE / "replay-native-v1.py",
+                 BASE / "pretrained-platform-v2.py"):
+        digest = helper.sha(path)
+        if str(path) in pins and pins[str(path)] != digest:
+            raise ValueError("matrix/shared driver changed before Qwen replay: " + str(path))
+        pins[str(path)] = digest
+    helper.verify_pins(pins)
+    if min(common.memory().values()) < 6 * GIB:
+        raise ValueError("Qwen replay needs 6 GiB fresh host physical/commit headroom")
+    if shutil.disk_usage(BASE).free < 2 * GIB:
+        raise ValueError("Qwen replay needs 2 GiB free artifact/cache disk headroom")
+    model_paths = {name: str(MODELS / entry["file"]) for name, entry in qwen.MODELS.items()}
+    models_before = qwen.input_snapshot(model_paths, common)
+    out.mkdir(exist_ok=False)
+    gnu = lambda path: common.native_path(path, "gnu")
+    profiles = {
+        "msvc": {"root": str(ROOT), "target": str(ROOT / "target-tokenize"),
+                 "matrix": str(matrix), "output": str(out / "msvc"), "models": model_paths},
+        "gnu": {"root": gnu(ROOT), "target": "/home/tdamre/rust-llama-tokenize-night-target",
+                "matrix": gnu(matrix), "output": gnu(out / "gnu"),
+                "models": {name: gnu(path) for name, path in model_paths.items()}},
+    }
+    binding = {
+        "schema": 1, "kind": "merged-qwen-highlevel-pretrained", "revision": revision,
+        "matrix_tag": args.matrix_tag, "replay_tag": args.tag,
+        "matrix_report_sha256": helper.sha(matrix / "report.json"),
+        "input_manifest_sha256": matrix_report["input_manifest_sha256"],
+        "profile_reports": matrix_report["profile_reports"], "profiles": profiles, "pins": pins,
+        "scope": "Two existing high-level release Qwen2/Qwen3 pretrained tests per native host; no native C pretrained claim or C budget change.",
+    }
+    helper.write_json(out / "binding.json", binding)
+    binding_sha = helper.sha(out / "binding.json")
+    report = {
+        "schema": 1, "status": "running", "revision": revision,
+        "matrix_tag": args.matrix_tag, "replay_tag": args.tag,
+        "binding_sha256": binding_sha, "matrix_report_sha256": binding["matrix_report_sha256"],
+        "input_manifest_sha256": binding["input_manifest_sha256"],
+        "source_files": len(source), "steps": [], "profiles": {}, "input_before": models_before,
+        "native_c_pretrained_claimed": False, "c_decoded_budget_changed": False,
+        "resource_policy": "MSVC then GNU; Qwen2 then Qwen3 sequentially; one compiler worker/test thread, 6 GiB fresh model headroom, shared owned-process cleanup.",
+    }
+    helper.write_json(out / "report.json", report)
+    started = time.monotonic()
+    try:
+        def require_owned(name, argv, guest=None, timeout=180):
+            result = helper.run_owned(name, argv, ROOT, out, timeout, guest=guest)
+            for stream in ("stdout", "stderr"):
+                path = out / (name + "." + stream + ".log")
+                result[stream] = {"path": str(path), **qwen.file_identity(path)}
+            report["steps"].append(result)
+            helper.write_json(out / "report.json", report)
+            if (result.get("status") != "passed" or result.get("exit_code") != 0
+                    or result.get("timed_out") or result.get("cleanup_ok") is not True):
+                raise RuntimeError("owned Qwen replay step failed: " + name)
+            return result
+
+        guest = {"controller": gnu(BASE / "launch-final-matrix-v1.py"),
+                 "cwd": gnu(ROOT), "output": gnu(out)}
+
+        def verify_matrix_binaries(label):
+            helper.verify_artifacts("msvc", matrix_profiles["msvc"])
+            require_owned("gnu-artifacts-" + label, [
+                "/usr/bin/python3", guest["controller"], "--verify-artifacts",
+                "--report", gnu(matrix / "gnu/report.json"),
+                "--sha256", matrix_report["profile_reports"]["gnu"]["sha256"],
+            ], guest=guest, timeout=180)
+
+        def verify_checkout(label):
+            git = ["git", "--no-optional-locks"]
+            require_owned("git-head-" + label, [*git, "rev-parse", "HEAD"], timeout=120)
+            observed = (out / ("git-head-" + label + ".stdout.log")).read_text(encoding="utf8").strip()
+            if observed != revision:
+                raise ValueError("merged HEAD differs from matrix")
+            require_owned("git-status-" + label, [*git, "status", "--porcelain=v1", "-z"], timeout=120)
+            if (out / ("git-status-" + label + ".stdout.log")).read_bytes():
+                raise ValueError("merged source must remain clean")
+            require_owned("git-files-" + label, [*git, "ls-files", "-z"], timeout=120)
+            names = (out / ("git-files-" + label + ".stdout.log")).read_bytes().decode("utf8").split("\0")
+            selected = common.selected_paths(names)
+            if selected != sorted(source):
+                raise ValueError("tracked selected-input inventory differs from matrix")
+            qwen.verify_source(ROOT, source, common)
+            report["checkout_" + label] = {"head": observed, "clean": True,
+                                          "selected_files": len(selected), "all_selected_bytes_match": True}
+
+        verify_checkout("before")
+        verify_matrix_binaries("before")
+        for profile in ("msvc", "gnu"):
+            # The host guard complements the native GNU guest guard.
+            if min(common.memory().values()) < 6 * GIB:
+                raise ValueError("insufficient fresh host physical/commit headroom before " + profile)
+            values = profiles[profile]
+            argv = [
+                sys.executable if profile == "msvc" else "/usr/bin/python3",
+                str(BASE / "qwen-pretrained-platform-v2.py") if profile == "msvc"
+                else gnu(BASE / "qwen-pretrained-platform-v2.py"),
+                "--profile", profile, "--root", values["root"], "--target", values["target"],
+                "--output", values["output"], "--matrix", values["matrix"],
+                "--binding", str(out / "binding.json") if profile == "msvc" else gnu(out / "binding.json"),
+                "--binding-sha256", binding_sha,
+            ]
+            require_owned(profile + "-qwen-pretrained", argv,
+                          guest=guest if profile == "gnu" else None, timeout=7800)
+            native_report, digest = helper.read_pinned_json(out / profile / "report.json")
+            validate_profile(native_report, profile, revision, source,
+                             binding["input_manifest_sha256"], binding_sha,
+                             matrix_report["profile_reports"][profile]["sha256"],
+                             qwen, values["models"])
+            for family, (_, _, test_name, _) in qwen.TESTS.items():
+                stage = next(step for step in native_report["steps"] if step["name"] == family)
+                folder = out / profile / "stages" / family
+                so = folder / (family + ".stdout.log" if profile == "msvc" else "stdout.log")
+                se = folder / (family + ".stderr.log" if profile == "msvc" else "stderr.log")
+                for label, path in (("stdout", so), ("stderr", se)):
+                    common.verify_expected(path, stage[label])
+                stdout, stderr = so.read_text(encoding="utf8"), se.read_text(encoding="utf8")
+                if common.require_one_test(stdout, stderr, test_name) != stage["test_counts"]:
+                    raise ValueError("test summary differs from retained log")
+                if qwen.parse_metrics(stdout, stderr, family, profile) != native_report["metrics"][family]:
+                    raise ValueError("numerical receipt differs from retained log")
+            pins[str(out / profile / "report.json")] = digest
+            report["profiles"][profile] = {
+                "path": profile + "/report.json", "sha256": digest,
+                "bytes": (out / profile / "report.json").stat().st_size,
+                "passed_tests": 2, "compared_f32": 10635520,
+                "bitwise_equal_f32": 10635520, "greedy_ids": 48,
+                "metrics": native_report["metrics"],
+                "test_binaries": native_report["test_binaries"],
+                "original_inputs_unchanged": True,
+            }
+            helper.write_json(out / "report.json", report)
+        verify_matrix_binaries("after")
+        current = native.bind_matrix(matrix)
+        if current != (matrix_report, revision, source, matrix_profiles, matrix_pins):
+            raise ValueError("matrix chain changed during Qwen acceptance")
+        verify_checkout("after")
+        report["input_after"] = qwen.input_snapshot(model_paths, common)
+        if report["input_after"] != report["input_before"]:
+            raise ValueError("cached Qwen model bytes changed")
+        helper.verify_pins(pins)
+        if helper.sha(out / "binding.json") != binding_sha:
+            raise ValueError("Qwen replay binding changed")
+        report["log_and_receipt_artifacts"] = {
+            path.relative_to(out).as_posix(): qwen.file_identity(path)
+            for path in sorted(out.rglob("*"))
+            if path.is_file() and path != out / "report.json" and path.suffix in (".json", ".log")
+        }
+        report.update(
+            status="passed", elapsed_seconds=round(time.monotonic() - started, 3),
+            passed_tests=4, compared_f32=21271040, bitwise_equal_f32=21271040, greedy_ids=96,
+            original_inputs_unchanged=True, selected_inputs_unchanged=True,
+            head_unchanged=True, matrix_artifacts_unchanged=True, test_binaries_bound_before_after=True,
+        )
+        helper.write_json(out / "report.json", report)
+        print(json.dumps({key: report[key] for key in
+                          ("status", "revision", "passed_tests", "compared_f32",
+                           "bitwise_equal_f32", "greedy_ids", "elapsed_seconds")}), flush=True)
+        return 0
+    except BaseException as error:
+        report.update(status="failed", error=repr(error), traceback=traceback.format_exc(),
+                      elapsed_seconds=round(time.monotonic() - started, 3))
+        helper.write_json(out / "report.json", report)
+        print(report["traceback"], file=sys.stderr, flush=True)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

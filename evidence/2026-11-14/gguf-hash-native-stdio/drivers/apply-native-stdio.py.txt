@@ -1,0 +1,71 @@
+import pathlib,json,hashlib
+root=pathlib.Path(r'C:\Users\adyba\rust-llama-worktrees\tools-evening-20261114')
+base=pathlib.Path(r'C:\Users\adyba\rust-llama-reference\hash-evening-20261114')
+seal=pathlib.Path(r'C:\Users\adyba\rust-llama-reference\continue-20261114-evening\integration\merged-msvc-v3\report.json')
+assert json.loads(seal.read_text())['status']=='passed','baseline matrix must be sealed before editing'
+source=root/'crates/cli/src/gguf_hash.rs'
+assert hashlib.sha256(source.read_bytes()).hexdigest()=='29bb434128648528cc6e0459c0183b9df82eb2f617a8874c073f9dead2c8327d'
+text=source.read_text()
+assert text.count('fn main() -> ExitCode {')==1
+text=text.replace('fn main() -> ExitCode {','fn run(mut out: impl Write, mut err: impl Write) -> ExitCode {',1)
+old='    let mut out = io::stdout().lock();\n    let mut err = io::stderr().lock();\n'
+assert text.count(old)==1;text=text.replace(old,'',1)
+old='''        Ok(code) => match out.flush() {
+            Ok(()) => ExitCode::from(code),
+            Err(error) => {
+                let _ = writeln!(err, "error: {error}");
+                ExitCode::FAILURE
+            }
+        },'''
+assert text.count(old)==1;text=text.replace(old,'        Ok(code) => ExitCode::from(code),',1)
+text+='''
+
+fn main() -> ExitCode {
+    #[cfg(all(windows, target_env = "msvc"))]
+    let mut out = llama_platform_loader::native_stdio::stdout();
+    #[cfg(all(windows, target_env = "msvc"))]
+    let mut err = llama_platform_loader::native_stdio::stderr();
+    #[cfg(not(all(windows, target_env = "msvc")))]
+    let mut out = io::stdout().lock();
+    #[cfg(not(all(windows, target_env = "msvc")))]
+    let mut err = io::stderr().lock();
+
+    let result = run(&mut out, &mut err);
+    // Rust process termination must not leave the CRT-owned output buffered,
+    // including the early parser-error/help paths.
+    let output_failed = if let Err(error) = out.flush() {
+        let _ = writeln!(err, "error: {error}");
+        true
+    } else {
+        false
+    };
+    if err.flush().is_err() || output_failed {
+        ExitCode::FAILURE
+    } else {
+        result
+    }
+}
+'''
+source.write_text(text,newline='\n')
+platform=root/'crates/platform-loader/src/lib.rs';text=platform.read_text()
+assert 'pub mod native_stdio;' not in text
+text=text.replace('pub mod native_args;','pub mod native_args;\n#[cfg(all(windows, target_env = "msvc"))]\npub mod native_stdio;')
+platform.write_text(text,newline='\n')
+(root/'crates/platform-loader/src/native_stdio.rs').write_bytes((base/'native_stdio.rs.proposed').read_bytes())
+(root/'crates/cli/tests/gguf_hash_console.rs').write_bytes((base/'gguf_hash_console.rs.proposed').read_bytes())
+fixtures=root/'fixtures/gguf-hash'
+fixture=fixtures/'windows-console.json';fixture.write_bytes((base/'console-native-rust-test-before-v2/fixtures/gguf-hash/windows-console.json').read_bytes())
+manifest=fixtures/'fixture-manifest.tsv';lines=manifest.read_text().splitlines()
+assert not any('windows-console.json' in line for line in lines)
+row='\t'.join(['fixtures/gguf-hash/windows-console.json',str(fixture.stat().st_size),hashlib.sha256(fixture.read_bytes()).hexdigest(),'Independent original Windows CRT console cells and raw pipe bytes'])
+lines=[lines[0]]+sorted(lines[1:]+[row]);manifest.write_text('\n'.join(lines)+'\n',newline='\n')
+test=root/'crates/cli/tests/gguf_hash_native.rs';text=test.read_text()
+# These reference files retain the original captured newline-normalized format.
+# The additional console corpus below compares raw CRT pipe bytes directly.
+text=text.replace('        output.stdout,\n        unhex(expected.get("stdout_hex")','        replace(&output.stdout, b"\\r\\n", b"\\n"),\n        unhex(expected.get("stdout_hex")',1)
+text=text.replace('        output.stderr,\n        unhex(expected.get("stderr_hex")','        replace(&output.stderr, b"\\r\\n", b"\\n"),\n        unhex(expected.get("stderr_hex")',1)
+text=text.replace('            output.stdout,\n            unhex(case.get("stdout_hex")','            replace(&output.stdout, b"\\r\\n", b"\\n"),\n            unhex(case.get("stdout_hex")',1)
+text=text.replace('            output.stderr,\n            unhex(case.get("stderr_hex")','            replace(&output.stderr, b"\\r\\n", b"\\n"),\n            unhex(case.get("stderr_hex")',1)
+text=text.replace('                replace(actual, &prefix, replacement),','                replace(&replace(actual, b"\\r\\n", b"\\n"), &prefix, replacement),',1)
+test.write_text(text,newline='\n')
+print(json.dumps({'status':'applied','fixture_sha256':hashlib.sha256(fixture.read_bytes()).hexdigest(),'files':['crates/platform-loader/src/lib.rs','crates/platform-loader/src/native_stdio.rs','crates/cli/src/gguf_hash.rs','crates/cli/tests/gguf_hash_native.rs','crates/cli/tests/gguf_hash_console.rs','fixtures/gguf-hash/windows-console.json','fixtures/gguf-hash/fixture-manifest.tsv']}))

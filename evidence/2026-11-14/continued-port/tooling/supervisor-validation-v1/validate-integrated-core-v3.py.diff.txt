@@ -1,0 +1,67 @@
+--- validate-integrated-core-v3-prepared.py
++++ validate-integrated-core-v3.py
+@@ -36,6 +36,14 @@
+ TARGET=Path(ENV.get('CARGO_TARGET_DIR',REPO/'target'))
+ REPORT={'schema':1,'status':'running','profile':PROFILE,'tag':TAG,'started_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'steps':[],'native_clients':{}}
+ C_CLIENT_GUARDS={}
++
++SUPERVISOR_PATH=Path(__file__).with_name('owned_processes_v1.py')
++SUPERVISOR_ID={'bytes':19669,'sha256':'22e3fa9fc11295ec5418ce1481941ae1541097b1f19675b6c70f6946ecda5d6f'}
++assert SUPERVISOR_PATH.stat().st_size==SUPERVISOR_ID['bytes'] and hashlib.sha256(SUPERVISOR_PATH.read_bytes()).hexdigest()==SUPERVISOR_ID['sha256'],'supervisor identity mismatch'
++from owned_processes_v1 import Runner
++RUNNER=Runner(OUT/'owned-processes')
++REPORT['process_supervisor']={'path':str(SUPERVISOR_PATH),**SUPERVISOR_ID,'scope':'Per-command suspended Windows job or Linux subreaper guardian, owned descendant cleanup on cancellation/timeout and command completion. Guest launchers use heartbeat leases.'}
++
+ def ident(p):
+  h=hashlib.sha256()
+  with p.open('rb') as f:
+@@ -43,7 +51,7 @@
+  return {'bytes':p.stat().st_size,'sha256':h.hexdigest()}
+ def save():(OUT/'report.json').write_bytes((json.dumps(REPORT,indent=2)+'\n').encode())
+ def inputs():
+- names=subprocess.check_output(['git','ls-files','-co','--exclude-standard'],cwd=REPO).decode().splitlines();selected=[]
++ names=RUNNER.check_output(['git','ls-files','-co','--exclude-standard'],cwd=REPO).decode().splitlines();selected=[]
+  for name in sorted(set(names)):
+   if name.startswith('evidence/') or name.endswith('.md') or name in ['release/gates.tsv','release/non-rust-allowlist.tsv']:continue
+   p=REPO/name
+@@ -51,22 +59,7 @@
+  payload=(json.dumps(selected,sort_keys=True,separators=(',',':'))+'\n').encode()
+  return selected,payload
+ def execute(args,**kwargs):
+- if WIN:return subprocess.run(args,**kwargs)
+- timeout=kwargs.pop('timeout')
+- proc=subprocess.Popen(args,stdin=subprocess.DEVNULL,start_new_session=True,**kwargs)
+- try:
+-  rc=proc.wait(timeout=timeout)
+- except subprocess.TimeoutExpired:
+-  # Only the process group created for this child belongs to this runner.
+-  try:os.killpg(proc.pid,signal.SIGTERM)
+-  except ProcessLookupError:pass
+-  try:proc.wait(timeout=5)
+-  except subprocess.TimeoutExpired:
+-   try:os.killpg(proc.pid,signal.SIGKILL)
+-   except ProcessLookupError:pass
+-   proc.wait(timeout=5)
+-  raise
+- return subprocess.CompletedProcess(args,rc)
++ return RUNNER.run(args,**kwargs)
+ def run(name,args,expected=0,extra=None):
+  previous=next((r for r in REPORT['steps'] if r['name']==name),None)
+  if previous:
+@@ -225,7 +218,7 @@
+  before,before_bytes=inputs();(OUT/'execution-inputs.json').write_bytes(before_bytes);REPORT['execution_inputs']={'files':len(before),'bytes':len(before_bytes),'sha256':hashlib.sha256(before_bytes).hexdigest(),'scope':'All Git-listed tracked/unignored files except evidence/, Markdown documentation, release/gates.tsv and the derived release/non-rust-allowlist.tsv. Includes all Rust source, Cargo/toolchain/configuration, dependency controls, fixtures and fixture manifests. Documentation and final package audit are sealed separately.'}
+  REPORT['continuation']=verify_core_continuation(before,before_bytes);save()
+  REPORT['requested_stages']=sorted(REQUESTED) or ['all'];REPORT['driver']=ident(Path(__file__))
+- REPORT['git_head']=subprocess.check_output(['git','rev-parse','HEAD'],cwd=REPO).decode().strip();REPORT['compiler']=subprocess.check_output(['rustc','--version','--verbose'],cwd=REPO,env=ENV).decode();REPORT['cargo']=subprocess.check_output(['cargo','--version','--verbose'],cwd=REPO,env=ENV).decode();assert 'release: 1.99.1' in REPORT['compiler'];save()
++ REPORT['git_head']=RUNNER.check_output(['git','rev-parse','HEAD'],cwd=REPO).decode().strip();REPORT['compiler']=RUNNER.check_output(['rustc','--version','--verbose'],cwd=REPO,env=ENV).decode();REPORT['cargo']=RUNNER.check_output(['cargo','--version','--verbose'],cwd=REPO,env=ENV).decode();assert 'release: 1.99.1' in REPORT['compiler'];save()
+  maybe_run('fmt',['cargo','fmt','--all','--','--check'])
+  debug_command=['cargo','test','--workspace','--all-targets','--offline','--locked']
+  if WIN:
+@@ -311,5 +304,7 @@
+   REPORT.setdefault('error',repr(guard_error))
+   raise
+  finally:
++  assert ident(SUPERVISOR_PATH)==SUPERVISOR_ID,'supervisor changed during validation'
++  RUNNER.close()
+   REPORT['finished_utc']=datetime.datetime.now(datetime.timezone.utc).isoformat();save();print(json.dumps({'profile':PROFILE,'status':REPORT['status'],'report':str(OUT/'report.json')}),flush=True)
+ 

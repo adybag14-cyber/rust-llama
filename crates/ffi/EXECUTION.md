@@ -93,16 +93,31 @@ tiled, split and negative-row arithmetic, including exceptional raw bits.
 ## Configured workers
 
 The microbatch's actual token count selects threads or threads_batch.
-Generation and batch values are independently bounded to 1..=256. A single
-worker executes on the caller; multiple workers execute source partitions on
-actual scoped OS threads. The coordinator joins every started worker and
-combines split partials in source order.
+Generation and batch values are independently bounded to 1..=256. Without an
+attached pool, a single worker executes on the caller and multiple workers use
+scoped OS threads. An attached native CPU pool retains worker zero on the caller
+and reuses its background workers. Pool capacity caps the requested worker count
+before partition planning; getters retain the requested configuration. The
+coordinator waits for every partition before combining split partials in source
+order. THREADPOOL.md documents the independent native-pool captures and explicit
+scheduling and lifetime boundaries.
 
 NativeExecutionStats reports executed microbatches, layer flash graphs,
 completed worker partitions and distinct threads executing those partitions,
-summed over the call. It does not claim to reproduce the original persistent
-threadpool or scheduling overhead. Worker changes are validated before
-mutation. Invalid changes preserve the prior configuration.
+summed over the call. Scheduling overhead and throughput require separate
+measurement. Worker changes are validated before mutation. Invalid changes
+preserve the prior configuration.
+
+### Current training loss partition state
+
+The training source separately retains the CPU backend's active worker count.
+A newly created backend starts at four; changing requested context thread values
+does not itself update that retained state. Ordinary decode applies the selected
+and pool-capped count. `llama_opt_epoch` uses the retained count for cross-entropy
+row partitions because it bypasses ordinary graph compute. Each partition keeps
+its F32 accumulation, and the final reduction follows source partition order.
+Exact original loss-bit fixtures cover the one-versus-four-partition regression;
+their presence does not substitute for current native training replay.
 
 ## Owned working-set accounting
 
@@ -122,9 +137,11 @@ arithmetic and fallible reserves cover the allocations created by this path.
 
 The kernel does not charge the borrowed caller views again. Model storage,
 caller-owned input and the existing caller stack are outside this ledger.
-The standard library/OS is not treated as a process-wide allocator with an
-exact resident-memory guarantee; explicit worker-stack requests and the
-documented bounded thread metadata allowance remain charged.
+Scoped worker-stack requests and the documented bounded thread metadata
+allowance are charged per call. An explicitly attached pool owns retained stacks
+and worker metadata outside this decode ledger; THREADPOOL.md documents those
+separate lifetime costs. The standard library/OS is not treated as a process-wide
+allocator with an exact resident-memory guarantee.
 
 The fixed two-MiB regression uses a 16,384-cell fixture whose simultaneous
 payload floor is 132 bytes/cell on the measured targets, before descriptors.

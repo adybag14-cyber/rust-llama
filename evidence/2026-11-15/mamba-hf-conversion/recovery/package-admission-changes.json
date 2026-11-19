@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "source": "crates/llama-conformance/src/package.rs",
+  "edits": [
+    {
+      "before": "pub fn role(path: &str) -> Option<&'static str> {\n",
+      "after": "// This is the unchanged frozen tokenizer asset used by Mamba's builtin path.\n// Admit only its exact source identity, never a directory-wide binary rule.\nfn reviewed_tokenizer_data_sha256(path: &str) -> Option<&'static str> {\n    match path {\n        \"crates/convert/src/data/ggml-vocab-gpt-neox.gguf\" => {\n            Some(\"ae593a7f9b8bb174ed4f5019e41530463e4dac7aa06e42dee8aa650d2bdac53d\")\n        }\n        _ => None,\n    }\n}\n\npub fn role(path: &str) -> Option<&'static str> {\n    if reviewed_tokenizer_data_sha256(path).is_some() {\n        return Some(\"hash-pinned original tokenizer data\");\n    }\n"
+    },
+    {
+      "before": "        out.total_bytes += file.bytes.len() as u64;\n",
+      "after": "        out.total_bytes += file.bytes.len() as u64;\n        if let Some(expected) = reviewed_tokenizer_data_sha256(&file.path)\n            && (file.sha256 != expected || crate::digest::sha256(&file.bytes) != expected)\n        {\n            out.errors\n                .push(format!(\"reviewed tokenizer data SHA-256 drift: {}\", file.path));\n        }\n"
+    }
+  ],
+  "append_to_last_module": "\n    #[test]\n    fn builtin_tokenizer_data_is_byte_bound_without_directory_admission() {\n        let path = \"crates/convert/src/data/ggml-vocab-gpt-neox.gguf\";\n        let root = Path::new(env!(\"CARGO_MANIFEST_DIR\")).join(\"../..\");\n        let bytes = fs::read(root.join(path)).unwrap();\n        assert_eq!(bytes.len(), 1_771_431);\n        assert_eq!(&bytes[..8], b\"GGUF\\x03\\x00\\x00\\x00\");\n        assert_eq!(u64::from_le_bytes(bytes[8..16].try_into().unwrap()), 0);\n        let mut file = SourceFile {\n            path: path.into(),\n            sha256: crate::digest::sha256(&bytes),\n            bytes,\n            role: role(path).unwrap(),\n        };\n        assert_eq!(file.sha256, reviewed_tokenizer_data_sha256(path).unwrap());\n        assert!(audit(std::slice::from_ref(&file)).errors.is_empty());\n        file.bytes[16] ^= 1;\n        // A same-length edit is rejected even with the old precomputed digest.\n        assert!(!audit(std::slice::from_ref(&file)).errors.is_empty());\n        for unreviewed in [\n            \"crates/convert/src/data/unreviewed.gguf\",\n            \"crates/convert/src/data/ggml-vocab-gpt-neox.gguf.extra\",\n            \"crates/other/src/data/ggml-vocab-gpt-neox.gguf\",\n        ] {\n            assert!(role(unreviewed).is_none(), \"{unreviewed}\");\n        }\n    }\n"
+}

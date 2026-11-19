@@ -1,0 +1,19 @@
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib/x86_64-linux-gnu/libthread_db.so.1".
+0x00007cb3646ea3ef in wait4 () from /lib/x86_64-linux-gnu/libc.so.6
+#0  0x00007cb3646ea3ef in wait4 () from /lib/x86_64-linux-gnu/libc.so.6
+#1  0x00007cb364cc56cb in ggml_print_backtrace () from /mnt/c/Users/adyba/rust-llama-reference/mpt-runtime-night-20261114/native-libs-gnu/libggml-base.so.0
+#2  0x00007cb364cc5862 in ggml_abort () from /mnt/c/Users/adyba/rust-llama-reference/mpt-runtime-night-20261114/native-libs-gnu/libggml-base.so.0
+#3  0x00007cb3645073e7 in ggml_compute_forward_div () from /mnt/c/Users/adyba/rust-llama-reference/mpt-runtime-night-20261114/native-libs-gnu/libggml-cpu.so.0
+#4  0x00007cb3644bb3d3 in ggml_graph_compute_thread.isra () from /mnt/c/Users/adyba/rust-llama-reference/mpt-runtime-night-20261114/native-libs-gnu/libggml-cpu.so.0
+#5  0x00007cb3644bd110 in ggml_graph_compute () from /mnt/c/Users/adyba/rust-llama-reference/mpt-runtime-night-20261114/native-libs-gnu/libggml-cpu.so.0
+#6  0x00007cb3644bd5ef in ggml_backend_cpu_graph_compute(ggml_backend*, ggml_cgraph*) () from /mnt/c/Users/adyba/rust-llama-reference/mpt-runtime-night-20261114/native-libs-gnu/libggml-cpu.so.0
+#7  0x00007cb364ce57c6 in ggml_backend_sched_graph_compute_async () from /mnt/c/Users/adyba/rust-llama-reference/mpt-runtime-night-20261114/native-libs-gnu/libggml-base.so.0
+#8  0x00007cb365022e1b in llama_context::graph_compute(ggml_cgraph*, bool) () from /mnt/c/Users/adyba/rust-llama-reference/mpt-runtime-night-20261114/native-libs-gnu/libllama.so.0
+#9  0x00007cb3650255e5 in llama_context::process_ubatch(llama_ubatch const&, llm_graph_type, llama_memory_context_i*, ggml_status&) () from /mnt/c/Users/adyba/rust-llama-reference/mpt-runtime-night-20261114/native-libs-gnu/libllama.so.0
+#10 0x00007cb3650301cc in llama_context::decode(llama_batch_ext const&) () from /mnt/c/Users/adyba/rust-llama-reference/mpt-runtime-night-20261114/native-libs-gnu/libllama.so.0
+#11 0x00007cb36503196f in llama_context::decode(llama_batch const&) () from /mnt/c/Users/adyba/rust-llama-reference/mpt-runtime-night-20261114/native-libs-gnu/libllama.so.0
+#12 0x00007cb3650319c0 in llama_decode () from /mnt/c/Users/adyba/rust-llama-reference/mpt-runtime-night-20261114/native-libs-gnu/libllama.so.0
+#13 0x000064bc26294f25 in decode(llama_context*, Batch&, int, int, int) ()
+#14 0x000064bc26292641 in main ()
+[Inferior 1 (process 608470) detached]

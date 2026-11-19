@@ -1,0 +1,23 @@
+   Compiling llama-platform-loader v0.1.0 (C:\Users\adyba\rust-llama-worktrees\integration-night-20261114\crates\platform-loader)
+   Compiling llama-conformance v0.1.0 (C:\Users\adyba\rust-llama-worktrees\integration-night-20261114\crates\llama-conformance)
+   Compiling llama-device-family v0.1.0 (C:\Users\adyba\rust-llama-worktrees\integration-night-20261114\crates\device-family)
+   Compiling llama-cuda-runtime v0.1.0 (C:\Users\adyba\rust-llama-worktrees\integration-night-20261114\crates\cuda-runtime)
+   Compiling rust-llama-cli v0.1.0 (C:\Users\adyba\rust-llama-worktrees\integration-night-20261114\crates\cli)
+error[E0308]: mismatched types
+   --> crates\cli\tests\tokenize_native.rs:88:24
+    |
+ 88 |         assert_eq!(hex(&sha256(&bytes)), text(model, "sha256"));
+    |                    --- ^^^^^^^^^^^^^^^ expected `&[u8]`, found `&String`
+    |                    |
+    |                    arguments to this function are incorrect
+    |
+    = note: expected reference `&[u8]`
+               found reference `&std::string::String`
+note: function defined here
+   --> crates\digest\src\sha256.rs:115:8
+    |
+115 | pub fn hex(bytes: &[u8]) -> String {
+    |        ^^^
+
+For more information about this error, try `rustc --explain E0308`.
+error: could not compile `rust-llama-cli` (test "tokenize_native") due to 1 previous error

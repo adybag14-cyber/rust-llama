@@ -1,0 +1,77 @@
+"""Focused retained-log parser qualification only; no Cargo or model invocation."""
+from pathlib import Path
+import contextlib, datetime, hashlib, importlib.util, io, json, sys, traceback
+sys.dont_write_bytecode = True
+BASE = Path(__file__).resolve().parent
+PINS = {
+    "pretrained-platform-v1.py": "4bca55739dacabe3d8dd769c9c5d5caf61c92a4841079102b9e94a46633afc6b",
+    "replay-pretrained-v1.py": "25f3ff0559adbf21fa054c7142e0cfd4fa4b163c5cca053da854f90678f0baee",
+    "qwen-pretrained-platform-v1.py": "d628807ccf0427635af631117778872ba2bf9ac4175e82399021ede203a87f7f",
+    "replay-qwen-pretrained-v1.py": "cde896298620a859e45f9c6f74b546f43af404b1509bc5cff3865ab4f439c860",
+    "pretrained-platform-v2.py": "ba63ebbd1b8f33bb716553dd564434dd4adbd59bf316e8a735800e91d4a5bfb6",
+    "replay-pretrained-v2.py": "eb688640f0df68222f025997ace5051078d6cd48b2a98ecd2b46299e3d069d50",
+    "qwen-pretrained-platform-v2.py": "31d2b2bca768a2d0813ace25340f93225c534d0051f198a64ea604b4ceb90d5d",
+    "replay-qwen-pretrained-v2.py": "f7bb942fc6f28d60678746f40af6401d89919a95a36d06f0878ec3092fa64317",
+    "launch-final-matrix-v1.py": "c78d0661be1948a8642b56e7354691704a85ff3682b79327b909a2ecec47b091",
+    "replay-native-v1.py": "3070d779fd522762b177c033373590467807428f898d83cdcc5b6526333c5983"
+}
+def identity(path):
+    data = Path(path).read_bytes()
+    return {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+def verify():
+    for name, digest in PINS.items():
+        if identity(BASE / name)["sha256"] != digest:
+            raise ValueError("parser binding changed: " + name)
+def load(name, key):
+    spec = importlib.util.spec_from_file_location(key, BASE / name)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[key] = module
+    spec.loader.exec_module(module)
+    return module
+def main():
+    if sys.flags.optimize:
+        raise ValueError("optimized Python not admitted")
+    out = BASE / "pretrained-v2-parser-check-v1"
+    out.mkdir(exist_ok=False)
+    sys.pycache_prefix = str(out / "private-pycache")
+    verify()
+    report = {"schema": 1, "status": "running", "scope": "Syntax and focused harness/parser checks only; no product build or model invocation",
+              "driver": identity(__file__), "pins": PINS, "checks": []}
+    try:
+        for name in PINS:
+            if name.endswith("-v2.py"):
+                compile((BASE / name).read_text(encoding="utf8"), str(BASE / name), "exec")
+        common = load("pretrained-platform-v2.py", "review_pretrained_v2")
+        retained = BASE / "merged-pretrained-v1/msvc/stages/mpt-convert/mpt-convert.stdout.log"
+        if identity(retained) != {"bytes": 633, "sha256": "45d212ab65b474f008ba28b98de9c1a89e22b8091c9b2cb80dd9cb4c29127825"}:
+            raise ValueError("retained real successful test stdout changed")
+        result = common.require_one_test(retained.read_text(encoding="utf8"), "", "pretrained_mpt_native_files")
+        if result != {"passed": 1, "failed": 0, "ignored": 0, "filtered": 0, "exact_test": "pretrained_mpt_native_files"}:
+            raise ValueError("real single test was not parsed exactly")
+        report["retained_log"] = {"path": str(retained), **identity(retained), "parsed": result}
+        for name, key, method in (
+            ("pretrained-platform-v2.py", "review_common_all", "run_self_tests"),
+            ("replay-pretrained-v2.py", "review_pretrained_controller", "self_test"),
+            ("replay-qwen-pretrained-v2.py", "review_qwen_controller", "self_test"),
+        ):
+            module = load(name, key)
+            stream = io.StringIO()
+            with contextlib.redirect_stdout(stream):
+                getattr(module, method)()
+            observations = [json.loads(line) for line in stream.getvalue().splitlines() if line.strip()]
+            if not observations or any(row.get("status") != "passed" for row in observations):
+                raise ValueError("harness did not report success")
+            report["checks"].append({"driver": name, "method": method, "observations": observations})
+        verify()
+        if identity(retained) != {key: report["retained_log"][key] for key in ("bytes", "sha256")}:
+            raise ValueError("retained observation changed during check")
+        report.update(status="passed", all_v1_drivers_unchanged=True, all_bound_drivers_unchanged=True,
+                      product_invocations=0, model_invocations=0)
+    except BaseException as error:
+        report.update(status="failed", error=repr(error), traceback=traceback.format_exc())
+    report["finished_utc"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    (out / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf8", newline="\n")
+    print(json.dumps(report), flush=True)
+    return 0 if report["status"] == "passed" else 1
+if __name__ == "__main__":
+    raise SystemExit(main())

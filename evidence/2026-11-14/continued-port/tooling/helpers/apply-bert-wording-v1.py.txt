@@ -1,0 +1,230 @@
+"""Apply one exact BERT wording correction after the initial final audits.
+
+This external helper preserves the executed shared-documentation-v1 report and
+all six snapshots. Its new receipt composes original-before to final-after while
+recording the sole live edit separately. It does not execute audits, builds,
+models, Git mutations, or any native implementation.
+"""
+from pathlib import Path
+import argparse
+import datetime
+import hashlib
+import json
+import os
+import re
+import shutil
+import sys
+sys.dont_write_bytecode = True
+
+ROOT = Path(r"C:\Users\adyba\rust-llama")
+BASE = ROOT.parent / "rust-llama-reference/continue-20261114b"
+ORIGINAL = BASE / "shared-documentation-v1"
+OUTPUT = BASE / "shared-documentation-v2"
+PATHS = ("README.md", "docs/PORT_STATUS.md", "release/gates.tsv")
+ORIGINAL_ID = {"bytes": 65100, "sha256": "889cec4780fe5483eaa4e0cf1abdc9c8df89532d8af7de6313c95e325cee6525"}
+BEFORE_ID = {"bytes": 83872, "sha256": "bd0d9378ba37af3a9d4e98455322d4ffeb2a579ce88d7f8bc072a72f161f1bdf"}
+AFTER_ID = {"bytes": 83881, "sha256": "671a56fae4083239fb8a774785f7c9ae353858fabe96568883bd1e8a12d0a30b"}
+OLD = "omits embedding tensors"
+NEW = "omits the token embedding tensor"
+CHANGED = "docs/PORT_STATUS.md"
+
+
+def require(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+
+
+def now():
+    return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
+def basic(row):
+    return {key: row[key] for key in ("bytes", "sha256")}
+
+
+def ident(path):
+    data = Path(path).read_bytes()
+    return {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+
+
+def save(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes((json.dumps(value, indent=2, sort_keys=True) + "\n").encode("utf-8"))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--apply-after-audit", action="store_true")
+    parser.add_argument("--expected-original-report-sha256", required=True)
+    parser.add_argument("--audit-report", type=Path, default=BASE / "final-audit-launch-v1/report.json")
+    parser.add_argument("--expected-audit-report-sha256", required=True)
+    args = parser.parse_args()
+    require(os.name == "nt" and args.apply_after_audit,
+            "Root must authorize this exact correction after the initial final audits")
+    require(args.expected_original_report_sha256 == ORIGINAL_ID["sha256"],
+            "Original documentation trust pin differs")
+    require(re.fullmatch(r"[0-9a-f]{64}", args.expected_audit_report_sha256),
+            "A full successful initial-audit report SHA-256 is required")
+    require(not OUTPUT.exists(), "Refusing an existing documentation-v2 output")
+    guards = {}
+    checks = []
+
+    def seal(path, expected=None):
+        path = Path(path).resolve(strict=True)
+        actual = ident(path)
+        if expected is not None:
+            require(actual == basic(expected), "Input identity differs: " + str(path))
+        key = str(path)
+        require(key not in guards or guards[key] == actual, "Input changed: " + key)
+        guards[key] = actual
+        return {"path": key, **actual}
+
+    def read(path, expected=None):
+        reference = seal(path, expected)
+        data = Path(reference["path"]).read_bytes()
+        require({"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()} == basic(reference),
+                "JSON changed while read")
+        return json.loads(data), reference
+
+    helper = seal(Path(__file__))
+    original, original_ref = read(ORIGINAL / "report.json", ORIGINAL_ID)
+    require(original.get("schema") == 1 and original.get("status") == "succeeded",
+            "The original documentation update did not succeed")
+    require(len(original["changes"]) == 3
+            and {row["path"] for row in original["changes"]} == set(PATHS),
+            "Original documentation inventory differs")
+    old_changes = {row["path"]: row for row in original["changes"]}
+    require(old_changes[CHANGED]["after"] == BEFORE_ID, "Original PORT_STATUS after identity differs")
+    seal(original["driver"]["path"], original["driver"])
+    for field in ("summary", "ci_transition", "artifact_transition", "final_execution_inputs"):
+        seal(original[field]["path"], original[field])
+    audit_path = args.audit_report.resolve(strict=True)
+    audit_bytes = audit_path.read_bytes()
+    require(hashlib.sha256(audit_bytes).hexdigest() == args.expected_audit_report_sha256,
+            "Initial audit receipt trust pin differs")
+    audit, audit_ref = read(audit_path, {"bytes": len(audit_bytes), "sha256": args.expected_audit_report_sha256})
+    require(audit.get("schema") == 1 and audit.get("status") == "succeeded",
+            "Initial final-audit orchestration has not succeeded")
+    require(set(audit["native_reports"]) == {"windows-msvc", "linux-gnu"},
+            "Both native audit reports are required")
+    require(basic(audit["ci_transition"]) == basic(original["ci_transition"])
+            and audit["final_execution_inputs"] == original["final_execution_inputs"],
+            "Audit/source boundary differs from the accepted documentation update")
+    audit_finished = datetime.datetime.fromisoformat(audit["finished_utc"])
+    require(audit_finished.tzinfo is not None
+            and audit_finished <= datetime.datetime.now(datetime.timezone.utc),
+            "Audit must finish before this correction")
+
+    expected_live = {}
+    snapshots = {}
+    for name in PATHS:
+        row = old_changes[name]
+        for stage in ("before", "after"):
+            snapshots[(name, stage)] = seal(ORIGINAL / stage / name, row[stage])
+        require(ident(ROOT / name) == row["after"], "Live documentation differs before correction: " + name)
+        expected_live[name] = row["after"]
+    before = (ROOT / CHANGED).read_bytes()
+    require(before.count(OLD.encode("utf-8")) == 1, "The correction literal is not unique")
+    after = before.replace(OLD.encode("utf-8"), NEW.encode("utf-8"))
+    require({"bytes": len(after), "sha256": hashlib.sha256(after).hexdigest()} == AFTER_ID,
+            "Exact corrected PORT_STATUS identity differs")
+
+    def check(phase):
+        for path, expected in guards.items():
+            require(ident(Path(path)) == expected, "Guarded input changed: " + path)
+        for name, expected in expected_live.items():
+            require(ident(ROOT / name) == expected, "Live document changed: " + name)
+        checks.append({"phase": phase, "files": len(guards), "live_documents": 3,
+                       "unchanged": True, "utc": now()})
+
+    OUTPUT.mkdir(parents=True, exist_ok=False)
+    report = {
+        "schema": 1, "status": "running", "started_utc": now(), "driver": helper,
+        "original_documentation_report": original_ref,
+        "audit_before_correction": audit_ref,
+        "original_snapshots": [], "changes": [],
+        "receipt_guard_checks": checks,
+        "scope": "Composite original-before to final-after documentation record. "
+                 "The only new live edit is one exact BERT token-embedding wording replacement.",
+        "audit_boundary": "The successful native audits preceded this literal Markdown correction. "
+                          "No model, build or broad audit suite is repeated. The final derived "
+                          "non-Rust inventory refresh and final evidence verification are separate.",
+        "source_guard_boundary": "The original receipt retains its executed source checks. "
+                                 "This helper writes only docs/PORT_STATUS.md, excluded from the "
+                                 "selected execution-input manifest, and does not rerun source_guard.",
+    }
+    for field in ("summary", "ci_transition", "artifact_transition", "facts", "final_execution_inputs"):
+        report[field] = original[field]
+
+    def copy(source, relative, expected):
+        source = Path(source)
+        destination = OUTPUT / relative
+        require(not destination.exists(), "Refusing a duplicate snapshot")
+        seal(source, expected)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, destination)
+        return seal(destination, expected)
+
+    def persist():
+        save(OUTPUT / "report.json", report)
+
+    try:
+        report["original_documentation_copy"] = copy(
+            ORIGINAL / "report.json", "original/report.json", ORIGINAL_ID
+        )
+        for name in PATHS:
+            row = old_changes[name]
+            for stage in ("before", "after"):
+                preserved = copy(ORIGINAL / stage / name, "original/" + stage + "/" + name, row[stage])
+                report["original_snapshots"].append({
+                    "path": name, "stage": stage, "original": snapshots[(name, stage)],
+                    "preserved": preserved,
+                })
+            before_snapshot = copy(ORIGINAL / "before" / name, "before/" + name, row["before"])
+            target = OUTPUT / "after" / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            final_bytes = after if name == CHANGED else (ROOT / name).read_bytes()
+            with target.open("xb") as stream:
+                stream.write(final_bytes)
+            final_identity = AFTER_ID if name == CHANGED else row["after"]
+            after_snapshot = seal(target, final_identity)
+            report["changes"].append({
+                "path": name, "before": row["before"], "after": final_identity,
+                "before_snapshot": before_snapshot, "after_snapshot": after_snapshot,
+            })
+        report["correction"] = {
+            "path": CHANGED, "old": OLD, "new": NEW, "occurrences": 1,
+            "before": BEFORE_ID, "after": AFTER_ID,
+            "before_snapshot": seal(OUTPUT / "original" / "after" / CHANGED, BEFORE_ID),
+            "after_snapshot": seal(OUTPUT / "after" / CHANGED, AFTER_ID),
+        }
+        persist()
+        check("before-correction")
+        require(ident(ROOT / CHANGED) == BEFORE_ID, "PORT_STATUS changed immediately before write")
+        (ROOT / CHANGED).write_bytes(after)
+        require(ident(ROOT / CHANGED) == AFTER_ID, "PORT_STATUS write differs")
+        expected_live[CHANGED] = AFTER_ID
+        check("after-correction")
+        report["status"] = "succeeded"
+    except BaseException as error:
+        report["status"] = "failed"
+        report["error"] = repr(error)
+        raise
+    finally:
+        try:
+            check("finally")
+        except BaseException as error:
+            report["status"] = "failed"
+            report["guard_error"] = repr(error)
+            raise
+        finally:
+            report["finished_utc"] = now()
+            report["receipt_guard_checks"] = checks
+            persist()
+    print(json.dumps({"status": report["status"], "report": {
+        "path": str(OUTPUT / "report.json"), **ident(OUTPUT / "report.json")
+    }}))
+
+
+if __name__ == "__main__":
+    main()

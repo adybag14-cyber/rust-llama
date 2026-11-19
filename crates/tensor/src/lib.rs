@@ -1,6 +1,7 @@
 //! Checked four-dimensional GGML layouts, immutable buffer views and a Rust CPU DAG.
 //! Maintained implementation is Rust. The full operation registry is not a support claim.
 #![forbid(unsafe_code)]
+mod backward;
 mod cpu;
 mod cpu_attention;
 mod cpu_conv;
@@ -10,19 +11,35 @@ mod cpu_flash;
 mod cpu_index;
 mod cpu_lightning;
 mod cpu_optimizer;
+mod cpu_parameterized_activation;
 mod cpu_recurrent;
 mod cpu_rope_back;
+mod cpu_sequence;
 mod cpu_softmax;
+mod cpu_typed_aux;
 mod cpu_vision_loss;
 mod graph;
 mod native_sort;
 mod registry;
+pub use backward::{
+    AccumulatorSpec, BackwardGraph, BackwardLimits, BackwardPlan, ForwardTensor, GradientEvent,
+    PlanNodeId, PlannedStorage, PlannedTensor, PlannedValue,
+};
 pub use cpu_custom::{CustomKernel, CustomOptions, CustomTask};
 pub use cpu_flash::{FlashAttentionError, FlashAttentionOptions};
 pub use cpu_optimizer::{AdamWState, OptimizerLimits, adamw_step, sgd_step};
+pub use cpu_parameterized_activation::{
+    leaky_relu_scalar, xielu_constructor_parameters, xielu_prepared_scalar,
+};
 pub use cpu_rope_back::{RopeBackMode, RopeBackOptions};
 /// Extended forward rotary modes share the frozen backward numeric IDs.
 pub use cpu_rope_back::{RopeBackMode as RopeExtMode, RopeBackOptions as RopeExtOptions};
+/// Signed descriptor extent from the frozen GGML ARANGE expression.
+pub use cpu_sequence::{
+    SequenceCopy, SequenceCopyKind, SequenceCopyPlan, arange_kernel_steps, arange_steps,
+};
+pub use cpu_typed_aux::{add_cast, hadamard_rows, timestep_embedding};
+pub use cpu_vision_loss::cross_entropy_loss_with_partitions;
 pub use graph::{
     AdamWNodes, Conv2dParams, Conv3dParams, Graph, NodeId, Op, PoolMode, ResizeMode, RopeMode,
     SortOrder, Triangle,
@@ -102,7 +119,12 @@ impl TensorDesc {
     pub fn validate(&self) -> Result<()> {
         self.dtype.row_bytes(self.ne[0])?;
         self.elements()?;
-        if !self.ne.contains(&0) && self.nb[0] < self.dtype.type_size() {
+        // A single axis-0 block never advances by nb[0]. Its complete
+        // storage width remains required by byte_span and buffer bounds.
+        if !self.ne.contains(&0)
+            && self.ne[0] != self.dtype.block_size()
+            && self.nb[0] < self.dtype.type_size()
+        {
             return Err(TensorError::Layout(
                 "axis-0 block stride is smaller than its storage size",
             ));

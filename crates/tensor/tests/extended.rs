@@ -274,6 +274,33 @@ fn extended_cpu_graphs_match_independent_native_outputs() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 #[test]
+fn noncircular_padding_can_crop_past_input_then_pad_opposite_side() {
+    // Frozen ggml_pad_ext constructs width 4 - 9 + 10 = 5. Its CPU PAD
+    // fallback reads a source element only if i0 >= -9 && i0 < 5 - 10.
+    // No output coordinate satisfies that interval, so all 30 words are +0.
+    let output = evaluate(
+        Op::Pad {
+            left: [-9, 0, 0, 0],
+            right: [10, 0, 0, 0],
+            circular: false,
+        },
+        vec![tensor([4, 3, 2, 1])],
+    )
+    .unwrap();
+    assert_eq!(output.shape(), [5, 3, 2, 1]);
+    assert_eq!(output.dtype(), DType::F32);
+    assert_eq!(
+        output
+            .to_f32()
+            .unwrap()
+            .into_iter()
+            .map(f32::to_bits)
+            .collect::<Vec<_>>(),
+        vec![0; 30]
+    );
+}
+
+#[test]
 fn checked_extension_parameters_and_native_undefined_addresses_are_errors() {
     let a = tensor([4, 3, 2, 1]);
     for op in [
@@ -289,11 +316,6 @@ fn checked_extension_parameters_and_native_undefined_addresses_are_errors() {
             epsilon: -1.,
         },
         Op::L2Norm { epsilon: f32::NAN },
-        Op::Pad {
-            left: [-9, 0, 0, 0],
-            right: [10, 0, 0, 0],
-            circular: false,
-        },
         Op::Pad {
             left: [5, 0, 0, 0],
             right: [0, 0, 0, 0],

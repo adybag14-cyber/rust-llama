@@ -40,7 +40,7 @@ pub(crate) fn metadata(config: &Config, out: &mut Metadata, output: OutputType) 
             .ok_or(Error::Invalid("unresolved output type"))?,
     )
 }
-fn head_count(out: &mut Metadata, key: &str, input: &Json) -> Result<()> {
+pub(crate) fn head_count(out: &mut Metadata, key: &str, input: &Json) -> Result<()> {
     if matches!(input, Json::Number(Number::Integer(_)) | Json::Bool(_)) {
         return out.json_uint(key, input);
     }
@@ -83,18 +83,28 @@ fn kind(value: &Json) -> Result<u32> {
     })
 }
 fn array(input: &[Json], depth: usize) -> Result<Value> {
+    array_items(input.iter(), input.len(), depth)
+}
+pub(crate) fn ordered_array(input: &[&Json]) -> Result<Value> {
+    array_items(input.iter().copied(), input.len(), 0)
+}
+fn array_items<'a>(
+    mut input: impl Iterator<Item = &'a Json>,
+    len: usize,
+    depth: usize,
+) -> Result<Value> {
     // Bound recursive construction independently of caller-adjustable JSON
     // limits. This is a declared ingestion limit, not a source shape rewrite.
     if depth >= 64 {
         return Err(Error::Limit("BLOOM metadata array depth"));
     }
     let first = input
-        .first()
+        .next()
         .ok_or(Error::Invalid("empty nested BLOOM metadata array"))?;
     let element_type = kind(first)?;
     let mut values = Vec::new();
-    reserve(&mut values, input.len(), "BLOOM metadata array")?;
-    for item in input {
+    reserve(&mut values, len, "BLOOM metadata array")?;
+    for item in std::iter::once(first).chain(input) {
         if kind(item)? != element_type {
             return Err(Error::Invalid("heterogeneous BLOOM metadata array"));
         }

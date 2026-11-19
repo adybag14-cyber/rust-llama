@@ -1,0 +1,647 @@
+{
+  "schema": 1,
+  "source_archive_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+  "source_files": {
+    "include/llama.h": {
+      "bytes": 91177,
+      "sha256": "a806cb05ff2f218945acefc0d5e49681f41d76af5d7ef7613d954fc18c81fe2a"
+    },
+    "src/models/gemma.cpp": {
+      "bytes": 4432,
+      "sha256": "5522b0b4868f8f28b350cc43d7ee772f98b770d42f82ef15b1f52ef6c020bc2e"
+    },
+    "src/models/gemma2.cpp": {
+      "bytes": 6133,
+      "sha256": "55595dad5af3654d980c2253d2a4072483e16c7404971732baa38c9c3e4fe566"
+    },
+    "src/llama-model.cpp": {
+      "bytes": 197576,
+      "sha256": "9956da154d2a34fdb2ae627a4c70ef34f046b86c145039de754a7ad7a4b67667"
+    },
+    "src/llama-context.cpp": {
+      "bytes": 181137,
+      "sha256": "4a6a7b8cac76b79aa067d2aa393158ffd2dce97b06048a1d206ccad3edd0357d"
+    },
+    "src/llama-graph.cpp": {
+      "bytes": 167817,
+      "sha256": "62418701824f9fc78bbd47b5f8b3fd142c6aa9e243273ff9ef3878761b98048f"
+    },
+    "src/llama-kv-cache.cpp": {
+      "bytes": 104089,
+      "sha256": "7f7bdb698d6db40b9a57cfa6be7f40396efdd8ea76e2fbce8b1f54d5f9142f6b"
+    },
+    "src/llama-kv-cache-iswa.cpp": {
+      "bytes": 11374,
+      "sha256": "84647a88416c852ba1f97c82468e32c5a324dda1094eaec2ed5f18bd85fc7e43"
+    },
+    "ggml/src/ggml-cpu/ops.cpp": {
+      "bytes": 430182,
+      "sha256": "5283309a129fb6f135e38dde140932bff0cd527c5e166f8a733a0946c94a22a6"
+    },
+    "LICENSE": {
+      "bytes": 1078,
+      "sha256": "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d"
+    }
+  },
+  "oracle": {
+    "bytes": 18002,
+    "sha256": "ab46975568d3f592af37717f4ab87ac13a87685802d922f90c45d7aa1031d842"
+  },
+  "oracle_v1": {
+    "bytes": 17822,
+    "sha256": "f94c1f354719022d628b5a053fb4cf3c30b9df4c26915aadf5e999ed16bdba58"
+  },
+  "ordinary_contract": {
+    "schema": 1,
+    "fixed_utc": "2026-11-14T22:35:16.639067+00:00",
+    "source_zip_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+    "expected_source": "Frozen original C API only; no Rust expected-value generation.",
+    "numeric_comparison": "Exact F32 words on native MSVC and GNU, plus unchanged absolute0.0002+relative0.00002 budget; exact state/session bytes and C metadata/results.",
+    "scope": "Gemma1 native dense physical-cache contexts; Gemma2 ISWA remains explicitly unsupported. Checked cancellation/input-error observations retain their original state separately if source and transactional Rust boundary differ.",
+    "models": 18,
+    "cases": 55,
+    "large_pretrained": "separate serialized run with fresh memory headroom",
+    "nonflash_scope": "Nonflash is one-worker only; preserve the original multiworker requests as explicit unsupported cases. Flash/AUTO executes the configured workers.",
+    "revision": {
+      "utc": "2026-11-14T22:48:19.803859+00:00",
+      "reason": "The unchanged native executor rejects nonflash multiple-worker counts. Preserve all 20 original requests as checked unsupported cases and add single-worker requests before capturing new original expectations. No numerical outputs or tolerances changed.",
+      "previous_index": {
+        "bytes": 31259,
+        "sha256": "e1617f46cd2ffb14cf4daf462e00883bc2f3f46e52d1893f20b56150314b5c83"
+      },
+      "added_requests": 20
+    }
+  },
+  "pretrained_contract": {
+    "schema": 1,
+    "fixed_utc": "2026-11-14T22:58:43.479182+00:00",
+    "source_zip_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+    "model": {
+      "name": "gemma-2b-q4_k_m",
+      "source_repo": "mradermacher/gemma-2b-GGUF",
+      "source_revision": "f19bd461ed945ea910fa222b988bbd703750b0bc",
+      "model_bytes": 1630263104,
+      "model_sha256": "d0303d2fb2399cba8a60ed5adf60e65c8380b4131eee3916e2f99e8db762baf8"
+    },
+    "model_cache_name": "gemma-2b.Q4_K_M.gguf",
+    "prompt_token_source": {
+      "path": "C:\\Users\\adyba\\rust-llama-worktrees\\models-evening-20261114\\fixtures\\inference\\gemma\\pretrained-gemma-msvc-reference.json",
+      "bytes": 4952,
+      "sha256": "327da4afdb390f9e82e0ac8fa36262ae778ba4bc2834c47a2f654e316d692f46",
+      "prompt": "Once upon a time",
+      "prompt_tokens": [
+        2,
+        14326,
+        3054,
+        476,
+        1069
+      ],
+      "fixed_continuation_tokens": [
+        235269,
+        1104,
+        729
+      ]
+    },
+    "request": {
+      "bytes": 3978,
+      "sha256": "e99ce44f190164de84d80244534b46bbd92920205c20f59438655bddbebf174b"
+    },
+    "absolute_budget": 0.0002,
+    "relative_budget": 2e-05,
+    "required_comparison": "exact native MSVC/GNU F32 words and complete native state/session bytes, getters and operation results",
+    "initial_weight_budget": 2147483648,
+    "logical_weight_budget": 17179869184,
+    "required_available_host_physical_bytes": 4294967296,
+    "required_available_host_commit_bytes": 4294967296,
+    "required_available_guest_physical_bytes": 4294967296,
+    "resource_rationale": "Previous compact Gemma1 RSS was below 1.76 GB and source native below 2.2 GB; 4 GiB available physical/commit leaves approximately 2 GiB reserve. Check immediately before each single-worker model process; all large runs serialized.",
+    "scope": "Pinned public pretrained Gemma1 2B Q4_K_M through the original C caller: native microbatches, shared-prefix branch, NeoX key shift, full/sequence/legacy state, full/sequence sessions and embeddings. Unified F32/nonflash, one worker, 13 full-vocabulary outputs. Other real-model cache/flash layouts are not claimed. Gemma2 native C ISWA and Gemma model save remain unsupported."
+  },
+  "input_pool": {
+    "path": "fixtures/inference/gemma/tiny-inputs.bin",
+    "bytes": 37734048,
+    "sha256": "ad4a1d46813d425c8bf6675f155739e9ee1cb7367b75ce8ad9a4b553b2587b40"
+  },
+  "input_index": {
+    "path": "fixtures/inference/gemma/tiny-models.json",
+    "bytes": 51306,
+    "sha256": "1c5b5d649056b9b37bcf7238bb03bf30bd648eb9550a199f49a3f80691edec0a"
+  },
+  "original_input_provenance": {
+    "path": "fixtures/inference/gemma/provenance.json",
+    "bytes": 242102,
+    "sha256": "4e12b0451ffbc6615ffa412e72bfe37e5ae29dab79ed831901c5627c4503da6c"
+  },
+  "pretrained_acquisition_provenance": {
+    "path": "fixtures/inference/gemma/pretrained-provenance.json",
+    "bytes": 31086,
+    "sha256": "9899bec6f3bcd83bfc6b81ab8c5245c8ef5af5acfcb67e67bc4a4edeaad237ca"
+  },
+  "models": [
+    {
+      "name": "gemma-f32",
+      "file": "gemma-f32.gguf",
+      "source_fixture": {
+        "name": "gemma-f32",
+        "config": {
+          "name": "gemma-f32",
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-f32.gguf",
+        "bytes": 474560,
+        "sha256": "2d174fd72e91f16da54d398f82cfd5510d0ad68629b3e7887ab036ce814d44fb",
+        "paths": [
+          "gemma-f32.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 474560,
+        "sha256": "2d174fd72e91f16da54d398f82cfd5510d0ad68629b3e7887ab036ce814d44fb"
+      },
+      "width": 64
+    },
+    {
+      "name": "gemma-f16",
+      "file": "gemma-f16.gguf",
+      "source_fixture": {
+        "name": "gemma-f16",
+        "config": {
+          "name": "gemma-f16",
+          "matrix_type": 1,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-f16.gguf",
+        "bytes": 245184,
+        "sha256": "c4bb0cf8a52522bc6c10b2252fd0493345331782b4a8027a8e2dc27de88f4d6e",
+        "paths": [
+          "gemma-f16.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 245184,
+        "sha256": "c4bb0cf8a52522bc6c10b2252fd0493345331782b4a8027a8e2dc27de88f4d6e"
+      },
+      "width": 64
+    },
+    {
+      "name": "gemma-bf16",
+      "file": "gemma-bf16.gguf",
+      "source_fixture": {
+        "name": "gemma-bf16",
+        "config": {
+          "name": "gemma-bf16",
+          "matrix_type": 30,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-bf16.gguf",
+        "bytes": 245184,
+        "sha256": "e8d8ea0ba068dfec8b71a415ebfdcf0aecec1e545ecf99aae36f5952087bac96",
+        "paths": [
+          "gemma-bf16.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 245184,
+        "sha256": "e8d8ea0ba068dfec8b71a415ebfdcf0aecec1e545ecf99aae36f5952087bac96"
+      },
+      "width": 64
+    },
+    {
+      "name": "gemma-q4-0",
+      "file": "gemma-q4-0.gguf",
+      "source_fixture": {
+        "name": "gemma-q4-0",
+        "config": {
+          "name": "gemma-q4-0",
+          "matrix_type": 2,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-q4-0.gguf",
+        "bytes": 80320,
+        "sha256": "ea3485f28a694bfc966ee3226759a987e0e0d74dc010554e3d8db6cb884752e0",
+        "paths": [
+          "gemma-q4-0.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 80320,
+        "sha256": "ea3485f28a694bfc966ee3226759a987e0e0d74dc010554e3d8db6cb884752e0"
+      },
+      "width": 64
+    },
+    {
+      "name": "gemma-q8-0",
+      "file": "gemma-q8-0.gguf",
+      "source_fixture": {
+        "name": "gemma-q8-0",
+        "config": {
+          "name": "gemma-q8-0",
+          "matrix_type": 8,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-q8-0.gguf",
+        "bytes": 137664,
+        "sha256": "0a85512e339d6da00b0cddc9cffd14e76755c8c8b1615ac81d2ea577053e8143",
+        "paths": [
+          "gemma-q8-0.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 137664,
+        "sha256": "0a85512e339d6da00b0cddc9cffd14e76755c8c8b1615ac81d2ea577053e8143"
+      },
+      "width": 64
+    },
+    {
+      "name": "gemma-q4-k",
+      "file": "gemma-q4-k.gguf",
+      "source_fixture": {
+        "name": "gemma-q4-k",
+        "config": {
+          "name": "gemma-q4-k",
+          "matrix_type": 12,
+          "width": 256,
+          "feed_forward": 512,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-q4-k.gguf",
+        "bytes": 835264,
+        "sha256": "48ae5e85c5569b4fcbbe6737a40a3d87c418f0be51baf958027037a9ac6d3ede",
+        "paths": [
+          "gemma-q4-k.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 835264,
+        "sha256": "48ae5e85c5569b4fcbbe6737a40a3d87c418f0be51baf958027037a9ac6d3ede"
+      },
+      "width": 256
+    },
+    {
+      "name": "gemma-grouped-query",
+      "file": "gemma-grouped-query.gguf",
+      "source_fixture": {
+        "name": "gemma-grouped-query",
+        "config": {
+          "name": "gemma-grouped-query",
+          "kv_heads": 2,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-grouped-query.gguf",
+        "bytes": 441280,
+        "sha256": "1fb96e15c75d4c4d315d3e498845080f18b176e04a6672b7e847d7043f7e478d",
+        "paths": [
+          "gemma-grouped-query.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 441280,
+        "sha256": "1fb96e15c75d4c4d315d3e498845080f18b176e04a6672b7e847d7043f7e478d"
+      },
+      "width": 64
+    },
+    {
+      "name": "gemma-multi-query",
+      "file": "gemma-multi-query.gguf",
+      "source_fixture": {
+        "name": "gemma-multi-query",
+        "config": {
+          "name": "gemma-multi-query",
+          "kv_heads": 1,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-multi-query.gguf",
+        "bytes": 424640,
+        "sha256": "b105b4d702e8a384905e85496c6517821a4c51c9cdb036ce5925f9898b1e4fba",
+        "paths": [
+          "gemma-multi-query.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 424640,
+        "sha256": "b105b4d702e8a384905e85496c6517821a4c51c9cdb036ce5925f9898b1e4fba"
+      },
+      "width": 64
+    },
+    {
+      "name": "gemma-head-independent",
+      "file": "gemma-head-independent.gguf",
+      "source_fixture": {
+        "name": "gemma-head-independent",
+        "config": {
+          "name": "gemma-head-independent",
+          "head_dim": 32,
+          "kv_heads": 2,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-head-independent.gguf",
+        "bytes": 540608,
+        "sha256": "77ff89faf10b04fb31932bedbefa0f22a3498c9d648ee9e6cbecbd1efddbd9eb",
+        "paths": [
+          "gemma-head-independent.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 540608,
+        "sha256": "77ff89faf10b04fb31932bedbefa0f22a3498c9d648ee9e6cbecbd1efddbd9eb"
+      },
+      "width": 64
+    },
+    {
+      "name": "gemma-head-small",
+      "file": "gemma-head-small.gguf",
+      "source_fixture": {
+        "name": "gemma-head-small",
+        "config": {
+          "name": "gemma-head-small",
+          "head_dim": 8,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-head-small.gguf",
+        "bytes": 408256,
+        "sha256": "0093b9f56225582d816327931b17ff0bc4d82e7d449119f407e439ab7e5c7bd3",
+        "paths": [
+          "gemma-head-small.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 408256,
+        "sha256": "0093b9f56225582d816327931b17ff0bc4d82e7d449119f407e439ab7e5c7bd3"
+      },
+      "width": 64
+    },
+    {
+      "name": "gemma-width60-heads3",
+      "file": "gemma-width60-heads3.gguf",
+      "source_fixture": {
+        "name": "gemma-width60-heads3",
+        "config": {
+          "name": "gemma-width60-heads3",
+          "width": 60,
+          "heads": 3,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-width60-heads3.gguf",
+        "bytes": 438208,
+        "sha256": "07c6fd5eb86bafa1e2006e21b3329a67ac2c0daa44453258d8f59231a117f31b",
+        "paths": [
+          "gemma-width60-heads3.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 438208,
+        "sha256": "07c6fd5eb86bafa1e2006e21b3329a67ac2c0daa44453258d8f59231a117f31b"
+      },
+      "width": 60
+    },
+    {
+      "name": "gemma-single-head",
+      "file": "gemma-single-head.gguf",
+      "source_fixture": {
+        "name": "gemma-single-head",
+        "config": {
+          "name": "gemma-single-head",
+          "heads": 1,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-single-head.gguf",
+        "bytes": 474560,
+        "sha256": "381e0737700920cb37448bce65cdc77bcb298b8e4433ecda8a8d5522aa37cac0",
+        "paths": [
+          "gemma-single-head.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 474560,
+        "sha256": "381e0737700920cb37448bce65cdc77bcb298b8e4433ecda8a8d5522aa37cac0"
+      },
+      "width": 64
+    },
+    {
+      "name": "gemma-rope-base",
+      "file": "gemma-rope-base.gguf",
+      "source_fixture": {
+        "name": "gemma-rope-base",
+        "config": {
+          "name": "gemma-rope-base",
+          "rope_base": 12345.0,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-rope-base.gguf",
+        "bytes": 474592,
+        "sha256": "4bc37d64342513ab21847207359222be3efa794d6be2c4372a0f757fa7d31e94",
+        "paths": [
+          "gemma-rope-base.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 474592,
+        "sha256": "4bc37d64342513ab21847207359222be3efa794d6be2c4372a0f757fa7d31e94"
+      },
+      "width": 64
+    },
+    {
+      "name": "gemma-fused",
+      "file": "gemma-fused.gguf",
+      "source_fixture": {
+        "name": "gemma-fused",
+        "config": {
+          "name": "gemma-fused",
+          "fused": true,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-fused.gguf",
+        "bytes": 474112,
+        "sha256": "3be2bf181a636fb53f8b450bd60d325c8fdbd289d426b1805fa84ec32d1c8039",
+        "paths": [
+          "gemma-fused.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 474112,
+        "sha256": "3be2bf181a636fb53f8b450bd60d325c8fdbd289d426b1805fa84ec32d1c8039"
+      },
+      "width": 64
+    },
+    {
+      "name": "gemma-fused-separate-bias",
+      "file": "gemma-fused-separate-bias.gguf",
+      "source_fixture": {
+        "name": "gemma-fused-separate-bias",
+        "config": {
+          "name": "gemma-fused-separate-bias",
+          "fused": true,
+          "omit_qkv_bias": true,
+          "separate_biases": true,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-fused-separate-bias.gguf",
+        "bytes": 474336,
+        "sha256": "499f3d9500803f95edc72df67b1a2254722c7da70280370755c4d23b5d8f9ede",
+        "paths": [
+          "gemma-fused-separate-bias.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 474336,
+        "sha256": "499f3d9500803f95edc72df67b1a2254722c7da70280370755c4d23b5d8f9ede"
+      },
+      "width": 64
+    },
+    {
+      "name": "gemma-fused-partial-bias",
+      "file": "gemma-fused-partial-bias.gguf",
+      "source_fixture": {
+        "name": "gemma-fused-partial-bias",
+        "config": {
+          "name": "gemma-fused-partial-bias",
+          "fused": true,
+          "omit_qkv_bias": true,
+          "separate_biases": true,
+          "partial_biases": true,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-fused-partial-bias.gguf",
+        "bytes": 473120,
+        "sha256": "c87e974bb3a6235f9831a4d24ef4ee7de7f9d9b2e4332c5b8150264209194f34",
+        "paths": [
+          "gemma-fused-partial-bias.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 473120,
+        "sha256": "c87e974bb3a6235f9831a4d24ef4ee7de7f9d9b2e4332c5b8150264209194f34"
+      },
+      "width": 64
+    },
+    {
+      "name": "gemma-no-bias",
+      "file": "gemma-no-bias.gguf",
+      "source_fixture": {
+        "name": "gemma-no-bias",
+        "config": {
+          "name": "gemma-no-bias",
+          "omit_qkv_bias": true,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-no-bias.gguf",
+        "bytes": 472736,
+        "sha256": "d89b87fe08b7e7ee99f2f5e7ef1e75ed3541db1cf1cbeed644570d236fc39f80",
+        "paths": [
+          "gemma-no-bias.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 472736,
+        "sha256": "d89b87fe08b7e7ee99f2f5e7ef1e75ed3541db1cf1cbeed644570d236fc39f80"
+      },
+      "width": 64
+    },
+    {
+      "name": "gemma-partial-bias",
+      "file": "gemma-partial-bias.gguf",
+      "source_fixture": {
+        "name": "gemma-partial-bias",
+        "config": {
+          "name": "gemma-partial-bias",
+          "partial_biases": true,
+          "architecture": "gemma"
+        },
+        "rust_scope": "supported",
+        "model": "gemma-partial-bias.gguf",
+        "bytes": 473344,
+        "sha256": "5296cc1718ae12f98b1bd28b51e051fdab80431c93e9916ee14c7fb325725327",
+        "paths": [
+          "gemma-partial-bias.gguf"
+        ],
+        "explicit": false
+      },
+      "identity": {
+        "bytes": 473344,
+        "sha256": "5296cc1718ae12f98b1bd28b51e051fdab80431c93e9916ee14c7fb325725327"
+      },
+      "width": 64
+    }
+  ],
+  "data_files": {
+    "data.bin": {
+      "bytes": 17119969,
+      "sha256": "3ce41099a56cb2138d4d991bcb09bfecf1f9044c2a6669e1ca27536c967b0905"
+    },
+    "pretrained-data.bin": {
+      "bytes": 34974645,
+      "sha256": "b9ccec0320f2483bb61ce68481d3a0637535e103e837b5359f63eecb508f842b"
+    },
+    "pretrained-reference.json": {
+      "bytes": 67459,
+      "sha256": "48602884c4c5de76f003d66d45c4652e86f39b4754b037b9b2f5092afc648983"
+    },
+    "reference.json": {
+      "bytes": 6107033,
+      "sha256": "651ba2fe80fbefa852c69d879243e2f17d02954458b253148fcf0190d66e49ce"
+    }
+  },
+  "licenses": {
+    "LICENSE.GEMMA.txt": {
+      "bytes": 10396,
+      "sha256": "ac8496affd5201aadf3399558fa1f2162075de880824b5982f96d8c71fb9a2e1"
+    },
+    "GEMMA_PROHIBITED_USE_POLICY.txt": {
+      "bytes": 3812,
+      "sha256": "6dbdaa6abc6f24c4211b27722339c12a32316384e6348f030ba7525a94587da5"
+    },
+    "GEMMA_NOTICE.txt": {
+      "bytes": 457,
+      "sha256": "eb5535ced36fb931e1789fa4ea2bc89e9444731fa348918917f98e0a9a4bf8a6"
+    },
+    "GEMMA_MODEL_CARD.md": {
+      "bytes": 3450,
+      "sha256": "ef4184e90021c32b34fd48a93cd9c0a31591d7d3bea0047a94b7ddfcf3c947a7"
+    },
+    "LICENSE.md": {
+      "bytes": 679,
+      "sha256": "4c8be8ce33d3f6383e969cd596e5ea2b23d8bd54abcd52bad2094f3bb0fa3921"
+    }
+  },
+  "evidence_summary": {
+    "path": "evidence/2026-11-14/gemma-native-context/summary.json",
+    "bytes": 5275,
+    "sha256": "9968817d3efbbc4d867eda1bde57b8e37143662f4509822e7c731a583d12c43c"
+  },
+  "no_pretrained_weights_committed": true,
+  "expected_outputs": "Frozen original C API only; raw whole binary payload deduplication; exact F32 words and state/session bytes."
+}

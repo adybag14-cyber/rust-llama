@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "kind": "actual-runtime-cpu-v3-job-closure",
+  "job_request": {
+    "task_id": "rust-llama-resume-20261118-1345",
+    "operation_id": "runtime-cpu-focused-gnu-v3",
+    "program": "python",
+    "args": [
+      "-I",
+      "-B",
+      "-c",
+      "import json,subprocess,sys;sys.exit(subprocess.call(json.loads(sys.argv[1])))",
+      "[\"C:/Windows/System32/wsl.exe\",\"-d\",\"Ubuntu\",\"-u\",\"tdamre\",\"--exec\",\"/usr/bin/env\",\"CARGO_HOME=/home/tdamre/rust-llama-hf-converter-cargo-home\",\"CARGO_NET_OFFLINE=true\",\"/usr/bin/python3.10\",\"-I\",\"-B\",\"-c\",\"import hashlib,json,os,runpy,sys,types\\nfrom pathlib import Path\\nhelper,specpath,helper_sha,spec_sha=sys.argv[1:]\\ndef check(path,sha,expected_bytes=None):\\n p=Path(path);raw=p.read_bytes()\\n if hashlib.sha256(raw).hexdigest()!=sha or (expected_bytes is not None and len(raw)!=expected_bytes): raise RuntimeError('pinned input changed: '+str(p))\\n return raw\\ncheck(helper,helper_sha)\\nspec=json.loads(check(specpath,spec_sha))\\nsource=spec['selected_source'];selected=json.loads(check(source['path'],source['sha256'],source['bytes']))\\nraw=check(spec['runner'],'5a55d75bb60ba2f1492c02a6d244ad5a07b1da3a976bda201c01a438c1cf3734',16658)\\nrunner=types.ModuleType('fresh_selected_source_guard');runner.__file__=spec['runner'];exec(compile(raw,spec['runner'],'exec'),runner.__dict__)\\nos.environ['PATH']=spec['environment']['PATH']\\nif runner.source_snapshot(Path(spec['args']['root']))!=selected: raise RuntimeError('actual source differs from admitted formatted source')\\nsys.argv=[helper,json.dumps(spec)]\\nrunpy.run_path(helper,run_name='__main__')\",\"/mnt/c/Users/adyba/rust-llama-reference/resume-20261118-1345/owned_replay_cohort_v1.py\",\"/mnt/c/Users/adyba/rust-llama-reference/resume-20261118-1345/RUNTIME-CPU-FOCUSED-GNU-V3.json\",\"e4d8a3d2643502f8f1bc33e54dabfa2c243855f3fca8bb5b9e83b20e1d400db1\",\"3c63a390c6b0413b7704bae180aa70ab469e86f07f1971b24a88508816f5edf0\"]"
+    ],
+    "working_dir": "C:/Users/adyba/rust-llama-worktrees/resume-integration-20261115",
+    "timeout_seconds": 7200,
+    "resource_class": "heavy",
+    "label": "GNU corrected-source strict Clippy runtime70 shared83 FFI tests and build"
+  },
+  "job_status": {
+    "id": "job-op-27c2e9abe1f719debd7fef7ecce3c0a3f847646e732cd122fe544ba86ff94206",
+    "status": "succeeded",
+    "mode": "program",
+    "createdAtUtc": "2026-11-19T00:00:35.333Z",
+    "startedAtUtc": "2026-11-19T00:00:35.416Z",
+    "completedAtUtc": "2026-11-19T00:07:11.447Z",
+    "runnerPid": 57812,
+    "exitCode": 0,
+    "readOnly": false,
+    "resourceClass": "heavy",
+    "runtimeMode": "host",
+    "queuedAtUtc": "2026-11-19T00:00:35.391Z",
+    "runnerProcessInstance": "134395200353575759",
+    "queueWaitMs": 10,
+    "executionSlot": 2,
+    "executionSlots": [
+      2,
+      1
+    ],
+    "executionPool": "execution",
+    "executionWeight": 2,
+    "childPid": 18192,
+    "logs": {
+      "stdout": {
+        "maxBytes": 33554432,
+        "rotations": 2,
+        "rotationsPerformed": 0,
+        "totalBytes": 2235,
+        "currentBytes": 2235,
+        "truncated": false,
+        "failed": false,
+        "error": null
+      },
+      "stderr": {
+        "maxBytes": 33554432,
+        "rotations": 2,
+        "rotationsPerformed": 0,
+        "totalBytes": 0,
+        "currentBytes": 0,
+        "truncated": false,
+        "failed": false,
+        "error": null
+      },
+      "truncated": false
+    },
+    "runnerAlive": false,
+    "jobDir": "C:\\Users\\adyba\\docker-chatgpt-devbox\\run\\jobs\\job-op-27c2e9abe1f719debd7fef7ecce3c0a3f847646e732cd122fe544ba86ff94206"
+  },
+  "logs": {
+    "id": "job-op-27c2e9abe1f719debd7fef7ecce3c0a3f847646e732cd122fe544ba86ff94206",
+    "status": "succeeded",
+    "stdout": "{\"stage\": \"changed-crates-all-targets-clippy\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 44.061, \"peak_bytes\": 1988313088, \"error\": null}\n{\"stage\": \"runtime-serial_runtime\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 8.686, \"peak_bytes\": 1997119488, \"error\": null}\n{\"stage\": \"runtime-qwen2moe_runtime\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 5.019, \"peak_bytes\": 2003288064, \"error\": null}\n{\"stage\": \"runtime-serial_loader_unit\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 2.641, \"peak_bytes\": 2004332544, \"error\": null}\n{\"stage\": \"runtime-serial_loader_integration\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 4.615, \"peak_bytes\": 2012839936, \"error\": null}\n{\"stage\": \"runtime-serial_original\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 11.217, \"peak_bytes\": 2021199872, \"error\": null}\n{\"stage\": \"runtime-qwen2moe_loader\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 1.834, \"peak_bytes\": 2029842432, \"error\": null}\n{\"stage\": \"runtime-qwen2moe_original\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 4.099, \"peak_bytes\": 2038267904, \"error\": null}\n{\"stage\": \"cpu-async25\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 21.58, \"peak_bytes\": 2252337152, \"error\": null}\n{\"stage\": \"shared-runtime_shared\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 2.651, \"peak_bytes\": 2058317824, \"error\": null}\n{\"stage\": \"shared-inference_shared\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 10.955, \"peak_bytes\": 2078298112, \"error\": null}\n{\"stage\": \"shared-dense_qwen2_original\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 5.336, \"peak_bytes\": 2163204096, \"error\": null}\n{\"stage\": \"shared-named_templates\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 1.361, \"peak_bytes\": 2163216384, \"error\": null}\n{\"stage\": \"ffi-lib-all\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 191.052, \"peak_bytes\": 2188709888, \"error\": null}\n{\"stage\": \"ffi-lib-fresh-build\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 8.987, \"peak_bytes\": 2165633024, \"error\": null}\n{\"status\": \"passed\", \"completed_stages\": 15, \"report\": \"/home/tdamre/rust-llama-resume-20261118/resume1345-runtime-cpu-focused-gnu-v3-report.json\", \"sha256\": \"06f2319b35f99808c5383542e2d392c99b76786d69f085cdf36034636c646af3\", \"source_unchanged\": true}\n",
+    "stderr": "",
+    "maxChars": 6500,
+    "logs": {
+      "stdout": {
+        "totalBytes": 2235,
+        "segments": [
+          {
+            "index": 0,
+            "bytes": 2235
+          }
+        ],
+        "rotated": false
+      },
+      "stderr": {
+        "totalBytes": 0,
+        "segments": [
+          {
+            "index": 0,
+            "bytes": 0
+          }
+        ],
+        "rotated": false
+      },
+      "maxBytesPerSegment": 33554432,
+      "rotations": 2,
+      "truncated": false
+    }
+  }
+}

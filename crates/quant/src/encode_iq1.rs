@@ -172,6 +172,43 @@ pub(crate) fn encode(
     values: &[f32],
     importance: Option<&[f32]>,
 ) -> Result<Vec<u8>, QuantError> {
+    encode_with_order(dtype, values, importance, crate::iq_sort::order)
+}
+
+pub(crate) fn encode_chunk(
+    dtype: DType,
+    values: &[f32],
+    importance: Option<&[f32]>,
+) -> Result<Vec<u8>, QuantError> {
+    // This entry bypasses quantize_with_weights only to select a native sort
+    // policy. Preserve that entry's complete-row/importance checks before any
+    // cache acquisition or output allocation.
+    dtype.row_bytes(values.len())?;
+    if dtype == DType::IQ1_S && importance.is_none() {
+        return Err(QuantError::ImportanceWeightsRequired(dtype));
+    }
+    if let Some(weights) = importance {
+        if weights.len() != values.len() {
+            return Err(QuantError::InvalidImportanceLength {
+                expected: values.len(),
+                actual: weights.len(),
+            });
+        }
+        for (index, &weight) in weights.iter().enumerate() {
+            if !weight.is_finite() || weight < 0.0 {
+                return Err(QuantError::InvalidImportanceWeight { index });
+            }
+        }
+    }
+    encode_with_order(dtype, values, importance, crate::iq_sort::chunk_order()?)
+}
+
+fn encode_with_order(
+    dtype: DType,
+    values: &[f32],
+    importance: Option<&[f32]>,
+    order: crate::iq_sort::Order,
+) -> Result<Vec<u8>, QuantError> {
     let bytes = dtype.row_bytes(values.len())?;
     if dtype == DType::IQ1_S && importance.is_none() {
         return Err(QuantError::ImportanceWeightsRequired(dtype));
@@ -195,7 +232,7 @@ pub(crate) fn encode(
         .enumerate()
     {
         let w = importance.map(|w| &w[block * 256..(block + 1) * 256]);
-        encode_block(dtype, grid, x, w, out)
+        encode_block(dtype, &grid, x, w, out, order)
             .map_err(|()| QuantError::UnrepresentableScale { block })?;
     }
     Ok(output)
@@ -206,6 +243,7 @@ fn encode_block(
     x: &[f32],
     importance: Option<&[f32]>,
     out: &mut [u8],
+    sort: crate::iq_sort::Order,
 ) -> Result<(), ()> {
     let medium = dtype == DType::IQ1_M;
     let width = if medium { 16 } else { 32 };
@@ -235,7 +273,7 @@ fn encode_block(
             continue;
         }
         let mut order = [0; 32];
-        crate::iq_sort::order(values, &mut order[..width]);
+        sort(values, &mut order[..width]);
         let fit = if medium {
             fit_m(values, &weight[..width], &order[..width])?
         } else {

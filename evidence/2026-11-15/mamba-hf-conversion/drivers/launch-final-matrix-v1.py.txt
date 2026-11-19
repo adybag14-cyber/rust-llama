@@ -1,0 +1,435 @@
+"""Run the final native matrices and supervise only processes this run owns."""
+import argparse
+import concurrent.futures
+import ctypes
+import hashlib
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import time
+import traceback
+import uuid
+
+
+def sha(path):
+    digest = hashlib.sha256()
+    with Path(path).open('rb') as stream:
+        for block in iter(lambda: stream.read(1048576), b''):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def write_json(path, value):
+    path = Path(path)
+    temporary = path.with_name(path.name + '.tmp-' + uuid.uuid4().hex)
+    temporary.write_text(json.dumps(value, indent=2) + '\n', encoding='utf8', newline='\n')
+    temporary.replace(path)
+
+
+def read_pinned_json(path, expected=None):
+    raw = Path(path).read_bytes()
+    digest = hashlib.sha256(raw).hexdigest()
+    if expected is not None:
+        assert digest == expected, ('JSON identity differs', str(path), digest, expected)
+    return json.loads(raw), digest
+
+
+def verify_pins(pins):
+    for name, digest in pins.items():
+        assert sha(name) == digest, ('pinned input changed', name)
+
+
+def verify_artifacts(profile, report):
+    assert report['profile'] == profile
+    for name, identity in report['binaries'].items():
+        path = Path(name)
+        assert path.stat().st_size == identity['bytes'], ('artifact size changed', name)
+        assert sha(path) == identity['sha256'], ('artifact bytes changed', name)
+
+
+def artifact_check(argv):
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--report', required=True, type=Path)
+    parser.add_argument('--sha256', required=True)
+    args = parser.parse_args(argv)
+    report, digest = read_pinned_json(args.report, args.sha256)
+    assert report['status'] == 'passed' and report['profile'] == 'gnu'
+    verify_artifacts('gnu', report)
+    assert sha(args.report) == digest, 'profile report changed during artifact check'
+    print(json.dumps({'status': 'passed', 'report_sha256': digest, 'binaries': report['binaries']}), flush=True)
+    return 0
+
+
+def _proc_fields(pid):
+    raw = Path('/proc', str(pid), 'stat').read_text()
+    return raw[raw.rfind(')') + 2:].split()
+
+
+def _group_members(group):
+    members = []
+    for path in Path('/proc').iterdir():
+        if not path.name.isdecimal():
+            continue
+        try:
+            fields = _proc_fields(int(path.name))
+            if int(fields[2]) == group and fields[0] not in ('Z', 'X'):
+                members.append(int(path.name))
+        except (FileNotFoundError, ProcessLookupError):
+            pass
+    return sorted(members)
+
+
+def _kill_group_before_reap(child, abnormal):
+    """The unreaped leader reserves the PGID until all group signals are sent."""
+    actions = []
+    if abnormal:
+        try:
+            os.killpg(child.pid, signal.SIGTERM)
+            actions.append('SIGTERM')
+        except ProcessLookupError:
+            pass
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline and _group_members(child.pid):
+            time.sleep(0.05)
+    try:
+        os.killpg(child.pid, signal.SIGKILL)
+        actions.append('SIGKILL')
+    except ProcessLookupError:
+        pass
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline and _group_members(child.pid):
+        time.sleep(0.05)
+    remaining = _group_members(child.pid)
+    # No signal using this numeric PGID is sent after wait() releases its leader.
+    child.wait(timeout=10)
+    return {'group': child.pid, 'signals': actions, 'remaining_live_members': remaining,
+            'ok': not remaining}
+
+
+def guest_run(argv):
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--receipt', required=True, type=Path)
+    parser.add_argument('--token', required=True)
+    parser.add_argument('--timeout', required=True, type=float)
+    parser.add_argument('--cwd', required=True)
+    parser.add_argument('command', nargs=argparse.REMAINDER)
+    args = parser.parse_args(argv)
+    command = args.command[1:] if args.command[:1] == ['--'] else args.command
+    assert os.name == 'posix' and command and args.timeout > 0
+    started = time.monotonic()
+    state = {'cancelled': False}
+    def cancel(_signum, _frame):
+        state['cancelled'] = True
+    handlers = {sig: signal.signal(sig, cancel) for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)}
+    child = None
+    result = {'status': 'failed', 'token': args.token, 'argv': command, 'timed_out': False,
+              'cancelled': False, 'cleanup_ok': False, 'exit_code': None}
+    try:
+        env = os.environ.copy()
+        env['RUST_LLAMA_ACCEPTANCE_GROUP'] = args.token
+        child = subprocess.Popen(command, cwd=args.cwd, env=env, start_new_session=True)
+        write_json(str(args.receipt) + '.control.json', {
+            'token': args.token, 'supervisor_pid': os.getpid(),
+            'supervisor_starttime': _proc_fields(os.getpid())[19], 'group': child.pid,
+            'receipt': str(args.receipt), 'argv': command})
+        while True:
+            # WNOWAIT is essential: poll()/wait() would release the leader PID
+            # before a final killpg and could let that number be reused.
+            event = os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+            if event is not None:
+                break
+            if state['cancelled'] or time.monotonic() - started >= args.timeout:
+                result['cancelled'] = state['cancelled']
+                result['timed_out'] = not state['cancelled']
+                break
+            time.sleep(0.05)
+    except BaseException as error:
+        result['error'] = repr(error)
+        result['traceback'] = traceback.format_exc()
+    finally:
+        if child is not None:
+            try:
+                result['cleanup'] = _kill_group_before_reap(
+                    child, result['timed_out'] or state['cancelled'] or 'error' in result)
+                result['cleanup_ok'] = result['cleanup']['ok']
+                result['exit_code'] = child.returncode
+            except BaseException as error:
+                result['cleanup_error'] = repr(error)
+        result['cancelled'] = state['cancelled']
+        result['seconds'] = round(time.monotonic() - started, 3)
+        if result['exit_code'] == 0 and result['cleanup_ok'] and not result['timed_out'] and not result['cancelled'] and 'error' not in result:
+            result['status'] = 'passed'
+        write_json(args.receipt, result)
+        for sig, handler in handlers.items():
+            signal.signal(sig, handler)
+    return 0 if result['status'] == 'passed' else 124 if result['timed_out'] else 1
+
+
+def guest_cancel(argv):
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--receipt', required=True, type=Path)
+    parser.add_argument('--token', required=True)
+    args = parser.parse_args(argv)
+    if args.receipt.is_file():
+        result, _ = read_pinned_json(args.receipt)
+        assert result['token'] == args.token
+        return 0 if result['cleanup_ok'] else 1
+    control, _ = read_pinned_json(str(args.receipt) + '.control.json')
+    assert control['token'] == args.token and control['receipt'] == str(args.receipt)
+    pid = control['supervisor_pid']
+    # A pidfd binds the signal to this exact process, even if its PID exits or
+    # is reused between checking /proc and sending the cancellation request.
+    descriptor = os.pidfd_open(pid)
+    try:
+        assert _proc_fields(pid)[19] == control['supervisor_starttime'], 'supervisor identity changed'
+        signal.pidfd_send_signal(descriptor, signal.SIGTERM)
+    finally:
+        os.close(descriptor)
+    return 0
+
+
+def _windows_cleanup(owner):
+    import psutil
+    if owner is None:
+        return {'ok': False, 'error': 'No captured root process identity; refusing an unscoped kill'}
+    owned = {owner.pid: owner}
+    errors = []
+    try:
+        owner.suspend()
+        # Freeze descendants as they are discovered, so the owned tree cannot
+        # keep spawning while it is collected. Process objects guard PID reuse.
+        quiescent = False
+        for _ in range(8):
+            fresh = [p for p in owner.children(recursive=True) if p.pid not in owned]
+            if not fresh:
+                quiescent = True
+                break
+            for process in fresh:
+                owned[process.pid] = process
+                try:
+                    process.suspend()
+                except psutil.NoSuchProcess:
+                    pass
+        if not quiescent:
+            errors.append('Owned descendant tree did not quiesce within eight freeze passes')
+    except psutil.NoSuchProcess:
+        errors.append('Root disappeared before descendant collection completed; ownership coverage is uncertain')
+    except psutil.Error as error:
+        errors.append(repr(error))
+    for process in reversed(list(owned.values())):
+        try:
+            process.kill()
+        except psutil.NoSuchProcess:
+            pass
+        except psutil.Error as error:
+            errors.append(repr(error))
+    _, alive = psutil.wait_procs(list(owned.values()), timeout=10)
+    return {'ok': not alive and not errors, 'owned_pids': sorted(owned),
+            'coverage': 'Captured psutil root/descendant identities; not a Windows Job Object guarantee for already detached or orphaned descendants',
+            'remaining_pids': [p.pid for p in alive], 'errors': errors}
+
+
+def run_owned(name, command, cwd, output, timeout, guest=None):
+    """Windows controller entry point; GNU deadlines also live inside the guest."""
+    import psutil
+    output = Path(output)
+    started = time.monotonic()
+    token = uuid.uuid4().hex
+    guest_receipt = output / (name + '.guest.json')
+    guest_path = guest['output'] + '/' + guest_receipt.name if guest else None
+    prefix = ([r'C:\Windows\System32\wsl.exe', '-d', 'Ubuntu', '-u', 'tdamre', '--exec',
+               '/usr/bin/python3', guest['controller']] if guest else [])
+    actual = (prefix + ['--guest-run', '--receipt', guest_path, '--token', token,
+                        '--timeout', str(timeout), '--cwd', guest['cwd'], '--', *command]
+              if guest else command)
+    result = {'name': name, 'argv': command, 'controller_argv': actual, 'exit_code': None,
+              'timed_out': False, 'cleanup_ok': True}
+    child = owner = None
+    def request_guest_cleanup():
+        if not guest or 'guest_cancellation' in result or 'guest_cancellation_error' in result:
+            return
+        cancel_command = prefix + ['--guest-cancel', '--receipt', guest_path, '--token', token]
+        try:
+            cancellation = subprocess.run(cancel_command, capture_output=True, timeout=15)
+            result['guest_cancellation'] = {'argv': cancel_command, 'exit_code': cancellation.returncode,
+                'stdout': cancellation.stdout.decode('utf8', errors='replace'),
+                'stderr': cancellation.stderr.decode('utf8', errors='replace')}
+            # A bridge exit alone is not a cleanup acknowledgement. Wait for
+            # the supervisor's final receipt, including when the bridge died.
+            deadline = time.monotonic() + 15
+            while not guest_receipt.is_file() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            acknowledgement, digest = read_pinned_json(guest_receipt)
+            assert acknowledgement['token'] == token and acknowledgement['argv'] == command
+            result['guest_cleanup_acknowledgement'] = {
+                'sha256': digest, 'cleanup_ok': acknowledgement['cleanup_ok']}
+        except BaseException as cancellation_error:
+            result['guest_cancellation_error'] = repr(cancellation_error)
+    try:
+        with (output / (name + '.stdout.log')).open('wb') as stdout, (output / (name + '.stderr.log')).open('wb') as stderr:
+            child = subprocess.Popen(actual, cwd=cwd, stdout=stdout, stderr=stderr)
+            try:
+                owner = psutil.Process(child.pid)
+                owner.create_time()
+            except psutil.NoSuchProcess:
+                pass
+            try:
+                child.wait(timeout=timeout + 45 if guest else timeout)
+            except BaseException as error:
+                result['timed_out'] = isinstance(error, subprocess.TimeoutExpired)
+                result['error'] = repr(error)
+                if guest:
+                    request_guest_cleanup()
+                    try:
+                        child.wait(timeout=15)
+                    except BaseException as bridge_error:
+                        result['bridge_wait_error'] = repr(bridge_error)
+                result['windows_cleanup'] = _windows_cleanup(owner)
+                result['cleanup_ok'] = result['windows_cleanup']['ok']
+                child.wait(timeout=10)
+            result['exit_code'] = child.returncode
+        if guest:
+            observed, digest = read_pinned_json(guest_receipt)
+            assert observed['token'] == token and observed['argv'] == command
+            result['guest_receipt_sha256'] = digest
+            result['guest'] = observed
+            result['timed_out'] = result['timed_out'] or observed['timed_out']
+            result['cleanup_ok'] = result['cleanup_ok'] and observed['cleanup_ok']
+            if observed['status'] != 'passed' and result['exit_code'] == 0:
+                result['exit_code'] = 1
+    except BaseException as error:
+        result['error'] = repr(error)
+        result['traceback'] = traceback.format_exc()
+        if guest and 'guest' not in result:
+            request_guest_cleanup()
+        if child is not None and child.poll() is None:
+            result['windows_cleanup'] = _windows_cleanup(owner)
+            result['cleanup_ok'] = result['windows_cleanup']['ok']
+            try:
+                child.wait(timeout=10)
+            except BaseException as wait_error:
+                result['cleanup_ok'] = False
+                result['cleanup_wait_error'] = repr(wait_error)
+        if guest and 'guest' not in result:
+            result['cleanup_ok'] = False
+        result['exit_code'] = result['exit_code'] or 1
+    result['seconds'] = round(time.monotonic() - started, 3)
+    result['status'] = ('passed' if result['exit_code'] == 0 and result['cleanup_ok'] and
+                        not result['timed_out'] and 'error' not in result else 'failed')
+    write_json(output / (name + '-completion.json'), result)
+    print(json.dumps({'name': name, 'status': result['status'], 'exit_code': result['exit_code'],
+                      'seconds': result['seconds']}), flush=True)
+    return result
+
+
+def main_matrix(argv):
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--tag', required=True)
+    args = parser.parse_args(argv)
+    assert args.tag and all(c.isalnum() or c in '-_' for c in args.tag)
+    root = Path(r'C:\Users\adyba\rust-llama-worktrees\integration-night-20261114')
+    base = Path(__file__).resolve().parent
+    output = base / args.tag
+    output.mkdir(exist_ok=False)
+    report = {'status': 'failed', 'results': []}
+    try:
+        head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
+        status = subprocess.check_output(['git', 'status', '--porcelain=v1', '-z'], cwd=root)
+        assert not status, ('The final merged checkout must be clean before validation', status[:2000])
+        paths = subprocess.check_output(['git', 'ls-files', '-z'], cwd=root).decode('utf8').split('\0')
+        explicit = {'.github/workflows/ci.yml', '.cargo/config.toml', 'rust-toolchain.toml', 'Cargo.lock',
+                    'release/reviewed-dependencies.json', 'release/dependency-inventory.tsv',
+                    'release/gates.tsv', 'crates/model-runtime/tests/data/ggml_reference.tsv',
+                    'ledger/baseline-files.tsv'}
+        selected = sorted(p for p in paths if p and not p.startswith('evidence/') and
+                          (p.endswith('.rs') or p.endswith('Cargo.toml') or p in explicit or
+                           p.startswith('fixtures/') or '/tests/fixtures/' in p or p.endswith('fixture-manifest.tsv')))
+        manifest = {name: sha(root / name) for name in selected}
+        manifest_path = output / 'execution-inputs.json'
+        write_json(manifest_path, manifest)
+        manifest_digest = sha(manifest_path)
+        report.update(revision=head, execution_inputs=len(manifest), input_manifest_sha256=manifest_digest)
+        class Memory(ctypes.Structure):
+            _fields_ = [('length', ctypes.c_uint32), ('load', ctypes.c_uint32)] + [
+                (name, ctypes.c_uint64) for name in ('total_physical', 'available_physical', 'total_commit',
+                'available_commit', 'total_virtual', 'available_virtual', 'extended')]
+        memory = Memory()
+        memory.length = ctypes.sizeof(memory)
+        assert ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(memory))
+        before = {name: getattr(memory, name) for name, _ in memory._fields_}
+        write_json(output / 'host-memory-before.json', before)
+        assert min(memory.available_physical, memory.available_commit) >= 6 * 1024**3, before
+        gnu_root = '/mnt/c/Users/adyba/rust-llama-worktrees/integration-night-20261114'
+        gnu_base = '/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration'
+        driver = base / 'final-platform-matrix-v1.py'
+        controller = Path(__file__).resolve()
+        driver_pins = {str(path): sha(path) for path in (controller, driver)}
+        commands = {
+            'msvc': [sys.executable, str(driver), '--profile', 'msvc', '--root', str(root), '--target',
+                     str(root / 'target-tokenize'), '--output', str(output / 'msvc'), '--manifest',
+                     str(manifest_path), '--revision', head],
+            'gnu': ['/usr/bin/python3', gnu_base + '/final-platform-matrix-v1.py', '--profile', 'gnu',
+                    '--root', gnu_root, '--target', '/home/tdamre/rust-llama-tokenize-night-target',
+                    '--output', gnu_base + '/' + args.tag + '/gnu', '--manifest',
+                    gnu_base + '/' + args.tag + '/execution-inputs.json', '--revision', head]}
+        launch = {'revision': head, 'source_files': len(manifest), 'input_manifest_sha256': manifest_digest,
+                  'driver_sha256': driver_pins[str(driver)], 'launcher_sha256': driver_pins[str(controller)],
+                  'drivers': driver_pins, 'commands': commands,
+                  'scope': 'Two native matrices, at most two Cargo compiler workers and one Rust test thread per profile; initial host memory guard 6 GiB. Each GNU command has an independent guest deadline and private process group.'}
+        write_json(output / 'launch.json', launch)
+        fixed_pins = {str(manifest_path): manifest_digest, str(output / 'launch.json'): sha(output / 'launch.json'), **driver_pins}
+        report.update(launch_sha256=fixed_pins[str(output / 'launch.json')], drivers=driver_pins)
+        guest = {'controller': gnu_base + '/' + controller.name, 'cwd': gnu_root,
+                 'output': gnu_base + '/' + args.tag}
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(run_owned, profile, command, root, output, 7000,
+                                   guest if profile == 'gnu' else None) for profile, command in commands.items()]
+            report['results'] = [future.result() for future in concurrent.futures.as_completed(futures)]
+        verify_pins(fixed_pins)
+        verify_pins({str(root / name): digest for name, digest in manifest.items()})
+        assert subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip() == head
+        report.update(head_unchanged=True, selected_inputs_unchanged=True, controller_inputs_unchanged=True)
+        assert len(report['results']) == 2 and all(r['status'] == 'passed' for r in report['results']), report['results']
+        profiles = {}
+        artifact_checks = []
+        for profile in ('msvc', 'gnu'):
+            path = output / profile / 'report.json'
+            current, digest = read_pinned_json(path)
+            assert current['status'] == 'passed' and current['revision'] == head and current['profile'] == profile
+            assert current['execution_inputs'] == len(manifest) and current['input_manifest_sha256'] == manifest_digest
+            assert current['driver_sha256'] == driver_pins[str(driver)], 'profile executed a different platform driver'
+            assert sha(output / profile / 'execution-inputs.json') == manifest_digest
+            if profile == 'msvc':
+                verify_artifacts(profile, current)
+            else:
+                check = run_owned('gnu-artifacts-final', [
+                    '/usr/bin/python3', guest['controller'], '--verify-artifacts', '--report',
+                    gnu_base + '/' + args.tag + '/gnu/report.json', '--sha256', digest],
+                    root, output, 180, guest)
+                artifact_checks.append(check)
+                assert check['status'] == 'passed', check
+            profiles[profile] = {'path': profile + '/report.json', 'sha256': digest, 'bytes': path.stat().st_size}
+            fixed_pins[str(path)] = digest
+            fixed_pins[str(output / profile / 'execution-inputs.json')] = manifest_digest
+        verify_pins(fixed_pins)
+        report.update(profile_reports=profiles, artifact_checks=artifact_checks, status='passed')
+    except BaseException as error:
+        report.update(error=repr(error), traceback=traceback.format_exc())
+    write_json(output / 'report.json', report)
+    print(json.dumps(report), flush=True)
+    return 0 if report['status'] == 'passed' else 1
+
+
+if __name__ == '__main__':
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf8', errors='backslashreplace')
+    if sys.argv[1:2] == ['--guest-run']:
+        raise SystemExit(guest_run(sys.argv[2:]))
+    if sys.argv[1:2] == ['--guest-cancel']:
+        raise SystemExit(guest_cancel(sys.argv[2:]))
+    if sys.argv[1:2] == ['--verify-artifacts']:
+        raise SystemExit(artifact_check(sys.argv[2:]))
+    raise SystemExit(main_matrix(sys.argv[1:]))

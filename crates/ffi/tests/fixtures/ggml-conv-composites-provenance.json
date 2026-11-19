@@ -1,0 +1,73 @@
+{
+  "schema": "ggml-conv-composites-original-v1",
+  "source_archive_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+  "fixture": {
+    "path": "candidate/crates/ffi/tests/fixtures/ggml-conv-composites-original.bin",
+    "bytes": 267826,
+    "sha256": "f361f2d8d6fed15b1f7a1d5f69845263168ea396d4a07234f17a46a035c6e6b6"
+  },
+  "original_caller": {
+    "path": "oracle/composite_constructors_probe.py",
+    "bytes": 19073,
+    "sha256": "f05db6626c0f2625b8303257b69b6a9fc044c5de6c79fce099c3fc67b2caf002"
+  },
+  "converter": {
+    "path": "oracle/pack_composite_fixture.py",
+    "bytes": 4552,
+    "sha256": "49786e1b71192f445919029b66c486ef6a0dd2697afbedfb062d93e1d0740b8e"
+  },
+  "original_reports": [
+    {
+      "report": {
+        "path": "oracle/original-msvc-v1.json",
+        "bytes": 936504,
+        "sha256": "a5bdcba2ca3dbff00ebfe81d75c4b006a90f3d4ea4e310f858ca6ea6b30e9e60"
+      },
+      "profile": "msvc-scalar-f64-dot-one-worker",
+      "providers": [
+        {
+          "bytes": 718336,
+          "path": "C:\\Users\\adyba\\rust-llama-reference\\build\\bin\\Release\\ggml-base.dll",
+          "sha256": "601b1ce74fd6ee86b597b2bce5665940f826f7c77a9d7c1e6b71e384aa750756"
+        },
+        {
+          "bytes": 878592,
+          "path": "C:\\Users\\adyba\\rust-llama-reference\\build\\bin\\Release\\ggml-cpu.dll",
+          "sha256": "21ff5c920ae9ab639830b3400eb1ce0f3b9ba8e6b607daf14099644f9547199f"
+        }
+      ],
+      "status": "passed",
+      "worker_count": 1
+    },
+    {
+      "report": {
+        "path": "oracle/original-gnu-v1.json",
+        "bytes": 936531,
+        "sha256": "fedc48e1e6b0a192d2dbc399445cc70fbb25fcc0017da8825d8a287a55a7cf21"
+      },
+      "profile": "gnu-scalar-f64-dot-one-worker",
+      "providers": [
+        {
+          "bytes": 937384,
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0.29.0",
+          "sha256": "868d7c7020ac5e26210d83c469c8daf195d9612d3f005cdf7ccdf8870648024c"
+        },
+        {
+          "bytes": 976464,
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-cpu.so.0.29.0",
+          "sha256": "669c886fd7045bb8a4adcd7ff0c7e177f378e20db8b86edfefcfb9433697321b"
+        }
+      ],
+      "status": "passed",
+      "worker_count": 1
+    }
+  ],
+  "observations": 92,
+  "metadata_cases": 48,
+  "numerical_cases": 44,
+  "tensor_descriptors": 650,
+  "compared_logical_payload_bytes_including_aliases": 88760,
+  "profiles_have_identical_observations": true,
+  "expected_values": "Packed directly from both matching, hash-pinned unchanged-original observations; no numerical expected values are calculated by the converter.",
+  "candidate_qualification": "Pending; these are original-provider captures and locally validated fixture encoding only."
+}

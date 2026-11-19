@@ -1,0 +1,59 @@
+import argparse,ctypes,ctypes.wintypes as w,pathlib,subprocess,msvcrt,os,json,hashlib,sys
+p=argparse.ArgumentParser();p.add_argument('--inside',action='store_true');a=p.parse_args()
+base=pathlib.Path(r'C:\Users\adyba\rust-llama-reference\hash-evening-20261114')
+out=base/'console-path-review-v1'
+if not a.inside:
+ out.mkdir(exist_ok=False)
+ si=subprocess.STARTUPINFO();si.dwFlags|=subprocess.STARTF_USESHOWWINDOW;si.wShowWindow=0
+ r=subprocess.run([sys.executable,__file__,'--inside'],stdout=subprocess.PIPE,stderr=subprocess.PIPE,stdin=subprocess.DEVNULL,creationflags=subprocess.CREATE_NEW_CONSOLE,startupinfo=si,timeout=40)
+ (out/'driver.stdout.log').write_bytes(r.stdout);(out/'driver.stderr.log').write_bytes(r.stderr)
+ print(json.dumps({'exit':r.returncode,'stdout':r.stdout.decode(errors='replace'),'stderr':r.stderr.decode(errors='replace')}));raise SystemExit(r.returncode)
+k=ctypes.WinDLL('kernel32',use_last_error=True)
+class Coord(ctypes.Structure):_fields_=[('x',w.SHORT),('y',w.SHORT)]
+class Rect(ctypes.Structure):_fields_=[('left',w.SHORT),('top',w.SHORT),('right',w.SHORT),('bottom',w.SHORT)]
+class Info(ctypes.Structure):_fields_=[('size',Coord),('cursor',Coord),('attributes',w.WORD),('window',Rect),('maximum',Coord)]
+class SA(ctypes.Structure):_fields_=[('length',w.DWORD),('descriptor',ctypes.c_void_p),('inherit',w.BOOL)]
+k.CreateConsoleScreenBuffer.argtypes=[w.DWORD,w.DWORD,ctypes.POINTER(SA),w.DWORD,ctypes.c_void_p];k.CreateConsoleScreenBuffer.restype=w.HANDLE
+k.SetConsoleScreenBufferSize.argtypes=[w.HANDLE,Coord];k.SetConsoleScreenBufferSize.restype=w.BOOL
+k.SetConsoleCursorPosition.argtypes=[w.HANDLE,Coord];k.SetConsoleCursorPosition.restype=w.BOOL
+k.FillConsoleOutputCharacterW.argtypes=[w.HANDLE,w.WCHAR,w.DWORD,Coord,ctypes.POINTER(w.DWORD)];k.FillConsoleOutputCharacterW.restype=w.BOOL
+k.GetConsoleScreenBufferInfo.argtypes=[w.HANDLE,ctypes.POINTER(Info)];k.GetConsoleScreenBufferInfo.restype=w.BOOL
+k.ReadConsoleOutputCharacterW.argtypes=[w.HANDLE,w.LPWSTR,w.DWORD,Coord,ctypes.POINTER(w.DWORD)];k.ReadConsoleOutputCharacterW.restype=w.BOOL
+k.SetConsoleOutputCP.argtypes=[w.UINT];k.SetConsoleOutputCP.restype=w.BOOL
+k.GetConsoleOutputCP.restype=w.UINT
+k.GetACP.restype=w.UINT
+sa=SA(ctypes.sizeof(SA),None,True)
+handle=k.CreateConsoleScreenBuffer(0x80000000|0x40000000,3,ctypes.byref(sa),1,None)
+assert handle and handle!=ctypes.c_void_p(-1).value,ctypes.get_last_error()
+fd=msvcrt.open_osfhandle(int(handle),os.O_WRONLY|os.O_BINARY)
+try:
+ assert k.SetConsoleScreenBufferSize(handle,Coord(512,128)),ctypes.get_last_error()
+ root=pathlib.Path(r'C:\Users\adyba\rust-llama-worktrees\tools-evening-20261114')
+ original=base/'llama-gguf-hash-original.exe';rust=root/'target/debug/llama-gguf-hash.exe'
+ definition=json.loads((root/'fixtures/gguf-hash/windows-ansi-arguments.json').read_text(encoding='utf8'))
+ (out/'all-types.gguf').write_bytes((root/'fixtures/gguf-hash/all-types.gguf').read_bytes())
+ (out/'caf\u00e9.txt').write_bytes(bytes.fromhex(definition['inputs'][0]['bytes_hex']))
+ env=os.environ.copy();env['PATH']=r'C:\Users\adyba\rust-llama-reference\build\bin\Release'+os.pathsep+env['PATH']
+ report={'ansi_code_page':int(k.GetACP()),'binaries':{name:{'path':str(exe),'sha256':hashlib.sha256(exe.read_bytes()).hexdigest()} for name,exe in [('original',original),('rust',rust)]},'cases':[]}
+ for code_page in [437,1252,65001]:
+  assert k.SetConsoleOutputCP(code_page),ctypes.get_last_error()
+  for name,args in [('ascii',['--no-layer','all-types.gguf']),('manifest-acute',['--no-layer','--check','caf\u00e9.txt','all-types.gguf'])]:
+   case={'console_output_code_page':code_page,'name':name,'args':args}
+   for implementation,exe in [('original',original),('rust',rust)]:
+    written=w.DWORD()
+    assert k.FillConsoleOutputCharacterW(handle,' ',512*128,Coord(0,0),ctypes.byref(written))
+    assert k.SetConsoleCursorPosition(handle,Coord(0,0))
+    r=subprocess.run([str(exe),*args],cwd=out,env=env,stdout=fd,stderr=subprocess.PIPE,stdin=subprocess.DEVNULL,timeout=10)
+    info=Info();assert k.GetConsoleScreenBufferInfo(handle,ctypes.byref(info))
+    count=int(info.cursor.y)*int(info.size.x)+int(info.cursor.x)
+    buf=ctypes.create_unicode_buffer(max(count,1));read=w.DWORD()
+    if count:assert k.ReadConsoleOutputCharacterW(handle,buf,count,Coord(0,0),ctypes.byref(read))
+    text=ctypes.wstring_at(buf,read.value)
+    rows=[text[i:i+512].rstrip(' ') for i in range(0,len(text),512)]
+    text='\n'.join(rows)
+    case[implementation]={'exit_code':r.returncode,'screen_utf16le_hex':text.encode('utf-16le').hex(),'stderr_hex':r.stderr.hex(),'cursor':[int(info.cursor.x),int(info.cursor.y)],'console_code_page':int(k.GetConsoleOutputCP())}
+   case['equal']=case['original']['exit_code']==case['rust']['exit_code'] and case['original']['screen_utf16le_hex']==case['rust']['screen_utf16le_hex']
+   report['cases'].append(case)
+ (out/'report.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf8',newline='\n')
+ print(json.dumps({'cases':len(report['cases']),'matching':sum(c['equal'] for c in report['cases']),'rows':[{'name':c['name'],'cp':c['console_output_code_page'],'original_exit':c['original']['exit_code'],'rust_exit':c['rust']['exit_code'],'equal':c['equal']} for c in report['cases']]}))
+finally:os.close(fd)

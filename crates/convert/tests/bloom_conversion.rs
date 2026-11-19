@@ -4,7 +4,7 @@ use llama_checkpoint::{Value as Json, json};
 use llama_conformance::digest;
 use llama_convert::{Conversion, Limits, Options, OutputType, codec::SourceProfile};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 fn field<'a>(j: &'a Json, key: &str) -> &'a Json {
     j.as_object().unwrap().get(key).unwrap()
 }
@@ -58,6 +58,11 @@ fn run() {
     let (mut accepted, mut rejected, mut total) = (0, 0, 0u64);
     for case in cases {
         let name = text(field(case, "name"));
+        let mut components = Path::new(name).components();
+        assert!(
+            matches!(components.next(), Some(Component::Normal(_))) && components.next().is_none(),
+            "fixture case must be one relative directory name"
+        );
         let folder = root.join(name).join("model");
         fs::create_dir_all(&folder).unwrap();
         for file in array(field(case, "input_files")) {
@@ -149,6 +154,9 @@ fn run() {
                 .is_err()
             );
         }
+        // Release reproducible inputs only after every case assertion passes.
+        // A failing case retains its inputs and any mismatch output for inspection.
+        fs::remove_dir_all(root.join(name)).unwrap();
         println!("{profile} {name}: original result reproduced");
     }
     let expected = (84, 29, 1_066_141_612);

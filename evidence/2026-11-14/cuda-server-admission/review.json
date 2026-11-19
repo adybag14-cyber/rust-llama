@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "reviewed_source_v3": {
+    "bytes": 30050,
+    "sha256": "d2d0084be699a90fbf9df2c366f686a729d51d5d28fbf9c314d66c6a1e19c580"
+  },
+  "findings": [
+    {
+      "name": "stale preflight before transport admission",
+      "consequence": "A request could pass validation, then another caller could start and cancel before it reserved transport admission. The later provider rejection could occur after HTTP200 streaming headers.",
+      "correction": "Optional single-use PreparedGeneration task atomically owns the CUDA reservation and the exact cloned request before response setup. Drop releases unused capacity; submission transfers it to the owner worker through decoder cleanup.",
+      "tests": [
+        "stale_http_preflight_cannot_open_stream_during_another_call_cleanup",
+        "prepared_generation_reserves_exact_request_and_releases_abandoned_capacity"
+      ],
+      "review_result": "ownership, exact request, pre-header placement and cancellation transfer reviewed"
+    },
+    {
+      "name": "worker failure between early readiness and successful CAS",
+      "consequence": "A preceding request could fail fatally and release Busy between another caller readiness observation and successful reservation.",
+      "correction": "Recheck readiness after the successful CAS while a local Busy guard is owned, so unavailable returns503 and releases the reservation.",
+      "validation": "v5 formatting, strict Clippy,62 ordinary debug tests and actual Llama CPU/CUDA HTTP on both hosts; final merged debug/release and release Qwen acceptance are recorded separately."
+    }
+  ],
+  "source_boundary": "v4 changes four server source files; v5 changes only cuda.rs. No inference decoder, tensor arithmetic, model data or original expected outputs changed.",
+  "retained_predecessor_manifest": {
+    "bytes": 19104,
+    "sha256": "12e39bb24132e437065b6d1d6cac43b09a7f45fb1b8e46d2e6133b331ce40753"
+  }
+}

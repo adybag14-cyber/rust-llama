@@ -1,0 +1,123 @@
+{
+  "schema": 1,
+  "request": {
+    "task_id": "rust-llama-resume-20261118-1345",
+    "operation_id": "runtime-cpu-paired-closed-review-v3",
+    "program": "python",
+    "args": [
+      "-I",
+      "-B",
+      "-c",
+      "import hashlib,json,os,runpy,sys\nfrom pathlib import Path\np,a,ps,ass=sys.argv[1:]\nfor f,h in ((p,ps),(a,ass)):\n if hashlib.sha256(Path(f).read_bytes()).hexdigest()!=h:raise RuntimeError('pinned review input changed')\nad=json.loads(Path(a).read_bytes());sp=ad['profiles']['msvc']['spec'];raw=Path(sp['path']).read_bytes()\nif hashlib.sha256(raw).hexdigest()!=sp['sha256']:raise RuntimeError('MSVC spec changed')\nos.environ['PATH']=json.loads(raw)['environment']['PATH']\nsys.argv=[p,a,ass];runpy.run_path(p,run_name='__main__')",
+      "C:/Users/adyba/rust-llama-reference/resume-20261118-1345/RUNTIME-CPU-PAIRED-REVIEW-V3.py",
+      "C:/Users/adyba/rust-llama-reference/resume-20261118-1345/RUNTIME-CPU-PAIRED-REVIEW-ADMISSION-V3.json",
+      "f0e9a49b9b1f08e76b4f3df5a479e3bf5af228c99db9bec9c04fb1d1828dc3f7",
+      "b258d6275fa2e08192cbeec8515a83a6948271c0ba437c76099a38bd18f199dc"
+    ],
+    "working_dir": "C:/Users/adyba/rust-llama-worktrees/resume-integration-20261115",
+    "timeout_seconds": 600,
+    "resource_class": "light",
+    "label": "Review actual paired runtime CPU V3 closed receipts and exact test names"
+  },
+  "job_status": {
+    "id": "job-op-bb0c7e237dbf67afe96cbf298fd8325ad3d7d352b32399edf29886f3af46bf24",
+    "status": "succeeded",
+    "mode": "program",
+    "createdAtUtc": "2026-11-19T00:14:46.223Z",
+    "startedAtUtc": "2026-11-19T00:14:46.292Z",
+    "completedAtUtc": "2026-11-19T00:14:50.221Z",
+    "runnerPid": 25904,
+    "exitCode": 0,
+    "readOnly": false,
+    "resourceClass": "light",
+    "runtimeMode": "host",
+    "queuedAtUtc": "2026-11-19T00:14:46.272Z",
+    "runnerProcessInstance": "134395208862480166",
+    "queueWaitMs": 7,
+    "executionSlot": 18,
+    "executionSlots": [
+      18
+    ],
+    "executionPool": "execution",
+    "executionWeight": 1,
+    "childPid": 2848,
+    "logs": {
+      "stdout": {
+        "maxBytes": 33554432,
+        "rotations": 2,
+        "rotationsPerformed": 0,
+        "totalBytes": 438,
+        "currentBytes": 438,
+        "truncated": false,
+        "failed": false,
+        "error": null
+      },
+      "stderr": {
+        "maxBytes": 33554432,
+        "rotations": 2,
+        "rotationsPerformed": 0,
+        "totalBytes": 0,
+        "currentBytes": 0,
+        "truncated": false,
+        "failed": false,
+        "error": null
+      },
+      "truncated": false
+    },
+    "runnerAlive": false,
+    "jobDir": "C:\\Users\\adyba\\docker-chatgpt-devbox\\run\\jobs\\job-op-bb0c7e237dbf67afe96cbf298fd8325ad3d7d352b32399edf29886f3af46bf24"
+  },
+  "logs": {
+    "id": "job-op-bb0c7e237dbf67afe96cbf298fd8325ad3d7d352b32399edf29886f3af46bf24",
+    "status": "succeeded",
+    "stdout": "{\"status\": \"passed-bounded-scope\", \"report\": {\"path\": \"C:\\\\Users\\\\adyba\\\\rust-llama-reference\\\\resume-20261118-1345\\\\RUNTIME-CPU-PAIRED-REVIEW-V3.json\", \"bytes\": 27395, \"sha256\": \"f260730f99c1cbf31d4ea1eb6cef25766d3c0b225464a0e7f7dc449dd7bf4059\"}, \"profiles\": {\"msvc\": {\"focused_passed\": 70, \"shared_passed\": 83, \"ffi_passed\": 602}, \"gnu\": {\"focused_passed\": 70, \"shared_passed\": 83, \"ffi_passed\": 601}}, \"evidence_pins_rechecked\": 207}\r\n",
+    "stderr": "",
+    "maxChars": 5000,
+    "logs": {
+      "stdout": {
+        "totalBytes": 438,
+        "segments": [
+          {
+            "index": 0,
+            "bytes": 438
+          }
+        ],
+        "rotated": false
+      },
+      "stderr": {
+        "totalBytes": 0,
+        "segments": [
+          {
+            "index": 0,
+            "bytes": 0
+          }
+        ],
+        "rotated": false
+      },
+      "maxBytesPerSegment": 33554432,
+      "rotations": 2,
+      "truncated": false
+    }
+  },
+  "summary": {
+    "status": "passed-bounded-scope",
+    "report": {
+      "path": "C:\\Users\\adyba\\rust-llama-reference\\resume-20261118-1345\\RUNTIME-CPU-PAIRED-REVIEW-V3.json",
+      "bytes": 27395,
+      "sha256": "f260730f99c1cbf31d4ea1eb6cef25766d3c0b225464a0e7f7dc449dd7bf4059"
+    },
+    "profiles": {
+      "msvc": {
+        "focused_passed": 70,
+        "shared_passed": 83,
+        "ffi_passed": 602
+      },
+      "gnu": {
+        "focused_passed": 70,
+        "shared_passed": 83,
+        "ffi_passed": 601
+      }
+    },
+    "evidence_pins_rechecked": 207
+  }
+}

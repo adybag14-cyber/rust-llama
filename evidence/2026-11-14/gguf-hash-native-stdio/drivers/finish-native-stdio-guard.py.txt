@@ -1,0 +1,8 @@
+import pathlib,subprocess,sys
+sys.stdout.reconfigure(encoding='utf8',errors='backslashreplace')
+base=pathlib.Path(r'C:\Users\adyba\rust-llama-reference\hash-evening-20261114')
+driver=base/'validate-native-stdio-msvc-v6.py'
+for stage in ['format','debug-console','release-console','clippy']:
+ p=subprocess.run([sys.executable,str(driver),stage],capture_output=True,timeout=90)
+ print(p.stdout.decode('utf8',errors='replace'),flush=True)
+ if p.returncode:print(p.stderr.decode('utf8',errors='replace'),flush=True);raise SystemExit(p.returncode)

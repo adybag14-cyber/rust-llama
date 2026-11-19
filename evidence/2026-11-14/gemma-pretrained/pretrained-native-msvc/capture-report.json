@@ -1,0 +1,179 @@
+{
+  "schema": 1,
+  "status": "succeeded",
+  "profile": "msvc",
+  "started_utc": "2026-11-14T21:05:22.556528+00:00",
+  "executable": {
+    "bytes": 178176,
+    "sha256": "d936a37b8dd884628f64f38e9f8477e2bae6a39c32cdfd0852486c8ca8c6af87"
+  },
+  "harness": {
+    "bytes": 13526,
+    "sha256": "fe1f7b518c75f0921ca396282b72bbe7082623b3d6231d9cb4e494295d3dc353"
+  },
+  "driver": {
+    "bytes": 6016,
+    "sha256": "dbdd46f9a8536a434c4964609856403ef80e67335356aba157e022d952d9c9c4"
+  },
+  "acquisition": {
+    "bytes": 10413,
+    "sha256": "1753847e697a698d8ffd6e4dbb1c4bf6338693eb88bc983d03719c0c65f06bd3"
+  },
+  "contract": {
+    "schema": 1,
+    "fixed_utc": "2026-11-14T21:04:20.865630+00:00",
+    "source_zip_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+    "absolute_budget": 0.0002,
+    "relative_budget": 2e-05,
+    "msvc_and_gnu": "exact F32 bits",
+    "token_ids": "exact",
+    "token_pieces_and_detokenization": "exact",
+    "max_tokens": 3,
+    "n_ctx": 64,
+    "prompts": [
+      "Hello",
+      "Once upon a time",
+      "def add(a, b):"
+    ],
+    "embedding_cases": [],
+    "scope": "Full pretrained prompt/greedy logits, final prompt embeddings, exact tokenization and greedy continuation for pinned quantized models. No long-context or task-quality generalization.",
+    "independence": "Expected output comes exclusively from the frozen original C API. Contract recorded before first pretrained native capture or Rust comparison."
+  },
+  "cases": [
+    {
+      "name": "gemma-2b-q4_k_m",
+      "exit_code": 0,
+      "runtime_seconds": 28.194033600000694,
+      "argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114-evening\\gemma-runtime\\native-build\\Release\\gemma-inference-oracle.exe",
+        "C:\\Users\\adyba\\rust-llama-reference\\models\\gemma-2b.Q4_K_M.gguf",
+        "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114-evening\\gemma-runtime\\pretrained-native-msvc\\gemma-2b-q4_k_m.request.json",
+        "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114-evening\\gemma-runtime\\pretrained-native-msvc\\gemma-2b-q4_k_m.json"
+      ],
+      "memory_before": {
+        "length": 64,
+        "load_percent": 85,
+        "total_phys": 67736338432,
+        "available_phys": 10047516672,
+        "total_commit": 93362962432,
+        "available_commit": 12585549824,
+        "total_virtual": 140737488224256,
+        "available_virtual": 140733084577792,
+        "extended": 0
+      },
+      "memory_after": {
+        "length": 64,
+        "load_percent": 85,
+        "total_phys": 67736338432,
+        "available_phys": 9575120896,
+        "total_commit": 93362962432,
+        "available_commit": 11997294592,
+        "total_virtual": 140737488224256,
+        "available_virtual": 140733084577792,
+        "extended": 0
+      },
+      "model": {
+        "bytes": 1630263104,
+        "sha256": "d0303d2fb2399cba8a60ed5adf60e65c8380b4131eee3916e2f99e8db762baf8"
+      },
+      "request": {
+        "bytes": 446,
+        "sha256": "6927c621c0071d586b658aab182a888d58312b1fddf7f955a9622d3c3265f658"
+      },
+      "stdout": {
+        "bytes": 160,
+        "sha256": "dd1184e765291ec6e1aa06d2bf7ca78b4d7709eb10057db6f0b2787c44472f59"
+      },
+      "stderr": {
+        "bytes": 132386,
+        "sha256": "224ea5895e538effe8f8d00adb9928845890dd6f8d313bff21b1406e1e667cd0"
+      },
+      "resource": {
+        "peak_working_set_bytes": 1994235904,
+        "peak_private_commit_bytes": 2136662016,
+        "samples": 138
+      },
+      "reference": {
+        "bytes": 120401065,
+        "sha256": "1124d898e647707cd789b1af9119f810a95a3d86ad7a17553b99fcb1212bb1e2"
+      }
+    },
+    {
+      "name": "gemma2-2b-it-q4_k_m",
+      "exit_code": 0,
+      "runtime_seconds": 29.84699869999895,
+      "argv": [
+        "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114-evening\\gemma-runtime\\native-build\\Release\\gemma-inference-oracle.exe",
+        "C:\\Users\\adyba\\rust-llama-reference\\models\\gemma-2-2b-it-Q4_K_M.gguf",
+        "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114-evening\\gemma-runtime\\pretrained-native-msvc\\gemma2-2b-it-q4_k_m.request.json",
+        "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114-evening\\gemma-runtime\\pretrained-native-msvc\\gemma2-2b-it-q4_k_m.json"
+      ],
+      "memory_before": {
+        "length": 64,
+        "load_percent": 85,
+        "total_phys": 67736338432,
+        "available_phys": 9494986752,
+        "total_commit": 93362962432,
+        "available_commit": 11929251840,
+        "total_virtual": 140737488224256,
+        "available_virtual": 140733084577792,
+        "extended": 0
+      },
+      "memory_after": {
+        "length": 64,
+        "load_percent": 85,
+        "total_phys": 67736338432,
+        "available_phys": 10022789120,
+        "total_commit": 93362962432,
+        "available_commit": 12446531584,
+        "total_virtual": 140737488224256,
+        "available_virtual": 140733093621760,
+        "extended": 0
+      },
+      "model": {
+        "bytes": 1708582752,
+        "sha256": "e0aee85060f168f0f2d8473d7ea41ce2f3230c1bc1374847505ea599288a7787"
+      },
+      "request": {
+        "bytes": 446,
+        "sha256": "6927c621c0071d586b658aab182a888d58312b1fddf7f955a9622d3c3265f658"
+      },
+      "stdout": {
+        "bytes": 164,
+        "sha256": "e23e4dea4bb24b410fece54e3cc38e9156c53b4e594f8241c70a1a40d973490c"
+      },
+      "stderr": {
+        "bytes": 189516,
+        "sha256": "3a54b65e392a3fa64f8c306d59ad99d9d736c1ac587fd913628733bc196d1da5"
+      },
+      "resource": {
+        "peak_working_set_bytes": 2098642944,
+        "peak_private_commit_bytes": 2284113920,
+        "samples": 146
+      },
+      "reference": {
+        "bytes": 118768658,
+        "sha256": "d02e89e7af55adc1411196ac5782ad83bd1f0a6a82742840598177e8582f07b3"
+      }
+    }
+  ],
+  "libraries": {
+    "llama.dll": {
+      "bytes": 3211264,
+      "sha256": "42689f712beaaa3fbcada31b10a05e62730e6ca3e5f7e46a9d741cc5c41f63f3"
+    },
+    "ggml-base.dll": {
+      "bytes": 718336,
+      "sha256": "601b1ce74fd6ee86b597b2bce5665940f826f7c77a9d7c1e6b71e384aa750756"
+    },
+    "ggml-cpu.dll": {
+      "bytes": 878592,
+      "sha256": "21ff5c920ae9ab639830b3400eb1ce0f3b9ba8e6b607daf14099644f9547199f"
+    },
+    "ggml.dll": {
+      "bytes": 62464,
+      "sha256": "d82325253eaa91ee5d252b022c7f39ad9b34249a837656b9288d51d1d81f57b7"
+    }
+  },
+  "finished_utc": "2026-11-14T21:06:27.666725+00:00"
+}

@@ -1,0 +1,98 @@
+{
+  "base_revision": "74cc3335747f5780daa9b4fa9134422e2131a572",
+  "cases": 190,
+  "characterization": "Only source-observed failures qualify a source-invalid mode; probes do not presume rejection.",
+  "comparison": {
+    "cross_profile": "retain independent MSVC/GNU observations; do not replace profile-specific bytes",
+    "same_native_profile": "exact F32 words, complete state/session bytes, C metadata and operation results"
+  },
+  "corpus_version": 2,
+  "drivers": {
+    "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\capture-mpt-native-v2.py": {
+      "bytes": 29322,
+      "sha256": "cff669b43cd67131efd610460bac157878177932376eae51c9eeb49b170f1e3e"
+    },
+    "C:\\Users\\adyba\\rust-llama-reference\\mpt-native-20261115\\prepare-mpt-native-v3.py": {
+      "bytes": 21633,
+      "sha256": "4369472377c952cd5574ec9e8b6c7ca48d5b0be7b4d02fd9977b62d338f73e18"
+    }
+  },
+  "excluded": [
+    "pretrained C qualification",
+    "model saving",
+    "new ABI exports",
+    "adapter/lifetime caller extensions"
+  ],
+  "expected_source": "Frozen original CPU C API only; all GGUF bytes are unchanged existing independent inputs.",
+  "fixed_utc": "2026-11-15T15:55:07.752693+00:00",
+  "models": 63,
+  "oracle_base": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114-evening\\qwen-native",
+  "oracle_files": {
+    "build-gnu/gemma-native-oracle": {
+      "bytes": 306368,
+      "sha256": "2dcaf8b0e5617acd73572b7b6e5002ed5df51f6789574e4b2d92a96bd65cba90"
+    },
+    "build-msvc/Release/gemma-native-oracle.exe": {
+      "bytes": 239616,
+      "sha256": "0a9451a78769ff828722a16eec41bd70a83606de552d9fad85afe04612cfcd37"
+    },
+    "oracle.cpp": {
+      "bytes": 18002,
+      "sha256": "ab46975568d3f592af37717f4ab87ac13a87685802d922f90c45d7aa1031d842"
+    }
+  },
+  "previous_attempt": {
+    "disposition": "Preserved failed capture: first 29 baselines executed; base-qk-norm asserted on contiguous Q/K reshape with n_ubatch=1,n_seq_max=4. No prior inputs or outputs are overwritten.",
+    "files": {
+      "capture-mpt-native-v1.py": {
+        "bytes": 28512,
+        "sha256": "98373c7007813e0516af810dd2aff4a43e8a3c865e65a2d4bd2bb2ec4ecdba34"
+      },
+      "contract.json": {
+        "bytes": 2718,
+        "sha256": "b82a11f416febeb5ea80bfedbbe8539a4d495891f886b6f66ab2e3dd50a0a495"
+      },
+      "original-v1/msvc/case-029.stderr.log": {
+        "bytes": 118,
+        "sha256": "c5d51ee10cc33aafca14154dd94863d65d38cd17d3c0403e46640f91ff1a3f86"
+      },
+      "original-v1/msvc/report.json": {
+        "bytes": 136893,
+        "sha256": "4efa17f02b53f3a350713a4019b94b651ba06cd6ced3b745e6618b2e1cff643b"
+      },
+      "original-v1/report.json": {
+        "bytes": 70602,
+        "sha256": "f0fc17fcb09b1b1fb808e3ab9efde0a9e91e6ca568ec8dc6f5b9a77e5083d907"
+      },
+      "request-index.json": {
+        "bytes": 127551,
+        "sha256": "e6c44662678a40526faec8da6c6e855a4d906329c3c7c77c56d7b22f0696da36"
+      }
+    },
+    "tag": "original-v1"
+  },
+  "qnorm_baseline": "Six active Q/K norm models use n_seq_max=1, n_ubatch=1 and 41 single-sequence lifecycle operations. Other 42 supported baselines retain their unchanged 42-operation, four-sequence lifecycle.",
+  "qnorm_reservations": "Each active Q/K norm model probes (n_ubatch,n_seq_max)=(1,4),(2,1),(64,1), retaining observed failures independently of the source-valid baseline.",
+  "schema": 1,
+  "scope": "MPT native physical-cache core. Existing 2 GiB decoded C weights and nonflash-one-worker boundaries remain unchanged.",
+  "scopes": {
+    "checked-cancellation": 6,
+    "checked-invalid-token": 3,
+    "execution": 48,
+    "retained-rust-boundary": 1,
+    "source-boundary": 15,
+    "source-mode-probe": 99,
+    "source-reservation-probe": 18
+  },
+  "source_index": {
+    "bytes": 37820,
+    "path": "C:\\Users\\adyba\\rust-llama-worktrees\\mpt-native-20261115\\fixtures\\inference\\mpt\\tiny-models.json",
+    "sha256": "95d4195bdf7f128c93f3353333bf05ddab7c75453eb2683117e7320b19a83143"
+  },
+  "source_pool": {
+    "bytes": 24871936,
+    "path": "C:\\Users\\adyba\\rust-llama-worktrees\\mpt-native-20261115\\fixtures\\inference\\mpt\\tiny-inputs.bin",
+    "sha256": "914e6b7dd862c71ceefca0217bc687704edd0e248a6fe4a18017f91b9eb42a5c"
+  },
+  "source_zip_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122"
+}

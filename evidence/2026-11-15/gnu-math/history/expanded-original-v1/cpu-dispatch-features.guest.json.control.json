@@ -1,0 +1,22 @@
+{
+  "token": "234356228b4f4d3ea2059db794852a7b",
+  "supervisor_pid": 220385,
+  "supervisor_starttime": "1853303",
+  "group": 220386,
+  "receipt": "/mnt/c/Users/adyba/rust-llama-reference/gnu-math-20261115/expanded-original-v1/cpu-dispatch-features.guest.json",
+  "argv": [
+    "/usr/bin/env",
+    "-u",
+    "LD_LIBRARY_PATH",
+    "-u",
+    "LD_PRELOAD",
+    "-u",
+    "LD_AUDIT",
+    "-u",
+    "GLIBC_TUNABLES",
+    "/usr/bin/python3",
+    "-B",
+    "-c",
+    "import pathlib,json\ns=pathlib.Path(\"/proc/cpuinfo\").read_text(); p=s.split(\"\\n\\n\")[0]; d=dict(x.split(\":\",1) for x in p.splitlines() if \":\" in x); d={k.strip():v.strip() for k,v in d.items()}; flags=d[\"flags\"].split(); print(json.dumps({\"model_name\":d.get(\"model name\"),\"cpu_family\":d.get(\"cpu family\"),\"model\":d.get(\"model\"),\"stepping\":d.get(\"stepping\"),\"fma\":\"fma\" in flags,\"avx2\":\"avx2\" in flags,\"sse2\":\"sse2\" in flags}))"
+  ]
+}

@@ -1,0 +1,48 @@
+"""Bounded focused Rust compile/replay, with shared-host memory preflight."""
+from pathlib import Path
+import ctypes
+import json
+import os
+import subprocess
+import sys
+import time
+
+BASE = Path(__file__).resolve().parent
+ROOT = Path(r"C:\Users\adyba\rust-llama-worktrees\ffi-prerequisites-20261115")
+TOOLCHAIN = Path(r"C:\Users\adyba\.rustup\toolchains\1.99.1-x86_64-pc-windows-msvc\bin")
+OUT = BASE / sys.argv[1]
+OUT.mkdir(exist_ok=False)
+env = os.environ.copy()
+env["PATH"] = str(TOOLCHAIN) + os.pathsep + env["PATH"]
+env["CARGO_BUILD_JOBS"] = "1"
+env["RUST_TEST_THREADS"] = "1"
+env["CARGO_TARGET_DIR"] = str(BASE / "target-msvc")
+
+class Memory(ctypes.Structure):
+    _fields_ = [("length",ctypes.c_ulong),("load",ctypes.c_ulong)]+[(name,ctypes.c_ulonglong) for name in ["total_physical","available_physical","total_commit","available_commit","total_virtual","available_virtual","extended"]]
+
+def memory():
+    value = Memory(); value.length = ctypes.sizeof(value)
+    assert ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(value))
+    return {name:getattr(value,name) for name,_ in value._fields_}
+
+steps = []
+def run(name, args, seconds=90):
+    before = memory()
+    assert before["available_physical"] >= 2*1024**3 and before["available_commit"] >= 2*1024**3, before
+    start = time.monotonic()
+    result = subprocess.run([str(TOOLCHAIN/"cargo.exe"),*args],cwd=ROOT,env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=seconds)
+    (OUT/(name+".stdout.bin")).write_bytes(result.stdout);(OUT/(name+".stderr.bin")).write_bytes(result.stderr)
+    step={"name":name,"args":args,"exit":result.returncode,"seconds":time.monotonic()-start,"memory_before":before,"memory_after":memory()}
+    steps.append(step);(OUT/"steps.json").write_text(json.dumps(steps,indent=2)+"\n")
+    print(json.dumps({key:step[key] for key in ["name","exit","seconds"]}),flush=True)
+    if result.returncode:
+        print(result.stdout.decode("utf8","replace")[-6000:]);print(result.stderr.decode("utf8","replace")[-6000:])
+        raise SystemExit(result.returncode)
+
+mode = sys.argv[2] if len(sys.argv)>2 else "all"
+if mode in ["all","gguf"]:
+    run("format",["fmt","-p","llama-gguf","-p","llama-ffi"],30)
+    run("gguf-context",["test","--offline","--locked","-p","llama-gguf","--lib","context::"],90)
+if mode in ["all","ffi"]:
+    run("ffi-gguf",["test","--offline","--locked","-p","llama-ffi","--lib","gguf::"],150)

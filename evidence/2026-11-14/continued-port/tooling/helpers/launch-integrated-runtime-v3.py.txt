@@ -1,0 +1,154 @@
+"""Sequential runtime validation admitted by completed core, artifact, and C seals.
+
+Preparation only until the operator supplies successful immutable receipt pins.
+Invoke from Windows with the artifact seal SHA and completed supplemental report.
+No core source/expectation changes are performed by this launcher.
+"""
+from pathlib import Path
+import argparse,datetime,hashlib,importlib.util,json,os,re,sys,time
+BASE=Path(__file__).resolve().parent
+REPO=Path(r'C:\Users\adyba\rust-llama')
+DRIVER=BASE/'validate-integrated-v4.py'
+SUPERVISOR=BASE/'owned_processes_v2.py'
+BINDER=BASE/'bind-core-artifacts-v1.py'
+DRIVER_ID={'bytes':26151,'sha256':'0211933b7ffb56cc1f0f406ddc7502fa7834d5d94b53cc25ad33f2f8dd662672'}
+SUPERVISOR_ID={'bytes':19976,'sha256':'7e0217602e4ac8bf885bc1193106aecd7c04961e7f6d0f6b054cc58724bf6716'}
+BINDER_ID={'bytes':15900,'sha256':'ca908ccec5788190501eb4278f2b2713e39e629db7a5a4fe5e9d1346b3d1f368'}
+STAGES=['prepare-gpt2','prepare-gptneox','pretrained-bloom-converter','pretrained-inference','pretrained-cuda-server','pretrained-text-server-cpu','pretrained-text-server-cuda','pretrained-converter','pretrained-qwen2-converter','pretrained-qwen3-converter','pretrained-qwen-tokenizer','pretrained-gpt-converter','pretrained-starcoder-converter','pretrained-phi2-converter','pretrained-native-encoder','c-clients','new-c-clients','adapter-c-clients','encoder-c-clients','quantization-c-clients']
+def ident(path):
+ path=Path(path);h=hashlib.sha256()
+ with path.open('rb') as stream:
+  while part:=stream.read(1048576):h.update(part)
+ return {'bytes':path.stat().st_size,'sha256':h.hexdigest()}
+def identity(row):return {k:row[k] for k in ('bytes','sha256')}
+def now():return datetime.datetime.now(datetime.timezone.utc).isoformat()
+def main():
+ parser=argparse.ArgumentParser(description=__doc__)
+ parser.add_argument('--artifact-seal',type=Path,default=BASE/'post-core-artifacts-v1/seal.json')
+ parser.add_argument('--expected-artifact-seal-sha256',required=True)
+ parser.add_argument('--supplemental-report',type=Path,required=True)
+ parser.add_argument('--expected-supplemental-report-sha256',required=True)
+ parser.add_argument('--supplemental-driver',type=Path,default=BASE/'c-supplemental/run-merged-v3.py')
+ parser.add_argument('--tag',default='integrated-v1-runtime')
+ parser.add_argument('--out',type=Path,default=BASE/'runtime-launch-v3')
+ args=parser.parse_args()
+ if os.name!='nt':parser.error('the sequential outer launcher requires Windows')
+ for value in [args.expected_artifact_seal_sha256,args.expected_supplemental_report_sha256]:
+  if not re.fullmatch('[0-9a-f]{64}',value):parser.error('SHA256 pins must contain64 lowercase hex digits')
+ if not re.fullmatch('[A-Za-z0-9_-]+',args.tag):parser.error('invalid fresh runtime output tag')
+ for path,expected in [(DRIVER,DRIVER_ID),(SUPERVISOR,SUPERVISOR_ID),(BINDER,BINDER_ID)]:
+  assert ident(path)==expected,('helper identity mismatch',str(path))
+ spec=importlib.util.spec_from_file_location('artifact_binding_guard',BINDER)
+ binding=importlib.util.module_from_spec(spec);spec.loader.exec_module(binding)
+ from owned_processes_v2 import Runner
+ sys.dont_write_bytecode=True
+ out=args.out.resolve();out.mkdir(parents=True,exist_ok=False)
+ runner=Runner(out/'owned-processes');guards=binding.Guards()
+ report={'schema':1,'status':'running','started_utc':now(),'stages':STAGES,'tag':args.tag,'steps':[],
+         'sequencing':'Both native core profiles and four artifact-binding builds must already be complete. All supplemental C/saver replays must pass against this exact artifact seal before admission. The20 runtime stages run Windows first, then GNU, with no host overlap.'}
+ report_path=out/'report.json';index=None
+ def save():binding.save(report_path,report)
+ def guard(label):
+  guards.check(label)
+  binding.source_guard(runner,index,label,report)
+  report['receipt_guard_checks']=guards.checks;save()
+ save()
+ try:
+  report['launcher']=guards.add(Path(__file__).resolve())
+  report['validation_driver']=guards.add(DRIVER,DRIVER_ID)
+  report['process_supervisor']=guards.add(SUPERVISOR,SUPERVISOR_ID)
+  report['binding_helper']=guards.add(BINDER,BINDER_ID)
+  assert ident(args.artifact_seal)['sha256']==args.expected_artifact_seal_sha256
+  seal=json.loads(args.artifact_seal.read_bytes())
+  assert seal['schema']==1 and seal['status']=='succeeded','artifact binding has not succeeded'
+  report['artifact_seal']=guards.add(args.artifact_seal)
+  core_path=binding.local(seal['core_completion_index']['path'])
+  guards.add(core_path,seal['core_completion_index'])
+  index=binding.load_index(core_path,seal['core_completion_index']['sha256'],guards)
+  report['core_completion_index']=binding.ref(core_path)
+  for host in binding.HOSTS:
+   for key in ['report','execution_inputs','driver']:
+    assert identity(seal['core'][host][key])==identity(index['profiles'][host][key]),('core/index identity differs',host,key)
+    assert binding.local(seal['core'][host][key]['path']).resolve()==binding.local(index['profiles'][host][key]['path']).resolve()
+   for mode in ['debug','release']:
+    for role in ['library','server']:
+     artifact=seal['artifacts'][host][mode][role]
+     guards.add(artifact['path'],artifact)
+     cargo=artifact['cargo_artifact']
+     assert cargo['package_id'] and cargo['target_name']
+     assert binding.local(artifact['path']).resolve() in [binding.local(n).resolve() for n in cargo['filenames']]
+     assert ('cdylib' in cargo['crate_types']) if role=='library' else ('bin' in cargo['target_kind'])
+  guards.references(seal['host_reports'])
+  guards.add(seal['binding_helper']['path'],seal['binding_helper'])
+  guards.add(seal['process_supervisor']['path'],seal['process_supervisor'])
+  report['artifacts']=seal['artifacts'];report['core']=seal['core']
+  assert ident(args.supplemental_report)['sha256']==args.expected_supplemental_report_sha256
+  supplemental=json.loads(args.supplemental_report.read_bytes())
+  assert supplemental['schema']==1 and supplemental['status']=='passed' and supplemental['no_build_performed'] is True,'supplemental replay must complete successfully first'
+  assert identity(supplemental['artifact_binding']['seal'])==identity(report['artifact_seal']),'supplemental replay used a different artifact seal'
+  assert identity(supplemental['artifact_binding']['core_completion_index'])==identity(report['core_completion_index'])
+  assert ident(args.supplemental_driver)==identity(supplemental['driver'])
+  guards.add(args.supplemental_driver,supplemental['driver'])
+  report['supplemental_report']=guards.add(args.supplemental_report)
+  required={'c-api-msvc','model-save-msvc-debug','model-save-msvc-release','c-api-gnu','model-save-gnu-debug','model-save-gnu-release'}
+  assert len(supplemental['steps'])==6 and {r['name'] for r in supplemental['steps']}==required
+  for row in supplemental['steps']:
+   assert row['status']=='passed' and row['exit_code']==0
+   guards.add(row['expected_report'],row['report'])
+   for stream in ['stdout','stderr']:
+    guards.add(args.supplemental_report.parent/(row['name']+'.'+stream+'.log'),row[stream])
+  assert supplemental['guard_checks'] and all(x['unchanged'] for x in supplemental['guard_checks'])
+  for name in ['guard-before.json','guard-after.json','artifact-seal.json','core-completion-index.json']:
+   guards.add(args.supplemental_report.parent/name)
+  report['admission_utc']=now()
+  guard('admission')
+  for host in ['windows-msvc','linux-gnu']:
+   guard('before-'+host)
+   command=[sys.executable,'-B',str(DRIVER)] if host=='windows-msvc' else ['/usr/bin/python3','-B',binding.guest(DRIVER)]
+   command.extend([args.tag,*STAGES])
+   stdout=out/(host+'.stdout.log');stderr=out/(host+'.stderr.log');started=time.monotonic()
+   with stdout.open('wb') as so,stderr.open('wb') as se:
+    result=runner.run(command,cwd=REPO,env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1','CARGO_TARGET_DIR':str(REPO/'target')},stdout=so,stderr=se,timeout=10800,remote='Ubuntu' if host=='linux-gnu' else None)
+   row={'host':host,'argv':command,'exit_code':result.returncode,'seconds':time.monotonic()-started,'stdout':binding.ref(stdout),'stderr':binding.ref(stderr)}
+   report['steps'].append(row);save()
+   assert result.returncode==0,(host,'runtime validation failed')
+   directory=BASE/'full-validation'/args.tag/host;path=directory/'report.json';native=json.loads(path.read_bytes())
+   assert native['status']=='succeeded' and native['unchanged_execution_inputs'] is True
+   assert native['profile']==host and native['tag']==args.tag and set(native['requested_stages'])==set(STAGES)
+   assert identity(native['driver'])==DRIVER_ID and identity(native['process_supervisor'])==SUPERVISOR_ID
+   expanded=set(STAGES)-{'c-clients','encoder-c-clients','quantization-c-clients'}
+   for mode in ['debug','release']:
+    expanded.update({'chat-c-'+mode,'raw-name-c-'+mode,'encoder-c-'+mode,'encoder-vector-c-'+mode,'quantization-c-'+mode})
+   names=[step['name'] for step in native['steps']]
+   assert len(expanded)==27 and len(names)==len(set(names))==27 and set(names)==expanded,('runtime executed-stage coverage differs',host,names)
+   for step in native['steps']:
+    assert step['exit_code']==step['expected_exit_code']==0,(host,step['name'],'unexpected runtime result')
+    for stream in ['stdout','stderr']:
+     guards.add(directory/(step['name']+'.'+stream+'.log'),step[stream])
+   clients=native['native_clients']
+   assert set(clients)=={'debug','release'},('native C client profiles differ',host)
+   for mode in ['debug','release']:
+    client=clients[mode]
+    assert identity(client['library'])==identity(seal['artifacts'][host][mode]['library']),('native C client library differs from artifact seal',host,mode)
+    assert client['exports']=={'implemented':249,'extensions':4,'missing':6}
+    assert client['chat']['cases']==35946 and client['metadata']['cases']==171
+    assert len(client['metadata']['records'])==171 and len({r['name'] for r in client['metadata']['records']})==171
+   row['executed_steps']=names
+   row['native_client_profiles']=['debug','release']
+   assert identity(native['execution_inputs'])==identity(index['profiles'][host]['execution_inputs'])
+   guards.add(directory/'execution-inputs.json',index['profiles'][host]['execution_inputs'])
+   row['report']=guards.add(path)
+   guard('after-'+host)
+  report['status']='succeeded'
+ except BaseException as error:
+  report['status']='failed';report['error']=repr(error);raise
+ finally:
+  try:
+   if index is not None:guard('finally')
+  except BaseException as error:
+   report['status']='failed';report['guard_error']=repr(error);raise
+  finally:
+   report['guarded_receipts']=guards.files;report['receipt_guard_checks']=guards.checks
+   report['finished_utc']=now();save();runner.close()
+ print(json.dumps({'status':report['status'],'report':binding.ref(report_path)}),flush=True)
+if __name__=='__main__':main()

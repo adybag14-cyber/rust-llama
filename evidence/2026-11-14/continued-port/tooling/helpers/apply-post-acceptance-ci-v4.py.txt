@@ -1,0 +1,194 @@
+"""Apply one reviewed CI prerequisite-selection change only after full acceptance.
+
+External controlled transition tooling; no builds, tests, or model execution.
+Requires all six caller SHA pins and --apply after initial continued-port packaging.
+"""
+from pathlib import Path
+import argparse,hashlib,importlib.util,json,os,re,sys,uuid
+sys.dont_write_bytecode=True
+BASE=Path(__file__).resolve().parent
+BINDER=BASE/'bind-core-artifacts-v1.py'
+BINDER_ID={'bytes':15900,'sha256':'ca908ccec5788190501eb4278f2b2713e39e629db7a5a4fe5e9d1346b3d1f368'}
+ARTIFACT_GUARD_ID={'bytes':9602,'sha256':'e6598c9d40d908fa57430dd5e9d29b67d64a859a4b3dd48e2933b87de8f3d042'}
+ADAPTER=BASE/'post-ci-source-guard-v1.py'
+ADAPTER_ID={'bytes':6770,'sha256':'c67f54cacd73ec0701bf258813523ceeaf140e8b43d9522e1412ed332338114f'}
+PREP=BASE/'ci-transition-preparation-v1'
+PROOF_ID={'bytes':30153,'sha256':'1e08ab43536c88ad7cbad2cb2dc3754a721fb26d01e4762763d6d704d25d6fcc'}
+OLD_ID={'bytes':20241,'sha256':'1ddfe489b2ac1ce5affde30c26f12163488c7840dc61e6b74fee8875791c3127'}
+NEW_ID={'bytes':20298,'sha256':'7ef4ef29cfa661988e563ca19f7815fc7960f131c02b5db8b0bcd0e631891106'}
+CHANGED='.github/workflows/ci.yml'
+OLD_COMMAND='cargo test --release --offline --locked -p llama-inference -p llama-server --tests -- --ignored --nocapture --skip official_bloom_560m --skip starcoder'
+NEW_COMMAND=OLD_COMMAND+' --skip pretrained_phi --skip cuda_http_ --test-threads=1'
+def ident(path):
+ data=Path(path).read_bytes()
+ return {'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest()}
+def basic(row):return {key:row[key] for key in ('bytes','sha256')}
+def require_pin(path,sha):
+ assert re.fullmatch('[0-9a-f]{64}',sha),'SHA256 must be64 lowercase hex digits'
+ assert ident(path)['sha256']==sha,('admission caller pin mismatch',str(path))
+def main():
+ parser=argparse.ArgumentParser(description=__doc__)
+ for name in ['core-index','artifact-seal','runtime-launch','cli-launch','initial-package-manifest','artifact-transition']:
+  parser.add_argument('--expected-'+name+'-sha256',required=True)
+ parser.add_argument('--artifact-seal',type=Path,default=BASE/'post-runtime-artifacts-v1/seal.json')
+ parser.add_argument('--runtime-launch',type=Path,default=BASE/'runtime-recovery-v1/report.json')
+ parser.add_argument('--artifact-transition',type=Path,default=BASE/'runtime-recovery-v1/artifact-transition.json')
+ parser.add_argument('--out',type=Path,default=BASE/'ci-selection-transition-v1')
+ parser.add_argument('--apply',action='store_true',required=True)
+ args=parser.parse_args()
+ assert os.name=='nt','apply this transition from Windows after all acceptance jobs finish'
+ assert ident(BINDER)==BINDER_ID and ident(ADAPTER)==ADAPTER_ID
+ spec=importlib.util.spec_from_file_location('ci_transition_original_binder',BINDER)
+ binding=importlib.util.module_from_spec(spec);spec.loader.exec_module(binding)
+ artifact_guard_path=BASE/'artifact-transition-guard-v3.py';assert ident(artifact_guard_path)==ARTIFACT_GUARD_ID
+ aspec=importlib.util.spec_from_file_location('ci_artifact_transition',artifact_guard_path)
+ artifact_guard=importlib.util.module_from_spec(aspec);aspec.loader.exec_module(artifact_guard)
+ assert ident(BASE/'owned_processes_v2.py')==binding.SUPERVISOR_ID
+ from owned_processes_v2 import Runner
+ root=binding.REPO;package=root/'evidence/2026-11-14/continued-port'
+ paths={'core_completion_index':BASE/'core-completion-v2/index.json',
+        'artifact_seal':args.artifact_seal,
+        'runtime_launch':args.runtime_launch,
+        'artifact_transition':args.artifact_transition,
+        'cli_launch':BASE/'server-cli-launch-v1/report.json',
+        'initial_package_manifest':package/'manifest.json'}
+ pins={'core_completion_index':args.expected_core_index_sha256,
+       'artifact_seal':args.expected_artifact_seal_sha256,
+       'artifact_transition':args.expected_artifact_transition_sha256,
+       'runtime_launch':args.expected_runtime_launch_sha256,
+       'cli_launch':args.expected_cli_launch_sha256,
+       'initial_package_manifest':args.expected_initial_package_manifest_sha256}
+ # Readiness and trust pins precede every output/source mutation.
+ for name,path in paths.items():require_pin(path,pins[name])
+ loaded={name:json.loads(path.read_bytes()) for name,path in paths.items()}
+ for name in ['core_completion_index','artifact_seal','runtime_launch','cli_launch']:
+  assert loaded[name]['schema']==1 and loaded[name]['status']=='succeeded',(name,'acceptance not complete')
+ out=args.out.resolve();out.mkdir(parents=True,exist_ok=False)
+ runner=Runner(out/'owned-processes');guards=binding.Guards()
+ record={'schema':1,'status':'running','started_utc':binding.now(),'changed_path':CHANGED,
+         'current_workflow_location':str(root/CHANGED),'old_command':OLD_COMMAND,'new_command':NEW_COMMAND,
+         'helper':binding.ref(Path(__file__).resolve()),'adapter':binding.ref(ADAPTER),
+         'admission':{},'admission_original_locations':{name:str(path) for name,path in paths.items()}}
+ receipt=out/'transition.json'
+ def save():binding.save(receipt,record)
+ def snapshot(path,name,expected=None):
+  path=Path(path);payload=path.read_bytes()
+  actual={'bytes':len(payload),'sha256':hashlib.sha256(payload).hexdigest()}
+  if expected is not None:assert actual==basic(expected)
+  destination=out/name;destination.parent.mkdir(parents=True,exist_ok=True)
+  with destination.open('xb') as stream:stream.write(payload)
+  assert ident(destination)==actual==ident(path)
+  guards.add(destination,actual)
+  return binding.ref(destination)
+ save()
+ try:
+  guards.add(Path(__file__).resolve());guards.add(BINDER,BINDER_ID);guards.add(ADAPTER,ADAPTER_ID)
+  guards.add(BASE/'owned_processes_v2.py',binding.SUPERVISOR_ID)
+  for name,path in paths.items():guards.add(path)
+  index=binding.load_index(paths['core_completion_index'],pins['core_completion_index'],guards)
+  guards.add(artifact_guard_path,ARTIFACT_GUARD_ID)
+  artifact_context=artifact_guard.load_transition(binding,guards,args.artifact_transition,args.expected_artifact_transition_sha256,index)
+  record['artifact_transition']=artifact_context['reference']
+  seal=loaded['artifact_seal'];runtime=loaded['runtime_launch'];cli=loaded['cli_launch']
+  assert seal==artifact_context['after']
+  assert basic(runtime['artifact_transition'])==basic(artifact_context['reference'])
+  assert basic(runtime['initial_artifact_seal'])==basic(artifact_context['record']['before_artifact_seal'])
+  assert basic(seal['core_completion_index'])==ident(paths['core_completion_index'])
+  for report in [runtime,cli]:
+   assert basic(report['core_completion_index'])==ident(paths['core_completion_index'])
+   assert basic(report['artifact_seal'])==ident(paths['artifact_seal'])
+  assert [x.get('host',x.get('profile')) for x in runtime['steps']]==binding.HOSTS
+  assert [x.get('profile',x.get('host')) for x in cli['steps']]==binding.HOSTS
+  assert all(x['exit_code']==0 for x in runtime['steps']+cli['steps'])
+  for host in binding.HOSTS:
+   for mode in ['debug','release']:
+    for role in ['library','server']:
+     artifact=seal['artifacts'][host][mode][role];guards.add(artifact['path'],artifact)
+   native_ref=next(row['report'] for row in runtime['steps'] if row['host']==host)
+   native=json.loads(binding.local(native_ref['path']).read_bytes());guards.add(native_ref['path'],native_ref)
+   assert native['status']=='succeeded' and native['unchanged_execution_inputs']
+   assert basic(native['execution_inputs'])==basic(index['profiles'][host]['execution_inputs'])
+   assert basic(cli['runtime_reports'][host])==basic(native_ref)
+   assert cli['profiles'][host]['artifact_seal_matches'] is True
+   assert set(native['native_clients'])=={'debug','release'}
+   for mode,value in native['native_clients'].items():
+    assert basic(value['library'])==basic(seal['artifacts'][host][mode]['library'])
+    assert value['exports']=={'implemented':249,'extensions':4,'missing':6}
+    assert value['chat']['cases']==35946 and value['metadata']['cases']==171
+  manifest=loaded['initial_package_manifest']
+  assert manifest['schema']==1 and manifest['self_excluded'] is True
+  assert manifest['package_root']=='evidence/2026-11-14/continued-port'
+  rows=manifest['files'];assert len(rows)==manifest['file_count'] and len({row['path'] for row in rows})==len(rows)
+  expected_names={row['path'] for row in rows}
+  actual_names={p.relative_to(package).as_posix() for p in package.rglob('*') if p.is_file() and p!=package/'manifest.json'}
+  assert actual_names==expected_names,'initial package closure differs'
+  for row in rows:
+   path=package/row['path'];assert path.resolve().is_relative_to(package.resolve())
+   guards.add(path,row)
+  summary_path=package/'summary.json';summary=json.loads(summary_path.read_bytes())
+  assert summary['schema']==1 and summary['status']=='succeeded'
+  assert basic(summary['core_completion_index'])==ident(paths['core_completion_index'])
+  assert basic(summary['cli_launch_report'])==ident(paths['cli_launch'])
+  assert basic(summary['runtime_launch_report'])==ident(paths['runtime_launch'])
+  assert basic(summary['artifact_transition'])==basic(artifact_context['reference'])
+  assert basic(summary['artifact_seal'])==ident(paths['artifact_seal'])
+  assert basic(summary['execution_inputs'])==basic(index['profiles']['windows-msvc']['execution_inputs'])
+  assert summary['artifacts']==seal['artifacts'] and set(summary['profiles'])==set(binding.HOSTS)
+  for host in binding.HOSTS:
+   assert summary['profiles'][host]['runtime_command_stages']==27 and summary['profiles'][host]['core_command_stages']==11
+  proof_path=PREP/'selection-proof.json';guards.add(proof_path,PROOF_ID)
+  proof=json.loads(proof_path.read_bytes())
+  assert proof['status']=='reviewed' and proof['old_command']==OLD_COMMAND and proof['new_command']==NEW_COMMAND
+  assert proof['counts']=={'ignored_inventory':22,'selected_before':17,'selected_after':11,'new_phi_prerequisites_removed':3,'new_cuda_prerequisites_removed':3}
+  assert proof['no_required_cpu_coverage_dropped'] is True
+  for source in proof['source_files']:guards.add(source['path'],source)
+  old=(PREP/'workflow-before.yml.txt').read_bytes();new=(PREP/'workflow-after.yml.txt').read_bytes()
+  guards.add(PREP/'workflow-before.yml.txt',OLD_ID);guards.add(PREP/'workflow-after.yml.txt',NEW_ID)
+  assert old.count(OLD_COMMAND.encode())==1 and old.replace(OLD_COMMAND.encode(),NEW_COMMAND.encode())==new
+  assert ident(root/CHANGED)==OLD_ID and (root/CHANGED).read_bytes()==old
+  binding.source_guard(runner,index,'before-transition',record);guards.check('before-transition')
+  before_rows=binding.selected_inputs(runner)
+  before_path=binding.local(index['profiles']['windows-msvc']['execution_inputs']['path'])
+  before_bytes=before_path.read_bytes();assert json.loads(before_bytes)==before_rows
+  assert before_bytes==binding.local(index['profiles']['linux-gnu']['execution_inputs']['path']).read_bytes()
+  for name,path in paths.items():
+   record['admission'][name]=snapshot(path,'admission/'+name+'.json')
+  record['admission']['initial_package_summary']=snapshot(summary_path,'admission/initial_package_summary.json')
+  record['admission_original_locations']['initial_package_summary']=str(summary_path)
+  record['selection_proof']=snapshot(proof_path,'selection-proof.json',PROOF_ID)
+  record['before']={'workflow':snapshot(PREP/'workflow-before.yml.txt','workflow-before.yml.txt',OLD_ID),
+                    'execution_inputs':{**snapshot(before_path,'execution-inputs-before.json'),'files':len(before_rows)}}
+  record['after']={'workflow':snapshot(PREP/'workflow-after.yml.txt','workflow-after.yml.txt',NEW_ID)}
+  record['mutation_started_utc']=binding.now();save()
+  # Sole product mutation: atomic publication of the already-reviewed exact bytes.
+  workflow=root/CHANGED;temp=workflow.with_name(workflow.name+'.post-acceptance-'+uuid.uuid4().hex+'.tmp')
+  try:
+   with temp.open('xb') as stream:stream.write(new)
+   assert ident(workflow)==OLD_ID,'workflow changed immediately before publication'
+   os.replace(temp,workflow)
+  finally:
+   if temp.exists():temp.unlink()
+  assert ident(workflow)==NEW_ID
+  after_rows=binding.selected_inputs(runner)
+  bm={row['path']:row for row in before_rows};am={row['path']:row for row in after_rows}
+  delta=[{'path':name,'before':bm.get(name),'after':am.get(name)} for name in sorted(bm.keys()|am.keys()) if bm.get(name)!=am.get(name)]
+  wanted=[{'path':CHANGED,'before':{'path':CHANGED,**OLD_ID},'after':{'path':CHANGED,**NEW_ID}}]
+  assert delta==wanted and len(before_rows)==len(after_rows),'unexpected selected-input delta'
+  after_bytes=(json.dumps(after_rows,sort_keys=True,separators=(',',':'))+'\n').encode()
+  after_path=out/'execution-inputs-after.json'
+  with after_path.open('xb') as stream:stream.write(after_bytes)
+  record['after']['execution_inputs']={**binding.ref(after_path),'files':len(after_rows)}
+  record['changed_execution_inputs']=delta
+  guards.add(after_path);guards.check('after-transition')
+  assert binding.selected_inputs(runner)==after_rows and ident(workflow)==NEW_ID
+  record['source_guard_checks'].append({'phase':'after-transition','files':len(after_rows),'utc':binding.now(),'unchanged_except_exact_ci_command':True})
+  record['status']='succeeded'
+  record['scope']='Post-acceptance workflow-only CI prerequisite selection. Original core/runtime/CLI numerical acceptance retains its immutable before manifest. All Rust implementation, tests, fixtures, toolchain and comparison rules are identical. Three Phi and three CUDA HTTP tests remain explicitly validated on Hermes with their prerequisites; hosted CPU CI retains its eleven supported pretrained checks. The serial test flag changes concurrency only.'
+ except BaseException as error:
+  record['status']='failed';record['error']=repr(error);raise
+ finally:
+  record['receipt_guard_checks']=guards.checks
+  # Do not retain mutable current-package paths as immutable before references.
+  record['finished_utc']=binding.now();save();runner.close()
+ print(json.dumps({'status':record['status'],'transition':binding.ref(receipt)}),flush=True)
+if __name__=='__main__':main()

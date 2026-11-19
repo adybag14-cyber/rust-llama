@@ -591,7 +591,7 @@ pub(crate) fn write(
     }
     out.strings("tokenizer.ggml.merges", state.merges)?;
     for (kind, id) in state.ids {
-        if matches!(kind, "cls" | "prefix" | "suffix" | "middle") {
+        if matches!(kind, "cls" | "prefix" | "suffix" | "middle" | "fsep") {
             continue;
         } // No frozen writer setter.
         let suffix = match kind {

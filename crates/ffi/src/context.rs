@@ -6,7 +6,9 @@ use llama_model_runtime::{
 use std::collections::BTreeMap;
 use std::ffi::c_void;
 
+mod decoder_output;
 pub(crate) mod encoder;
+pub(crate) mod sampling;
 
 pub(crate) enum ContextRuntime {
     Decoder(Box<NativeContext>),
@@ -14,6 +16,12 @@ pub(crate) enum ContextRuntime {
 }
 
 pub struct ContextHandle {
+    pub(crate) performance: crate::context_perf::Performance,
+    pub(crate) training: Option<Box<crate::llama_opt::LlamaTraining>>,
+    training_fused_kv_rows: bool,
+    training_causal: bool,
+    warmup: bool,
+    sampling: sampling::Sampling,
     // A distinct borrowed handle preserves model access after its original owner is freed.
     pub(crate) model_handle: Box<ModelHandle>,
     pub(crate) adapters: crate::adapter::ContextAdapters,
@@ -27,18 +35,14 @@ pub struct ContextHandle {
     embeddings_enabled: bool,
     abort: AbortCallback,
     abort_data: *mut c_void,
-    logits: Vec<f32>,
-    embeddings: Vec<f32>,
+    decoder_output: decoder_output::DecoderOutput,
     output_ids: Vec<Option<usize>>,
     output_count: usize,
 }
 unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut ContextHandle> {
     let data = unsafe { reference(model)? }.data.clone();
     let is_encoder = data.architecture == "bert";
-    let loaded = data
-        .model
-        .as_ref()
-        .ok_or("vocabulary-only model cannot create a decoding context")?;
+    let loaded = data.current_model()?;
     for value in [
         p.embeddings,
         p.offload_kqv,
@@ -80,8 +84,6 @@ unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut 
         return Err("custom RoPE/YaRN and defragmentation parameters are not implemented".into());
     }
     if !p.cb_eval.is_null()
-        || !p.samplers.is_null()
-        || p.n_samplers != 0
         || !p.ctx_other.is_null()
         || p.moe_cache_size != 0
         || p.moe_cache_cpu_share != 0.0
@@ -89,10 +91,7 @@ unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut 
         || p.n_outputs_max != 0
         || p.n_outputs_max_per_seq != 1
     {
-        return Err("evaluation callbacks, backend samplers, shared/MTP contexts, MoE caches and nondefault output limits are not implemented".into());
-    }
-    if p.no_perf == 0 {
-        return Err("performance counters are not implemented".into());
+        return Err("evaluation callbacks, shared/MTP contexts, MoE caches and nondefault output limits are not implemented".into());
     }
     let threads = usize::try_from(p.n_threads).map_err(|_| "negative generation worker count")?;
     let threads_batch =
@@ -101,7 +100,7 @@ unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut 
         return Err("invalid context sequence/batch limits".into());
     }
     let n_ctx = if p.n_ctx == 0 {
-        data.train_context as u32
+        data.train_context() as u32
     } else {
         p.n_ctx
     };
@@ -132,8 +131,8 @@ unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut 
     })
     .min(n_batch);
     // Frozen ordinary CPU support accepts FLASH_ATTN_EXT and assigns the probe
-    // to the same CPU as the model layer. Within this admitted Llama/F32-or-F16
-    // domain AUTO therefore resolves to enabled; other architectures/devices
+    // to the same CPU as the model layer. Within the admitted dense decoder
+    // F32/F16 domain AUTO therefore resolves to enabled; other architectures/devices
     // remain outside this constructor's compatibility scope.
     let (runtime, n_ctx, n_ctx_seq) = if is_encoder {
         let model = loaded.bert_model().map_err(|e| e.to_string())?;
@@ -186,7 +185,7 @@ unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut 
             per_sequence,
         )
     } else {
-        let runtime = NativeContext::new_with_execution(
+        let mut runtime = NativeContext::new_with_execution(
             loaded.runtime_model().map_err(|e| e.to_string())?,
             NativeContextOptions {
                 context_tokens: n_ctx as usize,
@@ -205,6 +204,9 @@ unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut 
             },
         )
         .map_err(|e| e.to_string())?;
+        runtime
+            .set_rope_context_original(data.rope_context_original as usize)
+            .map_err(|e| e.to_string())?;
 
         let total = runtime.context_tokens() as u32;
         let per_sequence = runtime.context_tokens_per_sequence() as u32;
@@ -214,7 +216,35 @@ unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut 
             per_sequence,
         )
     };
-    Ok(Box::into_raw(Box::new(ContextHandle {
+    if p.n_samplers > 256 {
+        return Err("context sampler configuration exceeds 256 entries".into());
+    }
+    let initial_samplers =
+        unsafe { input_slice(p.samplers.cast::<LlamaSamplerSeqConfig>(), p.n_samplers)? };
+    let sampling = sampling::Sampling::new(data.vocab.texts.len())?;
+    // The CPU placement probe resolves flash onto this same backend. The
+    // original fused-row choice is retained when opt_init later disables flash.
+    // getenv tests presence, including an empty value.
+    let training_fused_kv_rows = matches!(&runtime, ContextRuntime::Decoder(value)
+        if value.execution_options().flash_attention)
+        && p.kv_unified != 0
+        && std::env::var_os("LLAMA_KV_ROWS_DISABLE").is_none();
+    let training_causal = if p.attention_type < 0 {
+        data.causal_attention
+    } else {
+        p.attention_type == 0
+    };
+    let mut context = Box::new(ContextHandle {
+        training: None,
+        training_fused_kv_rows,
+        training_causal,
+        performance: crate::context_perf::Performance::new(
+            data.t_start_us,
+            data.t_load_us,
+            p.no_perf != 0,
+        ),
+        warmup: false,
+        sampling,
         model_handle: Box::new(ModelHandle { data, owned: false }),
         adapters: crate::adapter::ContextAdapters::default(),
         runtime,
@@ -227,15 +257,28 @@ unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut 
         embeddings_enabled: p.embeddings != 0,
         abort: p.abort_callback,
         abort_data: p.abort_callback_data,
-        logits: Vec::new(),
-        embeddings: Vec::new(),
+        decoder_output: decoder_output::DecoderOutput::default(),
         output_ids: if is_encoder {
             vec![None; n_batch as usize]
         } else {
             Vec::new()
         },
         output_count: 0,
-    })))
+    });
+    for config in initial_samplers {
+        if config.sampler.is_null() || unsafe { sampler::llama_sampler_chain_n(config.sampler) } < 0
+        {
+            return Err("initial backend sampler must be a live chain".into());
+        }
+        unsafe {
+            sampling::set(&mut context, config.seq_id, config.sampler)?;
+        }
+    }
+    context.sampling.initialize_outputs();
+    if !is_encoder {
+        context.reserve_decoder_outputs(p.n_seq_max as usize)?;
+    }
+    Ok(Box::into_raw(context))
 }
 ffi!(
     llama_init_from_model(
@@ -357,14 +400,16 @@ ffi!(
         let causal = boolean(causal)?;
         match &mut context.runtime {
             ContextRuntime::Decoder(_) if !causal => {
-                Err("non-causal attention is not implemented for this decoder".into())
+                Err("non-causal attention is not implemented for this decoder".to_string())
             }
             ContextRuntime::Decoder(_) => Ok(()),
             ContextRuntime::Encoder(runtime) => {
                 runtime.causal = causal;
                 Ok(())
             }
-        }
+        }?;
+        context.training_causal = causal;
+        Ok(())
     }
 );
 ffi!(
@@ -382,12 +427,28 @@ ffi!(
     }
 );
 ffi!(llama_synchronize(context: *mut ContextHandle) -> (), (), {
-    // All runtime decoding is synchronous; there is no deferred work to wait for.
-    unsafe {
-        reference_mut(context)?;
-    }
-    Ok(())
+    // Compute is synchronous; counters retain the frozen deferred-reporting boundary.
+    unsafe { reference_mut(context)? }.performance.synchronize()
 });
+ffi!(
+    llama_set_warmup(context: *mut ContextHandle, enabled: u8) -> (),
+    (),
+    {
+        let enabled = boolean(enabled)?;
+        let context = unsafe { reference_mut(context)? };
+        context.warmup = enabled;
+        // The source flag changes expert selection only in MoE graphs. The native
+        // model families admitted here are dense; their computation remains the same.
+        crate::logging::emit(
+            1,
+            if enabled {
+                c"set_warmup: value = 1\n"
+            } else {
+                c"set_warmup: value = 0\n"
+            },
+        )
+    }
+);
 
 unsafe fn decode(context: *mut ContextHandle, batch: LlamaBatch) -> Result<i32> {
     let c = unsafe { reference_mut(context)? };
@@ -455,7 +516,9 @@ unsafe fn decode(context: *mut ContextHandle, batch: LlamaBatch) -> Result<i32> 
         };
         let sequence = sequences[0];
         for &id in &sequences {
-            if id < 0 || id as usize >= c.decoder()?.sequence_id_limit() {
+            // Batch IDs use n_seq_max even when unified memory can address
+            // all 256 sequence IDs. Reject before reserving new outputs.
+            if id < 0 || id as usize >= c.decoder()?.maximum_sequences() {
                 return Err("batch sequence ID exceeds the configured native memory limit".into());
             }
         }
@@ -499,14 +562,51 @@ pub(crate) fn execute_native_batch(
     c: &mut ContextHandle,
     runtime_batch: &[NativeBatchToken],
 ) -> Result<i32> {
+    if c.model_handle.data.user_model.get().is_some() {
+        let loaded = c.model_handle.data.current_model()?;
+        let replacement = loaded.runtime_model().map_err(|e| e.to_string())?;
+        c.decoder_mut()?
+            .replace_model_weights(replacement)
+            .map_err(|e| e.to_string())?;
+    }
+    crate::llama_opt::refresh_runtime(c)?;
     let n = runtime_batch.len();
+    if runtime_batch.iter().any(|row| matches!(row.input, Input::Token(token) if token as usize >= c.model_handle.data.vocab.texts.len())) {
+        return Err("decode token ID is outside the vocabulary".into());
+    }
+    c.sampling.preflight(runtime_batch)?;
+    let microbatches = c
+        .decoder()?
+        .native_microbatch_indices(runtime_batch)
+        .map_err(|e| e.to_string())?;
+    c.performance.queue(n)?;
+    // Ordinary decode discards the preceding decode's lazy permutation before
+    // reserving its new outputs. Training's output_reserve does not do this.
+    c.decoder_output.clear_swaps();
+    let requested_outputs = runtime_batch
+        .iter()
+        .filter(|row| row.output != OutputSelection::None)
+        .count();
+    c.reserve_decoder_outputs(requested_outputs)?;
     let abort = c.abort;
     let abort_data = c.abort_data;
-    let outputs = c
-        .decoder_mut()?
-        .decode_batch_with_cancel(runtime_batch, || {
-            abort.is_some_and(|callback| unsafe { callback(abort_data) })
-        });
+    let mut sampled_outputs = None;
+    let sampling = &c.sampling;
+    let ContextRuntime::Decoder(runtime) = &mut c.runtime else {
+        return Err("native sampling requires a decoder context".into());
+    };
+    let outputs = runtime.decode_batch_with_output_check(
+        runtime_batch,
+        || abort.is_some_and(|callback| unsafe { callback(abort_data) }),
+        |outputs| {
+            sampled_outputs = Some(
+                sampling
+                    .native_outputs(runtime_batch, outputs)
+                    .map_err(Error::InvalidState)?,
+            );
+            Ok(())
+        },
+    );
     let outputs = match outputs {
         Ok(v) => v,
         Err(error) => {
@@ -518,24 +618,94 @@ pub(crate) fn execute_native_batch(
             });
         }
     };
-    let mut logits = Vec::new();
-    let mut embeddings = Vec::new();
-    let mut output_ids = vec![None; n];
-    let mut output_count = 0;
-    for output in outputs {
-        if let Some(row) = output.logits {
-            output_ids[output.batch_index] = Some(output_count);
-            output_count += 1;
-            logits.extend(row);
-            if let Some(row) = output.embedding {
-                embeddings.extend(row);
+    let mut sampled_outputs = sampled_outputs.ok_or("native output consumer was not invoked")?;
+    if sampled_outputs.allocated != c.sampling.outputs.allocated
+        || outputs.len() != requested_outputs
+    {
+        return Err("native output consumer differs from the reserved layout".into());
+    }
+    let mut by_index = Vec::new();
+    by_index
+        .try_reserve_exact(n)
+        .map_err(|_| "decoder output index allocation failed")?;
+    by_index.resize(n, usize::MAX);
+    for (index, output) in outputs.iter().enumerate() {
+        let slot = by_index
+            .get_mut(output.batch_index)
+            .ok_or("native output index exceeds its batch")?;
+        if *slot != usize::MAX {
+            return Err("native output repeats a batch index".into());
+        }
+        *slot = index;
+    }
+    let mut physical_ids = Vec::new();
+    let mut swaps = Vec::new();
+    physical_ids
+        .try_reserve_exact(outputs.len())
+        .map_err(|_| "decoder physical output allocation failed")?;
+    swaps
+        .try_reserve_exact(outputs.len())
+        .map_err(|_| "decoder output reorder allocation failed")?;
+    for chunk in &microbatches {
+        let copy_raw_logits = c.sampling.needs_raw_logits(runtime_batch, chunk)?;
+        for &batch_index in chunk {
+            let source = *by_index
+                .get(batch_index)
+                .ok_or("native microbatch index exceeds its batch")?;
+            if source == usize::MAX {
+                continue;
             }
+            let output = &outputs[source];
+            let row = physical_ids.len();
+            if copy_raw_logits {
+                c.decoder_output.write_logits(
+                    row,
+                    output
+                        .logits
+                        .as_ref()
+                        .ok_or("decoder output has no logits")?,
+                )?;
+            }
+            if let Some(values) = &output.embedding {
+                c.decoder_output.write_embeddings(row, values)?;
+            }
+            if sampled_outputs.allocated {
+                let sampled = sampled_outputs
+                    .rows
+                    .get_mut(source)
+                    .ok_or("sampled output row is missing")?
+                    .take();
+                if let Some(values) = &sampled {
+                    c.decoder_output.write_sampling(row, values)?;
+                }
+                *c.sampling
+                    .outputs
+                    .rows
+                    .get_mut(row)
+                    .ok_or("sampled output exceeds its reservation")? = sampled;
+            }
+            physical_ids.push(batch_index);
+            c.output_ids[batch_index] = Some(row);
         }
     }
-    c.logits = logits;
-    c.embeddings = embeddings;
-    c.output_ids = output_ids;
-    c.output_count = output_count;
+    if physical_ids.len() != outputs.len() {
+        return Err("native planner lost an output row".into());
+    }
+    // This produces the same swaps as the source's selection sort, using its
+    // unique caller indices and the runtime's already sorted output table.
+    for (target, output) in outputs.iter().enumerate() {
+        let current =
+            c.output_ids[output.batch_index].ok_or("native output has no physical row")?;
+        if current != target {
+            let displaced = physical_ids[target];
+            physical_ids.swap(target, current);
+            c.output_ids[displaced] = Some(current);
+            c.output_ids[output.batch_index] = Some(target);
+            swaps.push((target, current));
+        }
+    }
+    c.decoder_output.set_swaps(swaps);
+    c.output_count = outputs.len();
     Ok(0)
 }
 ffi!(
@@ -555,6 +725,7 @@ fn output_index(c: &ContextHandle, index: i32) -> Result<usize> {
             .get(index as usize)
             .copied()
             .flatten()
+            .filter(|&row| row < c.output_count)
             .ok_or_else(|| "batch token did not request an output or index is out of range".into())
     }
 }
@@ -563,14 +734,12 @@ ffi!(
     ptr::null_mut(),
     {
         let c = unsafe { reference_mut(context)? };
+        c.performance.synchronize()?;
+        c.reorder_decoder_outputs()?;
         if let ContextRuntime::Encoder(encoder) = &mut c.runtime {
             return Ok(encoder.logits_pointer());
         }
-        Ok(if c.logits.is_empty() {
-            ptr::null_mut()
-        } else {
-            c.logits.as_mut_ptr()
-        })
+        Ok(c.decoder_output.logits_pointer())
     }
 );
 ffi!(
@@ -578,17 +747,16 @@ ffi!(
     ptr::null_mut(),
     {
         let c = unsafe { reference_mut(context)? };
+        c.performance.synchronize()?;
+        c.reorder_decoder_outputs()?;
         let row = output_index(c, index)?;
+        if let Some(pointer) = sampling::logits_pointer(c, index) {
+            return Ok(pointer);
+        }
         if let ContextRuntime::Encoder(encoder) = &mut c.runtime {
             return encoder.logits_row_pointer(row);
         }
-        let offset = row
-            .checked_mul(c.model_handle.data.vocab.texts.len())
-            .ok_or("logit offset overflow")?;
-        if offset >= c.logits.len() {
-            return Err("logits are unavailable".into());
-        }
-        Ok(unsafe { c.logits.as_mut_ptr().add(offset) })
+        c.decoder_output.logits_row_pointer(row)
     }
 );
 ffi!(
@@ -596,14 +764,12 @@ ffi!(
     ptr::null_mut(),
     {
         let c = unsafe { reference_mut(context)? };
+        c.performance.synchronize()?;
+        c.reorder_decoder_outputs()?;
         if let ContextRuntime::Encoder(encoder) = &mut c.runtime {
             return Ok(encoder.embeddings_pointer());
         }
-        Ok(if c.embeddings.is_empty() {
-            ptr::null_mut()
-        } else {
-            c.embeddings.as_mut_ptr()
-        })
+        Ok(c.decoder_output.embeddings_pointer())
     }
 );
 ffi!(
@@ -611,38 +777,102 @@ ffi!(
     ptr::null_mut(),
     {
         let c = unsafe { reference_mut(context)? };
+        c.performance.synchronize()?;
+        c.reorder_decoder_outputs()?;
         let row = output_index(c, index)?;
         if let ContextRuntime::Encoder(encoder) = &mut c.runtime {
             return encoder.embeddings_row_pointer(row);
         }
-        let offset = row
-            .checked_mul(c.model_handle.data.width as usize)
-            .ok_or("embedding offset overflow")?;
-        if offset >= c.embeddings.len() {
-            return Err("embeddings were not enabled".into());
-        }
-        Ok(unsafe { c.embeddings.as_mut_ptr().add(offset) })
+        c.decoder_output.embeddings_row_pointer(row)
     }
 );
 
-pub(crate) unsafe fn sampling_values(context: *mut ContextHandle, index: i32) -> Result<Vec<f32>> {
-    let c = unsafe { reference(context)? };
-    c.decoder()?;
-    let row = output_index(c, index)?;
-    let width = c.model_handle.data.vocab.texts.len();
-    let offset = row
-        .checked_mul(width)
-        .ok_or("sampling logit offset overflow")?;
-    let end = offset
-        .checked_add(width)
-        .ok_or("sampling logit length overflow")?;
-    c.logits
-        .get(offset..end)
-        .map(|v| v.to_vec())
-        .ok_or_else(|| "requested logits are unavailable".into())
-}
-
 impl ContextHandle {
+    fn reserve_decoder_outputs(&mut self, outputs: usize) -> Result<()> {
+        if outputs > self.n_batch as usize {
+            return Err("decoder outputs exceed the context batch size".into());
+        }
+        let layout = decoder_output::Layout::new(
+            outputs,
+            self.n_seq_max as usize,
+            self.model_handle.data.vocab.texts.len(),
+            self.model_handle.data.width as usize,
+            self.embeddings_enabled,
+            self.sampling.active(),
+        )?;
+        if self.decoder_output.allocated() && self.decoder_output.grows(layout) {
+            self.performance.synchronize()?;
+        }
+        self.decoder_output.reserve(layout)?;
+        self.sampling.reserve_outputs(layout.rows)?;
+        if self.output_ids.is_empty() {
+            self.output_ids
+                .try_reserve_exact(self.n_batch as usize)
+                .map_err(|_| "decoder output map allocation failed")?;
+            self.output_ids.resize(self.n_batch as usize, None);
+        }
+        self.output_ids.fill(None);
+        self.output_count = 0;
+        Ok(())
+    }
+
+    fn reorder_decoder_outputs(&mut self) -> Result<()> {
+        if matches!(&self.runtime, ContextRuntime::Encoder(_)) {
+            return Ok(());
+        }
+        let sampling = self.sampling.active();
+        if sampling
+            && self.decoder_output.swaps().iter().any(|&(a, b)| {
+                a >= self.sampling.outputs.rows.len() || b >= self.sampling.outputs.rows.len()
+            })
+        {
+            return Err("pending sampled output reorder exceeds its count table".into());
+        }
+        let swaps = self.decoder_output.reorder(sampling)?;
+        if sampling {
+            for (a, b) in swaps {
+                self.sampling.outputs.rows.swap(a, b);
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn training_configuration(&self) -> (usize, usize, usize, usize, bool) {
+        (
+            self.n_ctx as usize,
+            self.n_batch as usize,
+            self.n_ubatch as usize,
+            self.n_seq_max as usize,
+            self.embeddings_enabled,
+        )
+    }
+
+    pub(crate) fn training_fused_kv_rows(&self) -> bool {
+        self.training_fused_kv_rows
+    }
+    pub(crate) fn training_has_sampling(&self) -> bool {
+        self.sampling.active()
+    }
+    pub(crate) fn training_is_causal(&self) -> bool {
+        self.training_causal
+    }
+    pub(crate) fn training_begin_batch(&mut self, tokens: usize) -> Result<()> {
+        if tokens > self.n_batch as usize {
+            return Err("training batch exceeds the context batch size".into());
+        }
+        self.performance.queue(tokens)?;
+        self.reserve_decoder_outputs(tokens)
+    }
+    pub(crate) fn training_set_output_count(&mut self, tokens: usize) -> Result<()> {
+        if tokens > self.n_ubatch as usize {
+            return Err("training microbatch exceeds the output size".into());
+        }
+        // opt_epoch changes n_outputs but does not copy logits to the context's
+        // ordinary decode output buffer. Callback output queries use opt_ctx.
+        self.output_count = tokens;
+        Ok(())
+    }
+
     pub(crate) fn decoder(&self) -> Result<&NativeContext> {
         match &self.runtime {
             ContextRuntime::Decoder(runtime) => Ok(runtime),

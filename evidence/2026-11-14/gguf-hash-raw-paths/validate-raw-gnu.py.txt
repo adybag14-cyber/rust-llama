@@ -1,0 +1,33 @@
+import pathlib,subprocess,os,json,hashlib,tempfile
+root=pathlib.Path('/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114')
+base=pathlib.Path('/mnt/c/Users/adyba/rust-llama-reference/hash-evening-20261114')
+out=base/'raw-gnu-check';out.mkdir(exist_ok=True)
+tool='/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin'
+env=os.environ.copy();env.update({'PATH':tool+':/usr/bin:/bin','RUSTC':tool+'/rustc','CARGO_HOME':'/home/tdamre/rust-llama-hf-converter-cargo-home','CARGO_TARGET_DIR':'/home/tdamre/rust-llama-hash-evening-target','CARGO_BUILD_JOBS':'2'})
+args=[tool+'/cargo','build','--offline','--locked','-p','rust-llama-cli','--bin','llama-gguf-hash']
+p=subprocess.run(args,cwd=root,env=env,capture_output=True,timeout=40)
+(out/'build.stdout.log').write_bytes(p.stdout);(out/'build.stderr.log').write_bytes(p.stderr)
+assert p.returncode==0,p.stderr[-2000:]
+exe=os.fsencode('/home/tdamre/rust-llama-hash-evening-target/debug/llama-gguf-hash')
+cases=json.loads((root/'fixtures/gguf-hash/original-linux.json').read_text())
+for i,c in enumerate(cases):
+ p=subprocess.run([exe,*[a.encode() for a in c['args']]],cwd=root/'fixtures/gguf-hash',capture_output=True,timeout=5)
+ for field,actual in [('stdout_hex',p.stdout),('stderr_hex',p.stderr)]:
+  assert actual.replace(exe,b'<EXE>').hex()==c[field],(i,field)
+ assert p.returncode==c['exit'],i
+document=json.loads((root/'fixtures/gguf-hash/raw-unix-arguments.json').read_text())
+with tempfile.TemporaryDirectory(prefix='rust-llama-hash-raw-check-') as folder:
+ cwd=os.fsencode(folder)
+ for row in document['inputs']:
+  name=bytes.fromhex(row['name_hex'])
+  payload=(root/'fixtures/gguf-hash'/row['source']).read_bytes() if 'source' in row else bytes.fromhex(row['bytes_hex'])
+  with open(cwd+b'/'+name,'wb') as f:f.write(payload)
+ alias=cwd+b'/hash-\xff';os.symlink(exe,alias)
+ for i,c in enumerate(document['cases']):
+  target=alias if c['raw_executable_alias'] else exe
+  p=subprocess.run([target,*[bytes.fromhex(a) for a in c['args_hex']]],cwd=cwd,capture_output=True,timeout=5)
+  for field,actual in [('stdout_hex',p.stdout),('stderr_hex',p.stderr)]:
+   assert actual.replace(target,b'<EXE>').hex()==c[field],(i,field,actual[:200])
+  assert p.returncode==c['exit'],i
+report={'status':'passed','native_original_cases':len(cases),'raw_unix_cases':len(document['cases']),'build_argv':args,'binary_sha256':hashlib.sha256(pathlib.Path(os.fsdecode(exe)).read_bytes()).hexdigest(),'source_sha256':hashlib.sha256((root/'crates/cli/src/gguf_hash.rs').read_bytes()).hexdigest()}
+(out/'report.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf8');print(json.dumps(report))

@@ -1,0 +1,197 @@
+"""Replay the fixed Qwen native C corpus against clean merged Rust libraries.
+No compilation, reference generation or pretrained model execution occurs.
+"""
+from pathlib import Path, PurePosixPath
+import argparse,csv,datetime,hashlib,json,os,platform,re,shutil,subprocess,sys,time
+REFERENCE_SHA256="b4be49342f63cf844dd89cc5f3f5a4d3aae7e23cf8f0d7706bfb34a23829ed75"
+ORACLE_SOURCE_SHA256="ab46975568d3f592af37717f4ab87ac13a87685802d922f90c45d7aa1031d842"
+ORACLES={"msvc":("build-msvc/Release/gemma-native-oracle.exe","0a9451a78769ff828722a16eec41bd70a83606de552d9fad85afe04612cfcd37"),"gnu":("build-gnu/gemma-native-oracle","2dcaf8b0e5617acd73572b7b6e5002ed5df51f6789574e4b2d92a96bd65cba90")}
+def require(value,message):
+ if not value:raise RuntimeError(message)
+def utc():return datetime.datetime.now(datetime.timezone.utc).isoformat()
+def identity(path):
+ p=Path(path);h=hashlib.sha256()
+ with p.open("rb") as f:
+  for block in iter(lambda:f.read(1048576),b""):h.update(block)
+ return {"bytes":p.stat().st_size,"sha256":h.hexdigest()}
+def byte_identity(data):return {"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()}
+def expected(value):return {k:value[k] for k in ["bytes","sha256"]}
+def check(path,wanted):
+ actual=identity(path);require(actual==expected(wanted),"identity mismatch: "+str(path));return actual
+def safe(root,name):
+ parts=PurePosixPath(name.replace("\\","/"))
+ require(not parts.is_absolute() and parts.parts and all(p not in [".",".."] and ":" not in p for p in parts.parts),"unsafe fixture path: "+name)
+ return root.joinpath(*parts.parts)
+def read(path):return json.loads(Path(path).read_text(encoding="utf8"))
+def write(path,value):Path(path).write_text(json.dumps(value,indent=2)+"\n",encoding="utf8",newline="\n")
+def section(pool,descriptor):
+ start=descriptor.get("offset",0);length=descriptor["bytes"]
+ require(isinstance(start,int) and isinstance(length,int) and 0<=start<=len(pool) and 0<=length<=len(pool)-start,"invalid input/output pool slice")
+ value=pool[start:start+length];require(byte_identity(value)==expected(descriptor),"slice hash mismatch");return value
+def git_command(root):
+    # The shared worktrees contain Windows-owned absolute gitdir paths.
+    # Use the installed Windows Git on both hosts; never rewrite .git.
+    executable = Path("C:/Program Files/Git/cmd/git.EXE") if os.name == "nt" else Path(
+        "/mnt/c/Program Files/Git/cmd/git.EXE")
+    require(shutil.which(str(executable)) is not None,
+            f"installed Windows Git executable is not accessible: {executable}")
+    directory = str(root)
+    if os.name != "nt":
+        directory = subprocess.check_output(
+            ["/usr/bin/wslpath", "-w", str(root)], stderr=subprocess.PIPE, timeout=10
+        ).decode("utf-8").strip()
+        require(directory, "wslpath returned an empty Windows worktree path")
+    return [str(executable), "--no-optional-locks", "-C", directory]
+
+def git(root, *args):
+    return subprocess.check_output(
+        [*git_command(root), *args], cwd=root, stderr=subprocess.PIPE, timeout=60
+    ).decode("utf-8").strip()
+
+def checkout_snapshot(root, revision):
+    actual = git(root, "rev-parse", "HEAD")
+    require(actual == revision, f"revision changed or wrong: {actual}, requested {revision}")
+    state = git(root, "status", "--porcelain=v1", "--untracked-files=all")
+    require(not state, "merged checkout must be clean before and after acceptance:\n" + state)
+    names = git(root, "ls-files", "-z", "--", "crates", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml")
+    sources = {}
+    for name in names.split("\0"):
+        if name and (name.endswith((".rs", ".toml")) or name == "Cargo.lock"):
+            sources[name] = identity(root / name)
+    return {"revision": actual, "tree": git(root, "rev-parse", "HEAD^{tree}"), "sources": sources}
+
+def manifests(root):
+ name="fixtures/ffi/qwen-context/fixture-manifest.tsv"
+ rows=list(csv.DictReader((root/name).open(encoding="utf8",newline=""),delimiter="\t"))
+ require(rows,"empty Qwen fixture manifest")
+ for row in rows:check(safe(root,row["path"]),{"bytes":int(row["bytes"]),"sha256":row["sha256"]})
+ return {"path":name,**identity(root/name),"verified_rows":len(rows)}
+def stage_models(root,output,document):
+ pools={};paths=[]
+ for number,model in enumerate(document["models"]):
+  folder=output/"models"/str(number);folder.mkdir(parents=True,exist_ok=False)
+  for item in model["files"]:
+   descriptor=item["source"];name=descriptor["path"]
+   if name not in pools:pools[name]=safe(root,name).read_bytes()
+   raw=section(pools[name],descriptor);require(byte_identity(raw)==item["identity"],"model identity mismatch")
+   target=safe(folder,item["file"]);target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(raw)
+  paths.append(safe(folder,model["file"]))
+ return paths
+def compare_case(folder,case,reference,pool,code,stderr):
+ scope=case["scope"]
+ if scope in ["unsupported-active-vector-storage","unsupported-pooling-metadata"]:
+  require(code==1 and b"model load" in stderr and not (folder/"reference.json").exists(),"wrong model rejection: "+case["name"])
+  return {"cases":1,"unsupported":1,"binary_files":0,"binary_bytes":0,"logit_words":0,"embedding_words":0}
+ require(code==0,"caller failed for "+case["name"]+": "+str(code))
+ actual=read(folder/"reference.json")
+ if scope=="unsupported-nonflash-multiple-workers":
+  require(reference["report"]["created"] and not actual["created"] and case["required_error"] in actual.get("checked_error",""),"wrong worker rejection: "+case["name"])
+  return {"cases":1,"unsupported":1,"binary_files":0,"binary_bytes":0,"logit_words":0,"embedding_words":0}
+ require(actual==reference["report"],"C metadata/operation/state report mismatch: "+case["name"])
+ files={p.name for p in folder.iterdir() if p.suffix in [".bin",".f32le",".f16le"]}
+ require(files=={x["name"] for x in reference["files"]},"binary file set mismatch: "+case["name"])
+ counts={"cases":1,"unsupported":0,"binary_files":0,"binary_bytes":0,"logit_words":0,"embedding_words":0}
+ for item in reference["files"]:
+  raw=safe(folder,item["name"]).read_bytes();wanted=section(pool,item)
+  require(raw==wanted,"exact binary mismatch: "+case["name"]+"/"+item["name"])
+  counts["binary_files"]+=1;counts["binary_bytes"]+=len(raw)
+  if item["name"].endswith(".logits.f32le"):counts["logit_words"]+=len(raw)//4
+  if item["name"].endswith(".embeddings.f32le"):counts["embedding_words"]+=len(raw)//4
+ return counts
+def main():
+ a=argparse.ArgumentParser(description=__doc__)
+ a.add_argument("--profile",choices=["msvc","gnu"],required=True)
+ a.add_argument("--merged-root",type=Path,required=True)
+ a.add_argument("--debug-library",type=Path,required=True)
+ a.add_argument("--release-library",type=Path,required=True)
+ a.add_argument("--revision",required=True)
+ a.add_argument("--output",type=Path,required=True)
+ args=a.parse_args()
+ require(sys.flags.optimize==0,"run without Python optimization")
+ require(args.profile==("msvc" if os.name=="nt" else "gnu") and (os.name=="nt" or sys.platform=="linux"),"profile does not match host")
+ require(sys.byteorder=="little" and platform.machine().lower() in ["amd64","x86_64"],"only measured x64 little-endian native profiles are admitted")
+ require(re.fullmatch("[0-9a-f]{40}",args.revision),"full lowercase revision required")
+ for path in [args.merged_root,args.debug_library,args.release_library,args.output]:require(path.is_absolute(),"absolute path required: "+str(path))
+ root=args.merged_root.resolve(strict=True);output=args.output.resolve()
+ libraries={"debug":args.debug_library.resolve(strict=True),"release":args.release_library.resolve(strict=True)}
+ require(libraries["debug"]!=libraries["release"],"libraries must be distinct")
+ require(not output.is_relative_to(root),"outputs must be external to merged checkout")
+ output.mkdir(parents=True,exist_ok=False)
+ report={"schema":1,"status":"running","started_utc":utc(),"profile":args.profile,"revision":args.revision,"merged_root":str(root),"driver":identity(__file__),"python":sys.version,"platform":platform.platform(),"builds_run":False,"pretrained_models_run":False,"cases":[],"libraries":{}}
+ receipt=output/"receipt.json"
+ write(receipt,report)
+ try:
+  snapshot=checkout_snapshot(root,args.revision);report["checkout_before"]=snapshot
+  report["fixture_manifest"]=manifests(root)
+  folder=root/"fixtures/ffi/qwen-context"
+  require(identity(folder/"reference.json")["sha256"]==REFERENCE_SHA256,"fixed Qwen reference changed")
+  document=read(folder/"reference.json");require(len(document["cases"])==122 and len(document["models"])==76,"unexpected fixed corpus counts")
+  check(folder/"data.bin",document["data"]);check(folder/"inputs.bin",document["new_inputs"])
+  pool=(folder/"data.bin").read_bytes()
+  prefix=Path("C:/Users/adyba") if os.name=="nt" else Path("/mnt/c/Users/adyba")
+  base=prefix/"rust-llama-reference/continue-20261114-evening/qwen-native"
+  oracle=base/ORACLES[args.profile][0]
+  require(identity(oracle)["sha256"]==ORACLES[args.profile][1],"native caller executable changed")
+  require(identity(base/"oracle.cpp")["sha256"]==ORACLE_SOURCE_SHA256,"native caller source changed")
+  evidence=root/"evidence/2026-11-15/qwen-native-context"
+  require(identity(evidence/"oracle.cpp.txt")["sha256"]==ORACLE_SOURCE_SHA256,"merged native caller source differs")
+  report["oracle"]={"path":str(oracle),**identity(oracle)}
+  external_inputs={str(oracle):identity(oracle),str(base/"oracle.cpp"):identity(base/"oracle.cpp")}
+  frozen=prefix/"Downloads/llama.cpp-master (4)/llama.cpp-master"
+  mirror=prefix/"rust-llama-reference/llama.cpp-master"
+  for relative,wanted in document["contracts"]["ordinary"]["source_files"].items():
+   for native_root in [frozen,mirror]:
+    native_path=safe(native_root,relative);external_inputs[str(native_path)]=check(native_path,wanted)
+  report["external_inputs"]=external_inputs
+  paths=stage_models(root,output,document)
+  requests=output/"requests";requests.mkdir()
+  for case in document["cases"]:
+   request_path=requests/(case["name"]+".json");write(request_path,case["request"]);check(request_path,case["request_identity"])
+  require(len(document["profiles"][args.profile])==len(document["cases"]),"profile case count")
+  report["libraries"]={name:{"path":str(path),**identity(path)} for name,path in libraries.items()}
+  write(receipt,report)
+  for name,library in libraries.items():
+   library_out=output/name;library_out.mkdir()
+   totals={};started=time.monotonic()
+   for number,(case,reference) in enumerate(zip(document["cases"],document["profiles"][args.profile])):
+    require(reference["case"]==number,"source case ordering mismatch")
+    destination=library_out/case["name"]
+    command=[str(oracle),str(library),str(paths[case["model"]]),str(requests/(case["name"]+".json")),str(destination),"plain"]
+    before=time.monotonic()
+    try:
+     child=subprocess.run(command,cwd=base,capture_output=True,timeout=90)
+     code=child.returncode;stdout=child.stdout;stderr=child.stderr
+    except subprocess.TimeoutExpired as error:
+     code="timeout";stdout=error.stdout or b"";stderr=error.stderr or b""
+    so=library_out/(case["name"]+".stdout.log");se=library_out/(case["name"]+".stderr.log");so.write_bytes(stdout);se.write_bytes(stderr)
+    entry={"library":name,"name":case["name"],"scope":case["scope"],"argv":command,"exit_code":code,"seconds":time.monotonic()-before,"stdout":identity(so),"stderr":identity(se),"status":"checking"}
+    report["cases"].append(entry);write(receipt,report)
+    counts=compare_case(destination,case,reference,pool,code,stderr);entry.update(status="succeeded",counts=counts)
+    entry["artifacts"]={p.relative_to(destination).as_posix():identity(p) for p in sorted(destination.rglob("*")) if p.is_file()} if destination.exists() else {}
+    for key,value in counts.items():totals[key]=totals.get(key,0)+value
+    write(receipt,report)
+   require(totals=={"cases":122,"unsupported":14,"binary_files":5686,"binary_bytes":29679994,"logit_words":901120,"embedding_words":20760},"aggregate corpus count mismatch")
+   report.setdefault("totals",{})[name]={**totals,"seconds":time.monotonic()-started}
+   check(library,report["libraries"][name])
+  report["checkout_after"]=checkout_snapshot(root,args.revision)
+  require(report["checkout_after"]==snapshot,"merged source changed during C acceptance")
+  report["fixture_manifest_after"]=manifests(root)
+  require(report["fixture_manifest_after"]==report["fixture_manifest"],"fixture manifest changed during C acceptance")
+  report["libraries_after"]={name:{"path":str(path),**identity(path)} for name,path in libraries.items()}
+  require(report["libraries_after"]==report["libraries"],"candidate library changed during C acceptance")
+  report["external_inputs_after"]={path:identity(path) for path in external_inputs}
+  require(report["external_inputs_after"]==external_inputs,"native caller or source changed during C acceptance")
+  require(identity(__file__)==report["driver"],"replay driver changed during C acceptance")
+  report["status"]="succeeded"
+ except Exception as error:
+  report["status"]="failed";report["error"]=repr(error)
+ finally:
+  report["finished_utc"]=utc()
+  report["final_driver"]=identity(__file__)
+  if report["final_driver"]!=report["driver"]:
+   report["status"]="failed";report["error"]="replay driver changed during C acceptance"
+  report["inventory"]={p.relative_to(output).as_posix():identity(p) for p in sorted(output.rglob("*")) if p.is_file() and p!=receipt and not p.is_relative_to(output/"models")}
+  write(receipt,report)
+ print(json.dumps({"status":report["status"],"error":report.get("error"),"totals":report.get("totals"),"receipt":str(receipt)},indent=2))
+ return 0 if report["status"]=="succeeded" else 1
+if __name__=="__main__":raise SystemExit(main())

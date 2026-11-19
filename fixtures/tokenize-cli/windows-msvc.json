@@ -1,0 +1,2420 @@
+{
+  "schema": 1,
+  "host": "windows-msvc",
+  "baseline_archive_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+  "windows_code_page": 1252,
+  "source_sha256": "db0cd035294b91009250029a1435a1a688d72eb489c406b630d2293b30d6fb34",
+  "capture_script_sha256": "43b5c5458c75d915dded8d9a530ed1317708e8f8825abe3dcd406a392a89c558",
+  "reference_binary_sha256": "5263648a160173d4fa17a4c9b9e58bcd6e534808556ce8d0617ce9f91cb50953",
+  "models": {
+    "spm": {
+      "path": "fixtures/tokenize-cli/models/llama-spm.gguf",
+      "bytes": 723869,
+      "sha256": "16c3724582d59aa8bf84711894e833f916ee46a31d80e21312759c48bf8d0e69"
+    },
+    "bpe": {
+      "path": "fixtures/tokenizer/bpe/ggml-vocab-gpt-2.gguf",
+      "bytes": 1766807,
+      "sha256": "cedc56ca6e2e89f63e781696d1fd76b4b1d49e6720dee86463e915f6e90016ac"
+    },
+    "wpm": {
+      "path": "fixtures/tokenizer/ggml-vocab-bert-bge.gguf",
+      "bytes": 627549,
+      "sha256": "fbcbe22278fb302694d5f4a41bfe48c5f90e8e3554eab1c0435387dff654a854"
+    },
+    "ugm": {
+      "path": "fixtures/tokenizer/families/ugm-synthetic.gguf",
+      "bytes": 238976,
+      "sha256": "c8d059e19600ec2bd33cd2b472422ebc25f8fc5b593340339abd123ff4930967"
+    },
+    "rwkv": {
+      "path": "fixtures/tokenizer/families/rwkv-synthetic.gguf",
+      "bytes": 6208,
+      "sha256": "07a0a0036af702ee0f424ecca18d39367321e9bef900551ef3fa834c0e00229e"
+    },
+    "plamo": {
+      "path": "fixtures/tokenizer/families/plamo-synthetic.gguf",
+      "bytes": 7008,
+      "sha256": "358ae4cc159f10a112713724f0fb44a4c59ecb52f60541da1f671528ce5caff9"
+    },
+    "test": {
+      "path": "fixtures/tokenizer/families/test-synthetic.gguf",
+      "bytes": 6880,
+      "sha256": "e3827835aab713b270e2bfab640bc86e2dff18da75f76e9d7a2a18cb0d027ce4"
+    }
+  },
+  "cases": [
+    {
+      "name": "spm-prompt-0-ids",
+      "model": "spm",
+      "args": [
+        "-p",
+        "Hello world!",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b312c2031353034332c20333138362c2032393939315d0d0a546f74616c206e756d626572206f6620746f6b656e733a20340d0a",
+      "stderr_sha256": "825fa762d5802b019b725fd2f73ceb4306275a868861a2e5d8fe0715b6f4d585",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "spm-prompt-0-pieces",
+      "model": "spm",
+      "args": [
+        "-p",
+        "Hello world!",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020202031202d3e20273c733e270d0a203135303433202d3e20272048656c6c6f270d0a202033313836202d3e202720776f726c64270d0a203239393931202d3e202721270d0a546f74616c206e756d626572206f6620746f6b656e733a20340d0a",
+      "stderr_sha256": "2e8d4dff28943308c02d6bd5eb31f24424711a8a31bcccc19dece9925cc37531",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "spm-prompt-1-ids",
+      "model": "spm",
+      "args": [
+        "-p",
+        "<s>Hello</s> [CLS] [SEP] <|endoftext|>",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b312c20312c2031353034332c20322c2032393837312c203531382c20363135342c2032393930332c2032393936322c203531382c20313636302c2032393932352c2032393936322c203532392c2032393938392c203335352c203937342c203732362c2032393938392c2032393935385d0d0a546f74616c206e756d626572206f6620746f6b656e733a2032300d0a",
+      "stderr_sha256": "9bd85120a411b44102792a208071db2407127005b0a18e346a5ec00f1d089937",
+      "stderr_bytes": 337
+    },
+    {
+      "name": "spm-prompt-1-pieces",
+      "model": "spm",
+      "args": [
+        "-p",
+        "<s>Hello</s> [CLS] [SEP] <|endoftext|>",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020202031202d3e20273c733e270d0a202020202031202d3e20273c733e270d0a203135303433202d3e20272048656c6c6f270d0a202020202032202d3e20273c2f733e270d0a203239383731202d3e202720270d0a202020353138202d3e2027205b270d0a202036313534202d3e2027434c270d0a203239393033202d3e202753270d0a203239393632202d3e20275d270d0a202020353138202d3e2027205b270d0a202031363630202d3e20275345270d0a203239393235202d3e202750270d0a203239393632202d3e20275d270d0a202020353239202d3e2027203c270d0a203239393839202d3e20277c270d0a202020333535202d3e2027656e64270d0a202020393734202d3e20276f66270d0a202020373236202d3e202774657874270d0a203239393839202d3e20277c270d0a203239393538202d3e20273e270d0a546f74616c206e756d626572206f6620746f6b656e733a2032300d0a",
+      "stderr_sha256": "d53fc4ddd70ca478d4ac39c684f841b0b8aadbc825dec820fe3555b5860d8299",
+      "stderr_bytes": 337
+    },
+    {
+      "name": "spm-prompt-1-literal",
+      "model": "spm",
+      "args": [
+        "--no-escape",
+        "--no-bos",
+        "--no-parse-special",
+        "-p",
+        "<s>Hello</s> [CLS] [SEP] <|endoftext|>",
+        "--ids"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b3532392c2032393837392c2032393935382c2031303939342c203832392c2032393837392c2032393935382c203531382c20363135342c2032393930332c2032393936322c203531382c20313636302c2032393932352c2032393936322c203532392c2032393938392c203335352c203937342c203732362c2032393938392c2032393935385d0d0a",
+      "stderr_sha256": "672407669d390e64d0787406eacf5bcb2a2bef5e69c3f859dce41010de19d497",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "spm-prompt-2-ids",
+      "model": "spm",
+      "args": [
+        "-p",
+        "A\u00a3\ud83e\udd80\u754c caf\u00e9 e\u0301",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": true,
+      "exit": 0,
+      "stdout_hex": "5b312c203331392c203136362c2032383737322c203237342c20323134322c203233362c203232392c203135332c203133322c2032393837322c203138335d0d0a546f74616c206e756d626572206f6620746f6b656e733a2031320d0a",
+      "stderr_sha256": "70bea4a6086b11be7cdfefdf1f49283d57a500365496df1166bd804c6bbef645",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "spm-prompt-2-pieces",
+      "model": "spm",
+      "args": [
+        "-p",
+        "A\u00a3\ud83e\udd80\u754c caf\u00e9 e\u0301",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": true,
+      "exit": 0,
+      "stdout_hex": "202020202031202d3e20273c733e270d0a202020333139202d3e20272041270d0a202020313636202d3e2027a3270d0a203238373732202d3e20273f3f3f270d0a202020323734202d3e20272063270d0a202032313432202d3e20276166270d0a202020323336202d3e2027e9270d0a202020323239202d3e2027e2270d0a202020313533202d3e202796270d0a202020313332202d3e202781270d0a203239383732202d3e202765270d0a202020313833202d3e2027b4270d0a546f74616c206e756d626572206f6620746f6b656e733a2031320d0a",
+      "stderr_sha256": "eb3de3b2ea413563d46d9840ac3f9983efe7421a4baf668fd377f8ea569c50a8",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "spm-prompt-3-ids",
+      "model": "spm",
+      "args": [
+        "-p",
+        "a\\nb\\r\\tc\\'d\\\"e\\\\f\\q\\x00\\x7F\\xff\\x+f\\x-f\\x f\\xfg\\x1",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b312c203236332c2031332c2032393839302c2033303030342c2031322c2032393838332c2032393931352c2032393838312c2032393930382c2032393837322c2032393930352c2032393838382c2032393930352c2032393933392c20332c203133302c203235382c2031382c203234342c2031382c2032393930352c2032393931362c2031363433342c2032393930352c2032393931362c2032393839365d0d0a546f74616c206e756d626572206f6620746f6b656e733a2032370d0a",
+      "stderr_sha256": "2e4cbe5554fa4764de80e77d935cf90c34ac4854e4b4c570d67fca8f37ea6bd2",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "spm-prompt-3-pieces",
+      "model": "spm",
+      "args": [
+        "-p",
+        "a\\nb\\r\\tc\\'d\\\"e\\\\f\\q\\x00\\x7F\\xff\\x+f\\x-f\\x f\\xfg\\x1",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020202031202d3e20273c733e270d0a202020323633202d3e20272061270d0a202020203133202d3e20270d0a270d0a203239383930202d3e202762270d0a203330303034202d3e20270d270d0a202020203132202d3e202709270d0a203239383833202d3e202763270d0a203239393135202d3e202727270d0a203239383831202d3e202764270d0a203239393038202d3e202722270d0a203239383732202d3e202765270d0a203239393035202d3e20275c270d0a203239383838202d3e202766270d0a203239393035202d3e20275c270d0a203239393339202d3e202771270d0a202020202033202d3e2027270d0a202020313330202d3e20277f270d0a202020323538202d3e2027ff270d0a202020203138202d3e20270f270d0a202020323434202d3e2027f1270d0a202020203138202d3e20270f270d0a203239393035202d3e20275c270d0a203239393136202d3e202778270d0a203136343334202d3e20276667270d0a203239393035202d3e20275c270d0a203239393136202d3e202778270d0a203239383936202d3e202731270d0a546f74616c206e756d626572206f6620746f6b656e733a2032370d0a",
+      "stderr_sha256": "e94c7a76eb887098b9b8903fadb834979a5261a7a246da8c36483a06e2228c4c",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "spm-prompt-3-literal",
+      "model": "spm",
+      "args": [
+        "--no-escape",
+        "--no-bos",
+        "--no-parse-special",
+        "-p",
+        "a\\nb\\r\\tc\\'d\\\"e\\\\f\\q\\x00\\x7F\\xff\\x+f\\x-f\\x f\\xfg\\x1",
+        "--ids"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b3236332c2032393930352c20393837372c2032393930352c2032393837382c2032393930352c2031343234362c2032303333332c2032393838312c20353933312c2032393837322c20313936362c2032393838382c2032393930352c2032393933392c2032393930352c2032393931362c2032393930302c2032393930302c2032393930352c2032393931362c2032393935352c2032393934332c2032393930352c2032393931362c203630302c2032393930352c2032393931362c2032393937342c2032393838382c2032393930352c2032393931362c2032393839392c2032393838382c2032393930352c2032393931362c203238352c2032393930352c2032393931362c2031363433342c2032393930352c2032393931362c2032393839365d0d0a",
+      "stderr_sha256": "d0b3a8988a1bc4170d4ca49ae4bdc575862f7f7f1cd1d9f957b4fb5f50149a0a",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "spm-prompt-4-ids",
+      "model": "spm",
+      "args": [
+        "-p",
+        "line\nnewline\r\nend",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b312c20313139362c2031332c20313438322c20313232302c2033303030342c2031332c203335355d0d0a546f74616c206e756d626572206f6620746f6b656e733a20380d0a",
+      "stderr_sha256": "0795d7a45dcb3c0bbc9731492eae25e1f96a32ff251271a2489d2e02886ed85f",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "spm-prompt-4-pieces",
+      "model": "spm",
+      "args": [
+        "-p",
+        "line\nnewline\r\nend",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020202031202d3e20273c733e270d0a202031313936202d3e2027206c696e65270d0a202020203133202d3e20270d0a270d0a202031343832202d3e20276e6577270d0a202031323230202d3e20276c696e65270d0a203330303034202d3e20270d270d0a202020203133202d3e20270d0a270d0a202020333535202d3e2027656e64270d0a546f74616c206e756d626572206f6620746f6b656e733a20380d0a",
+      "stderr_sha256": "8c498ecf4a448ec0df5082f7723ffdaea432172ae0e0148553447daf454e1b0d",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "spm-file-0",
+      "model": "spm",
+      "args": [
+        "-f",
+        "input.bin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": ""
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b315d0d0a546f74616c206e756d626572206f6620746f6b656e733a20310d0a",
+      "stderr_sha256": "7deee38104aed09461154c69d188a465ad20314a498bd23cb4ee1532d139fad9",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "spm-stdin-0",
+      "model": "spm",
+      "args": [
+        "--stdin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b315d0d0a546f74616c206e756d626572206f6620746f6b656e733a20310d0a",
+      "stderr_sha256": "de058662834a294e099b1fc2aabf7886b621fe34560ec0db45699fb8466bfe41",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "spm-file-1",
+      "model": "spm",
+      "args": [
+        "-f",
+        "input.bin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "48656c6c6f0a"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b312c2031353034332c2031335d0d0a546f74616c206e756d626572206f6620746f6b656e733a20330d0a",
+      "stderr_sha256": "020d53ddda46168447c749470db806d74eecb395122bb89352c3e2c58bc2eaa6",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "spm-stdin-1",
+      "model": "spm",
+      "args": [
+        "--stdin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "48656c6c6f0a",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b312c2031353034332c2031335d0d0a546f74616c206e756d626572206f6620746f6b656e733a20330d0a",
+      "stderr_sha256": "836507a89969e7ce3b8982da2845f500fdecfb4c1b9f24c1ff6fd388aa7d0eb8",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "spm-file-2",
+      "model": "spm",
+      "args": [
+        "-f",
+        "input.bin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "410d0a420d430a"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b312c203331392c2033303030342c2031332c2032393933332c2033303030342c2032393930372c2031335d0d0a546f74616c206e756d626572206f6620746f6b656e733a20380d0a",
+      "stderr_sha256": "afa22856e414a589c3d6bec5399780c4e028715ca372f575e4d180e1ef5cbfe4",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "spm-stdin-2",
+      "model": "spm",
+      "args": [
+        "--stdin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "410d0a420d430a",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b312c203331392c2031332c2032393933332c2033303030342c2032393930372c2031335d0d0a546f74616c206e756d626572206f6620746f6b656e733a20370d0a",
+      "stderr_sha256": "cac70a70c7c6cb78d87c70f7d0dd451597ddd32c322ed529c1643909a1692b5f",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "spm-binary-file-pieces-2",
+      "model": "spm",
+      "args": [
+        "-bf",
+        "input.bin",
+        "--no-escape"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "410d0a420d430a"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020202031202d3e20273c733e270d0a202020333139202d3e20272041270d0a203330303034202d3e20270d270d0a202020203133202d3e20270d0a270d0a203239393333202d3e202742270d0a203330303034202d3e20270d270d0a203239393037202d3e202743270d0a202020203133202d3e20270d0a270d0a",
+      "stderr_sha256": "7b04b435216817715012bb5275033cf4e6968ae9457f2c1f869f8f21424988da",
+      "stderr_bytes": 144
+    },
+    {
+      "name": "spm-file-3",
+      "model": "spm",
+      "args": [
+        "-f",
+        "input.bin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "410042ffc32880"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b312c203331392c20332c2032393933332c203235382c203139382c2034332c203133315d0d0a546f74616c206e756d626572206f6620746f6b656e733a20380d0a",
+      "stderr_sha256": "9995cb9d772e5186e6ea429bd5c7fe5d39e5f974882d8f36c44c01f2219cc727",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "spm-stdin-3",
+      "model": "spm",
+      "args": [
+        "--stdin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "410042ffc32880",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b312c203331392c20332c2032393933332c203235382c203139382c2034332c203133315d0d0a546f74616c206e756d626572206f6620746f6b656e733a20380d0a",
+      "stderr_sha256": "4a95f064981598ac41591259957ba5a666278e6da1c89eff37c2b8c27b4b3dc4",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "spm-binary-file-pieces-3",
+      "model": "spm",
+      "args": [
+        "-bf",
+        "input.bin",
+        "--no-escape"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "410042ffc32880"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020202031202d3e20273c733e270d0a202020333139202d3e20272041270d0a202020202033202d3e2027270d0a203239393333202d3e202742270d0a202020323538202d3e2027ff270d0a202020313938202d3e2027c3270d0a202020203433202d3e202728270d0a202020313331202d3e202780270d0a",
+      "stderr_sha256": "bddd60994fbf721e1fdc0dce7c97d5f17e039f371f3d4f5e65f948dd53d13ac1",
+      "stderr_bytes": 144
+    },
+    {
+      "name": "spm-file-4",
+      "model": "spm",
+      "args": [
+        "-f",
+        "input.bin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "7072651a706f73740d0a"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b312c203735382c2032392c20323439302c2033303030342c2031335d0d0a546f74616c206e756d626572206f6620746f6b656e733a20360d0a",
+      "stderr_sha256": "74f4ad327eec9eadba8af2fb916db1dc7dfa6ad9c331dfcd53c144093a77de45",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "spm-stdin-4",
+      "model": "spm",
+      "args": [
+        "--stdin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "7072651a706f73740d0a",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b312c203735385d0d0a546f74616c206e756d626572206f6620746f6b656e733a20320d0a",
+      "stderr_sha256": "64b0db9c02c6e955c83df65c8dc43a7cf655de7e75b14d981d055cb04c9cc6c4",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "spm-binary-file-pieces-4",
+      "model": "spm",
+      "args": [
+        "-bf",
+        "input.bin",
+        "--no-escape"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "7072651a706f73740d0a"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020202031202d3e20273c733e270d0a202020373538202d3e202720707265270d0a202020203239202d3e20271a270d0a202032343930202d3e2027706f7374270d0a203330303034202d3e20270d270d0a202020203133202d3e20270d0a270d0a",
+      "stderr_sha256": "c691d0b23be3fe54bac9f3dd101e6dc4701993ba5a8d34e13d94667b7c22709b",
+      "stderr_bytes": 145
+    },
+    {
+      "name": "spm-file-5",
+      "model": "spm",
+      "args": [
+        "-f",
+        "input.bin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "68656c6c6f5c6e776f726c645c783030656e64"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b312c2032323137322c2031332c2031313532362c20332c203335355d0d0a546f74616c206e756d626572206f6620746f6b656e733a20360d0a",
+      "stderr_sha256": "ac293d33462701574e4496b6e2e767f30d67eed4d02205d12dbaa8f4d06d4530",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "spm-stdin-5",
+      "model": "spm",
+      "args": [
+        "--stdin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "68656c6c6f5c6e776f726c645c783030656e64",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b312c2032323137322c2031332c2031313532362c20332c203335355d0d0a546f74616c206e756d626572206f6620746f6b656e733a20360d0a",
+      "stderr_sha256": "43106d4fd14503c07be237e7e9634c1a60c6638a283c39b9369d458d6effbd22",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "bpe-prompt-0-ids",
+      "model": "bpe",
+      "args": [
+        "-p",
+        "Hello world!",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b31353439362c203939352c20305d0d0a546f74616c206e756d626572206f6620746f6b656e733a20330d0a",
+      "stderr_sha256": "b7ff99f287629fc87aea6776c459d57382cd01227df71a9e312e6a7b337f5580",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "bpe-prompt-0-pieces",
+      "model": "bpe",
+      "args": [
+        "-p",
+        "Hello world!",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "203135343936202d3e202748656c6c6f270d0a202020393935202d3e202720776f726c64270d0a202020202030202d3e202721270d0a546f74616c206e756d626572206f6620746f6b656e733a20330d0a",
+      "stderr_sha256": "1adb12c4bf4d06d8d038f1aa560bc3b6697f258c690aff5e61523d3ec056089c",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "bpe-prompt-1-ids",
+      "model": "bpe",
+      "args": [
+        "-p",
+        "<s>Hello</s> [CLS] [SEP] <|endoftext|>",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b32372c2038322c2032392c2031353439362c20333535362c2038322c2032392c203638352c20353039372c2035302c2036302c203638352c20353138382c2034372c2036302c203232302c2035303235365d0d0a546f74616c206e756d626572206f6620746f6b656e733a2031370d0a",
+      "stderr_sha256": "3cad0c1754803f0e3734713ae94e70c379d6a09bbed75b900eac8c0fde17f239",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "bpe-prompt-1-pieces",
+      "model": "bpe",
+      "args": [
+        "-p",
+        "<s>Hello</s> [CLS] [SEP] <|endoftext|>",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020203237202d3e20273c270d0a202020203832202d3e202773270d0a202020203239202d3e20273e270d0a203135343936202d3e202748656c6c6f270d0a202033353536202d3e20273c2f270d0a202020203832202d3e202773270d0a202020203239202d3e20273e270d0a202020363835202d3e2027205b270d0a202035303937202d3e2027434c270d0a202020203530202d3e202753270d0a202020203630202d3e20275d270d0a202020363835202d3e2027205b270d0a202035313838202d3e20275345270d0a202020203437202d3e202750270d0a202020203630202d3e20275d270d0a202020323230202d3e202720270d0a203530323536202d3e20273c7c656e646f66746578747c3e270d0a546f74616c206e756d626572206f6620746f6b656e733a2031370d0a",
+      "stderr_sha256": "1641e0ed7a9964dab418561601ad6cad7bfe7dc23507219f64f10c6c1f980153",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "bpe-prompt-1-literal",
+      "model": "bpe",
+      "args": [
+        "--no-escape",
+        "--no-bos",
+        "--no-parse-special",
+        "-p",
+        "<s>Hello</s> [CLS] [SEP] <|endoftext|>",
+        "--ids"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b32372c2038322c2032392c2031353439362c20333535362c2038322c2032392c203638352c20353039372c2035302c2036302c203638352c20353138382c2034372c2036302c20313237392c2039312c203433372c20313635392c20353233392c2039312c2032395d0d0a",
+      "stderr_sha256": "5726db539261b2d123febcd5a5ad6933af48ea49f1de81a2aa25f0dae65f0c49",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "bpe-prompt-2-ids",
+      "model": "bpe",
+      "args": [
+        "-p",
+        "A\u00a3\ud83e\udd80\u754c caf\u00e9 e\u0301",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": true,
+      "exit": 0,
+      "stdout_hex": "5b33322c20343231302c2032383335382c2031393934352c20343231302c203330342c20343231305d0d0a546f74616c206e756d626572206f6620746f6b656e733a20370d0a",
+      "stderr_sha256": "1d3d1b4c546b0e7e41117833b1d79ae8faabdc1883468154919ca38386ab48b5",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "bpe-prompt-2-pieces",
+      "model": "bpe",
+      "args": [
+        "-p",
+        "A\u00a3\ud83e\udd80\u754c caf\u00e9 e\u0301",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": true,
+      "exit": 0,
+      "stdout_hex": "202020203332202d3e202741270d0a202034323130202d3e2027efbfbd270d0a203238333538202d3e20273f3f3f270d0a203139393435202d3e202720636166270d0a202034323130202d3e2027efbfbd270d0a202020333034202d3e20272065270d0a202034323130202d3e2027efbfbd270d0a546f74616c206e756d626572206f6620746f6b656e733a20370d0a",
+      "stderr_sha256": "60cdf70984f0a3147c823a3c21cb0097f3a5651777f91a82387aa67ab7252efd",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "bpe-prompt-3-ids",
+      "model": "bpe",
+      "args": [
+        "-p",
+        "a\\nb\\r\\tc\\'d\\\"e\\\\f\\q\\x00\\x7F\\xff\\x+f\\x-f\\x f\\xfg\\x1",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b36342c203139382c2036352c203230312c203139372c2036362c20313534392c20312c2036382c2035392c2036392c2035392c2038302c203138382c203232312c20343231302c203230332c20343231302c203230332c2035392c2032363135322c2037302c2035392c2038372c2031365d0d0a546f74616c206e756d626572206f6620746f6b656e733a2032350d0a",
+      "stderr_sha256": "91c0bdbdf9e48975ba4a57a171442230c6d08b48560062cb94e7cfe0fd5ea798",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "bpe-prompt-3-pieces",
+      "model": "bpe",
+      "args": [
+        "-p",
+        "a\\nb\\r\\tc\\'d\\\"e\\\\f\\q\\x00\\x7F\\xff\\x+f\\x-f\\x f\\xfg\\x1",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020203634202d3e202761270d0a202020313938202d3e20270d0a270d0a202020203635202d3e202762270d0a202020323031202d3e20270d270d0a202020313937202d3e202709270d0a202020203636202d3e202763270d0a202031353439202d3e20272764270d0a202020202031202d3e202722270d0a202020203638202d3e202765270d0a202020203539202d3e20275c270d0a202020203639202d3e202766270d0a202020203539202d3e20275c270d0a202020203830202d3e202771270d0a202020313838202d3e2027270d0a202020323231202d3e20277f270d0a202034323130202d3e2027efbfbd270d0a202020323033202d3e20270f270d0a202034323130202d3e2027efbfbd270d0a202020323033202d3e20270f270d0a202020203539202d3e20275c270d0a203236313532202d3e20277866270d0a202020203730202d3e202767270d0a202020203539202d3e20275c270d0a202020203837202d3e202778270d0a202020203136202d3e202731270d0a546f74616c206e756d626572206f6620746f6b656e733a2032350d0a",
+      "stderr_sha256": "41689a94a1aab94fc1d6b63205d59374dfc3acecd49d7b9820c9e387a1f97d1e",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "bpe-prompt-3-literal",
+      "model": "bpe",
+      "args": [
+        "--no-escape",
+        "--no-bos",
+        "--no-parse-special",
+        "-p",
+        "a\\nb\\r\\tc\\'d\\\"e\\\\f\\q\\x00\\x7F\\xff\\x+f\\x-f\\x f\\xfg\\x1",
+        "--ids"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b36342c2035392c2034363830332c2035392c2038312c2035392c2032333034372c2034333035342c2036372c20373837392c2036382c20363835322c2036392c2035392c2038302c2035392c2038372c203430352c2035392c2038372c2032322c2033372c2035392c2034373539362c2035392c2038372c2031302c2036392c2035392c2038372c2031322c2036392c2035392c2038372c203237372c2035392c2032363135322c2037302c2035392c2038372c2031365d0d0a",
+      "stderr_sha256": "66492df80d46bcf9766956d37103edacba00f2c7e9230d0086be0ffd966b61d7",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "bpe-prompt-4-ids",
+      "model": "bpe",
+      "args": [
+        "-p",
+        "line\nnewline\r\nend",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b313337302c203139382c20333630352c20313337302c203230312c203139382c203433375d0d0a546f74616c206e756d626572206f6620746f6b656e733a20370d0a",
+      "stderr_sha256": "0787a1af4f8adb30712de57dfe79380baca53fa97e47e28b37562d8cb769d21c",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "bpe-prompt-4-pieces",
+      "model": "bpe",
+      "args": [
+        "-p",
+        "line\nnewline\r\nend",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202031333730202d3e20276c696e65270d0a202020313938202d3e20270d0a270d0a202033363035202d3e20276e6577270d0a202031333730202d3e20276c696e65270d0a202020323031202d3e20270d270d0a202020313938202d3e20270d0a270d0a202020343337202d3e2027656e64270d0a546f74616c206e756d626572206f6620746f6b656e733a20370d0a",
+      "stderr_sha256": "fbb2a53aa4efa16533d1d15458a5a8b6390f47a2e5ff051bf75f45299c2b9121",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "bpe-file-0",
+      "model": "bpe",
+      "args": [
+        "-f",
+        "input.bin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": ""
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b5d0d0a546f74616c206e756d626572206f6620746f6b656e733a20300d0a",
+      "stderr_sha256": "bb92856a8b14578b3cd44c818db07d1a3ba73c92fff60c2fecf1082dce2d9482",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "bpe-stdin-0",
+      "model": "bpe",
+      "args": [
+        "--stdin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b5d0d0a546f74616c206e756d626572206f6620746f6b656e733a20300d0a",
+      "stderr_sha256": "de87e0e75ef3d6343759b8821dc6f445c50190d545fadc72d2105ec399c03814",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "bpe-file-1",
+      "model": "bpe",
+      "args": [
+        "-f",
+        "input.bin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "48656c6c6f0a"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b31353439362c203139385d0d0a546f74616c206e756d626572206f6620746f6b656e733a20320d0a",
+      "stderr_sha256": "6f3191618877e754a9d457fe1ba5214da30ae37505ba723a8bb98c064d4e601e",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "bpe-stdin-1",
+      "model": "bpe",
+      "args": [
+        "--stdin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "48656c6c6f0a",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b31353439362c203139385d0d0a546f74616c206e756d626572206f6620746f6b656e733a20320d0a",
+      "stderr_sha256": "af312c4b14f471594e9fb15edb93c474e42c0f372b97aacfdd02fe7196787ced",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "bpe-file-2",
+      "model": "bpe",
+      "args": [
+        "-f",
+        "input.bin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "410d0a420d430a"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b33322c203230312c203139382c2033332c203230312c2033342c203139385d0d0a546f74616c206e756d626572206f6620746f6b656e733a20370d0a",
+      "stderr_sha256": "c76c793263d89f478ade882fba0d9a6836044b54c1be8ed5bc1616b439296044",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "bpe-stdin-2",
+      "model": "bpe",
+      "args": [
+        "--stdin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "410d0a420d430a",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b33322c203139382c2033332c203230312c2033342c203139385d0d0a546f74616c206e756d626572206f6620746f6b656e733a20360d0a",
+      "stderr_sha256": "8a1173bf9de9495641d13a088aaba513507f1baa70997b20beb44100307bfbb1",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "bpe-binary-file-pieces-2",
+      "model": "bpe",
+      "args": [
+        "-bf",
+        "input.bin",
+        "--no-escape"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "410d0a420d430a"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020203332202d3e202741270d0a202020323031202d3e20270d270d0a202020313938202d3e20270d0a270d0a202020203333202d3e202742270d0a202020323031202d3e20270d270d0a202020203334202d3e202743270d0a202020313938202d3e20270d0a270d0a",
+      "stderr_sha256": "b394a7daf95d6e55d3e4e889539ec848425deee8aa5574260dfa1fad50c3857a",
+      "stderr_bytes": 144
+    },
+    {
+      "name": "bpe-file-3",
+      "model": "bpe",
+      "args": [
+        "-f",
+        "input.bin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "410042ffc32880"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b33322c203138382c2033332c20363335332c20372c20343231305d0d0a546f74616c206e756d626572206f6620746f6b656e733a20360d0a",
+      "stderr_sha256": "ff908ecaa987b1ed4f3d89c174968ba6c097db96e406e7a70ecbfa5cec1cf4f3",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "bpe-stdin-3",
+      "model": "bpe",
+      "args": [
+        "--stdin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "410042ffc32880",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b33322c203138382c2033332c20363335332c20372c20343231305d0d0a546f74616c206e756d626572206f6620746f6b656e733a20360d0a",
+      "stderr_sha256": "bdfa3dc0438b6c1c7017cc19bc004eb01b51b48f176ebcafaf5e57eaccc830f1",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "bpe-binary-file-pieces-3",
+      "model": "bpe",
+      "args": [
+        "-bf",
+        "input.bin",
+        "--no-escape"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "410042ffc32880"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020203332202d3e202741270d0a202020313838202d3e2027270d0a202020203333202d3e202742270d0a202036333533202d3e2027efbfbdefbfbd270d0a202020202037202d3e202728270d0a202034323130202d3e2027efbfbd270d0a",
+      "stderr_sha256": "daafad4a40584ee3f24f1d495896f0581a1a3700a2789b26b68d10a3aae7794e",
+      "stderr_bytes": 144
+    },
+    {
+      "name": "bpe-file-4",
+      "model": "bpe",
+      "args": [
+        "-f",
+        "input.bin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "7072651a706f73740d0a"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b333836362c203231342c20373335332c203230312c203139385d0d0a546f74616c206e756d626572206f6620746f6b656e733a20350d0a",
+      "stderr_sha256": "4c9243de33ec0f5309af371d2283f86578220df7889a7625e4d4b4f8b6b1a243",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "bpe-stdin-4",
+      "model": "bpe",
+      "args": [
+        "--stdin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "7072651a706f73740d0a",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b333836365d0d0a546f74616c206e756d626572206f6620746f6b656e733a20310d0a",
+      "stderr_sha256": "11e405e1ee3c30cb324e3af85055536faa93b145e912b3c633728565179d467d",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "bpe-binary-file-pieces-4",
+      "model": "bpe",
+      "args": [
+        "-bf",
+        "input.bin",
+        "--no-escape"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "7072651a706f73740d0a"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202033383636202d3e2027707265270d0a202020323134202d3e20271a270d0a202037333533202d3e2027706f7374270d0a202020323031202d3e20270d270d0a202020313938202d3e20270d0a270d0a",
+      "stderr_sha256": "f780b622065f0b713e2f8fe525b39e110e2d0236e1185981610980ccb78e31cc",
+      "stderr_bytes": 145
+    },
+    {
+      "name": "bpe-file-5",
+      "model": "bpe",
+      "args": [
+        "-f",
+        "input.bin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "68656c6c6f5c6e776f726c645c783030656e64"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b33313337332c203139382c20363839342c203138382c203433375d0d0a546f74616c206e756d626572206f6620746f6b656e733a20350d0a",
+      "stderr_sha256": "ad2568651b865b49559355f0f069594210cd68923a0ebb7d6cf1972c7d454401",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "bpe-stdin-5",
+      "model": "bpe",
+      "args": [
+        "--stdin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "68656c6c6f5c6e776f726c645c783030656e64",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b33313337332c203139382c20363839342c203138382c203433375d0d0a546f74616c206e756d626572206f6620746f6b656e733a20350d0a",
+      "stderr_sha256": "af52994d2b78fe9fbf6369c7225b593f2c8722ec9aa807a61f86bbf956ce5136",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "wpm-prompt-0-ids",
+      "model": "wpm",
+      "args": [
+        "-p",
+        "Hello world!",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b3130312c20373539322c20323038382c203939392c203130325d0d0a546f74616c206e756d626572206f6620746f6b656e733a20350d0a",
+      "stderr_sha256": "2fdfac5ad0f757d63857ec7c62e4261ab87a9f2113a007105634487c16beb968",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "wpm-prompt-0-pieces",
+      "model": "wpm",
+      "args": [
+        "-p",
+        "Hello world!",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020313031202d3e20275b434c535d270d0a202037353932202d3e20272068656c6c6f270d0a202032303838202d3e202720776f726c64270d0a202020393939202d3e20272021270d0a202020313032202d3e20275b5345505d270d0a546f74616c206e756d626572206f6620746f6b656e733a20350d0a",
+      "stderr_sha256": "cd24fb19a9edb794094320d02661ab233f9a11fcf78c13f23a2b9ddca2f68996",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "wpm-prompt-1-ids",
+      "model": "wpm",
+      "args": [
+        "-p",
+        "<s>Hello</s> [CLS] [SEP] <|endoftext|>",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b3130312c20313032362c20313035352c20313032382c20373539322c20313032362c20313031332c20313035352c20313032382c203130312c203130322c20313032362c20313036342c20323230332c2031353739342c2031303238382c20323130322c20313036342c20313032382c203130325d0d0a546f74616c206e756d626572206f6620746f6b656e733a2032300d0a",
+      "stderr_sha256": "95b03b4e4993d85744ad705d9dd05308dd55479472294436ad3745ee1eab4b9b",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "wpm-prompt-1-pieces",
+      "model": "wpm",
+      "args": [
+        "-p",
+        "<s>Hello</s> [CLS] [SEP] <|endoftext|>",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020313031202d3e20275b434c535d270d0a202031303236202d3e2027203c270d0a202031303535202d3e20272073270d0a202031303238202d3e2027203e270d0a202037353932202d3e20272068656c6c6f270d0a202031303236202d3e2027203c270d0a202031303133202d3e2027202f270d0a202031303535202d3e20272073270d0a202031303238202d3e2027203e270d0a202020313031202d3e20275b434c535d270d0a202020313032202d3e20275b5345505d270d0a202031303236202d3e2027203c270d0a202031303634202d3e2027207c270d0a202032323033202d3e202720656e64270d0a203135373934202d3e20276f6674270d0a203130323838202d3e20276578270d0a202032313032202d3e202774270d0a202031303634202d3e2027207c270d0a202031303238202d3e2027203e270d0a202020313032202d3e20275b5345505d270d0a546f74616c206e756d626572206f6620746f6b656e733a2032300d0a",
+      "stderr_sha256": "04715e100b487109591d3eaa57deaa8deece9ec57035e7c20cb6bb27e029ec89",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "wpm-prompt-1-literal",
+      "model": "wpm",
+      "args": [
+        "--no-escape",
+        "--no-bos",
+        "--no-parse-special",
+        "-p",
+        "<s>Hello</s> [CLS] [SEP] <|endoftext|>",
+        "--ids"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b313032362c20313035352c20313032382c20373539322c20313032362c20313031332c20313035352c20313032382c20313033312c2031383835362c20323031352c20313033332c20313033312c2031393830322c20313033332c20313032362c20313036342c20323230332c2031353739342c2031303238382c20323130322c20313036342c20313032385d0d0a",
+      "stderr_sha256": "e8a4861bba12c7fd0532db7fbebf4fdb87acc9c1c010d111c480575d5d059b35",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "wpm-prompt-2-ids",
+      "model": "wpm",
+      "args": [
+        "-p",
+        "A\u00a3\ud83e\udd80\u754c caf\u00e9 e\u0301",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": true,
+      "exit": 0,
+      "stdout_hex": "5b3130312c20313033372c20313032392c20313032392c20313032392c2032343638392c20313034312c203130325d0d0a546f74616c206e756d626572206f6620746f6b656e733a20380d0a",
+      "stderr_sha256": "c4bac7b6dc4716e284eed0eb46902aa84e79e3cfd4890aa68064c0c740f7cf83",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "wpm-prompt-2-pieces",
+      "model": "wpm",
+      "args": [
+        "-p",
+        "A\u00a3\ud83e\udd80\u754c caf\u00e9 e\u0301",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": true,
+      "exit": 0,
+      "stdout_hex": "202020313031202d3e20275b434c535d270d0a202031303337202d3e20272061270d0a202031303239202d3e2027203f270d0a202031303239202d3e2027203f270d0a202031303239202d3e2027203f270d0a203234363839202d3e202720636166270d0a202031303431202d3e20272065270d0a202020313032202d3e20275b5345505d270d0a546f74616c206e756d626572206f6620746f6b656e733a20380d0a",
+      "stderr_sha256": "f0b3ba4e4c9e6c9d179a2279b19a67db8a0014b2ae74ec9f4b932a1c52053206",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "wpm-prompt-3-ids",
+      "model": "wpm",
+      "args": [
+        "-p",
+        "a\\nb\\r\\tc\\'d\\\"e\\\\f\\q\\x00\\x7F\\xff\\x+f\\x-f\\x f\\xfg\\x1",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b3130312c20313033372c20313033382c20313033392c20313030352c20313034302c20313030302c20313034312c20313033322c20313034322c20313033322c20313035332c20313033322c20313036302c20323534362c20323239302c20313033322c20313036302c20323438372c203130325d0d0a546f74616c206e756d626572206f6620746f6b656e733a2032300d0a",
+      "stderr_sha256": "3dc9191885518aef33fbd91b17d36d7a651fdb7b205e0187e9961b0e03162066",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "wpm-prompt-3-pieces",
+      "model": "wpm",
+      "args": [
+        "-p",
+        "a\\nb\\r\\tc\\'d\\\"e\\\\f\\q\\x00\\x7F\\xff\\x+f\\x-f\\x f\\xfg\\x1",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020313031202d3e20275b434c535d270d0a202031303337202d3e20272061270d0a202031303338202d3e20272062270d0a202031303339202d3e20272063270d0a202031303035202d3e20272027270d0a202031303430202d3e20272064270d0a202031303030202d3e20272022270d0a202031303431202d3e20272065270d0a202031303332202d3e2027205c270d0a202031303432202d3e20272066270d0a202031303332202d3e2027205c270d0a202031303533202d3e20272071270d0a202031303332202d3e2027205c270d0a202031303630202d3e20272078270d0a202032353436202d3e202766270d0a202032323930202d3e202767270d0a202031303332202d3e2027205c270d0a202031303630202d3e20272078270d0a202032343837202d3e202731270d0a202020313032202d3e20275b5345505d270d0a546f74616c206e756d626572206f6620746f6b656e733a2032300d0a",
+      "stderr_sha256": "85987f3fc2a0cbe855b9ac998bab930ae54f0b3f83b20744addfa854d5c14e9c",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "wpm-prompt-3-literal",
+      "model": "wpm",
+      "args": [
+        "--no-escape",
+        "--no-bos",
+        "--no-parse-special",
+        "-p",
+        "a\\nb\\r\\tc\\'d\\\"e\\\\f\\q\\x00\\x7F\\xff\\x+f\\x-f\\x f\\xfg\\x1",
+        "--ids"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b313033372c20313033322c20313035302c20323439372c20313033322c20313035342c20313033322c2032323937352c20313033322c20313030352c20313034302c20313033322c20313030302c20313034312c20313033322c20313033322c20313034322c20313033322c20313035332c20313033322c20313036302c20383838392c20313033322c20313036302c20323538312c20323534362c20313033322c20313036302c20343234362c20313033322c20313036302c20313030392c20313034322c20313033322c20313036302c20313031312c20313034322c20313033322c20313036302c20313034322c20313033322c20313036302c20323534362c20323239302c20313033322c20313036302c20323438375d0d0a",
+      "stderr_sha256": "cab89516611f66013d87be5c4304d994c8f68494f9e6b5fbd0ce90da21c23132",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "wpm-prompt-4-ids",
+      "model": "wpm",
+      "args": [
+        "-p",
+        "line\nnewline\r\nend",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b3130312c20323234302c20323034372c20343137392c20323230332c203130325d0d0a546f74616c206e756d626572206f6620746f6b656e733a20360d0a",
+      "stderr_sha256": "6528e796feb59676159efcfdeb81de84332f7ce88177c6b406f83c502b35e18e",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "wpm-prompt-4-pieces",
+      "model": "wpm",
+      "args": [
+        "-p",
+        "line\nnewline\r\nend",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020313031202d3e20275b434c535d270d0a202032323430202d3e2027206c696e65270d0a202032303437202d3e2027206e6577270d0a202034313739202d3e20276c696e65270d0a202032323033202d3e202720656e64270d0a202020313032202d3e20275b5345505d270d0a546f74616c206e756d626572206f6620746f6b656e733a20360d0a",
+      "stderr_sha256": "b80f65aa654c309f5533be350777ffb4f017fa858dc627d7ce45888860be0d26",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "wpm-file-0",
+      "model": "wpm",
+      "args": [
+        "-f",
+        "input.bin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": ""
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b3130312c203130325d0d0a546f74616c206e756d626572206f6620746f6b656e733a20320d0a",
+      "stderr_sha256": "ff20ee720c9d748509b52504395ce39475f362e44b569720c721be0fd157ee6b",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "wpm-stdin-0",
+      "model": "wpm",
+      "args": [
+        "--stdin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b3130312c203130325d0d0a546f74616c206e756d626572206f6620746f6b656e733a20320d0a",
+      "stderr_sha256": "a5433451c989eb5b7fbb17cdc61e9fe231e6fda7931c1753a7f8cb0fff505021",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "wpm-file-1",
+      "model": "wpm",
+      "args": [
+        "-f",
+        "input.bin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "48656c6c6f0a"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b3130312c20373539322c203130325d0d0a546f74616c206e756d626572206f6620746f6b656e733a20330d0a",
+      "stderr_sha256": "22c3a900f78d017f486b41201a37c82b7acf355dbfb432389456b859ae16dd1c",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "wpm-stdin-1",
+      "model": "wpm",
+      "args": [
+        "--stdin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "48656c6c6f0a",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b3130312c20373539322c203130325d0d0a546f74616c206e756d626572206f6620746f6b656e733a20330d0a",
+      "stderr_sha256": "b67b3b0884ce22671b1ac3f679bced6b0aa67ce5e832082d65d624074bd9ac57",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "wpm-file-2",
+      "model": "wpm",
+      "args": [
+        "-f",
+        "input.bin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "410d0a420d430a"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b3130312c20313033372c20313033382c20313033392c203130325d0d0a546f74616c206e756d626572206f6620746f6b656e733a20350d0a",
+      "stderr_sha256": "4931abaa858bfe1da947285f7eb9563146d7adc1823ae112d3fe810e66616c2b",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "wpm-stdin-2",
+      "model": "wpm",
+      "args": [
+        "--stdin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "410d0a420d430a",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b3130312c20313033372c20313033382c20313033392c203130325d0d0a546f74616c206e756d626572206f6620746f6b656e733a20350d0a",
+      "stderr_sha256": "81e028648a9e0bd0ea023d2cac5398edd793b9126dce59b50aed10479e2d148d",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "wpm-binary-file-pieces-2",
+      "model": "wpm",
+      "args": [
+        "-bf",
+        "input.bin",
+        "--no-escape"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "410d0a420d430a"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020313031202d3e20275b434c535d270d0a202031303337202d3e20272061270d0a202031303338202d3e20272062270d0a202031303339202d3e20272063270d0a202020313032202d3e20275b5345505d270d0a",
+      "stderr_sha256": "7357638d6f4b0dbd71dc1132fbbc2012b24e0f0db228913563a184205e59986e",
+      "stderr_bytes": 144
+    },
+    {
+      "name": "wpm-file-3",
+      "model": "wpm",
+      "args": [
+        "-f",
+        "input.bin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "410042ffc32880"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b3130312c2031313131332c20313030362c203130325d0d0a546f74616c206e756d626572206f6620746f6b656e733a20340d0a",
+      "stderr_sha256": "8d0746f2cb481914c402e080beb9d6a62956463d60eb9033a6c3d85c80f402ad",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "wpm-stdin-3",
+      "model": "wpm",
+      "args": [
+        "--stdin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "410042ffc32880",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b3130312c2031313131332c20313030362c203130325d0d0a546f74616c206e756d626572206f6620746f6b656e733a20340d0a",
+      "stderr_sha256": "727b92938e3ec84d389728d8f1ec415dd98caccda2f0618915003ad4c43e3810",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "wpm-binary-file-pieces-3",
+      "model": "wpm",
+      "args": [
+        "-bf",
+        "input.bin",
+        "--no-escape"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "410042ffc32880"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020313031202d3e20275b434c535d270d0a203131313133202d3e2027206162270d0a202031303036202d3e20272028270d0a202020313032202d3e20275b5345505d270d0a",
+      "stderr_sha256": "ce67c576fa34d5a4ffe2afe78d5c77874fac8aadbc75feee8cb7d2020795b881",
+      "stderr_bytes": 144
+    },
+    {
+      "name": "wpm-file-4",
+      "model": "wpm",
+      "args": [
+        "-f",
+        "input.bin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "7072651a706f73740d0a"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b3130312c2031373436332c2031343132322c203130325d0d0a546f74616c206e756d626572206f6620746f6b656e733a20340d0a",
+      "stderr_sha256": "7f161ba36b5fe47cb73476b652ca21e22833da2746073db2d4ff3a854cb0d177",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "wpm-stdin-4",
+      "model": "wpm",
+      "args": [
+        "--stdin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "7072651a706f73740d0a",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b3130312c20333635332c203130325d0d0a546f74616c206e756d626572206f6620746f6b656e733a20330d0a",
+      "stderr_sha256": "10f8a4f3a65104539afb8c8e1301ea395a44dc8b8c60d65aaa1e42d9096930df",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "wpm-binary-file-pieces-4",
+      "model": "wpm",
+      "args": [
+        "-bf",
+        "input.bin",
+        "--no-escape"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "7072651a706f73740d0a"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020313031202d3e20275b434c535d270d0a203137343633202d3e20272070726570270d0a203134313232202d3e20276f7374270d0a202020313032202d3e20275b5345505d270d0a",
+      "stderr_sha256": "180f720313246e20a1d90e0dd4235fbe4dcf513aa1b68b3179abf9448bc566bf",
+      "stderr_bytes": 145
+    },
+    {
+      "name": "wpm-file-5",
+      "model": "wpm",
+      "args": [
+        "-f",
+        "input.bin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "68656c6c6f5c6e776f726c645c783030656e64"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b3130312c20373539322c20323038382c2031303439372c203130325d0d0a546f74616c206e756d626572206f6620746f6b656e733a20350d0a",
+      "stderr_sha256": "9f4c5c3786454cefcffad3693daf48e10be2455de2e237167de95f3872eb798d",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "wpm-stdin-5",
+      "model": "wpm",
+      "args": [
+        "--stdin",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "68656c6c6f5c6e776f726c645c783030656e64",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b3130312c20373539322c20323038382c2031303439372c203130325d0d0a546f74616c206e756d626572206f6620746f6b656e733a20350d0a",
+      "stderr_sha256": "a7f9ab3d80527a51d661fbe6cec26c22f3ba32b9d8bb69517cfec2ea1df4923e",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "ugm-raw-0",
+      "model": "ugm",
+      "args": [
+        "--stdin",
+        "--no-escape",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "48656c6c6f20776f726c64210a",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b322c2032322c20322c2032302c2033362c20375d0d0a546f74616c206e756d626572206f6620746f6b656e733a20360d0a",
+      "stderr_sha256": "bb7484264bbf9128e5826bbcdd4469b46d4e1ce631a38162b0f75712833976a2",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "ugm-piece-0",
+      "model": "ugm",
+      "args": [
+        "-f",
+        "input.bin"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "48656c6c6f20776f726c64210a"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020202032202d3e20273c756e6b3e270d0a202020203232202d3e202765270d0a202020202032202d3e20273c756e6b3e270d0a202020203230202d3e202720776f726c64270d0a202020203336202d3e202721270d0a202020202037202d3e202720270d0a",
+      "stderr_sha256": "8b1480a640e715fa5eea81df2bb7a0568d260e3eb613f30e1c41e8aebba60eb0",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "ugm-raw-1",
+      "model": "ugm",
+      "args": [
+        "--stdin",
+        "--no-escape",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "0041ffc328800d0a",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b322c2031312c2033302c2033302c20322c2033302c20375d0d0a546f74616c206e756d626572206f6620746f6b656e733a20370d0a",
+      "stderr_sha256": "94d88e7275d22db1dfcf7851695571ff2838a1bbb3a85bdf602196e0e9ccd503",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "ugm-piece-1",
+      "model": "ugm",
+      "args": [
+        "-f",
+        "input.bin"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "0041ffc328800d0a"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020202032202d3e20273c756e6b3e270d0a202020203131202d3e202741270d0a202020203330202d3e2027efbfbd270d0a202020203330202d3e2027efbfbd270d0a202020202032202d3e20273c756e6b3e270d0a202020203330202d3e2027efbfbd270d0a202020202037202d3e202720270d0a202020202037202d3e202720270d0a",
+      "stderr_sha256": "ef28b154feb932483e6ceee95f5cb854035b014d4ec70441a88ef612a58aed55",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "ugm-raw-2",
+      "model": "ugm",
+      "args": [
+        "--stdin",
+        "--no-escape",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "3c733e68656c6c6f3c2f733e",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b332c2031382c20315d0d0a546f74616c206e756d626572206f6620746f6b656e733a20330d0a",
+      "stderr_sha256": "87fb29e6a57883de96c12438a78468cfd9897abaf85ec72b1c82a99c3974e318",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "ugm-piece-2",
+      "model": "ugm",
+      "args": [
+        "-f",
+        "input.bin"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "3c733e68656c6c6f3c2f733e"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020202033202d3e20273c733e270d0a202020203138202d3e202768656c6c6f270d0a202020202031202d3e20273c2f733e270d0a",
+      "stderr_sha256": "6f01fd12f8adebd9a4c60f536086ee68ed3281d593932b4208af844ab92d1db9",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "rwkv-raw-0",
+      "model": "rwkv",
+      "args": [
+        "--stdin",
+        "--no-escape",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "48656c6c6f20776f726c64210a",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b37322c203130312c203130382c203130382c203131312c2033322c203131392c203131312c203131342c203130382c203130302c2033332c203235365d0d0a546f74616c206e756d626572206f6620746f6b656e733a2031330d0a",
+      "stderr_sha256": "522fa295e449d8a1978af5c9bff06248bd496ab2fbd24b746c65e1d71a814383",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "rwkv-piece-0",
+      "model": "rwkv",
+      "args": [
+        "-f",
+        "input.bin"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "48656c6c6f20776f726c64210a"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020203732202d3e202748270d0a202020313031202d3e202765270d0a202020313038202d3e20276c270d0a202020313038202d3e20276c270d0a202020313131202d3e20276f270d0a202020203332202d3e202720270d0a202020313139202d3e202777270d0a202020313131202d3e20276f270d0a202020313134202d3e202772270d0a202020313038202d3e20276c270d0a202020313030202d3e202764270d0a202020203333202d3e202721270d0a202020323536202d3e20270d0a270d0a",
+      "stderr_sha256": "81939b4aa6424121029141e99d87e003cec8e0cbc32c5656f9a6abc9ce2f0716",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "rwkv-raw-1",
+      "model": "rwkv",
+      "args": [
+        "--stdin",
+        "--no-escape",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "0041ffc328800d0a",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b302c2036352c203235352c203139352c2034302c203132382c203235365d0d0a546f74616c206e756d626572206f6620746f6b656e733a20370d0a",
+      "stderr_sha256": "db1bec76f11e8185d88e9409a7fca974935f87d834e03547161e8a22b652fe56",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "rwkv-piece-1",
+      "model": "rwkv",
+      "args": [
+        "-f",
+        "input.bin"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "0041ffc328800d0a"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020202030202d3e2027270d0a202020203635202d3e202741270d0a202020323535202d3e2027ff270d0a202020313935202d3e2027c3270d0a202020203430202d3e202728270d0a202020313238202d3e202780270d0a202020323538202d3e20270d270d0a202020323536202d3e20270d0a270d0a",
+      "stderr_sha256": "4fc5a7f01f1d68364c35fc929cb999f93dbba52b70485a6e42df03eedcffd82c",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "rwkv-raw-2",
+      "model": "rwkv",
+      "args": [
+        "--stdin",
+        "--no-escape",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "3c733e68656c6c6f3c2f733e",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b36302c203131352c2036322c203236362c2036302c2034372c203131352c2036325d0d0a546f74616c206e756d626572206f6620746f6b656e733a20380d0a",
+      "stderr_sha256": "b85e0a5b526a2055e9190988e2809208b30745acb257d9fb46870b555ebee984",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "rwkv-piece-2",
+      "model": "rwkv",
+      "args": [
+        "-f",
+        "input.bin"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "3c733e68656c6c6f3c2f733e"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020203630202d3e20273c270d0a202020313135202d3e202773270d0a202020203632202d3e20273e270d0a202020323636202d3e202768656c6c6f270d0a202020203630202d3e20273c270d0a202020203437202d3e20272f270d0a202020313135202d3e202773270d0a202020203632202d3e20273e270d0a",
+      "stderr_sha256": "c16b880bb87ddaa190745dd8f5556496e4d8ed9c149743d9fb69f7465828c7c5",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "plamo-raw-0",
+      "model": "plamo",
+      "args": [
+        "--stdin",
+        "--no-escape",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "48656c6c6f20776f726c64210a",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b37362c203130352c203131322c203131322c203131352c203237302c203237372c2033372c203239315d0d0a546f74616c206e756d626572206f6620746f6b656e733a20390d0a",
+      "stderr_sha256": "39a95c2cb5e17358d1c35c97169a4d7d68d4437a61c23ab0967752756532584f",
+      "stderr_bytes": 206
+    },
+    {
+      "name": "plamo-piece-0",
+      "model": "plamo",
+      "args": [
+        "-f",
+        "input.bin"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "48656c6c6f20776f726c64210a"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020203736202d3e202748270d0a202020313035202d3e202765270d0a202020313132202d3e20276c270d0a202020313132202d3e20276c270d0a202020313135202d3e20276f270d0a202020323730202d3e202720270d0a202020323737202d3e2027776f726c64270d0a202020203337202d3e202721270d0a202020323931202d3e20270d0a270d0a",
+      "stderr_sha256": "2f2e470d41bc13092fc407cc65984536c298882f2a27942ffe8eaec1bf3f6707",
+      "stderr_bytes": 206
+    },
+    {
+      "name": "plamo-raw-1",
+      "model": "plamo",
+      "args": [
+        "--stdin",
+        "--no-escape",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "0041ffc328800d0a",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b342c2036392c203234332c203139352c203139332c203234332c203139352c203139332c2034342c203234332c203139352c203139332c203239315d0d0a546f74616c206e756d626572206f6620746f6b656e733a2031330d0a",
+      "stderr_sha256": "4e3fe7d3a416f617a9dca9352cbdb178f4c8cf95568e00bfae665515fd53892c",
+      "stderr_bytes": 206
+    },
+    {
+      "name": "plamo-piece-1",
+      "model": "plamo",
+      "args": [
+        "-f",
+        "input.bin"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "0041ffc328800d0a"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020202034202d3e2027270d0a202020203639202d3e202741270d0a202020323433202d3e2027ef270d0a202020313935202d3e2027bf270d0a202020313933202d3e2027bd270d0a202020323433202d3e2027ef270d0a202020313935202d3e2027bf270d0a202020313933202d3e2027bd270d0a202020203434202d3e202728270d0a202020323433202d3e2027ef270d0a202020313935202d3e2027bf270d0a202020313933202d3e2027bd270d0a202020203137202d3e20270d270d0a202020323931202d3e20270d0a270d0a",
+      "stderr_sha256": "97eddff5e8a29fd21379b25c87b7a80c1af6e76e56a779c302194d1b34417fb7",
+      "stderr_bytes": 206
+    },
+    {
+      "name": "plamo-raw-2",
+      "model": "plamo",
+      "args": [
+        "--stdin",
+        "--no-escape",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "3c733e68656c6c6f3c2f733e",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b36342c203131392c2036362c203237362c2036342c2035312c203131392c2036365d0d0a546f74616c206e756d626572206f6620746f6b656e733a20380d0a",
+      "stderr_sha256": "2ad33463991e22102a32c4efc8128a8b681203e6ae57366b3465ed8afa99745a",
+      "stderr_bytes": 206
+    },
+    {
+      "name": "plamo-piece-2",
+      "model": "plamo",
+      "args": [
+        "-f",
+        "input.bin"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "3c733e68656c6c6f3c2f733e"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020203634202d3e20273c270d0a202020313139202d3e202773270d0a202020203636202d3e20273e270d0a202020323736202d3e202768656c6c6f270d0a202020203634202d3e20273c270d0a202020203531202d3e20272f270d0a202020313139202d3e202773270d0a202020203636202d3e20273e270d0a",
+      "stderr_sha256": "363828c4672cd9feb49867fd8f4651ea4a15a37ad13a512a6e6d55f88340b546",
+      "stderr_bytes": 206
+    },
+    {
+      "name": "test-raw-0",
+      "model": "test",
+      "args": [
+        "--stdin",
+        "--no-escape",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "48656c6c6f20776f726c64210a",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b3137322c203131362c203234345d0d0a546f74616c206e756d626572206f6620746f6b656e733a20330d0a",
+      "stderr_sha256": "0970095c516d8698ffe56f3fb5806b44330875ea05617cb09952937a7b5d6644",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "test-piece-0",
+      "model": "test",
+      "args": [
+        "-f",
+        "input.bin"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "48656c6c6f20776f726c64210a"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020313732202d3e20276163270d0a202020313136202d3e20273734270d0a202020323434202d3e20276634270d0a",
+      "stderr_sha256": "5a905d8e34e185a5c4933c3f630cab2a788e3034e315733099fa5a35964cd25d",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "test-raw-1",
+      "model": "test",
+      "args": [
+        "--stdin",
+        "--no-escape",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "0041ffc328800d0a",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b3232382c203132335d0d0a546f74616c206e756d626572206f6620746f6b656e733a20320d0a",
+      "stderr_sha256": "5099571e78b582b84ed1a6baee21a28d903ab35bcf86789303c5549d0617c249",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "test-piece-1",
+      "model": "test",
+      "args": [
+        "-f",
+        "input.bin"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "0041ffc328800d0a"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020323238202d3e20276534270d0a202020203631202d3e20273364270d0a",
+      "stderr_sha256": "c795c8b82620ba8ebfe938b4e3059641462fdad710c59e99ad2dd5fd08eeba8f",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "test-raw-2",
+      "model": "test",
+      "args": [
+        "--stdin",
+        "--no-escape",
+        "--ids",
+        "--show-count"
+      ],
+      "stdin_hex": "3c733e68656c6c6f3c2f733e",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b3130312c2032322c2032395d0d0a546f74616c206e756d626572206f6620746f6b656e733a20330d0a",
+      "stderr_sha256": "33602e65ce1f022928041fb06d94772c8e84a46ac9bee0dfa45bdf46b5758227",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "test-piece-2",
+      "model": "test",
+      "args": [
+        "-f",
+        "input.bin"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "input.bin": "3c733e68656c6c6f3c2f733e"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020313031202d3e20273635270d0a202020203232202d3e20273136270d0a202020203239202d3e20273164270d0a",
+      "stderr_sha256": "f0f0692dac7b4687debc5540429de9f478264c4c7007537f68baacb45f307260",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "file-before-prompt",
+      "model": "spm",
+      "args": [
+        "-f",
+        "one.txt",
+        "-p",
+        "prompt",
+        "--ids"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "one.txt": "66696c650a"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b312c203933342c2031335d0d0a",
+      "stderr_sha256": "653805b753fa4f53885e698d1d31d8a64201bce789da9601447e0b6f713eb0f8",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "prompt-before-file",
+      "model": "spm",
+      "args": [
+        "-p",
+        "prompt",
+        "-f",
+        "one.txt",
+        "--ids"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "one.txt": "66696c650a"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b312c203933342c2031335d0d0a",
+      "stderr_sha256": "fe79731b3c2f7da037954b46441b2cc11f784bc64a6c9a909b120b1b45df5f92",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "two-files",
+      "model": "spm",
+      "args": [
+        "-f",
+        "one.txt",
+        "-f",
+        "two.txt",
+        "--ids"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "one.txt": "6f6e65",
+        "two.txt": "74776f0a"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b312c20313032332c2031335d0d0a",
+      "stderr_sha256": "c7ca5aeb89db0b347d69f97a209f463148bf7520874bf7908b6b8109a99b433b",
+      "stderr_bytes": 237
+    },
+    {
+      "name": "stdin-over-file-prompt",
+      "model": "spm",
+      "args": [
+        "--stdin",
+        "-f",
+        "one.txt",
+        "-p",
+        "prompt",
+        "--ids"
+      ],
+      "stdin_hex": "737464696e0d0a",
+      "files": {
+        "one.txt": "66696c650a"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b312c20333635392c203236322c2031335d0d0a",
+      "stderr_sha256": "003b1ec98844d1b9088657cecdf6116c5c4556007459c6c544a520b4c0c77678",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "empty-file-with-prompt",
+      "model": "spm",
+      "args": [
+        "-f",
+        "one.txt",
+        "-p",
+        "prompt",
+        "--ids"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "one.txt": ""
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b315d0d0a",
+      "stderr_sha256": "c4f650ba9e156c79d8ae784d0016e0350d6c867fac69e15129de1adbb8e6047b",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "missing-earlier-file",
+      "model": "spm",
+      "args": [
+        "-f",
+        "missing.txt",
+        "-f",
+        "one.txt",
+        "--ids"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "one.txt": "66696c65"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 1,
+      "stdout_hex": "",
+      "stderr_sha256": "0d5ae77de569988e7e2d43ac761a1a8ddfe99f48596d7ec48b7600666c2dbbb8",
+      "stderr_bytes": 217
+    },
+    {
+      "name": "missing-file-with-stdin",
+      "model": "spm",
+      "args": [
+        "-f",
+        "missing.txt",
+        "--stdin",
+        "--ids"
+      ],
+      "stdin_hex": "737464696e",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 1,
+      "stdout_hex": "",
+      "stderr_sha256": "0d5ae77de569988e7e2d43ac761a1a8ddfe99f48596d7ec48b7600666c2dbbb8",
+      "stderr_bytes": 217
+    },
+    {
+      "name": "empty-prompt",
+      "model": "spm",
+      "args": [
+        "-p",
+        "",
+        "--ids"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 1,
+      "stdout_hex": "",
+      "stderr_sha256": "01f703991b9479e96b1129e3cb74f2e874cd2c1fe30bd03c470b52e9c7b88a06",
+      "stderr_bytes": 13
+    },
+    {
+      "name": "last-empty-prompt",
+      "model": "spm",
+      "args": [
+        "-p",
+        "old",
+        "-p",
+        "",
+        "--ids"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 1,
+      "stdout_hex": "",
+      "stderr_sha256": "10903da55986daeea089fbd3dcc4124340f87531700595ccfd3ce85eed555d99",
+      "stderr_bytes": 206
+    },
+    {
+      "name": "last-prompt",
+      "model": "spm",
+      "args": [
+        "-p",
+        "old",
+        "-p",
+        "new",
+        "--ids"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b312c203731365d0d0a",
+      "stderr_sha256": "62cba49df6b804d6cc63498973891abbd6214b462c2ca273882e94bb8c6fd4be",
+      "stderr_bytes": 237
+    },
+    {
+      "name": "escaped-nul-prompt",
+      "model": "spm",
+      "args": [
+        "-p",
+        "\\x00",
+        "--ids"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b312c2032393837312c20335d0d0a",
+      "stderr_sha256": "cd2483e7d9c9d77f84506a23d73cde8a89a765821faf89447d305011fdd01083",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "escaped-nul-piece",
+      "model": "spm",
+      "args": [
+        "-p",
+        "\\x00"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "202020202031202d3e20273c733e270d0a203239383731202d3e202720270d0a202020202033202d3e2027270d0a",
+      "stderr_sha256": "093374c345855851859cd8690b56a69a94c8f0b3ef018795f53658dd60686744",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "no-input",
+      "model": "spm",
+      "args": [],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 1,
+      "stdout_hex": "",
+      "stderr_sha256": "84f78398ccf413c2a314c3a8e75f564b9c2958b429991f21d7d19ab5e698b999",
+      "stderr_bytes": 13
+    },
+    {
+      "name": "underscore-options",
+      "model": "spm",
+      "args": [
+        "-p",
+        "Hello",
+        "--no_bos",
+        "--show_count",
+        "--ids"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b31353034335d0d0a546f74616c206e756d626572206f6620746f6b656e733a20310d0a",
+      "stderr_sha256": "582961474cd7e16d1234db251617cccfbf199dd2d63bf601275393570967897d",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "disable-enable-escape",
+      "model": "spm",
+      "args": [
+        "--no-escape",
+        "-p",
+        "a\\nb",
+        "--escape",
+        "--ids"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b312c203236332c2031332c2032393839305d0d0a",
+      "stderr_sha256": "3c4f132b2aa4b3d496219f4fa10d749e6a88247eebd8106208f9c325c6271721",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "enable-disable-escape",
+      "model": "spm",
+      "args": [
+        "--escape",
+        "-p",
+        "a\\nb",
+        "--no-escape",
+        "--ids"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b312c203236332c2032393930352c20393837375d0d0a",
+      "stderr_sha256": "900afe238a3875e735d9d208546ff82a6d50bb091ee2db4e020db0d4531efd9d",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "unsupported-parse-special",
+      "model": "spm",
+      "args": [
+        "-p",
+        "hello",
+        "--parse-special"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 1,
+      "stdout_hex": "",
+      "stderr_sha256": "d2e0a8c0877a4b97042d510fdb01524a4ca6fd814bc7ca47c890ebb6a5f3969e",
+      "stderr_bytes": 42
+    },
+    {
+      "name": "unknown-option",
+      "model": "spm",
+      "args": [
+        "--nonsense"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 1,
+      "stdout_hex": "",
+      "stderr_sha256": "0be9136c539e89d5df2e165278efa56e96bc888ebcfe5373e81f4b497369224f",
+      "stderr_bytes": 37
+    },
+    {
+      "name": "missing-value",
+      "model": "spm",
+      "args": [
+        "-p"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 1,
+      "stdout_hex": "",
+      "stderr_sha256": "6abd6d4b7273403d51fa0c4f304c8b3b75a440dbbc670dc60aa7a92e4e452622",
+      "stderr_bytes": 219
+    },
+    {
+      "name": "equals-option",
+      "model": "spm",
+      "args": [
+        "--prompt=hello"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 1,
+      "stdout_hex": "",
+      "stderr_sha256": "6f0be6e7f09632f83ae891303c998c52397da7d8c2b3f70d0a6c52b5e76d057f",
+      "stderr_bytes": 41
+    },
+    {
+      "name": "environment-model",
+      "model": "spm",
+      "args": [
+        "-p",
+        "Hello",
+        "--ids"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": true,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b312c2031353034335d0d0a",
+      "stderr_sha256": "9ccfeedee100f36350aa26f19d29e98516d3fcdbc31b220c02edd3f462dfc4ce",
+      "stderr_bytes": 103
+    },
+    {
+      "name": "environment-model-override",
+      "model": "spm",
+      "args": [
+        "-m",
+        "@MODEL:bpe@",
+        "-p",
+        "Hello",
+        "--ids"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": true,
+      "requires_windows_ansi": false,
+      "exit": 0,
+      "stdout_hex": "5b31353439365d0d0a",
+      "stderr_sha256": "12e71ea5366aeb5008ba8dc0664a2d64cca51844ea184598356b9196a281bd3b",
+      "stderr_bytes": 207
+    },
+    {
+      "name": "no-model",
+      "model": null,
+      "args": [
+        "-p",
+        "Hello",
+        "--ids"
+      ],
+      "stdin_hex": "",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 1,
+      "stdout_hex": "",
+      "stderr_sha256": "8a6bec141e54d3d16c93dec3a91ae72561487a109eb66b1d04d718ba29a862b6",
+      "stderr_bytes": 37
+    },
+    {
+      "name": "missing-model",
+      "model": null,
+      "args": [
+        "-m",
+        "missing-model.gguf",
+        "--stdin",
+        "--ids"
+      ],
+      "stdin_hex": "68656c6c6f",
+      "files": {},
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 1,
+      "stdout_hex": "",
+      "stderr_sha256": "5f999caebe1c058fa4bdefa3f8733507ddc01e2aa3b8ec5197f0da1652bb8470",
+      "stderr_bytes": 377
+    },
+    {
+      "name": "corrupt-model",
+      "model": null,
+      "args": [
+        "-m",
+        "bad-model.gguf",
+        "-p",
+        "hello",
+        "--ids"
+      ],
+      "stdin_hex": "",
+      "files": {
+        "bad-model.gguf": "6e6f7420612047475546"
+      },
+      "env_model": false,
+      "requires_windows_ansi": false,
+      "exit": 1,
+      "stdout_hex": "",
+      "stderr_sha256": "d279f9e83db7eea284c3cdbd203ab6730114ad394da56db338b4135779d52f03",
+      "stderr_bytes": 347
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+from pathlib import Path
+import subprocess, os, hashlib, json, datetime
+ROOT = Path(r"C:\Users\adyba\rust-llama-worktrees\integration-night-20261114")
+BASE = Path(r"C:\Users\adyba\rust-llama-reference\continue-night-20261114\integration")
+OUT = BASE / "gguf-pin-review-v1"
+OUT.mkdir(exist_ok=False)
+EXPECTED = "4631520c086ba6180c81ce3d978717ecdde7a6d2"
+def digest(path):
+    data = path.read_bytes()
+    return {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
+paths = ["README.md","crates/ffi/README.md","docs/PORT_STATUS.md","docs/target-and-runtime-matrix.md","release/gates.tsv","evidence/2026-11-15/continuation-integration/README.md","crates/llama-conformance/src/package.rs","evidence/2026-11-15/continuation-integration/gguf-metadata-capture-review.json"]
+report = {"schema": 1, "parent": git("rev-parse","HEAD"), "started_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(), "status":"running", "driver":digest(Path(__file__)), "inputs_before": {p:digest(ROOT / p) for p in paths}, "stages":[]}
+assert report["parent"] == EXPECTED
+def save():
+    (OUT / "report.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
+save()
+env = os.environ.copy()
+env["CARGO_BUILD_JOBS"]="2"
+env["RUSTUP_TOOLCHAIN"]="1.99.1-x86_64-pc-windows-msvc"
+env["CARGO_TARGET_DIR"]=str(ROOT/"target-tokenize")
+cargo=r"C:\Users\adyba\.cargo\bin\cargo.exe"
+commands=[("format",[cargo,"fmt","--all","--","--check"]),("conformance-units",[cargo,"test","--offline","--locked","-p","llama-conformance","--lib","--","--test-threads=1"])]
+try:
+    for name,argv in commands:
+        stdout=OUT/(name+".stdout.log")
+        stderr=OUT/(name+".stderr.log")
+        with stdout.open("wb") as out, stderr.open("wb") as err:
+            rc=subprocess.run(argv,cwd=ROOT,env=env,stdout=out,stderr=err).returncode
+        report["stages"].append({"name":name,"command":argv,"exit":rc,"stdout":digest(stdout),"stderr":digest(stderr)})
+        save()
+        print(json.dumps({"stage":name,"exit":rc}),flush=True)
+        assert rc==0,(name,rc,stderr.read_text(errors="replace")[-4000:])
+    report["inputs_after"]={p:digest(ROOT/p) for p in paths}
+    assert report["inputs_before"] == report["inputs_after"]
+    assert git("rev-parse","HEAD")==EXPECTED
+    report["status"]="passed"
+except BaseException as exc:
+    report["status"]="failed"
+    report["error"]=repr(exc)
+    raise
+finally:
+    report["ended_utc"]=datetime.datetime.now(datetime.timezone.utc).isoformat()
+    save()
+print(json.dumps({"status":report["status"],"report":str(OUT/"report.json")}),flush=True)

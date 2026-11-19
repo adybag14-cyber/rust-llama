@@ -1,0 +1,145 @@
+{
+  "input": "inputs/llama-ugm-charsmap.gguf",
+  "input_sha256": "4b1bd6c1ff171d99b3cd9ee077dc8887a4982da3a15583c52b72d99aa3d60b59",
+  "captures": [
+    {
+      "profile": "msvc",
+      "kind": "original",
+      "exit": 3221226505,
+      "preserved": true,
+      "stdout": "",
+      "stderr": "C:\\Users\\adyba\\rust-llama-reference\\llama.cpp-master\\src\\llama-model-saver.cpp:98: fatal error\r\n"
+    },
+    {
+      "profile": "msvc",
+      "kind": "rust",
+      "exit": 0,
+      "preserved": true,
+      "stdout": "{\"loaded\":true,\"filter_all\":[true,true,true,true],\"error\":\"frozen model saver cannot serialize a nonempty UGM charsmap\",\"save_logs\":[],\"output_bytes\":9,\"reload_loaded\":false}\r\n",
+      "stderr": ""
+    },
+    {
+      "profile": "gnu",
+      "kind": "original",
+      "exit": 134,
+      "preserved": true,
+      "stdout": "[Thread debugging using libthread_db enabled]\nUsing host libthread_db library \"/lib/x86_64-linux-gnu/libthread_db.so.1\".\n0x00007617d0cea3aa in wait4 () from /lib/x86_64-linux-gnu/libc.so.6\n#0  0x00007617d0cea3aa in wait4 () from /lib/x86_64-linux-gnu/libc.so.6\n#1  0x00007617d12606cb in ggml_print_backtrace () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0\n#2  0x00007617d1260862 in ggml_abort () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0\n#3  0x00007617d0ab80af in llama_model_saver::add_kv_from_model() () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0\n#4  0x00007617d09ac8db in llama_model_save_to_file () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0\n#5  0x00005cb33223f50f in main ()\n[Inferior 1 (process 87534) detached]\n",
+      "stderr": "/mnt/c/Users/adyba/rust-llama-reference/llama.cpp-master/src/llama-model-saver.cpp:98: fatal error\n"
+    },
+    {
+      "profile": "gnu",
+      "kind": "rust",
+      "exit": 0,
+      "preserved": true,
+      "stdout": "{\"loaded\":true,\"filter_all\":[true,true,true,true],\"error\":\"frozen model saver cannot serialize a nonempty UGM charsmap\",\"save_logs\":[],\"output_bytes\":9,\"reload_loaded\":false}\n",
+      "stderr": ""
+    }
+  ],
+  "vocab_only_original_captures": [
+    {
+      "id": "vocab-spm",
+      "input": "fixtures/ffi/native-context-model.gguf",
+      "vocab_only": true,
+      "input_sha256": "dc7452afc12432d33ae6f3f17f04d9554ddccbfc3962be06a4be20ac06002d18",
+      "msvc": {
+        "exit": 3221226505,
+        "stdout": ""
+      },
+      "gnu": {
+        "exit": 134,
+        "stdout": "[Thread debugging using libthread_db enabled]\nUsing host libthread_db library \"/lib/x86_64-linux-gnu/libthread_db.so.1\".\n0x000073b4f4eea3aa in wait4 () from /lib/x86_64-linux-gnu/libc.so.6\n#0  0x000073b4f4eea3aa in wait4 () from /lib/x86_64-linux-gnu/libc.so.6\n#1  0x000073b4f48bf6cb in ggml_print_backtrace () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0\n#2  0x000073b4f48bf862 in ggml_abort () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0\n#3  0x000073b4f4c270ce in llama_hparams::n_expert_used(unsigned int) const () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0\n#4  0x000073b4f4cb6b95 in llama_model_saver::add_kv_from_model() () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0\n#5  0x000073b4f4bac8db in llama_model_save_to_file () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0\n#6  0x0000604a670fa134 in main ()\n[Inferior 1 (process 80614) detached]\n"
+      },
+      "equal": true
+    },
+    {
+      "id": "vocab-wpm",
+      "input": "fixtures/ffi/encoder/plain.gguf",
+      "vocab_only": true,
+      "input_sha256": "1eeff594b8c9248833dafcdee68f7fbbe4d614261f7ff0f42258b40811b974f3",
+      "msvc": {
+        "exit": 3221226505,
+        "stdout": ""
+      },
+      "gnu": {
+        "exit": 134,
+        "stdout": "[Thread debugging using libthread_db enabled]\nUsing host libthread_db library \"/lib/x86_64-linux-gnu/libthread_db.so.1\".\n0x00007b02d84ea3aa in wait4 () from /lib/x86_64-linux-gnu/libc.so.6\n#0  0x00007b02d84ea3aa in wait4 () from /lib/x86_64-linux-gnu/libc.so.6\n#1  0x00007b02d87456cb in ggml_print_backtrace () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0\n#2  0x00007b02d8745862 in ggml_abort () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0\n#3  0x00007b02d82270ce in llama_hparams::n_expert_used(unsigned int) const () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0\n#4  0x00007b02d82b6b95 in llama_model_saver::add_kv_from_model() () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0\n#5  0x00007b02d81ac8db in llama_model_save_to_file () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0\n#6  0x0000588b3e69a134 in main ()\n[Inferior 1 (process 80637) detached]\n"
+      },
+      "equal": true
+    },
+    {
+      "id": "vocab-bpe",
+      "input": "fixtures/tokenizer/bpe/synthetic-bpe.gguf",
+      "vocab_only": true,
+      "input_sha256": "b50e0f5c9d4c66fc8c78e544a87ad0c5f3d8ee8960e14a988168d481214aea70",
+      "msvc": {
+        "exit": 3221226505,
+        "stdout": ""
+      },
+      "gnu": {
+        "exit": 134,
+        "stdout": "[Thread debugging using libthread_db enabled]\nUsing host libthread_db library \"/lib/x86_64-linux-gnu/libthread_db.so.1\".\n0x00007e7b55aea3aa in wait4 () from /lib/x86_64-linux-gnu/libc.so.6\n#0  0x00007e7b55aea3aa in wait4 () from /lib/x86_64-linux-gnu/libc.so.6\n#1  0x00007e7b55d456cb in ggml_print_backtrace () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0\n#2  0x00007e7b55d45862 in ggml_abort () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0\n#3  0x00007e7b558270ce in llama_hparams::n_expert_used(unsigned int) const () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0\n#4  0x00007e7b558b6b95 in llama_model_saver::add_kv_from_model() () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0\n#5  0x00007e7b557ac8db in llama_model_save_to_file () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0\n#6  0x00005deb732da134 in main ()\n[Inferior 1 (process 80660) detached]\n"
+      },
+      "equal": true
+    },
+    {
+      "id": "vocab-ugm",
+      "input": "fixtures/tokenizer/families/ugm-no-charsmap.gguf",
+      "vocab_only": true,
+      "input_sha256": "955c5d39328dc78c9ae16ab6beaa0dad2c24feccabd21eb9ecac2a7a8ecbf662",
+      "msvc": {
+        "exit": 3221226505,
+        "stdout": ""
+      },
+      "gnu": {
+        "exit": 134,
+        "stdout": "[Thread debugging using libthread_db enabled]\nUsing host libthread_db library \"/lib/x86_64-linux-gnu/libthread_db.so.1\".\n0x0000736402cea3aa in wait4 () from /lib/x86_64-linux-gnu/libc.so.6\n#0  0x0000736402cea3aa in wait4 () from /lib/x86_64-linux-gnu/libc.so.6\n#1  0x0000736402f456cb in ggml_print_backtrace () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0\n#2  0x0000736402f45862 in ggml_abort () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0\n#3  0x0000736402a270ce in llama_hparams::n_expert_used(unsigned int) const () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0\n#4  0x0000736402ab6b95 in llama_model_saver::add_kv_from_model() () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0\n#5  0x00007364029ac8db in llama_model_save_to_file () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0\n#6  0x000060d9a97fb134 in main ()\n[Inferior 1 (process 80683) detached]\n"
+      },
+      "equal": true
+    },
+    {
+      "id": "vocab-rwkv",
+      "input": "fixtures/tokenizer/families/rwkv-synthetic.gguf",
+      "vocab_only": true,
+      "input_sha256": "07a0a0036af702ee0f424ecca18d39367321e9bef900551ef3fa834c0e00229e",
+      "msvc": {
+        "exit": 3221226505,
+        "stdout": ""
+      },
+      "gnu": {
+        "exit": 134,
+        "stdout": "[Thread debugging using libthread_db enabled]\nUsing host libthread_db library \"/lib/x86_64-linux-gnu/libthread_db.so.1\".\n0x00007b3c1ecea3aa in wait4 () from /lib/x86_64-linux-gnu/libc.so.6\n#0  0x00007b3c1ecea3aa in wait4 () from /lib/x86_64-linux-gnu/libc.so.6\n#1  0x00007b3c1f24f6cb in ggml_print_backtrace () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0\n#2  0x00007b3c1f24f862 in ggml_abort () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0\n#3  0x00007b3c1ea270ce in llama_hparams::n_expert_used(unsigned int) const () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0\n#4  0x00007b3c1eab6b95 in llama_model_saver::add_kv_from_model() () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0\n#5  0x00007b3c1e9ac8db in llama_model_save_to_file () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0\n#6  0x000062d4e324f134 in main ()\n[Inferior 1 (process 80706) detached]\n"
+      },
+      "equal": true
+    },
+    {
+      "id": "vocab-test",
+      "input": "fixtures/tokenizer/families/test-synthetic.gguf",
+      "vocab_only": true,
+      "input_sha256": "e3827835aab713b270e2bfab640bc86e2dff18da75f76e9d7a2a18cb0d027ce4",
+      "msvc": {
+        "exit": 3221226505,
+        "stdout": ""
+      },
+      "gnu": {
+        "exit": 134,
+        "stdout": "[Thread debugging using libthread_db enabled]\nUsing host libthread_db library \"/lib/x86_64-linux-gnu/libthread_db.so.1\".\n0x000071e2580ea3aa in wait4 () from /lib/x86_64-linux-gnu/libc.so.6\n#0  0x000071e2580ea3aa in wait4 () from /lib/x86_64-linux-gnu/libc.so.6\n#1  0x000071e25825e6cb in ggml_print_backtrace () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0\n#2  0x000071e25825e862 in ggml_abort () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0\n#3  0x000071e257e270ce in llama_hparams::n_expert_used(unsigned int) const () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0\n#4  0x000071e257eb6b95 in llama_model_saver::add_kv_from_model() () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0\n#5  0x000071e257dac8db in llama_model_save_to_file () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0\n#6  0x00005b68e16d6134 in main ()\n[Inferior 1 (process 80729) detached]\n"
+      },
+      "equal": true
+    },
+    {
+      "id": "vocab-plamo",
+      "input": "fixtures/tokenizer/families/plamo-synthetic.gguf",
+      "vocab_only": true,
+      "input_sha256": "358ae4cc159f10a112713724f0fb44a4c59ecb52f60541da1f671528ce5caff9",
+      "msvc": {
+        "exit": 3221226505,
+        "stdout": ""
+      },
+      "gnu": {
+        "exit": 134,
+        "stdout": "[Thread debugging using libthread_db enabled]\nUsing host libthread_db library \"/lib/x86_64-linux-gnu/libthread_db.so.1\".\n0x000071bca20ea3aa in wait4 () from /lib/x86_64-linux-gnu/libc.so.6\n#0  0x000071bca20ea3aa in wait4 () from /lib/x86_64-linux-gnu/libc.so.6\n#1  0x000071bca23456cb in ggml_print_backtrace () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0\n#2  0x000071bca2345862 in ggml_abort () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0\n#3  0x000071bca1e270ce in llama_hparams::n_expert_used(unsigned int) const () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0\n#4  0x000071bca1eb6b95 in llama_model_saver::add_kv_from_model() () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0\n#5  0x000071bca1dac8db in llama_model_save_to_file () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0\n#6  0x000064d1576fa134 in main ()\n[Inferior 1 (process 80752) detached]\n"
+      },
+      "equal": true
+    }
+  ]
+}

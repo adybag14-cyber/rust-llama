@@ -1,0 +1,34 @@
+import pathlib,os,subprocess,json,hashlib,tempfile
+root=pathlib.Path('/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114')
+base=pathlib.Path('/mnt/c/Users/adyba/rust-llama-reference/hash-evening-20261114')
+exe=os.fsencode(base/'linux-gnu-v2/llama-gguf-hash-original')
+out=root/'fixtures/gguf-hash/raw-unix-arguments.json'
+with tempfile.TemporaryDirectory(prefix='rust-llama-hash-original-raw-') as folder:
+ cwd=os.fsencode(folder)
+ data=(root/'fixtures/gguf-hash/all-types.gguf').read_bytes()
+ names=[b'model-\xff.gguf',b'--bad_\xff']
+ for name in names:
+  with open(cwd+b'/'+name,'wb') as f:f.write(data)
+ manifest_name=b'manifest-\xfe.txt'
+ manifest=subprocess.run([exe,b'--all',b'--no-layer',names[0]],cwd=cwd,capture_output=True,timeout=10)
+ assert manifest.returncode==0
+ with open(cwd+b'/'+manifest_name,'wb') as f:f.write(manifest.stdout)
+ inputs=[{'name_hex':n.hex(),'source':'all-types.gguf'} for n in names]
+ inputs.append({'name_hex':manifest_name.hex(),'bytes_hex':manifest.stdout.hex()})
+ tests=[
+  [b'--\xff'],[b'--sha\xfe'],[b'--bad_\xff'],[b'--check_\x80'],
+  [b'--all',b'--uuid',names[0]],
+  [b'--check',manifest_name,names[0]],
+  [b'--help'],
+ ]
+ cases=[]
+ for index,args in enumerate(tests):
+  target=exe
+  if index==6:
+   target=cwd+b'/hash-\xff'
+   os.symlink(exe,target)
+  p=subprocess.run([target,*args],cwd=cwd,capture_output=True,timeout=10)
+  cases.append({'args_hex':[a.hex() for a in args],'raw_executable_alias':index==6,'exit':p.returncode,'stdout_hex':p.stdout.replace(target,b'<EXE>').hex(),'stderr_hex':p.stderr.replace(target,b'<EXE>').hex()})
+ report={'schema':1,'profile':'linux-gnu','executable_sha256':hashlib.sha256(pathlib.Path(os.fsdecode(exe)).read_bytes()).hexdigest(),'source':'unchanged frozen examples/gguf-hash/gguf-hash.cpp','normalization':'Only executable argv[0] replaced with <EXE>; all raw argument and output bytes are hex-encoded','inputs':inputs,'cases':cases}
+ out.write_text(json.dumps(report,indent=2)+'\n',encoding='utf8')
+ print(json.dumps({'cases':len(cases),'exits':[c['exit'] for c in cases],'fixture_sha256':hashlib.sha256(out.read_bytes()).hexdigest()}))

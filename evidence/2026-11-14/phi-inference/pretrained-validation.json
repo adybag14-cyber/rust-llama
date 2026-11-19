@@ -1,0 +1,1522 @@
+{
+  "schema": 2,
+  "status": "all six optimized pretrained checks and both Phi structural replays passed against independent native profiles",
+  "utc": "2026-11-14T18:26:17.903235+00:00",
+  "phi_code_commit": "927152631b1d5e77ff798d83a9cfebe14ffa27f8",
+  "upstream_f16_optimization_commit": "e353d0d841168c0df83896a8165e60c1489a23d1",
+  "worktree_source_commit": "b8b42653975e48c5a61ac1e7efd907fb650f0de3",
+  "source_zip_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+  "source_identity": [
+    {
+      "path": "crates/inference/src/lib.rs",
+      "bytes": 17209,
+      "sha256": "b95d340268cb9cc616bab59a9f51555a95bf697944c7a0c8efda3851e605ddb4"
+    },
+    {
+      "path": "crates/inference/src/loader.rs",
+      "bytes": 16318,
+      "sha256": "e33fda1f2e6a9e7b8568fb5daf94339895a4b63420234a0f0422cb5b9b089e94"
+    },
+    {
+      "path": "crates/inference/src/phi_loader.rs",
+      "bytes": 12922,
+      "sha256": "8421b3f6e2d78a06a24d8f436b447677dd47b101473c7ef3a3a88c17cc6f08e5"
+    },
+    {
+      "path": "crates/inference/tests/phi.rs",
+      "bytes": 34207,
+      "sha256": "dbb42212ae13728838bd24e695920dc91bc424f26753220e32dd224f7a5fd291"
+    },
+    {
+      "path": "crates/model-runtime/src/lib.rs",
+      "bytes": 13390,
+      "sha256": "db488d6e1f1e3a4512e5a3a1599fa83828d9537d749d093680e09170898747fe"
+    },
+    {
+      "path": "crates/model-runtime/src/context.rs",
+      "bytes": 23406,
+      "sha256": "c79f4c105cd326daa8a4834c51d20edc9c4654aed21056ce8e94ef5d80d69481"
+    },
+    {
+      "path": "crates/model-runtime/src/context/owned.rs",
+      "bytes": 17917,
+      "sha256": "434baa987f2b456f805f795a3544c10be4f95a58a6ed216946e860afd85c600b"
+    },
+    {
+      "path": "crates/model-runtime/src/registry.rs",
+      "bytes": 160446,
+      "sha256": "1e52503609ca1e8178a5fbe47565024a73e3d9d0f1fb9d92bd0136ba66e44277"
+    },
+    {
+      "path": "crates/model-runtime/src/phi.rs",
+      "bytes": 13988,
+      "sha256": "cf89b7f3464881b6c3937c45b1ef57dffbccfe8a18dc8c557bd49937e811e813"
+    },
+    {
+      "path": "crates/model-runtime/src/phi2.rs",
+      "bytes": 8105,
+      "sha256": "5578dc0bfe42d3f3d680b794b6bad4dffc78f5db52cfd0c5e4f5dfa22bb27562"
+    },
+    {
+      "path": "crates/model-runtime/src/phi3.rs",
+      "bytes": 7171,
+      "sha256": "48684efbf5fa9f2c06cd8801c354cbb9a9468988950b8c918a7b0a8162612558"
+    },
+    {
+      "path": "crates/model-runtime/src/math.rs",
+      "bytes": 27691,
+      "sha256": "06d274edb427ee72416dfccc11c1d520cb7b73a3944705b3529d35218e1c1938"
+    }
+  ],
+  "measurement_driver": {
+    "bytes": 6446,
+    "sha256": "c2903cb68e286df038a40e97c60d5769e66ea7344426075e30bc115c6da116ae"
+  },
+  "measurement_launcher": {
+    "bytes": 532,
+    "sha256": "b8f0d3d9b0301a49025b3bfbad0b7bd86592eac096f47a931ec997ef0b445743"
+  },
+  "measurement_job": "job-1794679518949-105353c6-f46",
+  "profiles": {
+    "msvc": {
+      "status": "succeeded",
+      "report": {
+        "schema": 2,
+        "profile": "msvc",
+        "status": "succeeded",
+        "build_argv": [
+          "cargo",
+          "+1.99.1",
+          "test",
+          "-p",
+          "llama-inference",
+          "--test",
+          "phi",
+          "--release",
+          "--no-run",
+          "--message-format=json"
+        ],
+        "compiler_artifact": {
+          "reason": "compiler-artifact",
+          "package_id": "path+file:///C:/Users/adyba/rust-llama-worktrees/phi-runtime-20261114/crates/inference#llama-inference@0.1.0",
+          "manifest_path": "C:\\Users\\adyba\\rust-llama-worktrees\\phi-runtime-20261114\\crates\\inference\\Cargo.toml",
+          "target": {
+            "kind": [
+              "test"
+            ],
+            "crate_types": [
+              "bin"
+            ],
+            "name": "phi",
+            "src_path": "C:\\Users\\adyba\\rust-llama-worktrees\\phi-runtime-20261114\\crates\\inference\\tests\\phi.rs",
+            "edition": "2024",
+            "doc": false,
+            "doctest": false,
+            "test": true
+          },
+          "profile": {
+            "opt_level": "3",
+            "debuginfo": 0,
+            "debug_assertions": false,
+            "overflow_checks": false,
+            "test": true
+          },
+          "features": [],
+          "filenames": [
+            "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\phi-runtime\\target-windows\\release\\deps\\phi-9809e7f39c29cac5.exe",
+            "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\phi-runtime\\target-windows\\release\\deps\\phi-9809e7f39c29cac5.pdb"
+          ],
+          "executable": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\phi-runtime\\target-windows\\release\\deps\\phi-9809e7f39c29cac5.exe",
+          "fresh": true
+        },
+        "executable_identity": {
+          "bytes": 3165696,
+          "sha256": "0e5b6594fb1e153ae092f29966cdb5cb6031cc83dc2a648fd84cd4320cb1dfc1"
+        },
+        "source_commit": "b8b42653975e48c5a61ac1e7efd907fb650f0de3",
+        "source_identity": [
+          {
+            "path": "crates/inference/src/lib.rs",
+            "bytes": 17209,
+            "sha256": "b95d340268cb9cc616bab59a9f51555a95bf697944c7a0c8efda3851e605ddb4"
+          },
+          {
+            "path": "crates/inference/src/loader.rs",
+            "bytes": 16318,
+            "sha256": "e33fda1f2e6a9e7b8568fb5daf94339895a4b63420234a0f0422cb5b9b089e94"
+          },
+          {
+            "path": "crates/inference/src/phi_loader.rs",
+            "bytes": 12922,
+            "sha256": "8421b3f6e2d78a06a24d8f436b447677dd47b101473c7ef3a3a88c17cc6f08e5"
+          },
+          {
+            "path": "crates/inference/tests/phi.rs",
+            "bytes": 34207,
+            "sha256": "dbb42212ae13728838bd24e695920dc91bc424f26753220e32dd224f7a5fd291"
+          },
+          {
+            "path": "crates/model-runtime/src/lib.rs",
+            "bytes": 13390,
+            "sha256": "db488d6e1f1e3a4512e5a3a1599fa83828d9537d749d093680e09170898747fe"
+          },
+          {
+            "path": "crates/model-runtime/src/context.rs",
+            "bytes": 23406,
+            "sha256": "c79f4c105cd326daa8a4834c51d20edc9c4654aed21056ce8e94ef5d80d69481"
+          },
+          {
+            "path": "crates/model-runtime/src/context/owned.rs",
+            "bytes": 17917,
+            "sha256": "434baa987f2b456f805f795a3544c10be4f95a58a6ed216946e860afd85c600b"
+          },
+          {
+            "path": "crates/model-runtime/src/registry.rs",
+            "bytes": 160446,
+            "sha256": "1e52503609ca1e8178a5fbe47565024a73e3d9d0f1fb9d92bd0136ba66e44277"
+          },
+          {
+            "path": "crates/model-runtime/src/phi.rs",
+            "bytes": 13988,
+            "sha256": "cf89b7f3464881b6c3937c45b1ef57dffbccfe8a18dc8c557bd49937e811e813"
+          },
+          {
+            "path": "crates/model-runtime/src/phi2.rs",
+            "bytes": 8105,
+            "sha256": "5578dc0bfe42d3f3d680b794b6bad4dffc78f5db52cfd0c5e4f5dfa22bb27562"
+          },
+          {
+            "path": "crates/model-runtime/src/phi3.rs",
+            "bytes": 7171,
+            "sha256": "48684efbf5fa9f2c06cd8801c354cbb9a9468988950b8c918a7b0a8162612558"
+          },
+          {
+            "path": "crates/model-runtime/src/math.rs",
+            "bytes": 27691,
+            "sha256": "06d274edb427ee72416dfccc11c1d520cb7b73a3944705b3529d35218e1c1938"
+          }
+        ],
+        "measurement_driver": {
+          "bytes": 6446,
+          "sha256": "c2903cb68e286df038a40e97c60d5769e66ea7344426075e30bc115c6da116ae"
+        },
+        "started_utc": "2026-11-14T18:05:43.437801+00:00",
+        "cases": [
+          {
+            "name": "pretrained_phi2_f16_matches_original_native_profile",
+            "argv": [
+              "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\phi-runtime\\target-windows\\release\\deps\\phi-9809e7f39c29cac5.exe",
+              "pretrained_phi2_f16_matches_original_native_profile",
+              "--ignored",
+              "--exact",
+              "--nocapture",
+              "--test-threads=1"
+            ],
+            "runtime_seconds": 143.07664970000042,
+            "exit_code": 0,
+            "memory": {
+              "peak_working_set_bytes": 16699531264,
+              "peak_private_commit_bytes": 16761245696,
+              "page_fault_count": 4133061,
+              "method": "GetProcessMemoryInfo child peak counters sampled every50 ms"
+            }
+          },
+          {
+            "name": "pretrained_phi2_q8_matches_original_native_profile",
+            "argv": [
+              "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\phi-runtime\\target-windows\\release\\deps\\phi-9809e7f39c29cac5.exe",
+              "pretrained_phi2_q8_matches_original_native_profile",
+              "--ignored",
+              "--exact",
+              "--nocapture",
+              "--test-threads=1"
+            ],
+            "runtime_seconds": 61.91614899999695,
+            "exit_code": 0,
+            "memory": {
+              "peak_working_set_bytes": 14127562752,
+              "peak_private_commit_bytes": 14150705152,
+              "page_fault_count": 3480650,
+              "method": "GetProcessMemoryInfo child peak counters sampled every50 ms"
+            }
+          },
+          {
+            "name": "pretrained_phi3_q4_k_m_matches_original_native_profile",
+            "argv": [
+              "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\phi-runtime\\target-windows\\release\\deps\\phi-9809e7f39c29cac5.exe",
+              "pretrained_phi3_q4_k_m_matches_original_native_profile",
+              "--ignored",
+              "--exact",
+              "--nocapture",
+              "--test-threads=1"
+            ],
+            "runtime_seconds": 343.63640099999975,
+            "exit_code": 0,
+            "memory": {
+              "peak_working_set_bytes": 17694429184,
+              "peak_private_commit_bytes": 17757261824,
+              "page_fault_count": 5311756,
+              "method": "GetProcessMemoryInfo child peak counters sampled every50 ms"
+            }
+          }
+        ],
+        "finished_utc": "2026-11-14T18:14:52.085386+00:00"
+      },
+      "metrics": [
+        {
+          "case": "pretrained_phi2_f16_matches_original_native_profile",
+          "label": "phi2-official-f16",
+          "rows": 33,
+          "floats": 1105920,
+          "bitwise_equal_floats": 1105920,
+          "greedy_ids": 12,
+          "maximum_absolute_difference": 0.0,
+          "runtime_seconds": 143.07664970000042,
+          "memory": {
+            "peak_working_set_bytes": 16699531264,
+            "peak_private_commit_bytes": 16761245696,
+            "page_fault_count": 4133061,
+            "method": "GetProcessMemoryInfo child peak counters sampled every50 ms"
+          }
+        },
+        {
+          "case": "pretrained_phi2_q8_matches_original_native_profile",
+          "label": "phi2-official-q8_0",
+          "rows": 33,
+          "floats": 1105920,
+          "bitwise_equal_floats": 1105920,
+          "greedy_ids": 12,
+          "maximum_absolute_difference": 0.0,
+          "runtime_seconds": 61.91614899999695,
+          "memory": {
+            "peak_working_set_bytes": 14127562752,
+            "peak_private_commit_bytes": 14150705152,
+            "page_fault_count": 3480650,
+            "method": "GetProcessMemoryInfo child peak counters sampled every50 ms"
+          }
+        },
+        {
+          "case": "pretrained_phi3_q4_k_m_matches_original_native_profile",
+          "label": "phi3-mini-4k-q4_k_m",
+          "rows": 38,
+          "floats": 783552,
+          "bitwise_equal_floats": 783552,
+          "greedy_ids": 11,
+          "maximum_absolute_difference": 0.0,
+          "runtime_seconds": 343.63640099999975,
+          "memory": {
+            "peak_working_set_bytes": 17694429184,
+            "peak_private_commit_bytes": 17757261824,
+            "page_fault_count": 5311756,
+            "method": "GetProcessMemoryInfo child peak counters sampled every50 ms"
+          }
+        }
+      ],
+      "structural_replay": {
+        "status": "succeeded",
+        "profile": "msvc",
+        "tag": "cached-f16-validation",
+        "started_utc": "2026-11-14T18:05:19.142386+00:00",
+        "steps": [
+          {
+            "action": "release",
+            "argv": [
+              "cargo",
+              "+1.99.1",
+              "test",
+              "-p",
+              "llama-inference",
+              "--test",
+              "phi",
+              "--release",
+              "--",
+              "--nocapture",
+              "--test-threads=1"
+            ],
+            "started_utc": "2026-11-14T18:05:19.142422+00:00",
+            "finished_utc": "2026-11-14T18:05:43.257305+00:00",
+            "exit_code": 0
+          }
+        ],
+        "finished_utc": "2026-11-14T18:05:43.257793+00:00"
+      },
+      "structural_replay_identity_binding": {
+        "method": "The hashed sequential launcher runs the structural replay, then immediately invokes cargo no-run. That compiler receipt marks the same executable fresh=true and supplies its hash plus current source identities. The structural report itself does not independently snapshot source/binary identities.",
+        "structural_finished_utc": "2026-11-14T18:05:43.257793+00:00",
+        "next_compiler_receipt_started_utc": "2026-11-14T18:05:43.437801+00:00",
+        "same_executable": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\phi-runtime\\target-windows\\release\\deps\\phi-9809e7f39c29cac5.exe",
+        "subsequent_executable_identity": {
+          "bytes": 3165696,
+          "sha256": "0e5b6594fb1e153ae092f29966cdb5cb6031cc83dc2a648fd84cd4320cb1dfc1"
+        },
+        "source_commit": "b8b42653975e48c5a61ac1e7efd907fb650f0de3"
+      }
+    },
+    "gnu": {
+      "status": "succeeded",
+      "report": {
+        "schema": 2,
+        "profile": "gnu",
+        "status": "succeeded",
+        "build_argv": [
+          "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+          "test",
+          "-p",
+          "llama-inference",
+          "--test",
+          "phi",
+          "--release",
+          "--no-run",
+          "--message-format=json"
+        ],
+        "compiler_artifact": {
+          "reason": "compiler-artifact",
+          "package_id": "path+file:///mnt/c/Users/adyba/rust-llama-worktrees/phi-runtime-20261114/crates/inference#llama-inference@0.1.0",
+          "manifest_path": "/mnt/c/Users/adyba/rust-llama-worktrees/phi-runtime-20261114/crates/inference/Cargo.toml",
+          "target": {
+            "kind": [
+              "test"
+            ],
+            "crate_types": [
+              "bin"
+            ],
+            "name": "phi",
+            "src_path": "/mnt/c/Users/adyba/rust-llama-worktrees/phi-runtime-20261114/crates/inference/tests/phi.rs",
+            "edition": "2024",
+            "doc": false,
+            "doctest": false,
+            "test": true
+          },
+          "profile": {
+            "opt_level": "3",
+            "debuginfo": 0,
+            "debug_assertions": false,
+            "overflow_checks": false,
+            "test": true
+          },
+          "features": [],
+          "filenames": [
+            "/home/tdamre/rust-llama-phi-20261114b-target/release/deps/phi-1b2ed8ee41a93c72"
+          ],
+          "executable": "/home/tdamre/rust-llama-phi-20261114b-target/release/deps/phi-1b2ed8ee41a93c72",
+          "fresh": true
+        },
+        "executable_identity": {
+          "bytes": 3409904,
+          "sha256": "3353d5cd8285523ef53d4096373f95db4de1672db8a8a5dd8356350ecb6e0a34"
+        },
+        "source_commit": "b8b42653975e48c5a61ac1e7efd907fb650f0de3",
+        "source_identity": [
+          {
+            "path": "crates/inference/src/lib.rs",
+            "bytes": 17209,
+            "sha256": "b95d340268cb9cc616bab59a9f51555a95bf697944c7a0c8efda3851e605ddb4"
+          },
+          {
+            "path": "crates/inference/src/loader.rs",
+            "bytes": 16318,
+            "sha256": "e33fda1f2e6a9e7b8568fb5daf94339895a4b63420234a0f0422cb5b9b089e94"
+          },
+          {
+            "path": "crates/inference/src/phi_loader.rs",
+            "bytes": 12922,
+            "sha256": "8421b3f6e2d78a06a24d8f436b447677dd47b101473c7ef3a3a88c17cc6f08e5"
+          },
+          {
+            "path": "crates/inference/tests/phi.rs",
+            "bytes": 34207,
+            "sha256": "dbb42212ae13728838bd24e695920dc91bc424f26753220e32dd224f7a5fd291"
+          },
+          {
+            "path": "crates/model-runtime/src/lib.rs",
+            "bytes": 13390,
+            "sha256": "db488d6e1f1e3a4512e5a3a1599fa83828d9537d749d093680e09170898747fe"
+          },
+          {
+            "path": "crates/model-runtime/src/context.rs",
+            "bytes": 23406,
+            "sha256": "c79f4c105cd326daa8a4834c51d20edc9c4654aed21056ce8e94ef5d80d69481"
+          },
+          {
+            "path": "crates/model-runtime/src/context/owned.rs",
+            "bytes": 17917,
+            "sha256": "434baa987f2b456f805f795a3544c10be4f95a58a6ed216946e860afd85c600b"
+          },
+          {
+            "path": "crates/model-runtime/src/registry.rs",
+            "bytes": 160446,
+            "sha256": "1e52503609ca1e8178a5fbe47565024a73e3d9d0f1fb9d92bd0136ba66e44277"
+          },
+          {
+            "path": "crates/model-runtime/src/phi.rs",
+            "bytes": 13988,
+            "sha256": "cf89b7f3464881b6c3937c45b1ef57dffbccfe8a18dc8c557bd49937e811e813"
+          },
+          {
+            "path": "crates/model-runtime/src/phi2.rs",
+            "bytes": 8105,
+            "sha256": "5578dc0bfe42d3f3d680b794b6bad4dffc78f5db52cfd0c5e4f5dfa22bb27562"
+          },
+          {
+            "path": "crates/model-runtime/src/phi3.rs",
+            "bytes": 7171,
+            "sha256": "48684efbf5fa9f2c06cd8801c354cbb9a9468988950b8c918a7b0a8162612558"
+          },
+          {
+            "path": "crates/model-runtime/src/math.rs",
+            "bytes": 27691,
+            "sha256": "06d274edb427ee72416dfccc11c1d520cb7b73a3944705b3529d35218e1c1938"
+          }
+        ],
+        "measurement_driver": {
+          "bytes": 6446,
+          "sha256": "c2903cb68e286df038a40e97c60d5769e66ea7344426075e30bc115c6da116ae"
+        },
+        "started_utc": "2026-11-14T18:15:11.848880+00:00",
+        "cases": [
+          {
+            "name": "pretrained_phi2_f16_matches_original_native_profile",
+            "argv": [
+              "/home/tdamre/rust-llama-phi-20261114b-target/release/deps/phi-1b2ed8ee41a93c72",
+              "pretrained_phi2_f16_matches_original_native_profile",
+              "--ignored",
+              "--exact",
+              "--nocapture",
+              "--test-threads=1"
+            ],
+            "runtime_seconds": 184.23805184400044,
+            "exit_code": 0,
+            "memory": {
+              "peak_working_set_bytes": 16734232576,
+              "method": "GNU /usr/bin/time -v child maximum resident set"
+            }
+          },
+          {
+            "name": "pretrained_phi2_q8_matches_original_native_profile",
+            "argv": [
+              "/home/tdamre/rust-llama-phi-20261114b-target/release/deps/phi-1b2ed8ee41a93c72",
+              "pretrained_phi2_q8_matches_original_native_profile",
+              "--ignored",
+              "--exact",
+              "--nocapture",
+              "--test-threads=1"
+            ],
+            "runtime_seconds": 79.60695131200191,
+            "exit_code": 0,
+            "memory": {
+              "peak_working_set_bytes": 14129430528,
+              "method": "GNU /usr/bin/time -v child maximum resident set"
+            }
+          },
+          {
+            "name": "pretrained_phi3_q4_k_m_matches_original_native_profile",
+            "argv": [
+              "/home/tdamre/rust-llama-phi-20261114b-target/release/deps/phi-1b2ed8ee41a93c72",
+              "pretrained_phi3_q4_k_m_matches_original_native_profile",
+              "--ignored",
+              "--exact",
+              "--nocapture",
+              "--test-threads=1"
+            ],
+            "runtime_seconds": 276.3490320779965,
+            "exit_code": 0,
+            "memory": {
+              "peak_working_set_bytes": 17726070784,
+              "method": "GNU /usr/bin/time -v child maximum resident set"
+            }
+          }
+        ],
+        "finished_utc": "2026-11-14T18:24:12.253625+00:00"
+      },
+      "metrics": [
+        {
+          "case": "pretrained_phi2_f16_matches_original_native_profile",
+          "label": "phi2-official-f16",
+          "rows": 33,
+          "floats": 1105920,
+          "bitwise_equal_floats": 1105920,
+          "greedy_ids": 12,
+          "maximum_absolute_difference": 0.0,
+          "runtime_seconds": 184.23805184400044,
+          "memory": {
+            "peak_working_set_bytes": 16734232576,
+            "method": "GNU /usr/bin/time -v child maximum resident set"
+          }
+        },
+        {
+          "case": "pretrained_phi2_q8_matches_original_native_profile",
+          "label": "phi2-official-q8_0",
+          "rows": 33,
+          "floats": 1105920,
+          "bitwise_equal_floats": 1105920,
+          "greedy_ids": 12,
+          "maximum_absolute_difference": 0.0,
+          "runtime_seconds": 79.60695131200191,
+          "memory": {
+            "peak_working_set_bytes": 14129430528,
+            "method": "GNU /usr/bin/time -v child maximum resident set"
+          }
+        },
+        {
+          "case": "pretrained_phi3_q4_k_m_matches_original_native_profile",
+          "label": "phi3-mini-4k-q4_k_m",
+          "rows": 39,
+          "floats": 815616,
+          "bitwise_equal_floats": 815616,
+          "greedy_ids": 12,
+          "maximum_absolute_difference": 0.0,
+          "runtime_seconds": 276.3490320779965,
+          "memory": {
+            "peak_working_set_bytes": 17726070784,
+            "method": "GNU /usr/bin/time -v child maximum resident set"
+          }
+        }
+      ],
+      "structural_replay": {
+        "status": "succeeded",
+        "profile": "gnu",
+        "tag": "cached-f16-validation",
+        "started_utc": "2026-11-14T18:14:52.287058+00:00",
+        "steps": [
+          {
+            "action": "release",
+            "argv": [
+              "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+              "test",
+              "-p",
+              "llama-inference",
+              "--test",
+              "phi",
+              "--release",
+              "--",
+              "--nocapture",
+              "--test-threads=1"
+            ],
+            "started_utc": "2026-11-14T18:14:52.287174+00:00",
+            "finished_utc": "2026-11-14T18:15:10.791855+00:00",
+            "exit_code": 0
+          }
+        ],
+        "finished_utc": "2026-11-14T18:15:10.794268+00:00"
+      },
+      "structural_replay_identity_binding": {
+        "method": "The hashed sequential launcher runs the structural replay, then immediately invokes cargo no-run. That compiler receipt marks the same executable fresh=true and supplies its hash plus current source identities. The structural report itself does not independently snapshot source/binary identities.",
+        "structural_finished_utc": "2026-11-14T18:15:10.794268+00:00",
+        "next_compiler_receipt_started_utc": "2026-11-14T18:15:11.848880+00:00",
+        "same_executable": "/home/tdamre/rust-llama-phi-20261114b-target/release/deps/phi-1b2ed8ee41a93c72",
+        "subsequent_executable_identity": {
+          "bytes": 3409904,
+          "sha256": "3353d5cd8285523ef53d4096373f95db4de1672db8a8a5dd8356350ecb6e0a34"
+        },
+        "source_commit": "b8b42653975e48c5a61ac1e7efd907fb650f0de3"
+      }
+    }
+  },
+  "baseline": {
+    "msvc": {
+      "source_identity": {
+        "utc": "2026-11-14T17:53:04.565316+00:00",
+        "profile": "msvc",
+        "head_at_capture": "927152631b1d5e77ff798d83a9cfebe14ffa27f8",
+        "phi_code_commit": "927152631b1d5e77ff798d83a9cfebe14ffa27f8",
+        "structural_proof_base": "7632d3b10f45ba51f4fc88ab0deb5eb446e582e9",
+        "source_identity": [
+          {
+            "path": "crates/inference/src/lib.rs",
+            "bytes": 17209,
+            "sha256": "b95d340268cb9cc616bab59a9f51555a95bf697944c7a0c8efda3851e605ddb4"
+          },
+          {
+            "path": "crates/inference/src/loader.rs",
+            "bytes": 16318,
+            "sha256": "e33fda1f2e6a9e7b8568fb5daf94339895a4b63420234a0f0422cb5b9b089e94"
+          },
+          {
+            "path": "crates/inference/src/phi_loader.rs",
+            "bytes": 12922,
+            "sha256": "8421b3f6e2d78a06a24d8f436b447677dd47b101473c7ef3a3a88c17cc6f08e5"
+          },
+          {
+            "path": "crates/inference/tests/phi.rs",
+            "bytes": 34207,
+            "sha256": "dbb42212ae13728838bd24e695920dc91bc424f26753220e32dd224f7a5fd291"
+          },
+          {
+            "path": "crates/model-runtime/src/lib.rs",
+            "bytes": 13390,
+            "sha256": "db488d6e1f1e3a4512e5a3a1599fa83828d9537d749d093680e09170898747fe"
+          },
+          {
+            "path": "crates/model-runtime/src/context.rs",
+            "bytes": 23406,
+            "sha256": "c79f4c105cd326daa8a4834c51d20edc9c4654aed21056ce8e94ef5d80d69481"
+          },
+          {
+            "path": "crates/model-runtime/src/context/owned.rs",
+            "bytes": 17917,
+            "sha256": "434baa987f2b456f805f795a3544c10be4f95a58a6ed216946e860afd85c600b"
+          },
+          {
+            "path": "crates/model-runtime/src/registry.rs",
+            "bytes": 160446,
+            "sha256": "1e52503609ca1e8178a5fbe47565024a73e3d9d0f1fb9d92bd0136ba66e44277"
+          },
+          {
+            "path": "crates/model-runtime/src/phi.rs",
+            "bytes": 13988,
+            "sha256": "cf89b7f3464881b6c3937c45b1ef57dffbccfe8a18dc8c557bd49937e811e813"
+          },
+          {
+            "path": "crates/model-runtime/src/phi2.rs",
+            "bytes": 8105,
+            "sha256": "5578dc0bfe42d3f3d680b794b6bad4dffc78f5db52cfd0c5e4f5dfa22bb27562"
+          },
+          {
+            "path": "crates/model-runtime/src/phi3.rs",
+            "bytes": 7171,
+            "sha256": "48684efbf5fa9f2c06cd8801c354cbb9a9468988950b8c918a7b0a8162612558"
+          },
+          {
+            "path": "crates/model-runtime/src/math.rs",
+            "bytes": 26734,
+            "sha256": "7e8bed862e4845160549f4b4a2328715cf448db25e7082745e7563f66831ff06"
+          }
+        ],
+        "compiler_artifact": {
+          "reason": "compiler-artifact",
+          "package_id": "path+file:///C:/Users/adyba/rust-llama-worktrees/phi-runtime-20261114/crates/inference#llama-inference@0.1.0",
+          "manifest_path": "C:\\Users\\adyba\\rust-llama-worktrees\\phi-runtime-20261114\\crates\\inference\\Cargo.toml",
+          "target": {
+            "kind": [
+              "test"
+            ],
+            "crate_types": [
+              "bin"
+            ],
+            "name": "phi",
+            "src_path": "C:\\Users\\adyba\\rust-llama-worktrees\\phi-runtime-20261114\\crates\\inference\\tests\\phi.rs",
+            "edition": "2024",
+            "doc": false,
+            "doctest": false,
+            "test": true
+          },
+          "profile": {
+            "opt_level": "3",
+            "debuginfo": 0,
+            "debug_assertions": false,
+            "overflow_checks": false,
+            "test": true
+          },
+          "features": [],
+          "filenames": [
+            "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\phi-runtime\\target-windows\\release\\deps\\phi-9809e7f39c29cac5.exe",
+            "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\phi-runtime\\target-windows\\release\\deps\\phi-9809e7f39c29cac5.pdb"
+          ],
+          "executable": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\phi-runtime\\target-windows\\release\\deps\\phi-9809e7f39c29cac5.exe",
+          "fresh": true
+        },
+        "executable_identity": {
+          "bytes": 3164160,
+          "sha256": "6e85d58ab5f24f6243241af8dfeecd40293a901f0c6d9b9266acf6ab978a24e6"
+        },
+        "measurement_driver": {
+          "bytes": 4523,
+          "sha256": "11d5c93295636a96783c112b458987f25731e6b549859b73a84898b668583705"
+        }
+      },
+      "report": {
+        "schema": 1,
+        "profile": "msvc",
+        "status": "succeeded",
+        "build_argv": [
+          "cargo",
+          "+1.99.1",
+          "test",
+          "-p",
+          "llama-inference",
+          "--test",
+          "phi",
+          "--release",
+          "--no-run",
+          "--message-format=json"
+        ],
+        "started_utc": "2026-11-14T17:28:01.723548+00:00",
+        "cases": [
+          {
+            "name": "pretrained_phi2_f16_matches_original_native_profile",
+            "argv": [
+              "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\phi-runtime\\target-windows\\release\\deps\\phi-9809e7f39c29cac5.exe",
+              "pretrained_phi2_f16_matches_original_native_profile",
+              "--ignored",
+              "--exact",
+              "--nocapture",
+              "--test-threads=1"
+            ],
+            "runtime_seconds": 938.6939714,
+            "exit_code": 0,
+            "memory": {
+              "peak_working_set_bytes": 14921854976,
+              "peak_private_commit_bytes": 16761372672,
+              "method": "GetProcessMemoryInfo child peak counters sampled every50ms"
+            }
+          },
+          {
+            "name": "pretrained_phi2_q8_matches_original_native_profile",
+            "argv": [
+              "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\phi-runtime\\target-windows\\release\\deps\\phi-9809e7f39c29cac5.exe",
+              "pretrained_phi2_q8_matches_original_native_profile",
+              "--ignored",
+              "--exact",
+              "--nocapture",
+              "--test-threads=1"
+            ],
+            "runtime_seconds": 55.253552000001946,
+            "exit_code": 0,
+            "memory": {
+              "peak_working_set_bytes": 14074187776,
+              "peak_private_commit_bytes": 14150828032,
+              "method": "GetProcessMemoryInfo child peak counters sampled every50ms"
+            }
+          },
+          {
+            "name": "pretrained_phi3_q4_k_m_matches_original_native_profile",
+            "argv": [
+              "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\phi-runtime\\target-windows\\release\\deps\\phi-9809e7f39c29cac5.exe",
+              "pretrained_phi3_q4_k_m_matches_original_native_profile",
+              "--ignored",
+              "--exact",
+              "--nocapture",
+              "--test-threads=1"
+            ],
+            "runtime_seconds": 305.2516926999997,
+            "exit_code": 0,
+            "memory": {
+              "peak_working_set_bytes": 15572168704,
+              "peak_private_commit_bytes": 17757208576,
+              "method": "GetProcessMemoryInfo child peak counters sampled every50ms"
+            }
+          }
+        ],
+        "finished_utc": "2026-11-14T17:49:40.931217+00:00"
+      },
+      "completed_metrics": [
+        {
+          "case": "pretrained_phi2_f16_matches_original_native_profile",
+          "label": "phi2-official-f16",
+          "rows": 33,
+          "floats": 1105920,
+          "bitwise_equal_floats": 1105920,
+          "greedy_ids": 12,
+          "maximum_absolute_difference": 0.0,
+          "runtime_seconds": 938.6939714,
+          "memory": {
+            "peak_working_set_bytes": 14921854976,
+            "peak_private_commit_bytes": 16761372672,
+            "method": "GetProcessMemoryInfo child peak counters sampled every50ms"
+          }
+        },
+        {
+          "case": "pretrained_phi2_q8_matches_original_native_profile",
+          "label": "phi2-official-q8_0",
+          "rows": 33,
+          "floats": 1105920,
+          "bitwise_equal_floats": 1105920,
+          "greedy_ids": 12,
+          "maximum_absolute_difference": 0.0,
+          "runtime_seconds": 55.253552000001946,
+          "memory": {
+            "peak_working_set_bytes": 14074187776,
+            "peak_private_commit_bytes": 14150828032,
+            "method": "GetProcessMemoryInfo child peak counters sampled every50ms"
+          }
+        },
+        {
+          "case": "pretrained_phi3_q4_k_m_matches_original_native_profile",
+          "label": "phi3-mini-4k-q4_k_m",
+          "rows": 38,
+          "floats": 783552,
+          "bitwise_equal_floats": 783552,
+          "greedy_ids": 11,
+          "maximum_absolute_difference": 0.0,
+          "runtime_seconds": 305.2516926999997,
+          "memory": {
+            "peak_working_set_bytes": 15572168704,
+            "peak_private_commit_bytes": 17757208576,
+            "method": "GetProcessMemoryInfo child peak counters sampled every50ms"
+          }
+        }
+      ]
+    },
+    "gnu": {
+      "source_identity": {
+        "utc": "2026-11-14T17:54:38.577248+00:00",
+        "profile": "gnu",
+        "head_at_capture": "927152631b1d5e77ff798d83a9cfebe14ffa27f8",
+        "phi_code_commit": "927152631b1d5e77ff798d83a9cfebe14ffa27f8",
+        "structural_proof_base": "7632d3b10f45ba51f4fc88ab0deb5eb446e582e9",
+        "source_identity": [
+          {
+            "path": "crates/inference/src/lib.rs",
+            "bytes": 17209,
+            "sha256": "b95d340268cb9cc616bab59a9f51555a95bf697944c7a0c8efda3851e605ddb4"
+          },
+          {
+            "path": "crates/inference/src/loader.rs",
+            "bytes": 16318,
+            "sha256": "e33fda1f2e6a9e7b8568fb5daf94339895a4b63420234a0f0422cb5b9b089e94"
+          },
+          {
+            "path": "crates/inference/src/phi_loader.rs",
+            "bytes": 12922,
+            "sha256": "8421b3f6e2d78a06a24d8f436b447677dd47b101473c7ef3a3a88c17cc6f08e5"
+          },
+          {
+            "path": "crates/inference/tests/phi.rs",
+            "bytes": 34207,
+            "sha256": "dbb42212ae13728838bd24e695920dc91bc424f26753220e32dd224f7a5fd291"
+          },
+          {
+            "path": "crates/model-runtime/src/lib.rs",
+            "bytes": 13390,
+            "sha256": "db488d6e1f1e3a4512e5a3a1599fa83828d9537d749d093680e09170898747fe"
+          },
+          {
+            "path": "crates/model-runtime/src/context.rs",
+            "bytes": 23406,
+            "sha256": "c79f4c105cd326daa8a4834c51d20edc9c4654aed21056ce8e94ef5d80d69481"
+          },
+          {
+            "path": "crates/model-runtime/src/context/owned.rs",
+            "bytes": 17917,
+            "sha256": "434baa987f2b456f805f795a3544c10be4f95a58a6ed216946e860afd85c600b"
+          },
+          {
+            "path": "crates/model-runtime/src/registry.rs",
+            "bytes": 160446,
+            "sha256": "1e52503609ca1e8178a5fbe47565024a73e3d9d0f1fb9d92bd0136ba66e44277"
+          },
+          {
+            "path": "crates/model-runtime/src/phi.rs",
+            "bytes": 13988,
+            "sha256": "cf89b7f3464881b6c3937c45b1ef57dffbccfe8a18dc8c557bd49937e811e813"
+          },
+          {
+            "path": "crates/model-runtime/src/phi2.rs",
+            "bytes": 8105,
+            "sha256": "5578dc0bfe42d3f3d680b794b6bad4dffc78f5db52cfd0c5e4f5dfa22bb27562"
+          },
+          {
+            "path": "crates/model-runtime/src/phi3.rs",
+            "bytes": 7171,
+            "sha256": "48684efbf5fa9f2c06cd8801c354cbb9a9468988950b8c918a7b0a8162612558"
+          },
+          {
+            "path": "crates/model-runtime/src/math.rs",
+            "bytes": 26734,
+            "sha256": "7e8bed862e4845160549f4b4a2328715cf448db25e7082745e7563f66831ff06"
+          }
+        ],
+        "compiler_artifact": {
+          "reason": "compiler-artifact",
+          "package_id": "path+file:///mnt/c/Users/adyba/rust-llama-worktrees/phi-runtime-20261114/crates/inference#llama-inference@0.1.0",
+          "manifest_path": "/mnt/c/Users/adyba/rust-llama-worktrees/phi-runtime-20261114/crates/inference/Cargo.toml",
+          "target": {
+            "kind": [
+              "test"
+            ],
+            "crate_types": [
+              "bin"
+            ],
+            "name": "phi",
+            "src_path": "/mnt/c/Users/adyba/rust-llama-worktrees/phi-runtime-20261114/crates/inference/tests/phi.rs",
+            "edition": "2024",
+            "doc": false,
+            "doctest": false,
+            "test": true
+          },
+          "profile": {
+            "opt_level": "3",
+            "debuginfo": 0,
+            "debug_assertions": false,
+            "overflow_checks": false,
+            "test": true
+          },
+          "features": [],
+          "filenames": [
+            "/home/tdamre/rust-llama-phi-20261114b-target/release/deps/phi-1b2ed8ee41a93c72"
+          ],
+          "executable": "/home/tdamre/rust-llama-phi-20261114b-target/release/deps/phi-1b2ed8ee41a93c72",
+          "fresh": true
+        },
+        "executable_identity": {
+          "bytes": 3408888,
+          "sha256": "5e010c06360fde3f1f54fed233a34c6772e4b4a0add04741a057b95a6de3cfba"
+        },
+        "measurement_driver": {
+          "bytes": 4523,
+          "sha256": "11d5c93295636a96783c112b458987f25731e6b549859b73a84898b668583705"
+        }
+      },
+      "report": {
+        "schema": 1,
+        "profile": "gnu",
+        "status": "succeeded",
+        "build_argv": [
+          "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+          "test",
+          "-p",
+          "llama-inference",
+          "--test",
+          "phi",
+          "--release",
+          "--no-run",
+          "--message-format=json"
+        ],
+        "started_utc": "2026-11-14T17:49:41.770356+00:00",
+        "cases": [
+          {
+            "name": "pretrained_phi2_f16_matches_original_native_profile",
+            "argv": [
+              "/home/tdamre/rust-llama-phi-20261114b-target/release/deps/phi-1b2ed8ee41a93c72",
+              "pretrained_phi2_f16_matches_original_native_profile",
+              "--ignored",
+              "--exact",
+              "--nocapture",
+              "--test-threads=1"
+            ],
+            "runtime_seconds": 524.1921814709967,
+            "exit_code": 0,
+            "memory": {
+              "peak_working_set_bytes": 16733974528,
+              "method": "GNU /usr/bin/time -v child maximum resident set"
+            }
+          },
+          {
+            "name": "pretrained_phi2_q8_matches_original_native_profile",
+            "argv": [
+              "/home/tdamre/rust-llama-phi-20261114b-target/release/deps/phi-1b2ed8ee41a93c72",
+              "pretrained_phi2_q8_matches_original_native_profile",
+              "--ignored",
+              "--exact",
+              "--nocapture",
+              "--test-threads=1"
+            ],
+            "runtime_seconds": 80.32666312699803,
+            "exit_code": 0,
+            "memory": {
+              "peak_working_set_bytes": 14129111040,
+              "method": "GNU /usr/bin/time -v child maximum resident set"
+            }
+          },
+          {
+            "name": "pretrained_phi3_q4_k_m_matches_original_native_profile",
+            "argv": [
+              "/home/tdamre/rust-llama-phi-20261114b-target/release/deps/phi-1b2ed8ee41a93c72",
+              "pretrained_phi3_q4_k_m_matches_original_native_profile",
+              "--ignored",
+              "--exact",
+              "--nocapture",
+              "--test-threads=1"
+            ],
+            "runtime_seconds": 276.6884416460016,
+            "exit_code": 0,
+            "memory": {
+              "peak_working_set_bytes": 17725526016,
+              "method": "GNU /usr/bin/time -v child maximum resident set"
+            }
+          }
+        ],
+        "finished_utc": "2026-11-14T18:04:22.989680+00:00"
+      },
+      "completed_metrics": [
+        {
+          "case": "pretrained_phi2_f16_matches_original_native_profile",
+          "label": "phi2-official-f16",
+          "rows": 33,
+          "floats": 1105920,
+          "bitwise_equal_floats": 1105920,
+          "greedy_ids": 12,
+          "maximum_absolute_difference": 0.0,
+          "runtime_seconds": 524.1921814709967,
+          "memory": {
+            "peak_working_set_bytes": 16733974528,
+            "method": "GNU /usr/bin/time -v child maximum resident set"
+          }
+        },
+        {
+          "case": "pretrained_phi2_q8_matches_original_native_profile",
+          "label": "phi2-official-q8_0",
+          "rows": 33,
+          "floats": 1105920,
+          "bitwise_equal_floats": 1105920,
+          "greedy_ids": 12,
+          "maximum_absolute_difference": 0.0,
+          "runtime_seconds": 80.32666312699803,
+          "memory": {
+            "peak_working_set_bytes": 14129111040,
+            "method": "GNU /usr/bin/time -v child maximum resident set"
+          }
+        },
+        {
+          "case": "pretrained_phi3_q4_k_m_matches_original_native_profile",
+          "label": "phi3-mini-4k-q4_k_m",
+          "rows": 39,
+          "floats": 815616,
+          "bitwise_equal_floats": 815616,
+          "greedy_ids": 12,
+          "maximum_absolute_difference": 0.0,
+          "runtime_seconds": 276.6884416460016,
+          "memory": {
+            "peak_working_set_bytes": 17725526016,
+            "method": "GNU /usr/bin/time -v child maximum resident set"
+          }
+        }
+      ]
+    }
+  },
+  "baseline_transition": {
+    "schema": 1,
+    "action": "Baseline completed all six cases naturally; no validation stage was interrupted",
+    "baseline_job": {
+      "id": "job-1794677143926-11141048-db6",
+      "status": "succeeded",
+      "mode": "program",
+      "createdAtUtc": "2026-11-14T17:25:43.926Z",
+      "startedAtUtc": "2026-11-14T17:28:01.378Z",
+      "completedAtUtc": "2026-11-14T18:04:23.889Z",
+      "runnerPid": 55124,
+      "exitCode": 0,
+      "readOnly": false,
+      "resourceClass": "heavy",
+      "runtimeMode": "host",
+      "queuedAtUtc": "2026-11-14T17:25:43.967Z",
+      "runnerProcessInstance": "134391507439418982",
+      "queueWaitMs": 137397,
+      "executionSlot": 2,
+      "executionSlots": [
+        2,
+        1
+      ],
+      "executionPool": "execution",
+      "executionWeight": 2,
+      "childPid": 12240,
+      "logs": {
+        "stdout": {
+          "maxBytes": 33554432,
+          "rotations": 2,
+          "rotationsPerformed": 0,
+          "totalBytes": 2931,
+          "currentBytes": 2931,
+          "truncated": false,
+          "failed": false,
+          "error": null
+        },
+        "stderr": {
+          "maxBytes": 33554432,
+          "rotations": 2,
+          "rotationsPerformed": 0,
+          "totalBytes": 0,
+          "currentBytes": 0,
+          "truncated": false,
+          "failed": false,
+          "error": null
+        },
+        "truncated": false
+      },
+      "runnerAlive": false,
+      "jobDir": "C:\\Users\\adyba\\docker-chatgpt-devbox\\run\\jobs\\job-1794677143926-11141048-db6"
+    },
+    "baseline_phi_commit": "927152631b1d5e77ff798d83a9cfebe14ffa27f8",
+    "original_math_sha256": "7e8bed862e4845160549f4b4a2328715cf448db25e7082745e7563f66831ff06",
+    "validated_upstream_optimization": "e353d0d841168c0df83896a8165e60c1489a23d1",
+    "reason": "Fresh source-guarded six-case continuation after the exact F16 cache optimization; completed baseline source/binary identities and all measurements are preserved",
+    "owned_children_gone": true,
+    "interrupted_stage": null,
+    "verification_utc": "2026-11-14T18:04:57.447765+00:00",
+    "windows_processes": [],
+    "gnu_processes": [],
+    "applied_upstream_commit": "e353d0d841168c0df83896a8165e60c1489a23d1",
+    "applied_worktree_commit": "b8b42653975e48c5a61ac1e7efd907fb650f0de3",
+    "math_sha256": "06d274edb427ee72416dfccc11c1d520cb7b73a3944705b3529d35218e1c1938",
+    "source_transition_utc": "2026-11-14T18:05:08.003285+00:00"
+  },
+  "optimized_completion": {
+    "schema": 1,
+    "optimized_job": {
+      "id": "job-1794679518949-105353c6-f46",
+      "status": "succeeded",
+      "mode": "program",
+      "createdAtUtc": "2026-11-14T18:05:18.949Z",
+      "startedAtUtc": "2026-11-14T18:05:19.012Z",
+      "completedAtUtc": "2026-11-14T18:24:12.615Z",
+      "runnerPid": 54684,
+      "exitCode": 0,
+      "readOnly": false,
+      "resourceClass": "heavy",
+      "runtimeMode": "host",
+      "queuedAtUtc": "2026-11-14T18:05:18.990Z",
+      "runnerProcessInstance": "134391531189658613",
+      "queueWaitMs": 8,
+      "executionSlot": 2,
+      "executionSlots": [
+        2,
+        1
+      ],
+      "executionPool": "execution",
+      "executionWeight": 2,
+      "childPid": 23372,
+      "logs": {
+        "stdout": {
+          "maxBytes": 33554432,
+          "rotations": 2,
+          "rotationsPerformed": 0,
+          "totalBytes": 24867,
+          "currentBytes": 24867,
+          "truncated": false,
+          "failed": false,
+          "error": null
+        },
+        "stderr": {
+          "maxBytes": 33554432,
+          "rotations": 2,
+          "rotationsPerformed": 0,
+          "totalBytes": 0,
+          "currentBytes": 0,
+          "truncated": false,
+          "failed": false,
+          "error": null
+        },
+        "truncated": false
+      },
+      "runnerAlive": false,
+      "jobDir": "C:\\Users\\adyba\\docker-chatgpt-devbox\\run\\jobs\\job-1794679518949-105353c6-f46"
+    },
+    "status": "Both structural replays and all six fixed-source optimized pretrained cases succeeded",
+    "owned_children_gone": true,
+    "verification_utc": "2026-11-14T18:25:13.669190+00:00",
+    "windows_processes": [],
+    "gnu_processes": []
+  },
+  "completed_f16_comparisons": [
+    {
+      "case": "phi2-official-f16",
+      "profile": "msvc",
+      "baseline_seconds": 938.6939714,
+      "cached_seconds": 143.07664970000042,
+      "observed_elapsed_ratio": 6.560776851905817,
+      "interpretation": "One completed shared-host end-to-end test per version; no isolated throughput or general speedup guarantee."
+    },
+    {
+      "case": "phi2-official-f16",
+      "profile": "gnu",
+      "baseline_seconds": 524.1921814709967,
+      "cached_seconds": 184.23805184400044,
+      "observed_elapsed_ratio": 2.84518955896714,
+      "interpretation": "One completed shared-host end-to-end test per version; no isolated throughput or general speedup guarantee."
+    }
+  ],
+  "post_validation_inputs": [
+    {
+      "name": "phi2-official-f16",
+      "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\phi-convert\\pretrained-native\\windows\\f16.gguf",
+      "bytes": 5563096192,
+      "sha256": "403c7b1ce334a5e8f177b75259d6d20269c052fd5d0cf78a9dc9bf0b50c3e2b9"
+    },
+    {
+      "name": "phi2-official-q8_0",
+      "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\phi-convert\\pretrained-native\\windows\\q8_0.gguf",
+      "bytes": 2958040192,
+      "sha256": "d9b00a1f927aa955c991349502a4f118a9b9ef482c4ed7460cc36c8ecc815e2a"
+    },
+    {
+      "name": "phi3-mini-4k-q4_k_m",
+      "path": "C:\\Users\\adyba\\rust-llama-reference\\models\\Phi-3-mini-4k-instruct-q4.gguf",
+      "bytes": 2393231072,
+      "sha256": "8a83c7fb9049a9b2e92266fa7ad04933bb53aa1e85136b7b30f1b8000ff2edef"
+    }
+  ],
+  "original_source_files_unchanged": [
+    {
+      "path": "src/models/phi2.cpp",
+      "bytes": 4993,
+      "sha256": "6302891c8d1b1f9cbf401a1f4fd284ac9ecc60cac1594aa01332d4251a8255b2"
+    },
+    {
+      "path": "src/models/phi3.cpp",
+      "bytes": 6755,
+      "sha256": "941b65cb45859a99cc4fdeba51dd4403d34bb88e2de39ff2fa8b5aad64c0dbd4"
+    },
+    {
+      "path": "src/llama-graph.cpp",
+      "bytes": 167817,
+      "sha256": "62418701824f9fc78bbd47b5f8b3fd142c6aa9e243273ff9ef3878761b98048f"
+    },
+    {
+      "path": "src/llama-model.cpp",
+      "bytes": 197576,
+      "sha256": "9956da154d2a34fdb2ae627a4c70ef34f046b86c145039de754a7ad7a4b67667"
+    },
+    {
+      "path": "src/llama-context.cpp",
+      "bytes": 181137,
+      "sha256": "4a6a7b8cac76b79aa067d2aa393158ffd2dce97b06048a1d206ccad3edd0357d"
+    },
+    {
+      "path": "ggml/src/ggml-cpu/ops.cpp",
+      "bytes": 430182,
+      "sha256": "5283309a129fb6f135e38dde140932bff0cd527c5e166f8a733a0946c94a22a6"
+    },
+    {
+      "path": "ggml/src/ggml-cpu/vec.h",
+      "bytes": 72838,
+      "sha256": "c74eb0709a9f1a1ad1907b022bad57bbedc1def990e8171dcc70aa4b824bf3f6"
+    }
+  ],
+  "artifacts": {
+    "pretrained-msvc-build.stderr.log": {
+      "bytes": 62,
+      "sha256": "92434e198f27984c035c376ec77a7cf9e6ebdde782f8ccb1336ae3329b66ddb7"
+    },
+    "pretrained-msvc-build.stdout.jsonl": {
+      "bytes": 7759,
+      "sha256": "dedfd7dd6a61291aeabd11df371cfd8b900e636105a10728162cd1d35af6d04e"
+    },
+    "pretrained-msvc-pretrained_phi2_f16_matches_original_native_profile.stderr.log": {
+      "bytes": 168,
+      "sha256": "a36d5112af31e2ccd39fb2e389fa6093849875dca3ef96612216360c9a056616"
+    },
+    "pretrained-msvc-pretrained_phi2_f16_matches_original_native_profile.stdout.log": {
+      "bytes": 178,
+      "sha256": "f4828b4689dd95193d5b7d8f9fc3804b1f07e1197b08eecd139d6654f93cd81d"
+    },
+    "pretrained-msvc-pretrained_phi2_q8_matches_original_native_profile.stderr.log": {
+      "bytes": 169,
+      "sha256": "39ac2a001a17dec8d206132ff60e39b5b60274df0a7f61cecd9036c93f28fc78"
+    },
+    "pretrained-msvc-pretrained_phi2_q8_matches_original_native_profile.stdout.log": {
+      "bytes": 176,
+      "sha256": "b822d1953bccbf5f66685b8a06c53238b957ef7a998dab7a29e2ba3b5ec1fbd5"
+    },
+    "pretrained-msvc-pretrained_phi3_q4_k_m_matches_original_native_profile.stderr.log": {
+      "bytes": 168,
+      "sha256": "02ef28e96878f50058c163ad0250fffe3679a573a3c69b420cd1c34d82b34335"
+    },
+    "pretrained-msvc-pretrained_phi3_q4_k_m_matches_original_native_profile.stdout.log": {
+      "bytes": 181,
+      "sha256": "6daf677d586fc0ef7c4aa0d3bc7c0378198ccb9136ee8c9556a6fd2a69bf5232"
+    },
+    "pretrained-msvc-report.json": {
+      "bytes": 6159,
+      "sha256": "395641e8c705b1b955c7235b07bd6f8f79d5c6fce75f99c9583b01b7f0485f14"
+    },
+    "cached-f16-msvc-release.stderr.log": {
+      "bytes": 858,
+      "sha256": "b6add12644815058f3be7831beb7b6108d9e33abca2b6701d6256ee90185ece7"
+    },
+    "cached-f16-msvc-release.stdout.log": {
+      "bytes": 1060,
+      "sha256": "37378d6351cb101547dcb21e26acbfd05c8fe9eaa67579b30cf6025795b48ad6"
+    },
+    "cached-f16-msvc-report.json": {
+      "bytes": 647,
+      "sha256": "7b9d774278dc02ea41764f754db8a8c39c50129516b63e21927a9847cedc25a1"
+    },
+    "pretrained-gnu-build.stderr.log": {
+      "bytes": 62,
+      "sha256": "0d4c7cc7ca6873676581cd2d4cdd241cb5ac18ff0e45c1d1777355ac7ba35f71"
+    },
+    "pretrained-gnu-build.stdout.jsonl": {
+      "bytes": 6852,
+      "sha256": "dc50517bc76c189168b1dddf393891a76e918ed255cf8c95df33448921a76be3"
+    },
+    "pretrained-gnu-pretrained_phi2_f16_matches_original_native_profile.stderr.log": {
+      "bytes": 167,
+      "sha256": "1bb7309a61153984803d9c34ebcc6bdb15209872f41a5431faa9268ec40f9b8a"
+    },
+    "pretrained-gnu-pretrained_phi2_f16_matches_original_native_profile.stdout.log": {
+      "bytes": 178,
+      "sha256": "07a09cdcfc930e9c4696a445b188b08441a67ac874433443f149cc7d5594ff82"
+    },
+    "pretrained-gnu-pretrained_phi2_f16_matches_original_native_profile.time.txt": {
+      "bytes": 908,
+      "sha256": "5466d4255de3103bf625bd5452d8865fc5d394cd5d56b0c2b0908da62539a065"
+    },
+    "pretrained-gnu-pretrained_phi2_q8_matches_original_native_profile.stderr.log": {
+      "bytes": 168,
+      "sha256": "f62aa283369e98cc4f72e9143ceb7e45bdc3ddff15a9bf5e5863ebff1a474b3d"
+    },
+    "pretrained-gnu-pretrained_phi2_q8_matches_original_native_profile.stdout.log": {
+      "bytes": 176,
+      "sha256": "dfa9f4cf48d55a5362c869a3b6a57046689b161552d47b78dee89c935fa7c880"
+    },
+    "pretrained-gnu-pretrained_phi2_q8_matches_original_native_profile.time.txt": {
+      "bytes": 905,
+      "sha256": "dc001c6d6f66a950ed821180119125b04d4b2fcf28df1b8f613e95dd1bf285b9"
+    },
+    "pretrained-gnu-pretrained_phi3_q4_k_m_matches_original_native_profile.stderr.log": {
+      "bytes": 167,
+      "sha256": "943a68f6324c051121f6982091f1e405e3ed8d8a0ca654a76575f244f312c88e"
+    },
+    "pretrained-gnu-pretrained_phi3_q4_k_m_matches_original_native_profile.stdout.log": {
+      "bytes": 181,
+      "sha256": "503a86290358572cb8a7b3f03f9b08c70c5975185ef76bde0fee4418a7275a6e"
+    },
+    "pretrained-gnu-pretrained_phi3_q4_k_m_matches_original_native_profile.time.txt": {
+      "bytes": 911,
+      "sha256": "61938cf23da1095f75ad8994a6d4bee86943c5f9a081a22b23eb5d19df55ac82"
+    },
+    "pretrained-gnu-report.json": {
+      "bytes": 5521,
+      "sha256": "63fb8e67d66a291235d783b49df79e7743778ba0ba42a60a286207e03dcb96af"
+    },
+    "cached-f16-gnu-release.stderr.log": {
+      "bytes": 823,
+      "sha256": "3ab0f6285bf3542ad4d45af7b3133cae748a3f771bb7a5dbd4dba8d80c080922"
+    },
+    "cached-f16-gnu-release.stdout.log": {
+      "bytes": 1060,
+      "sha256": "0ee9823be270666dbe66bcec84e39ede11fdbef4511f871c1313c6d42bf82bf5"
+    },
+    "cached-f16-gnu-report.json": {
+      "bytes": 667,
+      "sha256": "6a13a625564839560cf65ae9ff1feeda9a1ad93dbae103542ba149a61b1e352f"
+    },
+    "baseline-msvc-identity.json": {
+      "bytes": 3872,
+      "sha256": "237de842630875384d219afea25d7ed3d3b0c668eaa472cc1af75a9e26b01598"
+    },
+    "baseline-msvc-build.stderr.log": {
+      "bytes": 62,
+      "sha256": "7a7bb64a28cdda9b91e6e27f41be455104d929b5d7ad6dd5beca75fc5a47f1f4"
+    },
+    "baseline-msvc-build.stdout.jsonl": {
+      "bytes": 7759,
+      "sha256": "dedfd7dd6a61291aeabd11df371cfd8b900e636105a10728162cd1d35af6d04e"
+    },
+    "baseline-msvc-pretrained_phi2_f16_matches_original_native_profile.stderr.log": {
+      "bytes": 168,
+      "sha256": "a36d5112af31e2ccd39fb2e389fa6093849875dca3ef96612216360c9a056616"
+    },
+    "baseline-msvc-pretrained_phi2_f16_matches_original_native_profile.stdout.log": {
+      "bytes": 178,
+      "sha256": "4cff13e6c34ab5d3659edda63f91f15b39063a0e0f1eb33747da73abe6abf620"
+    },
+    "baseline-msvc-pretrained_phi2_q8_matches_original_native_profile.stderr.log": {
+      "bytes": 169,
+      "sha256": "39ac2a001a17dec8d206132ff60e39b5b60274df0a7f61cecd9036c93f28fc78"
+    },
+    "baseline-msvc-pretrained_phi2_q8_matches_original_native_profile.stdout.log": {
+      "bytes": 176,
+      "sha256": "3d74067ffc4013d82c073b6b66b8f12784a1236c3c50d00b332b5c6e10fabf44"
+    },
+    "baseline-msvc-pretrained_phi3_q4_k_m_matches_original_native_profile.stderr.log": {
+      "bytes": 168,
+      "sha256": "02ef28e96878f50058c163ad0250fffe3679a573a3c69b420cd1c34d82b34335"
+    },
+    "baseline-msvc-pretrained_phi3_q4_k_m_matches_original_native_profile.stdout.log": {
+      "bytes": 181,
+      "sha256": "8b98f6d8910e47fbf8455ea1ab7ec2210f82c67f64d56b73a56ff23cb7bef3b9"
+    },
+    "baseline-msvc-report.json": {
+      "bytes": 2448,
+      "sha256": "3e33afc6fd019359dffcfc0c3b0e15b188e683d418679b9ed0e954b399b24810"
+    },
+    "baseline-gnu-identity.json": {
+      "bytes": 3629,
+      "sha256": "aa4bfe2e2769cc8440cc2cc3deb914cd0c7fb0d24abfab10f497dfc9965199e2"
+    },
+    "baseline-gnu-build.stderr.log": {
+      "bytes": 62,
+      "sha256": "90cd17589695a9408e03339923d9c1a773abb66817ada44612b284f0c374fc90"
+    },
+    "baseline-gnu-build.stdout.jsonl": {
+      "bytes": 6852,
+      "sha256": "dc50517bc76c189168b1dddf393891a76e918ed255cf8c95df33448921a76be3"
+    },
+    "baseline-gnu-pretrained_phi2_f16_matches_original_native_profile.stderr.log": {
+      "bytes": 167,
+      "sha256": "1bb7309a61153984803d9c34ebcc6bdb15209872f41a5431faa9268ec40f9b8a"
+    },
+    "baseline-gnu-pretrained_phi2_f16_matches_original_native_profile.stdout.log": {
+      "bytes": 178,
+      "sha256": "97f870bba369fb7192e9a1bcaff82b016572ddab2ffe51dc6a526b957fd42f17"
+    },
+    "baseline-gnu-pretrained_phi2_f16_matches_original_native_profile.time.txt": {
+      "bytes": 910,
+      "sha256": "3ffbac457ead2754a72ad1cfd4b8277bd711f0bc8795e7a83f23fe84f3d72061"
+    },
+    "baseline-gnu-pretrained_phi2_q8_matches_original_native_profile.stderr.log": {
+      "bytes": 168,
+      "sha256": "f62aa283369e98cc4f72e9143ceb7e45bdc3ddff15a9bf5e5863ebff1a474b3d"
+    },
+    "baseline-gnu-pretrained_phi2_q8_matches_original_native_profile.stdout.log": {
+      "bytes": 176,
+      "sha256": "dcc07ca36bd9ecfa2e16e2444e0c67bb7854a85bf41c4cd3b88fcdd2777cbb9e"
+    },
+    "baseline-gnu-pretrained_phi2_q8_matches_original_native_profile.time.txt": {
+      "bytes": 905,
+      "sha256": "fb008eed3c55a5f9271386f200b5e8f2565b89db1cb99dadf222099a13919584"
+    },
+    "baseline-gnu-pretrained_phi3_q4_k_m_matches_original_native_profile.stderr.log": {
+      "bytes": 167,
+      "sha256": "943a68f6324c051121f6982091f1e405e3ed8d8a0ca654a76575f244f312c88e"
+    },
+    "baseline-gnu-pretrained_phi3_q4_k_m_matches_original_native_profile.stdout.log": {
+      "bytes": 181,
+      "sha256": "ed35f8538f46e98b70ace7602f91dbe4c134b5f380842f3804d1ac3e1385f918"
+    },
+    "baseline-gnu-pretrained_phi3_q4_k_m_matches_original_native_profile.time.txt": {
+      "bytes": 911,
+      "sha256": "e244f3f17c58cca66833ea71228ae7a3cae86fb38503d0951200a24bae040c6a"
+    },
+    "baseline-gnu-report.json": {
+      "bytes": 2097,
+      "sha256": "05a51355ee5c8e193812faa51a79265c9e7da8b30886b99973743c87868e2be5"
+    },
+    "baseline-transition.json": {
+      "bytes": 2323,
+      "sha256": "6ec7c0d7ac71bf882971907130c9e04bc38cdf9b496313ad18c6c978262c5e09"
+    },
+    "optimized-completion.json": {
+      "bytes": 1583,
+      "sha256": "468923dbce16dd3b387e1e5fd1a894cfea04e618b1e99df9ea8b82b9104f5643"
+    },
+    "memory-diagnosis-20261114T173942Z.json": {
+      "bytes": 6200,
+      "sha256": "15e111006343df256dd6b621c3a6222573729a26141c170180313757f3fd2088"
+    },
+    "owned-gnu-processes-inspect-20261114T180046Z.json": {
+      "bytes": 6533,
+      "sha256": "73e711bd845858f024df60b9a1a142612758fbba71e36e2aff459a2d8f457600"
+    },
+    "owned-gnu-processes-inspect-20261114T180457Z.json": {
+      "bytes": 88,
+      "sha256": "de895ef69596829d6c95dc38b111f31e42e469e47ad7ed0082923b9778a12fd9"
+    },
+    "owned-gnu-processes-inspect-20261114T182513Z.json": {
+      "bytes": 88,
+      "sha256": "9673cd71565fbc7669978f2cca7d74f3e8badac68fb99817ee97ff604c8cd629"
+    },
+    "owned-windows-processes-inspect-20261114T180457Z.json": {
+      "bytes": 51,
+      "sha256": "0d81e9942732d6f4e5b251bc2f8fe09e3674a36967c16ff356345016f08c2363"
+    },
+    "owned-windows-processes-inspect-20261114T182513Z.json": {
+      "bytes": 51,
+      "sha256": "e5a5ef528e9281707225a5af2be49db1ed6e55851e50fcd8db0bb741676b826f"
+    }
+  },
+  "fixture_manifest": {
+    "path": "docs/phi-inference-fixture-manifest.tsv",
+    "bytes": 5931,
+    "sha256": "b69292783c841500359696c5a6572ddca2d94edf45aa5c759d6b68813536afa0"
+  },
+  "limits": [
+    "Short prompts, context128, one worker, F32 KV, nonflash, no adapters",
+    "Each platform is compared to its own frozen native numerical profile; original Phi3 greedy continuations differ between profiles",
+    "Total runtime includes complete-file hashing, loading, full logit/embedding checks and repeated high-level greedy generation; not a token-throughput benchmark",
+    "16GiB decoded allowance is not a total resident-memory bound; packed storage, tokenizer, state and process require additional memory",
+    "No GPU, full native C contexts, long-context pretrained quality, server concurrency or throughput parity claim"
+  ],
+  "external_diagnostic_retry": "The first GNU baseline-identity capture hit the Windows worktree gitdir syntax; retry supplied the same gitdir as an explicit /mnt/c path and succeeded. Product and original numerical references were untouched."
+}

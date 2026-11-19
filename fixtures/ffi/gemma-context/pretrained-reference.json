@@ -1,0 +1,2436 @@
+{
+  "schema": 1,
+  "contract": {
+    "schema": 1,
+    "fixed_utc": "2026-11-14T22:58:43.479182+00:00",
+    "source_zip_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+    "model": {
+      "name": "gemma-2b-q4_k_m",
+      "source_repo": "mradermacher/gemma-2b-GGUF",
+      "source_revision": "f19bd461ed945ea910fa222b988bbd703750b0bc",
+      "model_bytes": 1630263104,
+      "model_sha256": "d0303d2fb2399cba8a60ed5adf60e65c8380b4131eee3916e2f99e8db762baf8"
+    },
+    "model_cache_name": "gemma-2b.Q4_K_M.gguf",
+    "prompt_token_source": {
+      "path": "C:\\Users\\adyba\\rust-llama-worktrees\\models-evening-20261114\\fixtures\\inference\\gemma\\pretrained-gemma-msvc-reference.json",
+      "bytes": 4952,
+      "sha256": "327da4afdb390f9e82e0ac8fa36262ae778ba4bc2834c47a2f654e316d692f46",
+      "prompt": "Once upon a time",
+      "prompt_tokens": [
+        2,
+        14326,
+        3054,
+        476,
+        1069
+      ],
+      "fixed_continuation_tokens": [
+        235269,
+        1104,
+        729
+      ]
+    },
+    "request": {
+      "bytes": 3978,
+      "sha256": "e99ce44f190164de84d80244534b46bbd92920205c20f59438655bddbebf174b"
+    },
+    "absolute_budget": 0.0002,
+    "relative_budget": 2e-05,
+    "required_comparison": "exact native MSVC/GNU F32 words and complete native state/session bytes, getters and operation results",
+    "initial_weight_budget": 2147483648,
+    "logical_weight_budget": 17179869184,
+    "required_available_host_physical_bytes": 4294967296,
+    "required_available_host_commit_bytes": 4294967296,
+    "required_available_guest_physical_bytes": 4294967296,
+    "resource_rationale": "Previous compact Gemma1 RSS was below 1.76 GB and source native below 2.2 GB; 4 GiB available physical/commit leaves approximately 2 GiB reserve. Check immediately before each single-worker model process; all large runs serialized.",
+    "scope": "Pinned public pretrained Gemma1 2B Q4_K_M through the original C caller: native microbatches, shared-prefix branch, NeoX key shift, full/sequence/legacy state, full/sequence sessions and embeddings. Unified F32/nonflash, one worker, 13 full-vocabulary outputs. Other real-model cache/flash layouts are not claimed. Gemma2 native C ISWA and Gemma model save remain unsupported."
+  },
+  "case": {
+    "name": "pretrained-gemma-2b-c-context",
+    "scope": "supported",
+    "model": 0,
+    "request": {
+      "name": "pretrained-gemma-2b-c-context",
+      "params": {
+        "n_ctx": 64,
+        "n_batch": 8,
+        "n_ubatch": 4,
+        "n_seq_max": 2,
+        "threads": 1,
+        "threads_batch": 1,
+        "type_k": 0,
+        "type_v": 0,
+        "flash": 0,
+        "unified": true,
+        "embeddings": false
+      },
+      "steps": [
+        {
+          "op": "decode",
+          "tokens": [
+            {
+              "id": 2,
+              "pos": 0,
+              "seq": [
+                0
+              ],
+              "output": true
+            },
+            {
+              "id": 14326,
+              "pos": 1,
+              "seq": [
+                0
+              ],
+              "output": true
+            },
+            {
+              "id": 3054,
+              "pos": 2,
+              "seq": [
+                0
+              ],
+              "output": true
+            },
+            {
+              "id": 476,
+              "pos": 3,
+              "seq": [
+                0
+              ],
+              "output": true
+            },
+            {
+              "id": 1069,
+              "pos": 4,
+              "seq": [
+                0
+              ],
+              "output": true
+            }
+          ]
+        },
+        {
+          "op": "save",
+          "label": "base"
+        },
+        {
+          "op": "save",
+          "label": "base-sequence",
+          "seq": 0
+        },
+        {
+          "op": "copy",
+          "source": 0,
+          "destination": 1
+        },
+        {
+          "op": "decode",
+          "tokens": [
+            {
+              "id": 235269,
+              "pos": 5,
+              "seq": [
+                0
+              ],
+              "output": true
+            },
+            {
+              "id": 1104,
+              "pos": 5,
+              "seq": [
+                1
+              ],
+              "output": true
+            }
+          ]
+        },
+        {
+          "op": "save",
+          "label": "branch",
+          "seq": 1
+        },
+        {
+          "op": "keep",
+          "seq": 1
+        },
+        {
+          "op": "shift",
+          "seq": 1,
+          "begin": 2,
+          "delta": 1
+        },
+        {
+          "op": "decode",
+          "tokens": [
+            {
+              "id": 729,
+              "pos": 7,
+              "seq": [
+                1
+              ],
+              "output": true
+            }
+          ]
+        },
+        {
+          "op": "restore",
+          "label": "base"
+        },
+        {
+          "op": "decode",
+          "tokens": [
+            {
+              "id": 235269,
+              "pos": 5,
+              "seq": [
+                0
+              ],
+              "output": true
+            }
+          ]
+        },
+        {
+          "op": "save_session",
+          "label": "sequence-session",
+          "seq": 0,
+          "tokens": [
+            2,
+            14326,
+            3054,
+            476,
+            1069,
+            235269
+          ]
+        },
+        {
+          "op": "clear",
+          "data": true
+        },
+        {
+          "op": "restore_session",
+          "label": "sequence-session",
+          "seq": 1
+        },
+        {
+          "op": "embeddings",
+          "enabled": true
+        },
+        {
+          "op": "decode",
+          "tokens": [
+            {
+              "id": 1104,
+              "pos": 6,
+              "seq": [
+                1
+              ],
+              "output": true
+            }
+          ]
+        },
+        {
+          "op": "restore",
+          "label": "base-sequence",
+          "seq": 0
+        },
+        {
+          "op": "decode",
+          "tokens": [
+            {
+              "id": 235269,
+              "pos": 5,
+              "seq": [
+                0
+              ],
+              "output": true
+            }
+          ]
+        },
+        {
+          "op": "save",
+          "label": "legacy",
+          "legacy": true
+        },
+        {
+          "op": "clear",
+          "data": false
+        },
+        {
+          "op": "restore",
+          "label": "legacy",
+          "legacy": true
+        },
+        {
+          "op": "decode",
+          "tokens": [
+            {
+              "id": 729,
+              "pos": 7,
+              "seq": [
+                1
+              ],
+              "output": true
+            }
+          ]
+        },
+        {
+          "op": "save_session",
+          "label": "session",
+          "tokens": [
+            2,
+            14326,
+            3054,
+            476,
+            1069
+          ]
+        },
+        {
+          "op": "clear",
+          "data": false
+        },
+        {
+          "op": "restore_session",
+          "label": "session"
+        },
+        {
+          "op": "decode",
+          "tokens": [
+            {
+              "id": 1104,
+              "pos": 6,
+              "seq": [
+                0
+              ],
+              "output": true
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "profiles": {
+    "msvc": {
+      "case": 0,
+      "report": {
+        "schema": 1,
+        "name": "pretrained-gemma-2b-c-context",
+        "default_parameters": {
+          "n_ctx": 512,
+          "n_batch": 2048,
+          "n_ubatch": 512,
+          "n_seq_max": 1,
+          "threads": 4,
+          "threads_batch": 4,
+          "type_k": 1,
+          "type_v": 1,
+          "flash": -1,
+          "unified": false,
+          "embeddings": false
+        },
+        "requested_parameters": {
+          "n_ctx": 64,
+          "n_batch": 8,
+          "n_ubatch": 4,
+          "n_seq_max": 2,
+          "threads": 1,
+          "threads_batch": 1,
+          "type_k": 0,
+          "type_v": 0,
+          "flash": 0,
+          "unified": true,
+          "embeddings": false
+        },
+        "created": true,
+        "steps": [
+          {
+            "op": "decode",
+            "code": 0,
+            "output_indices": [
+              0,
+              1,
+              2,
+              3,
+              4
+            ],
+            "logits_file": "step-0.logits.f32le",
+            "logit_words": 1280000,
+            "positions": [
+              [
+                0,
+                4
+              ],
+              [
+                -1,
+                -1
+              ]
+            ],
+            "state_file": "step-0.state.bin",
+            "state_bytes": 184845
+          },
+          {
+            "op": "save",
+            "snapshot_file": "step-1.snapshot.bin",
+            "written": 184845,
+            "positions": [
+              [
+                0,
+                4
+              ],
+              [
+                -1,
+                -1
+              ]
+            ],
+            "state_file": "step-1.state.bin",
+            "state_bytes": 184845
+          },
+          {
+            "op": "save",
+            "snapshot_file": "step-2.snapshot.bin",
+            "written": 184844,
+            "positions": [
+              [
+                0,
+                4
+              ],
+              [
+                -1,
+                -1
+              ]
+            ],
+            "state_file": "step-2.state.bin",
+            "state_bytes": 184845
+          },
+          {
+            "op": "copy",
+            "positions": [
+              [
+                0,
+                4
+              ],
+              [
+                0,
+                4
+              ]
+            ],
+            "state_file": "step-3.state.bin",
+            "state_bytes": 184865
+          },
+          {
+            "op": "decode",
+            "code": 0,
+            "output_indices": [
+              0,
+              1
+            ],
+            "logits_file": "step-4.logits.f32le",
+            "logit_words": 512000,
+            "positions": [
+              [
+                0,
+                5
+              ],
+              [
+                0,
+                5
+              ]
+            ],
+            "state_file": "step-4.state.bin",
+            "state_bytes": 258617
+          },
+          {
+            "op": "save",
+            "snapshot_file": "step-5.snapshot.bin",
+            "written": 221720,
+            "positions": [
+              [
+                0,
+                5
+              ],
+              [
+                0,
+                5
+              ]
+            ],
+            "state_file": "step-5.state.bin",
+            "state_bytes": 258617
+          },
+          {
+            "op": "keep",
+            "positions": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                5
+              ]
+            ],
+            "state_file": "step-6.state.bin",
+            "state_bytes": 221721
+          },
+          {
+            "op": "shift",
+            "positions": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                6
+              ]
+            ],
+            "state_file": "step-7.state.bin",
+            "state_bytes": 221721
+          },
+          {
+            "op": "decode",
+            "code": 0,
+            "output_indices": [
+              0
+            ],
+            "logits_file": "step-8.logits.f32le",
+            "logit_words": 256000,
+            "positions": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                7
+              ]
+            ],
+            "state_file": "step-8.state.bin",
+            "state_bytes": 258597
+          },
+          {
+            "op": "restore",
+            "consumed": 184845,
+            "positions": [
+              [
+                0,
+                4
+              ],
+              [
+                -1,
+                -1
+              ]
+            ],
+            "state_file": "step-9.state.bin",
+            "state_bytes": 184845
+          },
+          {
+            "op": "decode",
+            "code": 0,
+            "output_indices": [
+              0
+            ],
+            "logits_file": "step-10.logits.f32le",
+            "logit_words": 256000,
+            "positions": [
+              [
+                0,
+                5
+              ],
+              [
+                -1,
+                -1
+              ]
+            ],
+            "state_file": "step-10.state.bin",
+            "state_bytes": 221721
+          },
+          {
+            "op": "save_session",
+            "result": 221748,
+            "session_file": "step-11.session.bin",
+            "session_bytes": 221748,
+            "positions": [
+              [
+                0,
+                5
+              ],
+              [
+                -1,
+                -1
+              ]
+            ],
+            "state_file": "step-11.state.bin",
+            "state_bytes": 221721
+          },
+          {
+            "op": "clear",
+            "positions": [
+              [
+                -1,
+                -1
+              ],
+              [
+                -1,
+                -1
+              ]
+            ],
+            "state_file": "step-12.state.bin",
+            "state_bytes": 17
+          },
+          {
+            "op": "restore_session",
+            "result": 221748,
+            "tokens": [
+              2,
+              14326,
+              3054,
+              476,
+              1069,
+              235269
+            ],
+            "token_count": 6,
+            "positions": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                5
+              ]
+            ],
+            "state_file": "step-13.state.bin",
+            "state_bytes": 221721
+          },
+          {
+            "op": "embeddings",
+            "positions": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                5
+              ]
+            ],
+            "state_file": "step-14.state.bin",
+            "state_bytes": 221721
+          },
+          {
+            "op": "decode",
+            "code": 0,
+            "output_indices": [
+              0
+            ],
+            "logits_file": "step-15.logits.f32le",
+            "logit_words": 256000,
+            "embedding_file": "step-15.embeddings.f32le",
+            "embedding_words": 2048,
+            "positions": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                6
+              ]
+            ],
+            "state_file": "step-15.state.bin",
+            "state_bytes": 258597
+          },
+          {
+            "op": "restore",
+            "consumed": 184844,
+            "positions": [
+              [
+                0,
+                4
+              ],
+              [
+                0,
+                6
+              ]
+            ],
+            "state_file": "step-16.state.bin",
+            "state_bytes": 442977
+          },
+          {
+            "op": "decode",
+            "code": 0,
+            "output_indices": [
+              0
+            ],
+            "logits_file": "step-17.logits.f32le",
+            "logit_words": 256000,
+            "embedding_file": "step-17.embeddings.f32le",
+            "embedding_words": 2048,
+            "positions": [
+              [
+                0,
+                5
+              ],
+              [
+                0,
+                6
+              ]
+            ],
+            "state_file": "step-17.state.bin",
+            "state_bytes": 479853
+          },
+          {
+            "op": "save",
+            "snapshot_file": "step-18.snapshot.bin",
+            "written": 479853,
+            "positions": [
+              [
+                0,
+                5
+              ],
+              [
+                0,
+                6
+              ]
+            ],
+            "state_file": "step-18.state.bin",
+            "state_bytes": 479853
+          },
+          {
+            "op": "clear",
+            "positions": [
+              [
+                -1,
+                -1
+              ],
+              [
+                -1,
+                -1
+              ]
+            ],
+            "state_file": "step-19.state.bin",
+            "state_bytes": 17
+          },
+          {
+            "op": "restore",
+            "consumed": 479853,
+            "positions": [
+              [
+                0,
+                5
+              ],
+              [
+                0,
+                6
+              ]
+            ],
+            "state_file": "step-20.state.bin",
+            "state_bytes": 479853
+          },
+          {
+            "op": "decode",
+            "code": 0,
+            "output_indices": [
+              0
+            ],
+            "logits_file": "step-21.logits.f32le",
+            "logit_words": 256000,
+            "embedding_file": "step-21.embeddings.f32le",
+            "embedding_words": 2048,
+            "positions": [
+              [
+                0,
+                5
+              ],
+              [
+                0,
+                7
+              ]
+            ],
+            "state_file": "step-21.state.bin",
+            "state_bytes": 516729
+          },
+          {
+            "op": "save_session",
+            "result": true,
+            "session_file": "step-22.session.bin",
+            "session_bytes": 516761,
+            "positions": [
+              [
+                0,
+                5
+              ],
+              [
+                0,
+                7
+              ]
+            ],
+            "state_file": "step-22.state.bin",
+            "state_bytes": 516729
+          },
+          {
+            "op": "clear",
+            "positions": [
+              [
+                -1,
+                -1
+              ],
+              [
+                -1,
+                -1
+              ]
+            ],
+            "state_file": "step-23.state.bin",
+            "state_bytes": 17
+          },
+          {
+            "op": "restore_session",
+            "result": true,
+            "tokens": [
+              2,
+              14326,
+              3054,
+              476,
+              1069
+            ],
+            "token_count": 5,
+            "positions": [
+              [
+                0,
+                5
+              ],
+              [
+                0,
+                7
+              ]
+            ],
+            "state_file": "step-24.state.bin",
+            "state_bytes": 516729
+          },
+          {
+            "op": "decode",
+            "code": 0,
+            "output_indices": [
+              0
+            ],
+            "logits_file": "step-25.logits.f32le",
+            "logit_words": 256000,
+            "embedding_file": "step-25.embeddings.f32le",
+            "embedding_words": 2048,
+            "positions": [
+              [
+                0,
+                6
+              ],
+              [
+                0,
+                7
+              ]
+            ],
+            "state_file": "step-25.state.bin",
+            "state_bytes": 553605
+          }
+        ],
+        "vocabulary": 256000,
+        "embedding": 2048,
+        "model": {
+          "rope_type": 2,
+          "n_swa": 0,
+          "layers": 18,
+          "heads": 8,
+          "kv_heads": 1,
+          "size": 1624223744,
+          "parameters": 2506172416,
+          "description": "gemma 2B Q4_K - Medium"
+        },
+        "actual": {
+          "n_ctx": 256,
+          "n_ctx_seq": 256,
+          "n_batch": 8,
+          "n_ubatch": 4,
+          "threads": 1,
+          "threads_batch": 1
+        },
+        "trace_enabled": false,
+        "trace_failed": false,
+        "trace_error": "",
+        "nodes": []
+      },
+      "files": [
+        {
+          "name": "step-0.logits.f32le",
+          "offset": 0,
+          "bytes": 5120000,
+          "sha256": "cbf330ae93c9e14e49e3f7206f3be84e8ff0627105e12040e94f4009f5920b45"
+        },
+        {
+          "name": "step-0.state.bin",
+          "offset": 5120000,
+          "bytes": 184845,
+          "sha256": "5540b595bdda8591156f0de04d24a52989b973a43a9aa381e5215fad58271524"
+        },
+        {
+          "name": "step-1.snapshot.bin",
+          "offset": 5120000,
+          "bytes": 184845,
+          "sha256": "5540b595bdda8591156f0de04d24a52989b973a43a9aa381e5215fad58271524"
+        },
+        {
+          "name": "step-1.state.bin",
+          "offset": 5120000,
+          "bytes": 184845,
+          "sha256": "5540b595bdda8591156f0de04d24a52989b973a43a9aa381e5215fad58271524"
+        },
+        {
+          "name": "step-10.logits.f32le",
+          "offset": 5304845,
+          "bytes": 1024000,
+          "sha256": "3871b4e91fd41862c04903ca6b1b45f93ffee9cb84236f7014fe802cefbd50ef"
+        },
+        {
+          "name": "step-10.state.bin",
+          "offset": 6328845,
+          "bytes": 221721,
+          "sha256": "972666815893444318930113add45a1e67ed5894d8565e3db9595ed8352ce1b7"
+        },
+        {
+          "name": "step-11.session.bin",
+          "offset": 6550566,
+          "bytes": 221748,
+          "sha256": "536e1a5d3535e4d7821bdfd4ed1924d899300ae7dcd0e8b62543e2a142b7b04e"
+        },
+        {
+          "name": "step-11.state.bin",
+          "offset": 6328845,
+          "bytes": 221721,
+          "sha256": "972666815893444318930113add45a1e67ed5894d8565e3db9595ed8352ce1b7"
+        },
+        {
+          "name": "step-12.state.bin",
+          "offset": 6772314,
+          "bytes": 17,
+          "sha256": "4ee3eb4af87dd9f90da6007c9dc6805872551bc4f5ee417c6ed46f6cf6027231"
+        },
+        {
+          "name": "step-13.state.bin",
+          "offset": 6772331,
+          "bytes": 221721,
+          "sha256": "9e3b021a7e0c409503c0e2368ff47a06ab58d3629320be7a9d519c0aca4912a5"
+        },
+        {
+          "name": "step-14.state.bin",
+          "offset": 6772331,
+          "bytes": 221721,
+          "sha256": "9e3b021a7e0c409503c0e2368ff47a06ab58d3629320be7a9d519c0aca4912a5"
+        },
+        {
+          "name": "step-15.embeddings.f32le",
+          "offset": 6994052,
+          "bytes": 8192,
+          "sha256": "a861c517776bed493d38b23429b5702263137036c4fed46e95b1cd64433645f8"
+        },
+        {
+          "name": "step-15.logits.f32le",
+          "offset": 7002244,
+          "bytes": 1024000,
+          "sha256": "113aa71c98541e6758b552386fc4d4e3c68d83edd908703ccd2c524e1470b67e"
+        },
+        {
+          "name": "step-15.state.bin",
+          "offset": 8026244,
+          "bytes": 258597,
+          "sha256": "448f8057d026e2459be57062c7ef6767263be1fc04f907acbab95e7205000f2a"
+        },
+        {
+          "name": "step-16.state.bin",
+          "offset": 8284841,
+          "bytes": 442977,
+          "sha256": "62193ed86e31feaacb56e22ba9f12c462ecbd645edd48a1b3f328cee35a0dd16"
+        },
+        {
+          "name": "step-17.embeddings.f32le",
+          "offset": 8727818,
+          "bytes": 8192,
+          "sha256": "cdbd7cf63fdb69c73ffb99aad4f54feb44c2d15677b2653c4fd9cafd384e8075"
+        },
+        {
+          "name": "step-17.logits.f32le",
+          "offset": 5304845,
+          "bytes": 1024000,
+          "sha256": "3871b4e91fd41862c04903ca6b1b45f93ffee9cb84236f7014fe802cefbd50ef"
+        },
+        {
+          "name": "step-17.state.bin",
+          "offset": 8736010,
+          "bytes": 479853,
+          "sha256": "dcf9fbb1f5c1d324a37517f2d37f9d3882251e8783b62b74e8cd9089cde75098"
+        },
+        {
+          "name": "step-18.snapshot.bin",
+          "offset": 8736010,
+          "bytes": 479853,
+          "sha256": "dcf9fbb1f5c1d324a37517f2d37f9d3882251e8783b62b74e8cd9089cde75098"
+        },
+        {
+          "name": "step-18.state.bin",
+          "offset": 8736010,
+          "bytes": 479853,
+          "sha256": "dcf9fbb1f5c1d324a37517f2d37f9d3882251e8783b62b74e8cd9089cde75098"
+        },
+        {
+          "name": "step-19.state.bin",
+          "offset": 6772314,
+          "bytes": 17,
+          "sha256": "4ee3eb4af87dd9f90da6007c9dc6805872551bc4f5ee417c6ed46f6cf6027231"
+        },
+        {
+          "name": "step-2.snapshot.bin",
+          "offset": 9215863,
+          "bytes": 184844,
+          "sha256": "8a32fce1b34c7c32932bac8448d8a28a72c3abe7e999af8a456f95571e3601ab"
+        },
+        {
+          "name": "step-2.state.bin",
+          "offset": 5120000,
+          "bytes": 184845,
+          "sha256": "5540b595bdda8591156f0de04d24a52989b973a43a9aa381e5215fad58271524"
+        },
+        {
+          "name": "step-20.state.bin",
+          "offset": 8736010,
+          "bytes": 479853,
+          "sha256": "dcf9fbb1f5c1d324a37517f2d37f9d3882251e8783b62b74e8cd9089cde75098"
+        },
+        {
+          "name": "step-21.embeddings.f32le",
+          "offset": 9400707,
+          "bytes": 8192,
+          "sha256": "cc8ef12c5b1abeb40e96e3fdd60428137bf0fb73e74df8cb8c177485882fad18"
+        },
+        {
+          "name": "step-21.logits.f32le",
+          "offset": 9408899,
+          "bytes": 1024000,
+          "sha256": "eb14af0c46ec498d73e757726c33ce64a4d7ad268bb2d80c970819353128c9b4"
+        },
+        {
+          "name": "step-21.state.bin",
+          "offset": 10432899,
+          "bytes": 516729,
+          "sha256": "6aaf64b89b18a564c1bc8e4ae133ee492d89e6c35e5845d49cda9d5029dacd05"
+        },
+        {
+          "name": "step-22.session.bin",
+          "offset": 10949628,
+          "bytes": 516761,
+          "sha256": "be30749408dbbe0d1dd400ea4a6c43094fca5d18a0323e779b018c28efa600b9"
+        },
+        {
+          "name": "step-22.state.bin",
+          "offset": 10432899,
+          "bytes": 516729,
+          "sha256": "6aaf64b89b18a564c1bc8e4ae133ee492d89e6c35e5845d49cda9d5029dacd05"
+        },
+        {
+          "name": "step-23.state.bin",
+          "offset": 6772314,
+          "bytes": 17,
+          "sha256": "4ee3eb4af87dd9f90da6007c9dc6805872551bc4f5ee417c6ed46f6cf6027231"
+        },
+        {
+          "name": "step-24.state.bin",
+          "offset": 10432899,
+          "bytes": 516729,
+          "sha256": "6aaf64b89b18a564c1bc8e4ae133ee492d89e6c35e5845d49cda9d5029dacd05"
+        },
+        {
+          "name": "step-25.embeddings.f32le",
+          "offset": 6994052,
+          "bytes": 8192,
+          "sha256": "a861c517776bed493d38b23429b5702263137036c4fed46e95b1cd64433645f8"
+        },
+        {
+          "name": "step-25.logits.f32le",
+          "offset": 7002244,
+          "bytes": 1024000,
+          "sha256": "113aa71c98541e6758b552386fc4d4e3c68d83edd908703ccd2c524e1470b67e"
+        },
+        {
+          "name": "step-25.state.bin",
+          "offset": 11466389,
+          "bytes": 553605,
+          "sha256": "9f15a6aa0979734a7eb35f2844d1ce54eb21b1a22d37007d676eaa91e2a9924a"
+        },
+        {
+          "name": "step-3.state.bin",
+          "offset": 12019994,
+          "bytes": 184865,
+          "sha256": "3edf0fcde24c3ca77a9aea2debad50c99165edad93508375c1549c69b88d580b"
+        },
+        {
+          "name": "step-4.logits.f32le",
+          "offset": 12204859,
+          "bytes": 2048000,
+          "sha256": "fe7ac45b96277212e4d62b4456e445352c04b5c60bd560f30baefb923858f5bd"
+        },
+        {
+          "name": "step-4.state.bin",
+          "offset": 14252859,
+          "bytes": 258617,
+          "sha256": "727d5fee4345c12cf02fa10b98e9230e1b15e31a13b7538e18795fff919bcc7b"
+        },
+        {
+          "name": "step-5.snapshot.bin",
+          "offset": 14511476,
+          "bytes": 221720,
+          "sha256": "f5f37d605c11216012c354115ac7c1ace7f247e4b5c1c10f8b9a06894c4817e6"
+        },
+        {
+          "name": "step-5.state.bin",
+          "offset": 14252859,
+          "bytes": 258617,
+          "sha256": "727d5fee4345c12cf02fa10b98e9230e1b15e31a13b7538e18795fff919bcc7b"
+        },
+        {
+          "name": "step-6.state.bin",
+          "offset": 14733196,
+          "bytes": 221721,
+          "sha256": "66b2f5b0237e6104072a907644250f6e033d4cff57326177e169bdcc55144778"
+        },
+        {
+          "name": "step-7.state.bin",
+          "offset": 14954917,
+          "bytes": 221721,
+          "sha256": "523657495de1c8b4e501491971969fc67ce1954e97749b59ab80c199441d107b"
+        },
+        {
+          "name": "step-8.logits.f32le",
+          "offset": 15176638,
+          "bytes": 1024000,
+          "sha256": "dbfac6b11386ab7be255219962e991ddf4681471954364ce82475aa2a3447c0d"
+        },
+        {
+          "name": "step-8.state.bin",
+          "offset": 16200638,
+          "bytes": 258597,
+          "sha256": "60b405d8801d901997d20c48272c55adddc4c9240fc8dd1a5695e581735eadda"
+        },
+        {
+          "name": "step-9.state.bin",
+          "offset": 5120000,
+          "bytes": 184845,
+          "sha256": "5540b595bdda8591156f0de04d24a52989b973a43a9aa381e5215fad58271524"
+        }
+      ]
+    },
+    "gnu": {
+      "case": 0,
+      "report": {
+        "schema": 1,
+        "name": "pretrained-gemma-2b-c-context",
+        "default_parameters": {
+          "n_ctx": 512,
+          "n_batch": 2048,
+          "n_ubatch": 512,
+          "n_seq_max": 1,
+          "threads": 4,
+          "threads_batch": 4,
+          "type_k": 1,
+          "type_v": 1,
+          "flash": -1,
+          "unified": false,
+          "embeddings": false
+        },
+        "requested_parameters": {
+          "n_ctx": 64,
+          "n_batch": 8,
+          "n_ubatch": 4,
+          "n_seq_max": 2,
+          "threads": 1,
+          "threads_batch": 1,
+          "type_k": 0,
+          "type_v": 0,
+          "flash": 0,
+          "unified": true,
+          "embeddings": false
+        },
+        "created": true,
+        "steps": [
+          {
+            "op": "decode",
+            "code": 0,
+            "output_indices": [
+              0,
+              1,
+              2,
+              3,
+              4
+            ],
+            "logits_file": "step-0.logits.f32le",
+            "logit_words": 1280000,
+            "positions": [
+              [
+                0,
+                4
+              ],
+              [
+                -1,
+                -1
+              ]
+            ],
+            "state_file": "step-0.state.bin",
+            "state_bytes": 184845
+          },
+          {
+            "op": "save",
+            "snapshot_file": "step-1.snapshot.bin",
+            "written": 184845,
+            "positions": [
+              [
+                0,
+                4
+              ],
+              [
+                -1,
+                -1
+              ]
+            ],
+            "state_file": "step-1.state.bin",
+            "state_bytes": 184845
+          },
+          {
+            "op": "save",
+            "snapshot_file": "step-2.snapshot.bin",
+            "written": 184844,
+            "positions": [
+              [
+                0,
+                4
+              ],
+              [
+                -1,
+                -1
+              ]
+            ],
+            "state_file": "step-2.state.bin",
+            "state_bytes": 184845
+          },
+          {
+            "op": "copy",
+            "positions": [
+              [
+                0,
+                4
+              ],
+              [
+                0,
+                4
+              ]
+            ],
+            "state_file": "step-3.state.bin",
+            "state_bytes": 184865
+          },
+          {
+            "op": "decode",
+            "code": 0,
+            "output_indices": [
+              0,
+              1
+            ],
+            "logits_file": "step-4.logits.f32le",
+            "logit_words": 512000,
+            "positions": [
+              [
+                0,
+                5
+              ],
+              [
+                0,
+                5
+              ]
+            ],
+            "state_file": "step-4.state.bin",
+            "state_bytes": 258617
+          },
+          {
+            "op": "save",
+            "snapshot_file": "step-5.snapshot.bin",
+            "written": 221720,
+            "positions": [
+              [
+                0,
+                5
+              ],
+              [
+                0,
+                5
+              ]
+            ],
+            "state_file": "step-5.state.bin",
+            "state_bytes": 258617
+          },
+          {
+            "op": "keep",
+            "positions": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                5
+              ]
+            ],
+            "state_file": "step-6.state.bin",
+            "state_bytes": 221721
+          },
+          {
+            "op": "shift",
+            "positions": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                6
+              ]
+            ],
+            "state_file": "step-7.state.bin",
+            "state_bytes": 221721
+          },
+          {
+            "op": "decode",
+            "code": 0,
+            "output_indices": [
+              0
+            ],
+            "logits_file": "step-8.logits.f32le",
+            "logit_words": 256000,
+            "positions": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                7
+              ]
+            ],
+            "state_file": "step-8.state.bin",
+            "state_bytes": 258597
+          },
+          {
+            "op": "restore",
+            "consumed": 184845,
+            "positions": [
+              [
+                0,
+                4
+              ],
+              [
+                -1,
+                -1
+              ]
+            ],
+            "state_file": "step-9.state.bin",
+            "state_bytes": 184845
+          },
+          {
+            "op": "decode",
+            "code": 0,
+            "output_indices": [
+              0
+            ],
+            "logits_file": "step-10.logits.f32le",
+            "logit_words": 256000,
+            "positions": [
+              [
+                0,
+                5
+              ],
+              [
+                -1,
+                -1
+              ]
+            ],
+            "state_file": "step-10.state.bin",
+            "state_bytes": 221721
+          },
+          {
+            "op": "save_session",
+            "result": 221748,
+            "session_file": "step-11.session.bin",
+            "session_bytes": 221748,
+            "positions": [
+              [
+                0,
+                5
+              ],
+              [
+                -1,
+                -1
+              ]
+            ],
+            "state_file": "step-11.state.bin",
+            "state_bytes": 221721
+          },
+          {
+            "op": "clear",
+            "positions": [
+              [
+                -1,
+                -1
+              ],
+              [
+                -1,
+                -1
+              ]
+            ],
+            "state_file": "step-12.state.bin",
+            "state_bytes": 17
+          },
+          {
+            "op": "restore_session",
+            "result": 221748,
+            "tokens": [
+              2,
+              14326,
+              3054,
+              476,
+              1069,
+              235269
+            ],
+            "token_count": 6,
+            "positions": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                5
+              ]
+            ],
+            "state_file": "step-13.state.bin",
+            "state_bytes": 221721
+          },
+          {
+            "op": "embeddings",
+            "positions": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                5
+              ]
+            ],
+            "state_file": "step-14.state.bin",
+            "state_bytes": 221721
+          },
+          {
+            "op": "decode",
+            "code": 0,
+            "output_indices": [
+              0
+            ],
+            "logits_file": "step-15.logits.f32le",
+            "logit_words": 256000,
+            "embedding_file": "step-15.embeddings.f32le",
+            "embedding_words": 2048,
+            "positions": [
+              [
+                -1,
+                -1
+              ],
+              [
+                0,
+                6
+              ]
+            ],
+            "state_file": "step-15.state.bin",
+            "state_bytes": 258597
+          },
+          {
+            "op": "restore",
+            "consumed": 184844,
+            "positions": [
+              [
+                0,
+                4
+              ],
+              [
+                0,
+                6
+              ]
+            ],
+            "state_file": "step-16.state.bin",
+            "state_bytes": 442977
+          },
+          {
+            "op": "decode",
+            "code": 0,
+            "output_indices": [
+              0
+            ],
+            "logits_file": "step-17.logits.f32le",
+            "logit_words": 256000,
+            "embedding_file": "step-17.embeddings.f32le",
+            "embedding_words": 2048,
+            "positions": [
+              [
+                0,
+                5
+              ],
+              [
+                0,
+                6
+              ]
+            ],
+            "state_file": "step-17.state.bin",
+            "state_bytes": 479853
+          },
+          {
+            "op": "save",
+            "snapshot_file": "step-18.snapshot.bin",
+            "written": 479853,
+            "positions": [
+              [
+                0,
+                5
+              ],
+              [
+                0,
+                6
+              ]
+            ],
+            "state_file": "step-18.state.bin",
+            "state_bytes": 479853
+          },
+          {
+            "op": "clear",
+            "positions": [
+              [
+                -1,
+                -1
+              ],
+              [
+                -1,
+                -1
+              ]
+            ],
+            "state_file": "step-19.state.bin",
+            "state_bytes": 17
+          },
+          {
+            "op": "restore",
+            "consumed": 479853,
+            "positions": [
+              [
+                0,
+                5
+              ],
+              [
+                0,
+                6
+              ]
+            ],
+            "state_file": "step-20.state.bin",
+            "state_bytes": 479853
+          },
+          {
+            "op": "decode",
+            "code": 0,
+            "output_indices": [
+              0
+            ],
+            "logits_file": "step-21.logits.f32le",
+            "logit_words": 256000,
+            "embedding_file": "step-21.embeddings.f32le",
+            "embedding_words": 2048,
+            "positions": [
+              [
+                0,
+                5
+              ],
+              [
+                0,
+                7
+              ]
+            ],
+            "state_file": "step-21.state.bin",
+            "state_bytes": 516729
+          },
+          {
+            "op": "save_session",
+            "result": true,
+            "session_file": "step-22.session.bin",
+            "session_bytes": 516761,
+            "positions": [
+              [
+                0,
+                5
+              ],
+              [
+                0,
+                7
+              ]
+            ],
+            "state_file": "step-22.state.bin",
+            "state_bytes": 516729
+          },
+          {
+            "op": "clear",
+            "positions": [
+              [
+                -1,
+                -1
+              ],
+              [
+                -1,
+                -1
+              ]
+            ],
+            "state_file": "step-23.state.bin",
+            "state_bytes": 17
+          },
+          {
+            "op": "restore_session",
+            "result": true,
+            "tokens": [
+              2,
+              14326,
+              3054,
+              476,
+              1069
+            ],
+            "token_count": 5,
+            "positions": [
+              [
+                0,
+                5
+              ],
+              [
+                0,
+                7
+              ]
+            ],
+            "state_file": "step-24.state.bin",
+            "state_bytes": 516729
+          },
+          {
+            "op": "decode",
+            "code": 0,
+            "output_indices": [
+              0
+            ],
+            "logits_file": "step-25.logits.f32le",
+            "logit_words": 256000,
+            "embedding_file": "step-25.embeddings.f32le",
+            "embedding_words": 2048,
+            "positions": [
+              [
+                0,
+                6
+              ],
+              [
+                0,
+                7
+              ]
+            ],
+            "state_file": "step-25.state.bin",
+            "state_bytes": 553605
+          }
+        ],
+        "vocabulary": 256000,
+        "embedding": 2048,
+        "model": {
+          "rope_type": 2,
+          "n_swa": 0,
+          "layers": 18,
+          "heads": 8,
+          "kv_heads": 1,
+          "size": 1624223744,
+          "parameters": 2506172416,
+          "description": "gemma 2B Q4_K - Medium"
+        },
+        "actual": {
+          "n_ctx": 256,
+          "n_ctx_seq": 256,
+          "n_batch": 8,
+          "n_ubatch": 4,
+          "threads": 1,
+          "threads_batch": 1
+        },
+        "trace_enabled": false,
+        "trace_failed": false,
+        "trace_error": "",
+        "nodes": []
+      },
+      "files": [
+        {
+          "name": "step-0.logits.f32le",
+          "offset": 16459235,
+          "bytes": 5120000,
+          "sha256": "7dfcbabd738e800bba655c891c5c1df21db66bdd663d645d515f50a992679b25"
+        },
+        {
+          "name": "step-0.state.bin",
+          "offset": 21579235,
+          "bytes": 184845,
+          "sha256": "f431c3c1e65fea349fd15ae25f61d490acf26b0049429a3f76b0d08fb71af0f7"
+        },
+        {
+          "name": "step-1.snapshot.bin",
+          "offset": 21579235,
+          "bytes": 184845,
+          "sha256": "f431c3c1e65fea349fd15ae25f61d490acf26b0049429a3f76b0d08fb71af0f7"
+        },
+        {
+          "name": "step-1.state.bin",
+          "offset": 21579235,
+          "bytes": 184845,
+          "sha256": "f431c3c1e65fea349fd15ae25f61d490acf26b0049429a3f76b0d08fb71af0f7"
+        },
+        {
+          "name": "step-10.logits.f32le",
+          "offset": 21764080,
+          "bytes": 1024000,
+          "sha256": "59408ca0bbf8a42970c271e180f28560ba81b7173567327ecd6f3c1c4178123e"
+        },
+        {
+          "name": "step-10.state.bin",
+          "offset": 22788080,
+          "bytes": 221721,
+          "sha256": "f966df3ff9ca634555bd61d69c827f512a7eed8c9839ff72ef48232c951b0d90"
+        },
+        {
+          "name": "step-11.session.bin",
+          "offset": 23009801,
+          "bytes": 221748,
+          "sha256": "fd9ff9c18a1314ea4e00916b40a74b0766aeac6bbb124cf620661246ebdd45c4"
+        },
+        {
+          "name": "step-11.state.bin",
+          "offset": 22788080,
+          "bytes": 221721,
+          "sha256": "f966df3ff9ca634555bd61d69c827f512a7eed8c9839ff72ef48232c951b0d90"
+        },
+        {
+          "name": "step-12.state.bin",
+          "offset": 6772314,
+          "bytes": 17,
+          "sha256": "4ee3eb4af87dd9f90da6007c9dc6805872551bc4f5ee417c6ed46f6cf6027231"
+        },
+        {
+          "name": "step-13.state.bin",
+          "offset": 23231549,
+          "bytes": 221721,
+          "sha256": "0580aadd2f19648eea26d248cd85e6df4f3f3993b47cae268347ba79a9afe89e"
+        },
+        {
+          "name": "step-14.state.bin",
+          "offset": 23231549,
+          "bytes": 221721,
+          "sha256": "0580aadd2f19648eea26d248cd85e6df4f3f3993b47cae268347ba79a9afe89e"
+        },
+        {
+          "name": "step-15.embeddings.f32le",
+          "offset": 23453270,
+          "bytes": 8192,
+          "sha256": "73b03b7fda63c26f93e7033aba74dc354a6e378f6e55c34076c1b6cd4715b2b1"
+        },
+        {
+          "name": "step-15.logits.f32le",
+          "offset": 23461462,
+          "bytes": 1024000,
+          "sha256": "0fcf8ffd4c5bae8c4750d639e3d73705eebabccf649bc7560e8d8f1e6f9af8c2"
+        },
+        {
+          "name": "step-15.state.bin",
+          "offset": 24485462,
+          "bytes": 258597,
+          "sha256": "44f77c7dcdfe3c78d2ede0bad32be3f9753d0e1d0baf5fd6cd000f980c0cf207"
+        },
+        {
+          "name": "step-16.state.bin",
+          "offset": 24744059,
+          "bytes": 442977,
+          "sha256": "bfd027699a1b349bfa1641879fd923374c369bf220ceeb771b8bcbe4652dfbcc"
+        },
+        {
+          "name": "step-17.embeddings.f32le",
+          "offset": 25187036,
+          "bytes": 8192,
+          "sha256": "9d59f96bda08186b046954297b91b4f1211feeb3d0a47bdfd4b951481965c656"
+        },
+        {
+          "name": "step-17.logits.f32le",
+          "offset": 25195228,
+          "bytes": 1024000,
+          "sha256": "d8da83563807ba11d1bb9110af1fd050795c2c549c97ee9b94cec8283f40e700"
+        },
+        {
+          "name": "step-17.state.bin",
+          "offset": 26219228,
+          "bytes": 479853,
+          "sha256": "7d5b014201cfc49d3ca08954ed5d08f346b4f09a47655c992c25d11a95580fd4"
+        },
+        {
+          "name": "step-18.snapshot.bin",
+          "offset": 26219228,
+          "bytes": 479853,
+          "sha256": "7d5b014201cfc49d3ca08954ed5d08f346b4f09a47655c992c25d11a95580fd4"
+        },
+        {
+          "name": "step-18.state.bin",
+          "offset": 26219228,
+          "bytes": 479853,
+          "sha256": "7d5b014201cfc49d3ca08954ed5d08f346b4f09a47655c992c25d11a95580fd4"
+        },
+        {
+          "name": "step-19.state.bin",
+          "offset": 6772314,
+          "bytes": 17,
+          "sha256": "4ee3eb4af87dd9f90da6007c9dc6805872551bc4f5ee417c6ed46f6cf6027231"
+        },
+        {
+          "name": "step-2.snapshot.bin",
+          "offset": 26699081,
+          "bytes": 184844,
+          "sha256": "94ad6debc1e787951f498824beda7900c0c697e95eb9a4dc783a5990416a5c16"
+        },
+        {
+          "name": "step-2.state.bin",
+          "offset": 21579235,
+          "bytes": 184845,
+          "sha256": "f431c3c1e65fea349fd15ae25f61d490acf26b0049429a3f76b0d08fb71af0f7"
+        },
+        {
+          "name": "step-20.state.bin",
+          "offset": 26219228,
+          "bytes": 479853,
+          "sha256": "7d5b014201cfc49d3ca08954ed5d08f346b4f09a47655c992c25d11a95580fd4"
+        },
+        {
+          "name": "step-21.embeddings.f32le",
+          "offset": 26883925,
+          "bytes": 8192,
+          "sha256": "d1f2f0848ac65431d5fe2cc192ef6069b4b1913f478a3a58693b6357c0b8852d"
+        },
+        {
+          "name": "step-21.logits.f32le",
+          "offset": 26892117,
+          "bytes": 1024000,
+          "sha256": "aae91d783c024be98d98ed8aaa0881ad3af1a44e5304b2d2331f47ca56a037ff"
+        },
+        {
+          "name": "step-21.state.bin",
+          "offset": 27916117,
+          "bytes": 516729,
+          "sha256": "d6e0f6f2cf07dff41d77e17de35ed712181027b1e9efbfc65029c845983b8355"
+        },
+        {
+          "name": "step-22.session.bin",
+          "offset": 28432846,
+          "bytes": 516761,
+          "sha256": "d099a26fe54fd9698491793d083083c3f69942b96053238225672bd2edc521f2"
+        },
+        {
+          "name": "step-22.state.bin",
+          "offset": 27916117,
+          "bytes": 516729,
+          "sha256": "d6e0f6f2cf07dff41d77e17de35ed712181027b1e9efbfc65029c845983b8355"
+        },
+        {
+          "name": "step-23.state.bin",
+          "offset": 6772314,
+          "bytes": 17,
+          "sha256": "4ee3eb4af87dd9f90da6007c9dc6805872551bc4f5ee417c6ed46f6cf6027231"
+        },
+        {
+          "name": "step-24.state.bin",
+          "offset": 27916117,
+          "bytes": 516729,
+          "sha256": "d6e0f6f2cf07dff41d77e17de35ed712181027b1e9efbfc65029c845983b8355"
+        },
+        {
+          "name": "step-25.embeddings.f32le",
+          "offset": 28949607,
+          "bytes": 8192,
+          "sha256": "ab55ed05b39070226efb55cc6d5c759f4cb3316c4875a414f2738cb2848e3d41"
+        },
+        {
+          "name": "step-25.logits.f32le",
+          "offset": 28957799,
+          "bytes": 1024000,
+          "sha256": "5877058cfa3e379ec177513f82949b1662de5bd269c55104f47c211dd3d0c753"
+        },
+        {
+          "name": "step-25.state.bin",
+          "offset": 29981799,
+          "bytes": 553605,
+          "sha256": "c4794428cfdf05a160ee01e1685d9670ba747fb518e9324ec51d8f545799acb6"
+        },
+        {
+          "name": "step-3.state.bin",
+          "offset": 30535404,
+          "bytes": 184865,
+          "sha256": "25cdb1ec54654a873d8ce302d3e24a24ec4c64747bf972b49d730bdfec6ab079"
+        },
+        {
+          "name": "step-4.logits.f32le",
+          "offset": 30720269,
+          "bytes": 2048000,
+          "sha256": "3f6f2bde1afacd17eb56ff3cee1e435ba825e1b373c37c54a81f4e83e49b1afc"
+        },
+        {
+          "name": "step-4.state.bin",
+          "offset": 32768269,
+          "bytes": 258617,
+          "sha256": "cc9e8e790cf9438177c899e8773a194ad32e51ac9e4032061e0cfc1f0159eb65"
+        },
+        {
+          "name": "step-5.snapshot.bin",
+          "offset": 33026886,
+          "bytes": 221720,
+          "sha256": "087ea062a9bdb3d2d05ebe2c395ba7d1e03028403899f5756192280f63724d95"
+        },
+        {
+          "name": "step-5.state.bin",
+          "offset": 32768269,
+          "bytes": 258617,
+          "sha256": "cc9e8e790cf9438177c899e8773a194ad32e51ac9e4032061e0cfc1f0159eb65"
+        },
+        {
+          "name": "step-6.state.bin",
+          "offset": 33248606,
+          "bytes": 221721,
+          "sha256": "b3f2b7b8f4fcd113052f7e1812f7d73410735f77f411777dd06e616888bf7794"
+        },
+        {
+          "name": "step-7.state.bin",
+          "offset": 33470327,
+          "bytes": 221721,
+          "sha256": "bd4618814b15cb149ac4474c75814940549e089f84856d4031f41250f0709341"
+        },
+        {
+          "name": "step-8.logits.f32le",
+          "offset": 33692048,
+          "bytes": 1024000,
+          "sha256": "216d9392b58cc0eac1761238398b7ba432cd35169ff18541d733dae0cb7ba5ab"
+        },
+        {
+          "name": "step-8.state.bin",
+          "offset": 34716048,
+          "bytes": 258597,
+          "sha256": "5c7e614ad05dbde9285ff6d4db2ef14de78b58ca640a71b9b282505b420041a6"
+        },
+        {
+          "name": "step-9.state.bin",
+          "offset": 21579235,
+          "bytes": 184845,
+          "sha256": "f431c3c1e65fea349fd15ae25f61d490acf26b0049429a3f76b0d08fb71af0f7"
+        }
+      ]
+    }
+  },
+  "counts": {
+    "msvc": {
+      "cases": 1,
+      "decode_steps": 8,
+      "logit_words": 3328000,
+      "embedding_words": 8192,
+      "binary_files": 44,
+      "binary_bytes": 22429917,
+      "state_bytes": 7275378,
+      "state_files": 26,
+      "snapshot_files": 4,
+      "session_files": 2
+    },
+    "gnu": {
+      "cases": 1,
+      "decode_steps": 8,
+      "logit_words": 3328000,
+      "embedding_words": 8192,
+      "binary_files": 44,
+      "binary_bytes": 22429917,
+      "state_bytes": 7275378,
+      "state_files": 26,
+      "snapshot_files": 4,
+      "session_files": 2
+    }
+  },
+  "source_records": {
+    "msvc": {
+      "capture": {
+        "bytes": 9824,
+        "sha256": "1407f62a4a4a029bed93d5577827b8d65eb80808a85c720271abac4f08964f98"
+      },
+      "driver_report": {
+        "bytes": 3056,
+        "sha256": "288c4fc863dc1747be277eab66e38f7abe459b7eb957e5dd5e2c670ac4209c2c"
+      },
+      "binary_files": [
+        {
+          "bytes": 5120000,
+          "sha256": "cbf330ae93c9e14e49e3f7206f3be84e8ff0627105e12040e94f4009f5920b45",
+          "file": "step-0.logits.f32le"
+        },
+        {
+          "bytes": 184845,
+          "sha256": "5540b595bdda8591156f0de04d24a52989b973a43a9aa381e5215fad58271524",
+          "file": "step-0.state.bin"
+        },
+        {
+          "bytes": 184845,
+          "sha256": "5540b595bdda8591156f0de04d24a52989b973a43a9aa381e5215fad58271524",
+          "file": "step-1.snapshot.bin"
+        },
+        {
+          "bytes": 184845,
+          "sha256": "5540b595bdda8591156f0de04d24a52989b973a43a9aa381e5215fad58271524",
+          "file": "step-1.state.bin"
+        },
+        {
+          "bytes": 1024000,
+          "sha256": "3871b4e91fd41862c04903ca6b1b45f93ffee9cb84236f7014fe802cefbd50ef",
+          "file": "step-10.logits.f32le"
+        },
+        {
+          "bytes": 221721,
+          "sha256": "972666815893444318930113add45a1e67ed5894d8565e3db9595ed8352ce1b7",
+          "file": "step-10.state.bin"
+        },
+        {
+          "bytes": 221748,
+          "sha256": "536e1a5d3535e4d7821bdfd4ed1924d899300ae7dcd0e8b62543e2a142b7b04e",
+          "file": "step-11.session.bin"
+        },
+        {
+          "bytes": 221721,
+          "sha256": "972666815893444318930113add45a1e67ed5894d8565e3db9595ed8352ce1b7",
+          "file": "step-11.state.bin"
+        },
+        {
+          "bytes": 17,
+          "sha256": "4ee3eb4af87dd9f90da6007c9dc6805872551bc4f5ee417c6ed46f6cf6027231",
+          "file": "step-12.state.bin"
+        },
+        {
+          "bytes": 221721,
+          "sha256": "9e3b021a7e0c409503c0e2368ff47a06ab58d3629320be7a9d519c0aca4912a5",
+          "file": "step-13.state.bin"
+        },
+        {
+          "bytes": 221721,
+          "sha256": "9e3b021a7e0c409503c0e2368ff47a06ab58d3629320be7a9d519c0aca4912a5",
+          "file": "step-14.state.bin"
+        },
+        {
+          "bytes": 8192,
+          "sha256": "a861c517776bed493d38b23429b5702263137036c4fed46e95b1cd64433645f8",
+          "file": "step-15.embeddings.f32le"
+        },
+        {
+          "bytes": 1024000,
+          "sha256": "113aa71c98541e6758b552386fc4d4e3c68d83edd908703ccd2c524e1470b67e",
+          "file": "step-15.logits.f32le"
+        },
+        {
+          "bytes": 258597,
+          "sha256": "448f8057d026e2459be57062c7ef6767263be1fc04f907acbab95e7205000f2a",
+          "file": "step-15.state.bin"
+        },
+        {
+          "bytes": 442977,
+          "sha256": "62193ed86e31feaacb56e22ba9f12c462ecbd645edd48a1b3f328cee35a0dd16",
+          "file": "step-16.state.bin"
+        },
+        {
+          "bytes": 8192,
+          "sha256": "cdbd7cf63fdb69c73ffb99aad4f54feb44c2d15677b2653c4fd9cafd384e8075",
+          "file": "step-17.embeddings.f32le"
+        },
+        {
+          "bytes": 1024000,
+          "sha256": "3871b4e91fd41862c04903ca6b1b45f93ffee9cb84236f7014fe802cefbd50ef",
+          "file": "step-17.logits.f32le"
+        },
+        {
+          "bytes": 479853,
+          "sha256": "dcf9fbb1f5c1d324a37517f2d37f9d3882251e8783b62b74e8cd9089cde75098",
+          "file": "step-17.state.bin"
+        },
+        {
+          "bytes": 479853,
+          "sha256": "dcf9fbb1f5c1d324a37517f2d37f9d3882251e8783b62b74e8cd9089cde75098",
+          "file": "step-18.snapshot.bin"
+        },
+        {
+          "bytes": 479853,
+          "sha256": "dcf9fbb1f5c1d324a37517f2d37f9d3882251e8783b62b74e8cd9089cde75098",
+          "file": "step-18.state.bin"
+        },
+        {
+          "bytes": 17,
+          "sha256": "4ee3eb4af87dd9f90da6007c9dc6805872551bc4f5ee417c6ed46f6cf6027231",
+          "file": "step-19.state.bin"
+        },
+        {
+          "bytes": 184844,
+          "sha256": "8a32fce1b34c7c32932bac8448d8a28a72c3abe7e999af8a456f95571e3601ab",
+          "file": "step-2.snapshot.bin"
+        },
+        {
+          "bytes": 184845,
+          "sha256": "5540b595bdda8591156f0de04d24a52989b973a43a9aa381e5215fad58271524",
+          "file": "step-2.state.bin"
+        },
+        {
+          "bytes": 479853,
+          "sha256": "dcf9fbb1f5c1d324a37517f2d37f9d3882251e8783b62b74e8cd9089cde75098",
+          "file": "step-20.state.bin"
+        },
+        {
+          "bytes": 8192,
+          "sha256": "cc8ef12c5b1abeb40e96e3fdd60428137bf0fb73e74df8cb8c177485882fad18",
+          "file": "step-21.embeddings.f32le"
+        },
+        {
+          "bytes": 1024000,
+          "sha256": "eb14af0c46ec498d73e757726c33ce64a4d7ad268bb2d80c970819353128c9b4",
+          "file": "step-21.logits.f32le"
+        },
+        {
+          "bytes": 516729,
+          "sha256": "6aaf64b89b18a564c1bc8e4ae133ee492d89e6c35e5845d49cda9d5029dacd05",
+          "file": "step-21.state.bin"
+        },
+        {
+          "bytes": 516761,
+          "sha256": "be30749408dbbe0d1dd400ea4a6c43094fca5d18a0323e779b018c28efa600b9",
+          "file": "step-22.session.bin"
+        },
+        {
+          "bytes": 516729,
+          "sha256": "6aaf64b89b18a564c1bc8e4ae133ee492d89e6c35e5845d49cda9d5029dacd05",
+          "file": "step-22.state.bin"
+        },
+        {
+          "bytes": 17,
+          "sha256": "4ee3eb4af87dd9f90da6007c9dc6805872551bc4f5ee417c6ed46f6cf6027231",
+          "file": "step-23.state.bin"
+        },
+        {
+          "bytes": 516729,
+          "sha256": "6aaf64b89b18a564c1bc8e4ae133ee492d89e6c35e5845d49cda9d5029dacd05",
+          "file": "step-24.state.bin"
+        },
+        {
+          "bytes": 8192,
+          "sha256": "a861c517776bed493d38b23429b5702263137036c4fed46e95b1cd64433645f8",
+          "file": "step-25.embeddings.f32le"
+        },
+        {
+          "bytes": 1024000,
+          "sha256": "113aa71c98541e6758b552386fc4d4e3c68d83edd908703ccd2c524e1470b67e",
+          "file": "step-25.logits.f32le"
+        },
+        {
+          "bytes": 553605,
+          "sha256": "9f15a6aa0979734a7eb35f2844d1ce54eb21b1a22d37007d676eaa91e2a9924a",
+          "file": "step-25.state.bin"
+        },
+        {
+          "bytes": 184865,
+          "sha256": "3edf0fcde24c3ca77a9aea2debad50c99165edad93508375c1549c69b88d580b",
+          "file": "step-3.state.bin"
+        },
+        {
+          "bytes": 2048000,
+          "sha256": "fe7ac45b96277212e4d62b4456e445352c04b5c60bd560f30baefb923858f5bd",
+          "file": "step-4.logits.f32le"
+        },
+        {
+          "bytes": 258617,
+          "sha256": "727d5fee4345c12cf02fa10b98e9230e1b15e31a13b7538e18795fff919bcc7b",
+          "file": "step-4.state.bin"
+        },
+        {
+          "bytes": 221720,
+          "sha256": "f5f37d605c11216012c354115ac7c1ace7f247e4b5c1c10f8b9a06894c4817e6",
+          "file": "step-5.snapshot.bin"
+        },
+        {
+          "bytes": 258617,
+          "sha256": "727d5fee4345c12cf02fa10b98e9230e1b15e31a13b7538e18795fff919bcc7b",
+          "file": "step-5.state.bin"
+        },
+        {
+          "bytes": 221721,
+          "sha256": "66b2f5b0237e6104072a907644250f6e033d4cff57326177e169bdcc55144778",
+          "file": "step-6.state.bin"
+        },
+        {
+          "bytes": 221721,
+          "sha256": "523657495de1c8b4e501491971969fc67ce1954e97749b59ab80c199441d107b",
+          "file": "step-7.state.bin"
+        },
+        {
+          "bytes": 1024000,
+          "sha256": "dbfac6b11386ab7be255219962e991ddf4681471954364ce82475aa2a3447c0d",
+          "file": "step-8.logits.f32le"
+        },
+        {
+          "bytes": 258597,
+          "sha256": "60b405d8801d901997d20c48272c55adddc4c9240fc8dd1a5695e581735eadda",
+          "file": "step-8.state.bin"
+        },
+        {
+          "bytes": 184845,
+          "sha256": "5540b595bdda8591156f0de04d24a52989b973a43a9aa381e5215fad58271524",
+          "file": "step-9.state.bin"
+        }
+      ]
+    },
+    "gnu": {
+      "capture": {
+        "bytes": 9280,
+        "sha256": "062eb9add0e9638bd9ca8c0c47793cfed9f7c50eef391643981d057751707735"
+      },
+      "driver_report": {
+        "bytes": 3451,
+        "sha256": "06252e619803d66a1f4eec6c1416d687f91b4a60e963f9d2bb62924064b2197a"
+      },
+      "binary_files": [
+        {
+          "bytes": 5120000,
+          "sha256": "7dfcbabd738e800bba655c891c5c1df21db66bdd663d645d515f50a992679b25",
+          "file": "step-0.logits.f32le"
+        },
+        {
+          "bytes": 184845,
+          "sha256": "f431c3c1e65fea349fd15ae25f61d490acf26b0049429a3f76b0d08fb71af0f7",
+          "file": "step-0.state.bin"
+        },
+        {
+          "bytes": 184845,
+          "sha256": "f431c3c1e65fea349fd15ae25f61d490acf26b0049429a3f76b0d08fb71af0f7",
+          "file": "step-1.snapshot.bin"
+        },
+        {
+          "bytes": 184845,
+          "sha256": "f431c3c1e65fea349fd15ae25f61d490acf26b0049429a3f76b0d08fb71af0f7",
+          "file": "step-1.state.bin"
+        },
+        {
+          "bytes": 1024000,
+          "sha256": "59408ca0bbf8a42970c271e180f28560ba81b7173567327ecd6f3c1c4178123e",
+          "file": "step-10.logits.f32le"
+        },
+        {
+          "bytes": 221721,
+          "sha256": "f966df3ff9ca634555bd61d69c827f512a7eed8c9839ff72ef48232c951b0d90",
+          "file": "step-10.state.bin"
+        },
+        {
+          "bytes": 221748,
+          "sha256": "fd9ff9c18a1314ea4e00916b40a74b0766aeac6bbb124cf620661246ebdd45c4",
+          "file": "step-11.session.bin"
+        },
+        {
+          "bytes": 221721,
+          "sha256": "f966df3ff9ca634555bd61d69c827f512a7eed8c9839ff72ef48232c951b0d90",
+          "file": "step-11.state.bin"
+        },
+        {
+          "bytes": 17,
+          "sha256": "4ee3eb4af87dd9f90da6007c9dc6805872551bc4f5ee417c6ed46f6cf6027231",
+          "file": "step-12.state.bin"
+        },
+        {
+          "bytes": 221721,
+          "sha256": "0580aadd2f19648eea26d248cd85e6df4f3f3993b47cae268347ba79a9afe89e",
+          "file": "step-13.state.bin"
+        },
+        {
+          "bytes": 221721,
+          "sha256": "0580aadd2f19648eea26d248cd85e6df4f3f3993b47cae268347ba79a9afe89e",
+          "file": "step-14.state.bin"
+        },
+        {
+          "bytes": 8192,
+          "sha256": "73b03b7fda63c26f93e7033aba74dc354a6e378f6e55c34076c1b6cd4715b2b1",
+          "file": "step-15.embeddings.f32le"
+        },
+        {
+          "bytes": 1024000,
+          "sha256": "0fcf8ffd4c5bae8c4750d639e3d73705eebabccf649bc7560e8d8f1e6f9af8c2",
+          "file": "step-15.logits.f32le"
+        },
+        {
+          "bytes": 258597,
+          "sha256": "44f77c7dcdfe3c78d2ede0bad32be3f9753d0e1d0baf5fd6cd000f980c0cf207",
+          "file": "step-15.state.bin"
+        },
+        {
+          "bytes": 442977,
+          "sha256": "bfd027699a1b349bfa1641879fd923374c369bf220ceeb771b8bcbe4652dfbcc",
+          "file": "step-16.state.bin"
+        },
+        {
+          "bytes": 8192,
+          "sha256": "9d59f96bda08186b046954297b91b4f1211feeb3d0a47bdfd4b951481965c656",
+          "file": "step-17.embeddings.f32le"
+        },
+        {
+          "bytes": 1024000,
+          "sha256": "d8da83563807ba11d1bb9110af1fd050795c2c549c97ee9b94cec8283f40e700",
+          "file": "step-17.logits.f32le"
+        },
+        {
+          "bytes": 479853,
+          "sha256": "7d5b014201cfc49d3ca08954ed5d08f346b4f09a47655c992c25d11a95580fd4",
+          "file": "step-17.state.bin"
+        },
+        {
+          "bytes": 479853,
+          "sha256": "7d5b014201cfc49d3ca08954ed5d08f346b4f09a47655c992c25d11a95580fd4",
+          "file": "step-18.snapshot.bin"
+        },
+        {
+          "bytes": 479853,
+          "sha256": "7d5b014201cfc49d3ca08954ed5d08f346b4f09a47655c992c25d11a95580fd4",
+          "file": "step-18.state.bin"
+        },
+        {
+          "bytes": 17,
+          "sha256": "4ee3eb4af87dd9f90da6007c9dc6805872551bc4f5ee417c6ed46f6cf6027231",
+          "file": "step-19.state.bin"
+        },
+        {
+          "bytes": 184844,
+          "sha256": "94ad6debc1e787951f498824beda7900c0c697e95eb9a4dc783a5990416a5c16",
+          "file": "step-2.snapshot.bin"
+        },
+        {
+          "bytes": 184845,
+          "sha256": "f431c3c1e65fea349fd15ae25f61d490acf26b0049429a3f76b0d08fb71af0f7",
+          "file": "step-2.state.bin"
+        },
+        {
+          "bytes": 479853,
+          "sha256": "7d5b014201cfc49d3ca08954ed5d08f346b4f09a47655c992c25d11a95580fd4",
+          "file": "step-20.state.bin"
+        },
+        {
+          "bytes": 8192,
+          "sha256": "d1f2f0848ac65431d5fe2cc192ef6069b4b1913f478a3a58693b6357c0b8852d",
+          "file": "step-21.embeddings.f32le"
+        },
+        {
+          "bytes": 1024000,
+          "sha256": "aae91d783c024be98d98ed8aaa0881ad3af1a44e5304b2d2331f47ca56a037ff",
+          "file": "step-21.logits.f32le"
+        },
+        {
+          "bytes": 516729,
+          "sha256": "d6e0f6f2cf07dff41d77e17de35ed712181027b1e9efbfc65029c845983b8355",
+          "file": "step-21.state.bin"
+        },
+        {
+          "bytes": 516761,
+          "sha256": "d099a26fe54fd9698491793d083083c3f69942b96053238225672bd2edc521f2",
+          "file": "step-22.session.bin"
+        },
+        {
+          "bytes": 516729,
+          "sha256": "d6e0f6f2cf07dff41d77e17de35ed712181027b1e9efbfc65029c845983b8355",
+          "file": "step-22.state.bin"
+        },
+        {
+          "bytes": 17,
+          "sha256": "4ee3eb4af87dd9f90da6007c9dc6805872551bc4f5ee417c6ed46f6cf6027231",
+          "file": "step-23.state.bin"
+        },
+        {
+          "bytes": 516729,
+          "sha256": "d6e0f6f2cf07dff41d77e17de35ed712181027b1e9efbfc65029c845983b8355",
+          "file": "step-24.state.bin"
+        },
+        {
+          "bytes": 8192,
+          "sha256": "ab55ed05b39070226efb55cc6d5c759f4cb3316c4875a414f2738cb2848e3d41",
+          "file": "step-25.embeddings.f32le"
+        },
+        {
+          "bytes": 1024000,
+          "sha256": "5877058cfa3e379ec177513f82949b1662de5bd269c55104f47c211dd3d0c753",
+          "file": "step-25.logits.f32le"
+        },
+        {
+          "bytes": 553605,
+          "sha256": "c4794428cfdf05a160ee01e1685d9670ba747fb518e9324ec51d8f545799acb6",
+          "file": "step-25.state.bin"
+        },
+        {
+          "bytes": 184865,
+          "sha256": "25cdb1ec54654a873d8ce302d3e24a24ec4c64747bf972b49d730bdfec6ab079",
+          "file": "step-3.state.bin"
+        },
+        {
+          "bytes": 2048000,
+          "sha256": "3f6f2bde1afacd17eb56ff3cee1e435ba825e1b373c37c54a81f4e83e49b1afc",
+          "file": "step-4.logits.f32le"
+        },
+        {
+          "bytes": 258617,
+          "sha256": "cc9e8e790cf9438177c899e8773a194ad32e51ac9e4032061e0cfc1f0159eb65",
+          "file": "step-4.state.bin"
+        },
+        {
+          "bytes": 221720,
+          "sha256": "087ea062a9bdb3d2d05ebe2c395ba7d1e03028403899f5756192280f63724d95",
+          "file": "step-5.snapshot.bin"
+        },
+        {
+          "bytes": 258617,
+          "sha256": "cc9e8e790cf9438177c899e8773a194ad32e51ac9e4032061e0cfc1f0159eb65",
+          "file": "step-5.state.bin"
+        },
+        {
+          "bytes": 221721,
+          "sha256": "b3f2b7b8f4fcd113052f7e1812f7d73410735f77f411777dd06e616888bf7794",
+          "file": "step-6.state.bin"
+        },
+        {
+          "bytes": 221721,
+          "sha256": "bd4618814b15cb149ac4474c75814940549e089f84856d4031f41250f0709341",
+          "file": "step-7.state.bin"
+        },
+        {
+          "bytes": 1024000,
+          "sha256": "216d9392b58cc0eac1761238398b7ba432cd35169ff18541d733dae0cb7ba5ab",
+          "file": "step-8.logits.f32le"
+        },
+        {
+          "bytes": 258597,
+          "sha256": "5c7e614ad05dbde9285ff6d4db2ef14de78b58ca640a71b9b282505b420041a6",
+          "file": "step-8.state.bin"
+        },
+        {
+          "bytes": 184845,
+          "sha256": "f431c3c1e65fea349fd15ae25f61d490acf26b0049429a3f76b0d08fb71af0f7",
+          "file": "step-9.state.bin"
+        }
+      ]
+    }
+  },
+  "data": {
+    "bytes": 34974645,
+    "sha256": "b9ccec0320f2483bb61ce68481d3a0637535e103e837b5359f63eecb508f842b"
+  }
+}

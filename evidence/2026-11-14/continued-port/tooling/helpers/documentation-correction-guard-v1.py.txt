@@ -1,0 +1,309 @@
+"""Read-only proof of the one-literal post-audit BERT documentation correction.
+
+The executed v1 documentation report and its broad guarded_receipts are historical
+records. Only its explicitly preserved report, drivers and snapshots are read as
+immutable evidence. Current documentation is always checked at the final v2
+after identities. This module performs no builds, audits, models or writes.
+"""
+from pathlib import Path
+import datetime
+import hashlib
+import json
+import re
+
+PATHS = ("README.md", "docs/PORT_STATUS.md", "release/gates.tsv")
+CHANGED = "docs/PORT_STATUS.md"
+OLD = "omits embedding tensors"
+NEW = "omits the token embedding tensor"
+ORIGINAL_ID = {
+    "bytes": 65100,
+    "sha256": "889cec4780fe5483eaa4e0cf1abdc9c8df89532d8af7de6313c95e325cee6525",
+}
+ORIGINAL_DRIVER_ID = {
+    "bytes": 25935,
+    "sha256": "6ca7c8e8f84a053606121762131a3f5e205406b73e063e53168bc418b4f8f591",
+}
+CORRECTION_DRIVER_ID = {
+    "bytes": 10901,
+    "sha256": "84daf477d2784ddc33720fe05f18537fe802a920291757fc53f9e82d8149a5a8",
+}
+AUDIT_DRIVER_ID = {
+    "bytes": 7403,
+    "sha256": "4e13d9b33ce6cbc23658486ac09d2b6016b2dbae977e1bbed080a0692f362d31",
+}
+ORIGINAL_DOCUMENTS = {
+    "README.md": {
+        "before": {"bytes": 42578, "sha256": "5742becf30b6c4432ac51426e538f29ff51eff4c8eaf78035317694cabee60eb"},
+        "after": {"bytes": 45632, "sha256": "bc3142289580b83315658e295b9aefb9ebfec7a9165fdbb81c278d1cb3e1b6cf"},
+    },
+    "docs/PORT_STATUS.md": {
+        "before": {"bytes": 75103, "sha256": "3781e69d10aa00a1fd3ff3209217bab2f3845a21267a5e9bd57834909114e096"},
+        "after": {"bytes": 83872, "sha256": "bd0d9378ba37af3a9d4e98455322d4ffeb2a579ce88d7f8bc072a72f161f1bdf"},
+    },
+    "release/gates.tsv": {
+        "before": {"bytes": 14263, "sha256": "519a53f7d4850f4b2b93edc006cbe17f386350349ad794daf2961619078f7798"},
+        "after": {"bytes": 15906, "sha256": "c002e5a51a36428669901703842be652952bfdb813ddd99324451155fcbc6969"},
+    },
+}
+FINAL_PORT_STATUS_ID = {
+    "bytes": 83881,
+    "sha256": "671a56fae4083239fb8a774785f7c9ae353858fabe96568883bd1e8a12d0a30b",
+}
+FACTS = {
+    "fixture_declarations": 1240, "fixture_files": 1229, "fixture_manifests": 33,
+    "gnu_tests": 805, "ignored": 56, "mandatory_open": 20, "pretrained": 19,
+    "rust_files": 419, "suites": 153, "windows_tests": 801,
+}
+SHA = re.compile(r"[0-9a-f]{64}")
+
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def basic(value):
+    require(isinstance(value, dict) and type(value.get("bytes")) is int
+            and 0 <= value["bytes"] <= 64 * 1024 * 1024
+            and isinstance(value.get("sha256"), str) and SHA.fullmatch(value["sha256"]),
+            "Invalid documentation evidence identity")
+    return {key: value[key] for key in ("bytes", "sha256")}
+
+
+def identity(data):
+    return {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+
+
+def unique_object(pairs):
+    record = {}
+    for key, value in pairs:
+        require(key not in record, "Duplicate JSON key in documentation evidence: " + key)
+        record[key] = value
+    return record
+
+
+def timestamp(value):
+    require(isinstance(value, str), "Missing documentation boundary timestamp")
+    result = datetime.datetime.fromisoformat(value)
+    require(result.tzinfo is not None and result.utcoffset() is not None,
+            "Documentation boundary timestamp must include a timezone")
+    return result
+
+
+def load_correction(binding, guards, path, expected_sha):
+    """Validate the composite record and register only explicit current/immutable refs.
+
+    binding must provide local(path) and ROOT. guards must provide
+    add(path, expected_identity). The returned guarded_files are the exact same
+    explicit references registered with guards; no historical broad guard map
+    is recursively visited.
+    """
+    require(isinstance(expected_sha, str) and SHA.fullmatch(expected_sha),
+            "A caller-pinned composite documentation SHA-256 is required")
+    root = binding.local(binding.ROOT).resolve(strict=True)
+    base = root.parent / "rust-llama-reference/continue-20261114b"
+    original_dir = base / "shared-documentation-v1"
+    output_dir = base / "shared-documentation-v2"
+    guarded = {}
+
+    def local(value):
+        return binding.local(value).resolve(strict=True)
+
+    def seal(value, expected=None, required_path=None):
+        candidate = binding.local(value)
+        require(not candidate.is_symlink(), "Symlink in documentation proof: " + str(candidate))
+        candidate = candidate.resolve(strict=True)
+        require(candidate.is_file(), "Missing documentation evidence file: " + str(candidate))
+        if required_path is not None:
+            require(candidate == local(required_path),
+                    "Documentation reference path differs: " + str(required_path))
+        size = candidate.stat().st_size
+        require(0 <= size <= 64 * 1024 * 1024, "Oversized documentation evidence file")
+        data = candidate.read_bytes()
+        actual = identity(data)
+        require(actual["bytes"] == size, "Documentation file changed during read")
+        if expected is not None:
+            require(actual == basic(expected), "Documentation evidence identity differs: " + str(candidate))
+        key = str(candidate)
+        require(key not in guarded or basic(guarded[key]) == actual,
+                "Documentation evidence changed within proof: " + key)
+        reference = {"path": key, **actual}
+        guarded[key] = reference
+        guards.add(candidate, actual)
+        return data, reference
+
+    def seal_reference(value, expected=None, required_path=None):
+        require(isinstance(value, dict) and isinstance(value.get("path"), str),
+                "Missing documentation evidence reference")
+        if expected is not None:
+            require(basic(value) == basic(expected), "Declared documentation identity differs")
+        return seal(value["path"], value, required_path)
+
+    def read_reference(value, expected=None, required_path=None):
+        data, reference = seal_reference(value, expected, required_path)
+        return json.loads(data.decode("utf-8"), object_pairs_hook=unique_object), reference, data
+
+    def same_reference(left, right, label):
+        require(basic(left) == basic(right) and local(left["path"]) == local(right["path"]),
+                "Documentation reference differs: " + label)
+
+    data, reference = seal(path, required_path=output_dir / "report.json")
+    require(reference["sha256"] == expected_sha, "Composite documentation receipt trust pin differs")
+    record = json.loads(data.decode("utf-8"), object_pairs_hook=unique_object)
+    require(record.get("schema") == 1 and record.get("status") == "succeeded"
+            and not any(key in record for key in ("error", "guard_error")),
+            "Composite documentation correction has not succeeded")
+    original, original_reference, original_bytes = read_reference(
+        record["original_documentation_report"], ORIGINAL_ID, original_dir / "report.json"
+    )
+    require(original.get("schema") == 1 and original.get("status") == "succeeded",
+            "Original documentation receipt has not succeeded")
+    copied_bytes, copied_original = seal_reference(
+        record["original_documentation_copy"], ORIGINAL_ID, output_dir / "original/report.json"
+    )
+    require(copied_bytes == original_bytes, "Original documentation receipt copy differs")
+    _, original_driver = seal_reference(
+        original["driver"], ORIGINAL_DRIVER_ID, base / "update-shared-documentation-v3.py"
+    )
+    _, correction_driver = seal_reference(
+        record["driver"], CORRECTION_DRIVER_ID,
+        base / "shared-documentation-correction-v1/apply-bert-wording-v1.py"
+    )
+    require(original.get("facts") == FACTS and record.get("facts") == FACTS,
+            "Documentation numerical or gate facts changed")
+    inherited = {}
+    for field in ("summary", "ci_transition", "artifact_transition", "final_execution_inputs"):
+        require(record.get(field) == original[field],
+                "Composite documentation changed an accepted boundary: " + field)
+        _, inherited[field] = seal_reference(record[field])
+    require(record["final_execution_inputs"].get("files") == 1786,
+            "Documentation selected-input count differs")
+
+    old_changes = original.get("changes")
+    require(isinstance(old_changes, list) and [row.get("path") for row in old_changes] == list(PATHS),
+            "Original documentation change inventory differs")
+    for row in old_changes:
+        require(row == {"path": row["path"], **ORIGINAL_DOCUMENTS[row["path"]]},
+                "Original documentation identities differ: " + row["path"])
+
+    audit, audit_reference, _ = read_reference(
+        record["audit_before_correction"], required_path=base / "final-audit-launch-v1/report.json"
+    )
+    require(audit.get("schema") == 1 and audit.get("status") == "succeeded"
+            and not any(key in audit for key in ("error", "guard_error")),
+            "Initial final-audit orchestration has not succeeded")
+    _, audit_driver = seal_reference(
+        audit["driver"], AUDIT_DRIVER_ID, base / "launch-final-audits-v5.py"
+    )
+    require(set(audit.get("native_reports", {})) == {"windows-msvc", "linux-gnu"},
+            "The original audit boundary must contain both native hosts")
+    audit_steps = audit.get("steps")
+    require(isinstance(audit_steps, list)
+            and [row.get("name") for row in audit_steps]
+            == ["refresh-derived-allowlist", "windows-msvc", "linux-gnu"]
+            and all(type(row.get("exit_code")) is int and row["exit_code"] == 0 for row in audit_steps),
+            "The original audit orchestration steps differ")
+    for field in ("ci_transition", "artifact_transition", "final_execution_inputs"):
+        same_reference(audit[field], original[field], "audit " + field)
+    require(audit["final_execution_inputs"] == original["final_execution_inputs"],
+            "Initial audit selected-input declaration differs")
+    times = [timestamp(original["finished_utc"]), timestamp(audit["started_utc"]),
+             timestamp(audit["finished_utc"]), timestamp(record["started_utc"]),
+             timestamp(record["finished_utc"])]
+    require(times == sorted(times), "Documentation/audit/correction timestamp order differs")
+
+    snapshot_rows = record.get("original_snapshots")
+    required_pairs = [(name, stage) for name in PATHS for stage in ("before", "after")]
+    require(isinstance(snapshot_rows, list)
+            and [(row.get("path"), row.get("stage")) for row in snapshot_rows] == required_pairs,
+            "Preserved original snapshot inventory differs")
+    original_snapshot_bytes = {}
+    snapshot_references = []
+    for row in snapshot_rows:
+        require(set(row) == {"path", "stage", "original", "preserved"},
+                "Unexpected original snapshot row fields")
+        name, stage = row["path"], row["stage"]
+        expected = ORIGINAL_DOCUMENTS[name][stage]
+        source_bytes, source = seal_reference(row["original"], expected, original_dir / stage / name)
+        preserved_bytes, preserved = seal_reference(
+            row["preserved"], expected, output_dir / "original" / stage / name
+        )
+        require(source_bytes == preserved_bytes, "Preserved original snapshot bytes differ")
+        original_snapshot_bytes[(name, stage)] = source_bytes
+        snapshot_references.append({"path": name, "stage": stage,
+                                    "original": source, "preserved": preserved})
+
+    changes = record.get("changes")
+    require(isinstance(changes, list) and [row.get("path") for row in changes] == list(PATHS),
+            "Composite documentation change inventory differs")
+    final_snapshots = {}
+    current_documents = []
+    for row in changes:
+        require(set(row) == {"path", "before", "after", "before_snapshot", "after_snapshot"},
+                "Unexpected composite documentation row fields")
+        name = row["path"]
+        expected_before = ORIGINAL_DOCUMENTS[name]["before"]
+        expected_after = FINAL_PORT_STATUS_ID if name == CHANGED else ORIGINAL_DOCUMENTS[name]["after"]
+        require(row["before"] == expected_before and row["after"] == expected_after,
+                "Composite original-before/final-after identity differs: " + name)
+        before_bytes, before_snapshot = seal_reference(
+            row["before_snapshot"], expected_before, output_dir / "before" / name
+        )
+        after_bytes, after_snapshot = seal_reference(
+            row["after_snapshot"], expected_after, output_dir / "after" / name
+        )
+        require(before_bytes == original_snapshot_bytes[(name, "before")],
+                "Composite before snapshot is not the original before bytes")
+        old_after = original_snapshot_bytes[(name, "after")]
+        if name == CHANGED:
+            require(old_after.count(OLD.encode("utf-8")) == 1,
+                    "The historical BERT wording is not one unique literal")
+            require(after_bytes == old_after.replace(OLD.encode("utf-8"), NEW.encode("utf-8")),
+                    "Final PORT_STATUS contains more than the exact wording correction")
+        else:
+            require(after_bytes == old_after, "An unrelated document changed after the native audits")
+        current_bytes, current = seal(root / name, expected_after)
+        require(current_bytes == after_bytes, "Current documentation differs from the final snapshot")
+        final_snapshots[name] = {"before": before_snapshot, "after": after_snapshot}
+        current_documents.append({"path": name, "current": current,
+                                  "before_snapshot": before_snapshot, "after_snapshot": after_snapshot})
+
+    correction = record.get("correction")
+    require(isinstance(correction, dict) and set(correction) == {
+        "path", "old", "new", "occurrences", "before", "after", "before_snapshot", "after_snapshot",
+    }, "Unexpected literal correction fields")
+    require(correction["path"] == CHANGED and correction["old"] == OLD and correction["new"] == NEW
+            and type(correction["occurrences"]) is int and correction["occurrences"] == 1
+            and correction["before"] == ORIGINAL_DOCUMENTS[CHANGED]["after"]
+            and correction["after"] == FINAL_PORT_STATUS_ID,
+            "The declared correction is not the reviewed single literal")
+    historical_after = next(row["preserved"] for row in snapshot_references
+                            if row["path"] == CHANGED and row["stage"] == "after")
+    same_reference(correction["before_snapshot"], historical_after, "correction before snapshot")
+    same_reference(correction["after_snapshot"], final_snapshots[CHANGED]["after"],
+                   "correction after snapshot")
+    checks = record.get("receipt_guard_checks")
+    require(isinstance(checks, list)
+            and [row.get("phase") for row in checks] == ["before-correction", "after-correction", "finally"]
+            and all(row.get("unchanged") is True and row.get("live_documents") == 3
+                    and type(row.get("files")) is int and row["files"] > 0 for row in checks),
+            "Documentation correction guard checks have not succeeded")
+    check_times = [timestamp(row["utc"]) for row in checks]
+    require(check_times == sorted(check_times)
+            and times[3] <= check_times[0] <= check_times[-1] <= times[4],
+            "Documentation correction check timestamps escape its recorded interval")
+    for file in guarded.values():
+        require(identity(Path(file["path"]).read_bytes()) == basic(file),
+                "Documentation proof input changed before completion: " + file["path"])
+    return {
+        "reference": reference, "record": record,
+        "original_reference": original_reference, "original_record": original,
+        "audit_reference": audit_reference, "audit_record": audit, "changes": changes,
+        "original_copy": copied_original, "original_driver": original_driver,
+        "correction_driver": correction_driver, "audit_driver": audit_driver,
+        "original_snapshots": snapshot_references, "current_documents": current_documents,
+        "inherited_references": inherited,
+        "guarded_files": [guarded[name] for name in sorted(guarded)],
+        "audit_before_literal_correction": True, "single_literal_only": True,
+        "historical_broad_guards_not_live_rehashed": True,
+    }

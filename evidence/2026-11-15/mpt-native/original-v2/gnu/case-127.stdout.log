@@ -1,0 +1,16 @@
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib/x86_64-linux-gnu/libthread_db.so.1".
+0x00007bb4fc0ea3aa in wait4 () from /lib/x86_64-linux-gnu/libc.so.6
+#0  0x00007bb4fc0ea3aa in wait4 () from /lib/x86_64-linux-gnu/libc.so.6
+#1  0x00007bb4fc8466cb in ggml_print_backtrace () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0
+#2  0x00007bb4fc846862 in ggml_abort () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0
+#3  0x00007bb4fc84e1cb in ggml_reshape_2d () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libggml-base.so.0
+#4  0x00007bb4fbcd9e71 in llama_model_mpt::graph::graph(llm_graph_params const&) () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0
+#5  0x00007bb4fbcda157 in llama_model_mpt::build_arch_graph(llm_graph_params const&) const () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0
+#6  0x00007bb4fbec1251 in llama_model::build_graph(llm_graph_params const&) const () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0
+#7  0x00007bb4fbddaaff in llama_context::graph_reserve(unsigned int, unsigned int, unsigned int, llama_memory_context_i const*, bool, unsigned long*) () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0
+#8  0x00007bb4fbdddb40 in llama_context::sched_reserve() () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0
+#9  0x00007bb4fbddf38a in llama_context::llama_context(llama_model const&, llama_context_params) () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0
+#10 0x00007bb4fbde03f7 in llama_init_from_model () from /mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0
+#11 0x000055c16d7e7412 in main ()
+[Inferior 1 (process 218013) detached]

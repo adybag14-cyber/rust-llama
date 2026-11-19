@@ -1,0 +1,34 @@
+import pathlib,subprocess,ctypes,os,json,hashlib,shutil,datetime
+root=pathlib.Path(r'C:\Users\adyba\rust-llama-worktrees\tools-evening-20261114')
+base=pathlib.Path(r'C:\Users\adyba\rust-llama-reference\hash-evening-20261114')
+out=base/'windows-ansi-original-replay-v2';out.mkdir(exist_ok=False)
+fixture=root/'fixtures/gguf-hash/windows-ansi-arguments.json'
+document=json.loads(fixture.read_text(encoding='utf8'))
+assert ctypes.windll.kernel32.GetACP()==document['code_page']==1252
+exe=base/'llama-gguf-hash-original.exe'
+assert hashlib.sha256(exe.read_bytes()).hexdigest()==document['original_sha256']
+data=(root/'fixtures/gguf-hash/all-types.gguf').read_bytes()
+assert hashlib.sha256(data).hexdigest()==document['input_model_sha256']
+(out/'all-types.gguf').write_bytes(data)
+for item in document['inputs']:
+ assert '/' not in item['name'] and '\\' not in item['name']
+ payload=data if item.get('source')=='all-types.gguf' else bytes.fromhex(item['bytes_hex'])
+ (out/item['name']).write_bytes(payload)
+alias=out/document['alias'];shutil.copyfile(exe,alias)
+env=os.environ.copy();env['PATH']=r'C:\Users\adyba\rust-llama-reference\build\bin\Release'+os.pathsep+env['PATH']
+records=[]
+for case in document['cases']:
+ target=alias if case['alias'] else exe
+ r=subprocess.run([str(target),*case['args']],cwd=out,env=env,capture_output=True,timeout=10)
+ record={'name':case['name'],'exit':r.returncode,'argv':[str(target),*case['args']]}
+ for field,actual in [('stdout_hex',r.stdout),('stderr_hex',r.stderr)]:
+  (out/(case['name']+'.'+field.replace('_hex','.bin'))).write_bytes(actual)
+  normal=actual.replace(b'\r\n',b'\n')
+  normal=normal.replace(str(out).encode('mbcs'),b'<DIR>') if case['alias'] else normal.replace(str(exe).encode('mbcs'),b'<EXE>')
+  record[field]=actual.hex()
+  assert normal.hex()==case[field],(case['name'],field)
+ assert r.returncode==case['exit']
+ records.append(record)
+report={'status':'passed','captured_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'fixture_sha256':hashlib.sha256(fixture.read_bytes()).hexdigest(),'original_sha256':document['original_sha256'],'code_page':1252,'cases':records}
+(out/'report.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf8',newline='\n')
+print(json.dumps({'status':'passed','original_cases':len(records),'code_page':1252}))

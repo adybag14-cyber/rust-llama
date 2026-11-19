@@ -1,0 +1,20 @@
+import pathlib,subprocess,os,json,hashlib,datetime
+r=pathlib.Path(r'C:\Users\adyba\rust-llama-reference\hash-evening-20261114')
+r.mkdir(parents=True,exist_ok=True)
+src=pathlib.Path(r'C:\Users\adyba\Downloads\llama.cpp-master (4)\llama.cpp-master')
+vs=pathlib.Path(r'C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat')
+p=subprocess.run(f'cmd.exe /d /s /c ""{vs}" >nul && set"',capture_output=True,timeout=60)
+if p.returncode:raise RuntimeError(p.stderr.decode(errors='replace'))
+env=dict(os.environ)
+for line in p.stdout.decode(errors='replace').splitlines():
+ if '=' in line:
+  k,v=line.split('=',1);env[k]=v
+cl=next(pathlib.Path(r'C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC').glob('14.51.*/bin/Hostx64/x64/cl.exe'))
+inputs=[src/'examples/gguf-hash/gguf-hash.cpp',src/'vendor/hash/xxhash/xxhash.c',src/'vendor/hash/sha1/sha1.c',src/'vendor/hash/sha256/sha256.c']
+command=[str(cl),'/nologo','/std:c++17','/EHsc','/MD','/O2',f'/I{src/"ggml/include"}',f'/I{src/"vendor"}',f'/I{src/"vendor/hash"}',*[('/Tp'+str(p)) if p.name=='sha1.c' else str(p) for p in inputs],str(pathlib.Path(r'C:\Users\adyba\rust-llama-reference\build\ggml\src\Release\ggml-base.lib')),f'/Fe:{r/"llama-gguf-hash-original.exe"}']
+run=subprocess.run(command,cwd=r,env=env,capture_output=True,timeout=180)
+(r/'build.stdout.log').write_bytes(run.stdout);(r/'build.stderr.log').write_bytes(run.stderr)
+report={'utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'argv':command,'exit':run.returncode,'inputs':[{'path':str(p),'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),'bytes':p.stat().st_size} for p in inputs]}
+(r/'build.json').write_text(json.dumps(report,indent=2)+'\n')
+print(json.dumps(report,indent=2));print(run.stdout.decode(errors='replace'));print(run.stderr.decode(errors='replace'))
+if run.returncode:raise SystemExit(run.returncode)

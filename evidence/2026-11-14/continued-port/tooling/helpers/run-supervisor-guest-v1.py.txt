@@ -1,0 +1,11 @@
+from pathlib import Path
+import json,sys
+from owned_processes_v1 import Runner
+base=Path(__file__).resolve().parent
+out=base/'supervisor-validation-v1'
+r=Runner(out/'wsl-launch-control')
+try:
+ with (out/'guest-launch.stdout.log').open('wb') as so,(out/'guest-launch.stderr.log').open('wb') as se:
+  rc=r.run(['/usr/bin/python3','-B','/mnt/c/Users/adyba/rust-llama-reference/continue-20261114b/test_owned_processes_v1.py','/mnt/c/Users/adyba/rust-llama-reference/continue-20261114b/supervisor-validation-v1/gnu'],stdout=so,stderr=se,remote='Ubuntu',timeout=60).returncode
+ print(json.dumps({'returncode':rc}));raise SystemExit(rc)
+finally:r.close()

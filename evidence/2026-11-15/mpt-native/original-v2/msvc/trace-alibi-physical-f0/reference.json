@@ -1,0 +1,568 @@
+{
+  "schema": 1,
+  "name": "trace-alibi-physical-f0",
+  "default_parameters": {
+    "n_ctx": 512,
+    "n_batch": 2048,
+    "n_ubatch": 512,
+    "n_seq_max": 1,
+    "threads": 4,
+    "threads_batch": 4,
+    "type_k": 1,
+    "type_v": 1,
+    "flash": -1,
+    "unified": false,
+    "embeddings": false
+  },
+  "requested_parameters": {
+    "n_ctx": 512,
+    "n_batch": 64,
+    "n_ubatch": 4,
+    "n_seq_max": 4,
+    "threads": 1,
+    "threads_batch": 1,
+    "type_k": 1,
+    "type_v": 0,
+    "flash": 0,
+    "unified": true,
+    "embeddings": false
+  },
+  "created": true,
+  "steps": [
+    {
+      "op": "decode",
+      "code": -1,
+      "output_indices": [
+        0,
+        1
+      ],
+      "positions": [
+        [
+          -1,
+          -1
+        ],
+        [
+          -1,
+          -1
+        ],
+        [
+          -1,
+          -1
+        ],
+        [
+          -1,
+          -1
+        ]
+      ],
+      "state_file": "step-0.state.bin",
+      "state_bytes": 15
+    },
+    {
+      "op": "copy",
+      "positions": [
+        [
+          -1,
+          -1
+        ],
+        [
+          -1,
+          -1
+        ],
+        [
+          -1,
+          -1
+        ],
+        [
+          -1,
+          -1
+        ]
+      ],
+      "state_file": "step-1.state.bin",
+      "state_bytes": 15
+    },
+    {
+      "op": "shift",
+      "positions": [
+        [
+          -1,
+          -1
+        ],
+        [
+          -1,
+          -1
+        ],
+        [
+          -1,
+          -1
+        ],
+        [
+          -1,
+          -1
+        ]
+      ],
+      "state_file": "step-2.state.bin",
+      "state_bytes": 15
+    },
+    {
+      "op": "decode",
+      "code": 0,
+      "output_indices": [
+        0,
+        1
+      ],
+      "logits_file": "step-3.logits.f32le",
+      "logit_words": 1024,
+      "positions": [
+        [
+          4,
+          4
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          -1,
+          -1
+        ],
+        [
+          -1,
+          -1
+        ]
+      ],
+      "state_file": "step-3.state.bin",
+      "state_bytes": 1543
+    }
+  ],
+  "vocabulary": 512,
+  "embedding": 60,
+  "model": {
+    "rope_type": -1,
+    "n_swa": 0,
+    "layers": 2,
+    "heads": 3,
+    "kv_heads": 3,
+    "size": 362160,
+    "parameters": 90540,
+    "description": "mpt ?B all F32"
+  },
+  "actual": {
+    "n_ctx": 512,
+    "n_ctx_seq": 512,
+    "n_batch": 64,
+    "n_ubatch": 4,
+    "threads": 1,
+    "threads_batch": 1
+  },
+  "trace_enabled": true,
+  "trace_failed": false,
+  "trace_error": "",
+  "nodes": [
+    {
+      "step": 3,
+      "output": {
+        "name": "embd",
+        "dtype": 0,
+        "op": "GET_ROWS",
+        "shape": [
+          60,
+          2,
+          1,
+          1
+        ],
+        "byte_strides": [
+          4,
+          240,
+          480,
+          480
+        ],
+        "file": "node-0-out.f32le",
+        "bytes": 480
+      },
+      "sources": [
+        {
+          "name": "token_embd.weight",
+          "dtype": 0,
+          "weights_omitted": true
+        },
+        {
+          "name": "inp_tokens",
+          "dtype": 26,
+          "op": "NONE",
+          "shape": [
+            2,
+            1,
+            1,
+            1
+          ],
+          "byte_strides": [
+            4,
+            8,
+            8,
+            8
+          ],
+          "file": "node-0-src1.i32le",
+          "bytes": 8
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "output": {
+        "name": "Qcur-0",
+        "dtype": 0,
+        "op": "VIEW",
+        "shape": [
+          20,
+          3,
+          2,
+          1
+        ],
+        "byte_strides": [
+          4,
+          80,
+          720,
+          1440
+        ],
+        "file": "node-1-out.f32le",
+        "bytes": 480
+      },
+      "sources": [
+        {
+          "name": "wqkv-0",
+          "dtype": 0,
+          "op": "MUL_MAT",
+          "shape": [
+            180,
+            2,
+            1,
+            1
+          ],
+          "byte_strides": [
+            4,
+            720,
+            1440,
+            1440
+          ],
+          "file": "node-1-src0.f32le",
+          "bytes": 1440
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "output": {
+        "name": "Vcur-0",
+        "dtype": 0,
+        "op": "VIEW",
+        "shape": [
+          20,
+          3,
+          2,
+          1
+        ],
+        "byte_strides": [
+          4,
+          80,
+          720,
+          1440
+        ],
+        "file": "node-2-out.f32le",
+        "bytes": 480
+      },
+      "sources": [
+        {
+          "name": "wqkv-0",
+          "dtype": 0,
+          "op": "MUL_MAT",
+          "shape": [
+            180,
+            2,
+            1,
+            1
+          ],
+          "byte_strides": [
+            4,
+            720,
+            1440,
+            1440
+          ],
+          "file": "node-2-src0.f32le",
+          "bytes": 1440
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "output": {
+        "name": "Kcur-0",
+        "dtype": 0,
+        "op": "VIEW",
+        "shape": [
+          20,
+          3,
+          2,
+          1
+        ],
+        "byte_strides": [
+          4,
+          80,
+          720,
+          1440
+        ],
+        "file": "node-3-out.f32le",
+        "bytes": 480
+      },
+      "sources": [
+        {
+          "name": "wqkv-0",
+          "dtype": 0,
+          "op": "MUL_MAT",
+          "shape": [
+            180,
+            2,
+            1,
+            1
+          ],
+          "byte_strides": [
+            4,
+            720,
+            1440,
+            1440
+          ],
+          "file": "node-3-src0.f32le",
+          "bytes": 1440
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "output": {
+        "name": "kq-0",
+        "dtype": 0,
+        "op": "MUL_MAT",
+        "shape": [
+          256,
+          2,
+          3,
+          1
+        ],
+        "byte_strides": [
+          4,
+          1024,
+          2048,
+          6144
+        ],
+        "file": "node-4-out.f32le",
+        "bytes": 6144
+      },
+      "sources": [
+        {
+          "name": "cache_k_l0 (view) (permuted)",
+          "dtype": 1,
+          "op": "PERMUTE",
+          "shape": [
+            20,
+            256,
+            3,
+            1
+          ],
+          "byte_strides": [
+            2,
+            120,
+            40,
+            61440
+          ],
+          "file": "node-4-src0.f16le",
+          "bytes": 30720
+        },
+        {
+          "name": "Qcur-0 (view) (permuted)",
+          "dtype": 0,
+          "op": "PERMUTE",
+          "shape": [
+            20,
+            2,
+            3,
+            1
+          ],
+          "byte_strides": [
+            4,
+            720,
+            80,
+            1440
+          ],
+          "file": "node-4-src1.f32le",
+          "bytes": 480
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "output": {
+        "name": "kq_soft_max-0",
+        "dtype": 0,
+        "op": "SOFT_MAX",
+        "shape": [
+          256,
+          2,
+          3,
+          1
+        ],
+        "byte_strides": [
+          4,
+          1024,
+          2048,
+          6144
+        ],
+        "file": "node-5-out.f32le",
+        "bytes": 6144
+      },
+      "sources": [
+        {
+          "name": "kq-0",
+          "dtype": 0,
+          "op": "MUL_MAT",
+          "shape": [
+            256,
+            2,
+            3,
+            1
+          ],
+          "byte_strides": [
+            4,
+            1024,
+            2048,
+            6144
+          ],
+          "file": "node-5-src0.f32le",
+          "bytes": 6144
+        },
+        {
+          "name": "attn_inp_kq_mask",
+          "dtype": 0,
+          "op": "NONE",
+          "shape": [
+            256,
+            2,
+            1,
+            1
+          ],
+          "byte_strides": [
+            4,
+            1024,
+            2048,
+            2048
+          ],
+          "file": "node-5-src1.f32le",
+          "bytes": 2048
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "output": {
+        "name": "kqv-0",
+        "dtype": 0,
+        "op": "MUL_MAT",
+        "shape": [
+          20,
+          2,
+          3,
+          1
+        ],
+        "byte_strides": [
+          4,
+          80,
+          160,
+          480
+        ],
+        "file": "node-6-out.f32le",
+        "bytes": 480
+      },
+      "sources": [
+        {
+          "name": "cache_v_l0 (view) (permuted)",
+          "dtype": 0,
+          "op": "PERMUTE",
+          "shape": [
+            256,
+            20,
+            3,
+            1
+          ],
+          "byte_strides": [
+            4,
+            2048,
+            40960,
+            122880
+          ],
+          "file": "node-6-src0.f32le",
+          "bytes": 61440
+        },
+        {
+          "name": "kq_soft_max-0",
+          "dtype": 0,
+          "op": "SOFT_MAX",
+          "shape": [
+            256,
+            2,
+            3,
+            1
+          ],
+          "byte_strides": [
+            4,
+            1024,
+            2048,
+            6144
+          ],
+          "file": "node-6-src1.f32le",
+          "bytes": 6144
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "output": {
+        "name": "kqv_out-0",
+        "dtype": 0,
+        "op": "CONT",
+        "shape": [
+          60,
+          2,
+          1,
+          1
+        ],
+        "byte_strides": [
+          4,
+          240,
+          480,
+          480
+        ],
+        "file": "node-7-out.f32le",
+        "bytes": 480
+      },
+      "sources": [
+        {
+          "name": "kqv-0 (permuted)",
+          "dtype": 0,
+          "op": "PERMUTE",
+          "shape": [
+            20,
+            3,
+            2,
+            1
+          ],
+          "byte_strides": [
+            4,
+            160,
+            80,
+            480
+          ],
+          "file": "node-7-src0.f32le",
+          "bytes": 480
+        }
+      ]
+    }
+  ]
+}

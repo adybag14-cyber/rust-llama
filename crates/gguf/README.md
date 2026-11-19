@@ -379,3 +379,24 @@ the entire layout before writing the first byte. Exact nested output bytes are
 compared to the original Python captures in the
 [BLOOM conversion corpus](../../docs/BLOOM_HF_CONVERSION.md); separate GGUF tests
 retain strict-writer/reader behavior and pre-write failure guarantees.
+
+## Native callback and FILE header sources
+
+`MetadataContext::from_source` and `from_source_with_limits` accept a safe
+`FnMut(u64, &mut [u8]) -> std::io::Result<usize>` source, a chunk cap, a declared
+maximum source size and an absolute origin. Callback offsets are relative to
+the GGUF start; the origin is added only to the reported data offset. A zero
+chunk cap is unlimited, while a zero maximum describes an empty source.
+
+This mode preserves the frozen native reader's scalar/chunk call order and
+short-read EOF latch, with checked arithmetic and the existing resource caps.
+Its parser policy avoids ordinary buffered read-ahead and keeps malformed-input
+read ordering observable. The normal `RawGguf`/`Gguf` file path retains its
+bounded buffer, aggregate preflight guards and text/endian facade contracts.
+
+The source constructor copies metadata and tensor descriptors into owned
+storage; it does not retain the source closure, read tensor payloads or supply
+GGML allocations. The C FILE adapter remains in the FFI crate, so the format
+crate itself has no unsafe CRT dependency. See [GGUF_IO.md](../ffi/GGUF_IO.md)
+for independently captured callback traces, original FILE origin/ownership
+behavior, both native profile results and explicit writer storage boundaries.

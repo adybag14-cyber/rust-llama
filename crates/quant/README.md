@@ -20,13 +20,51 @@ All input lengths and complete quantization blocks are checked before decoding o
 
 Q8_1 and Q8_K are intermediate formats in GGML; offering a codec does not establish that the original model loader accepts these as stored model weights. F64 serialization is a separately validated C-cast conversion helper; the snapshot has no F64 `from_float` or model `quantize_chunk` entry. Integer/F64 conversions to F32 have normal Rust/C rounding and range loss. NVFP4 decoding deliberately retains the frozen source's UE4M3 scale behavior (half-scale, ignored sign bit, 0x7f mapped to zero); the format is not treated as the standalone signed F8_E4M3 dtype.
 
+## Public chunk policy and releasable tables
+
+`quantize_chunk_row(dtype, values, importance)` selects the exact frozen model-chunk
+entry for one complete row. `supports_quantization_chunk` reports its 29 source
+format arms; checked numerical domains still apply. `quantization_chunk_uses_importance`
+distinguishes the 18 formats that read a supplied importance row from the 11 that
+ignore it. Ignored weights are not validated by this chunk entry. IQ4_NL chunks
+select the source's refined ntry=7 search even without weights; the existing
+unweighted reference-row codec keeps its separate ntry=-1 behavior. IQ1_S/IQ1_M
+chunks select the independently measured x86_64 host policy: existing UCRT
+equal-key ordering for Windows MSVC, stable finite-key pair order for GNU/Linux.
+Other target profiles return `UnsupportedNativeIq1ChunkProfile` for IQ1 chunk
+rows. This is a frozen-profile policy, not a guarantee about every C library.
+
+`initialize_quantization` and `free_quantization` manage six actual immutable
+IQ1/IQ2/IQ3 table owners, including the shared IQ1_S/IQ1_M entry. Row encoders
+acquire these same tables automatically. Free detaches the cached owners; active
+row leases remain valid until their work ends, and later acquisitions rebuild.
+The registry publishes complete tables under one mutex, preserving checked
+allocation failure and allowing safe recovery after an unpublished build panics.
+
+The C ABI wrapper, bounded offset/multirow behavior, independent original V1
+corpus and separate native IQ1 tie evidence are documented in
+[`GGML_QUANTIZATION.md`](../ffi/GGML_QUANTIZATION.md). These additions do not change
+the existing standalone row-reference policy or close broad backend/release gates.
+
 ## Importance-weighted encoding
 
 `quantize_with_weights(dtype, values, importance)` encodes one complete row. The importance slice must have exactly the row length and contain finite, nonnegative values. It is never synthesized: `quantize` returns `ImportanceWeightsRequired` for IQ2_XXS, IQ2_XS and IQ1_S. The corresponding `_into` APIs stage their output, so an invalid later block cannot partly overwrite the destination.
 
 For the legacy weighted formats, variance is calculated across the entire supplied row, as in the source. IQ and K encoders preserve their own block/subblock weighting and search algorithms. Formats whose original model quantizer ignores weights retain that behavior after validation. Q8_1, Q8_K, F64 and integer types have no original model quantizer accepting importance weights and return `UnsupportedWeightedQuantization`.
 
-IQ1 prefix fitting depends on the order of tied input values. An independent finite-value median-of-three index sorter reproduces the frozen native UCRT comparator order, including its maximum-selection short-range finish. It is checked with 640 native calls; no platform sorting runtime is linked. C does not specify equal-value `qsort` ordering, so another original C platform may produce different encoded bytes for ties. The Rust result intentionally preserves the frozen reference build.
+IQ1 prefix fitting depends on the order of tied input values. The standalone
+`quantize`/`quantize_with_weights` APIs and their `_into` variants retain the
+independent finite-value median-of-three sorter, including its maximum-selection
+short-range finish. Its existing 640 native controls preserve the frozen UCRT
+reference ordering on every target. The separate chunk entry uses the measured
+native policy above; both policies share the unchanged fitting and packing code.
+C does not specify equal-value `qsort` ordering. The original tied-value
+supplement records 32 actual CRT controls and 24 complete chunks per host:
+24 controls and one chunk distinguish the pinned runtimes. An additional ordinary
+regression checks all 24 MSVC chunks through the standalone reference APIs even
+on GNU/Linux, so a native chunk correction cannot silently change that policy.
+The new native Rust replay is pending at source handoff; no C sorting runtime
+is linked by either implementation.
 
 Two undefined original-source paths have explicit safe behavior:
 

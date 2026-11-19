@@ -1,0 +1,23 @@
+from pathlib import Path
+import datetime,hashlib,json,os,subprocess,time
+BASE=Path(__file__).resolve().parent
+WIN=os.name=='nt';PROFILE='msvc' if WIN else 'gnu'
+OUT=BASE/('oracle-build-'+PROFILE);OUT.mkdir(exist_ok=False)
+BUILD=BASE/('build-'+PROFILE)
+def ident(p):
+ data=p.read_bytes();return {'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest()}
+def put(): (OUT/'report.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf8',newline='\n')
+report={'schema':1,'profile':PROFILE,'status':'running','started_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'source':ident(BASE/'oracle.cpp'),'cmake':ident(BASE/'CMakeLists.txt'),'driver':ident(Path(__file__)),'steps':[]}
+commands=[('configure',['cmake','-S',str(BASE),'-B',str(BUILD)]+(['-G','Visual Studio 18 2026','-A','x64'] if WIN else ['-DCMAKE_BUILD_TYPE=Release'])),('build',['cmake','--build',str(BUILD),'--config','Release','--target','gemma-native-oracle','--parallel','1'])]
+put()
+for name,args in commands:
+ start=time.monotonic()
+ p=subprocess.run(args,cwd=BASE,capture_output=True,timeout=120)
+ (OUT/(name+'.stdout.log')).write_bytes(p.stdout);(OUT/(name+'.stderr.log')).write_bytes(p.stderr)
+ report['steps'].append({'name':name,'argv':args,'exit_code':p.returncode,'seconds':time.monotonic()-start,'stdout':ident(OUT/(name+'.stdout.log')),'stderr':ident(OUT/(name+'.stderr.log'))})
+ put()
+ if p.returncode:
+  report['status']='failed';put();print((p.stdout+p.stderr).decode(errors='replace')[-10000:]);raise SystemExit(p.returncode)
+EXE=BUILD/('Release/gemma-native-oracle.exe' if WIN else 'gemma-native-oracle')
+report.update({'status':'succeeded','executable_path':str(EXE),'executable':ident(EXE),'finished_utc':datetime.datetime.now(datetime.timezone.utc).isoformat()});put()
+print(json.dumps(report),flush=True)

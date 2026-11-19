@@ -1,0 +1,39 @@
+from pathlib import Path
+import datetime,hashlib,json,os,subprocess,sys,time
+WIN=os.name=='nt'
+ROOT=Path(r'C:\Users\adyba\rust-llama-worktrees\models-evening-20261114') if WIN else Path('/mnt/c/Users/adyba/rust-llama-worktrees/models-evening-20261114')
+BASE=Path(__file__).resolve().parent
+profile='msvc' if WIN else 'gnu'
+tag=sys.argv[1];actions=sys.argv[2:];OUT=BASE/('rust-'+profile+'-'+tag);OUT.mkdir(exist_ok=False)
+env={**os.environ,'CARGO_BUILD_JOBS':'2','PYTHONDONTWRITEBYTECODE':'1'}
+if WIN: cargo=[r'C:\Users\adyba\.cargo\bin\cargo.exe','+1.99.1']
+else:
+ tc='/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin'
+ cargo=[tc+'/cargo'];env['PATH']=tc+os.pathsep+env['PATH'];env['RUSTC']=tc+'/rustc'
+ env['CARGO_HOME']='/home/tdamre/rust-llama-hf-converter-cargo-home'
+ env['CARGO_TARGET_DIR']='/home/tdamre/rust-llama-gemma-evening-target'
+def ident(p):
+ b=p.read_bytes();return {'bytes':len(b),'sha256':hashlib.sha256(b).hexdigest()}
+def put(p,v):p.write_text(json.dumps(v,indent=2)+'\n',encoding='utf8',newline='\n')
+sources={p.relative_to(ROOT).as_posix():ident(p) for p in (ROOT/'crates').rglob('*.rs')}
+for n in ['Cargo.toml','Cargo.lock','rust-toolchain.toml']:sources[n]=ident(ROOT/n)
+report={'schema':1,'status':'running','profile':profile,'tag':tag,'baseline_head':'d26b81d38e3bd2ab01bc7e092f0190c335043cfb','started_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'source_identity':sources,'steps':[]}
+put(OUT/'report.json',report)
+for action in actions:
+ if action=='fmt':args=cargo+['fmt','-p','llama-inference','-p','llama-model-runtime']
+ elif action=='fmt-check':args=cargo+['fmt','-p','llama-inference','-p','llama-model-runtime','--','--check']
+ elif action=='check':args=cargo+['check','--offline','--locked','--workspace','--all-targets']
+ elif action=='clippy':args=cargo+['clippy','--offline','--locked','-p','llama-inference','-p','llama-model-runtime','--all-targets','--','-D','warnings']
+ elif action in ['test','release']:args=cargo+['test','--offline','--locked','-p','llama-inference','--test','gemma']+(['--release'] if action=='release' else [])+['--','--nocapture','--test-threads=1']
+ elif action=='regression':args=cargo+['test','--offline','--locked','-p','llama-model-runtime','-p','llama-inference','--','--test-threads=1']
+ else:raise ValueError(action)
+ print(json.dumps({'action':action,'argv':args}),flush=True)
+ start=time.monotonic()
+ with (OUT/(action+'.stdout.log')).open('wb') as so,(OUT/(action+'.stderr.log')).open('wb') as se:
+  p=subprocess.run(args,cwd=ROOT,env=env,stdout=so,stderr=se,timeout=600)
+ report['steps'].append({'action':action,'argv':args,'exit_code':p.returncode,'runtime_seconds':time.monotonic()-start,'stdout':ident(OUT/(action+'.stdout.log')),'stderr':ident(OUT/(action+'.stderr.log'))})
+ put(OUT/'report.json',report)
+ print(json.dumps({'action':action,'exit_code':p.returncode}),flush=True)
+ if p.returncode:
+  report['status']='failed';put(OUT/'report.json',report);raise SystemExit(p.returncode)
+report['status']='succeeded';report['finished_utc']=datetime.datetime.now(datetime.timezone.utc).isoformat();put(OUT/'report.json',report)

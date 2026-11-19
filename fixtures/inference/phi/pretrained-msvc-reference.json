@@ -1,0 +1,628 @@
+{
+  "schema": 1,
+  "profile": "msvc",
+  "cases": [
+    {
+      "name": "phi2-official-f16",
+      "model_bytes": 5563096192,
+      "model_sha256": "403c7b1ce334a5e8f177b75259d6d20269c052fd5d0cf78a9dc9bf0b50c3e2b9",
+      "decoded_weight_budget": 17179869184,
+      "greedy_ids": 12,
+      "unique_compared_rows": 33,
+      "unique_compared_floats": 1105920,
+      "reference": {
+        "schema": 1,
+        "reference": "frozen-llama.cpp-master-c-api",
+        "source_archive_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+        "vocab_only": false,
+        "n_vocab": 51200,
+        "model_tensor_bytes": 5561282560,
+        "model_parameters": 2779683840,
+        "n_ctx": 128,
+        "max_tokens": 4,
+        "threads": 1,
+        "kv_type": "F32",
+        "flash_attention": false,
+        "mmap": false,
+        "logits_layout": "one full vocabulary row after each prompt token; one row before each greedy prediction",
+        "detokenize_remove_special": true,
+        "detokenize_unparse_special": false,
+        "cases": [
+          {
+            "name": "hello",
+            "prompt": "Hello",
+            "add_special": true,
+            "parse_special": true,
+            "tokens": [
+              15496
+            ],
+            "pieces_hex": [
+              "48656c6c6f"
+            ],
+            "pieces_special_hex": [
+              "48656c6c6f"
+            ],
+            "detokenized_hex": "48656c6c6f",
+            "greedy_tokens": [
+              11,
+              995,
+              2474,
+              8
+            ],
+            "greedy_pieces_hex": [
+              "2c",
+              "20776f726c64",
+              "2122",
+              "29"
+            ],
+            "finished_eog": false,
+            "generated_hex": "2c20776f726c64212229",
+            "prompt_rows": [
+              0
+            ],
+            "greedy_rows": [
+              0,
+              204800,
+              409600,
+              614400
+            ],
+            "prompt_embedding_rows": [
+              819200
+            ]
+          },
+          {
+            "name": "story",
+            "prompt": "Once upon a time",
+            "add_special": true,
+            "parse_special": true,
+            "tokens": [
+              7454,
+              2402,
+              257,
+              640
+            ],
+            "pieces_hex": [
+              "4f6e6365",
+              "2075706f6e",
+              "2061",
+              "2074696d65"
+            ],
+            "pieces_special_hex": [
+              "4f6e6365",
+              "2075706f6e",
+              "2061",
+              "2074696d65"
+            ],
+            "detokenized_hex": "4f6e63652075706f6e20612074696d65",
+            "greedy_tokens": [
+              11,
+              287,
+              257,
+              1402
+            ],
+            "greedy_pieces_hex": [
+              "2c",
+              "20696e",
+              "2061",
+              "20736d616c6c"
+            ],
+            "finished_eog": false,
+            "generated_hex": "2c20696e206120736d616c6c",
+            "prompt_rows": [
+              829440,
+              1034240,
+              1239040,
+              1443840
+            ],
+            "greedy_rows": [
+              1443840,
+              1648640,
+              1853440,
+              2058240
+            ],
+            "prompt_embedding_rows": [
+              2263040,
+              2273280,
+              2283520,
+              2293760
+            ]
+          },
+          {
+            "name": "code",
+            "prompt": "def add(a, b):",
+            "add_special": true,
+            "parse_special": true,
+            "tokens": [
+              4299,
+              751,
+              7,
+              64,
+              11,
+              275,
+              2599
+            ],
+            "pieces_hex": [
+              "646566",
+              "20616464",
+              "28",
+              "61",
+              "2c",
+              "2062",
+              "293a"
+            ],
+            "pieces_special_hex": [
+              "646566",
+              "20616464",
+              "28",
+              "61",
+              "2c",
+              "2062",
+              "293a"
+            ],
+            "detokenized_hex": "6465662061646428612c2062293a",
+            "greedy_tokens": [
+              198,
+              50284,
+              7783,
+              257
+            ],
+            "greedy_pieces_hex": [
+              "0a",
+              "20202020",
+              "72657475726e",
+              "2061"
+            ],
+            "finished_eog": false,
+            "generated_hex": "0a2020202072657475726e2061",
+            "prompt_rows": [
+              2304000,
+              2508800,
+              2713600,
+              2918400,
+              3123200,
+              3328000,
+              3532800
+            ],
+            "greedy_rows": [
+              3532800,
+              3737600,
+              3942400,
+              4147200
+            ],
+            "prompt_embedding_rows": [
+              4352000,
+              4362240,
+              4372480,
+              4382720,
+              4392960,
+              4403200,
+              4413440
+            ]
+          }
+        ],
+        "embedding_cases": []
+      }
+    },
+    {
+      "name": "phi2-official-q8_0",
+      "model_bytes": 2958040192,
+      "model_sha256": "d9b00a1f927aa955c991349502a4f118a9b9ef482c4ed7460cc36c8ecc815e2a",
+      "decoded_weight_budget": 17179869184,
+      "greedy_ids": 12,
+      "unique_compared_rows": 33,
+      "unique_compared_floats": 1105920,
+      "reference": {
+        "schema": 1,
+        "reference": "frozen-llama.cpp-master-c-api",
+        "source_archive_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+        "vocab_only": false,
+        "n_vocab": 51200,
+        "model_tensor_bytes": 2956226560,
+        "model_parameters": 2779683840,
+        "n_ctx": 128,
+        "max_tokens": 4,
+        "threads": 1,
+        "kv_type": "F32",
+        "flash_attention": false,
+        "mmap": false,
+        "logits_layout": "one full vocabulary row after each prompt token; one row before each greedy prediction",
+        "detokenize_remove_special": true,
+        "detokenize_unparse_special": false,
+        "cases": [
+          {
+            "name": "hello",
+            "prompt": "Hello",
+            "add_special": true,
+            "parse_special": true,
+            "tokens": [
+              15496
+            ],
+            "pieces_hex": [
+              "48656c6c6f"
+            ],
+            "pieces_special_hex": [
+              "48656c6c6f"
+            ],
+            "detokenized_hex": "48656c6c6f",
+            "greedy_tokens": [
+              11,
+              995,
+              2474,
+              8
+            ],
+            "greedy_pieces_hex": [
+              "2c",
+              "20776f726c64",
+              "2122",
+              "29"
+            ],
+            "finished_eog": false,
+            "generated_hex": "2c20776f726c64212229",
+            "prompt_rows": [
+              4423680
+            ],
+            "greedy_rows": [
+              4423680,
+              4628480,
+              4833280,
+              5038080
+            ],
+            "prompt_embedding_rows": [
+              5242880
+            ]
+          },
+          {
+            "name": "story",
+            "prompt": "Once upon a time",
+            "add_special": true,
+            "parse_special": true,
+            "tokens": [
+              7454,
+              2402,
+              257,
+              640
+            ],
+            "pieces_hex": [
+              "4f6e6365",
+              "2075706f6e",
+              "2061",
+              "2074696d65"
+            ],
+            "pieces_special_hex": [
+              "4f6e6365",
+              "2075706f6e",
+              "2061",
+              "2074696d65"
+            ],
+            "detokenized_hex": "4f6e63652075706f6e20612074696d65",
+            "greedy_tokens": [
+              11,
+              287,
+              257,
+              1402
+            ],
+            "greedy_pieces_hex": [
+              "2c",
+              "20696e",
+              "2061",
+              "20736d616c6c"
+            ],
+            "finished_eog": false,
+            "generated_hex": "2c20696e206120736d616c6c",
+            "prompt_rows": [
+              5253120,
+              5457920,
+              5662720,
+              5867520
+            ],
+            "greedy_rows": [
+              5867520,
+              6072320,
+              6277120,
+              6481920
+            ],
+            "prompt_embedding_rows": [
+              6686720,
+              6696960,
+              6707200,
+              6717440
+            ]
+          },
+          {
+            "name": "code",
+            "prompt": "def add(a, b):",
+            "add_special": true,
+            "parse_special": true,
+            "tokens": [
+              4299,
+              751,
+              7,
+              64,
+              11,
+              275,
+              2599
+            ],
+            "pieces_hex": [
+              "646566",
+              "20616464",
+              "28",
+              "61",
+              "2c",
+              "2062",
+              "293a"
+            ],
+            "pieces_special_hex": [
+              "646566",
+              "20616464",
+              "28",
+              "61",
+              "2c",
+              "2062",
+              "293a"
+            ],
+            "detokenized_hex": "6465662061646428612c2062293a",
+            "greedy_tokens": [
+              198,
+              50284,
+              7783,
+              257
+            ],
+            "greedy_pieces_hex": [
+              "0a",
+              "20202020",
+              "72657475726e",
+              "2061"
+            ],
+            "finished_eog": false,
+            "generated_hex": "0a2020202072657475726e2061",
+            "prompt_rows": [
+              6727680,
+              6932480,
+              7137280,
+              7342080,
+              7546880,
+              7751680,
+              7956480
+            ],
+            "greedy_rows": [
+              7956480,
+              8161280,
+              8366080,
+              8570880
+            ],
+            "prompt_embedding_rows": [
+              8775680,
+              8785920,
+              8796160,
+              8806400,
+              8816640,
+              8826880,
+              8837120
+            ]
+          }
+        ],
+        "embedding_cases": []
+      }
+    },
+    {
+      "name": "phi3-mini-4k-q4_k_m",
+      "model_bytes": 2393231072,
+      "model_sha256": "8a83c7fb9049a9b2e92266fa7ad04933bb53aa1e85136b7b30f1b8000ff2edef",
+      "decoded_weight_budget": 17179869184,
+      "greedy_ids": 11,
+      "unique_compared_rows": 38,
+      "unique_compared_floats": 783552,
+      "reference": {
+        "schema": 1,
+        "reference": "frozen-llama.cpp-master-c-api",
+        "source_archive_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+        "vocab_only": false,
+        "n_vocab": 32064,
+        "model_tensor_bytes": 2392493568,
+        "model_parameters": 3821079552,
+        "n_ctx": 128,
+        "max_tokens": 4,
+        "threads": 1,
+        "kv_type": "F32",
+        "flash_attention": false,
+        "mmap": false,
+        "logits_layout": "one full vocabulary row after each prompt token; one row before each greedy prediction",
+        "detokenize_remove_special": true,
+        "detokenize_unparse_special": false,
+        "cases": [
+          {
+            "name": "hello",
+            "prompt": "Hello",
+            "add_special": true,
+            "parse_special": true,
+            "tokens": [
+              1,
+              15043
+            ],
+            "pieces_hex": [
+              "",
+              "2048656c6c6f"
+            ],
+            "pieces_special_hex": [
+              "3c733e",
+              "2048656c6c6f"
+            ],
+            "detokenized_hex": "2048656c6c6f",
+            "greedy_tokens": [
+              11526,
+              29991,
+              32007
+            ],
+            "greedy_pieces_hex": [
+              "776f726c64",
+              "21",
+              ""
+            ],
+            "finished_eog": true,
+            "generated_hex": "776f726c6421",
+            "prompt_rows": [
+              8847360,
+              8975616
+            ],
+            "greedy_rows": [
+              8975616,
+              9103872,
+              9232128
+            ],
+            "prompt_embedding_rows": [
+              9360384,
+              9372672
+            ]
+          },
+          {
+            "name": "story",
+            "prompt": "Once upon a time",
+            "add_special": true,
+            "parse_special": true,
+            "tokens": [
+              1,
+              9038,
+              2501,
+              263,
+              931
+            ],
+            "pieces_hex": [
+              "",
+              "204f6e6365",
+              "2075706f6e",
+              "2061",
+              "2074696d65"
+            ],
+            "pieces_special_hex": [
+              "3c733e",
+              "204f6e6365",
+              "2075706f6e",
+              "2061",
+              "2074696d65"
+            ],
+            "detokenized_hex": "204f6e63652075706f6e20612074696d65",
+            "greedy_tokens": [
+              29892,
+              297,
+              263,
+              2982
+            ],
+            "greedy_pieces_hex": [
+              "2c",
+              "20696e",
+              "2061",
+              "206c616e64"
+            ],
+            "finished_eog": false,
+            "generated_hex": "2c20696e2061206c616e64",
+            "prompt_rows": [
+              8847360,
+              9384960,
+              9513216,
+              9641472,
+              9769728
+            ],
+            "greedy_rows": [
+              9769728,
+              9897984,
+              10026240,
+              10154496
+            ],
+            "prompt_embedding_rows": [
+              9360384,
+              10282752,
+              10295040,
+              10307328,
+              10319616
+            ]
+          },
+          {
+            "name": "code",
+            "prompt": "def add(a, b):",
+            "add_special": true,
+            "parse_special": true,
+            "tokens": [
+              1,
+              822,
+              788,
+              29898,
+              29874,
+              29892,
+              289,
+              1125
+            ],
+            "pieces_hex": [
+              "",
+              "20646566",
+              "20616464",
+              "28",
+              "61",
+              "2c",
+              "2062",
+              "293a"
+            ],
+            "pieces_special_hex": [
+              "3c733e",
+              "20646566",
+              "20616464",
+              "28",
+              "61",
+              "2c",
+              "2062",
+              "293a"
+            ],
+            "detokenized_hex": "206465662061646428612c2062293a",
+            "greedy_tokens": [
+              13,
+              1753,
+              4770,
+              1202
+            ],
+            "greedy_pieces_hex": [
+              "0a",
+              "646566",
+              "205f5f",
+              "616464"
+            ],
+            "finished_eog": false,
+            "generated_hex": "0a646566205f5f616464",
+            "prompt_rows": [
+              8847360,
+              10331904,
+              10460160,
+              10588416,
+              10716672,
+              10844928,
+              10973184,
+              11101440
+            ],
+            "greedy_rows": [
+              11101440,
+              11229696,
+              11357952,
+              11486208
+            ],
+            "prompt_embedding_rows": [
+              9360384,
+              11614464,
+              11626752,
+              11639040,
+              11651328,
+              11663616,
+              11675904,
+              11688192
+            ]
+          }
+        ],
+        "embedding_cases": []
+      }
+    }
+  ],
+  "float_data": {
+    "path": "pretrained-msvc-values.f32le.bin",
+    "bytes": 11700480,
+    "sha256": "7ad53ddc52a4cf2295e9c94e4412a7f39440fdaf75e25d2140fc0b46d9a488c7"
+  },
+  "absolute_budget": 0.0002,
+  "relative_budget": 2e-05
+}

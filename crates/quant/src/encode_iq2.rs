@@ -40,7 +40,7 @@ pub(crate) fn encode(
         .enumerate()
     {
         let weights = importance.map(|w| &w[block * 256..(block + 1) * 256]);
-        encode_block(dtype, grid, x, weights, out)
+        encode_block(dtype, &grid, x, weights, out)
             .map_err(|()| QuantError::UnrepresentableScale { block })?;
     }
     Ok(output)

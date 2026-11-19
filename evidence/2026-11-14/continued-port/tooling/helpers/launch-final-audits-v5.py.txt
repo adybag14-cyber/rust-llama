@@ -1,0 +1,103 @@
+"""Run final native audits after evidence/docs, preserving implementation and artifact identities."""
+from pathlib import Path
+import argparse,datetime,hashlib,importlib.util,json,os,sys,time
+sys.dont_write_bytecode=True
+ROOT=Path(r'C:\Users\adyba\rust-llama')
+BASE=ROOT.parent/'rust-llama-reference/continue-20261114b'
+CORE=BASE/'core-completion-v2/index.json'
+SEAL=BASE/'post-runtime-artifacts-v1/seal.json'
+ARTIFACT_GUARD=BASE/'artifact-transition-guard-v3.py'
+ARTIFACT_GUARD_ID={'bytes':9602,'sha256':'e6598c9d40d908fa57430dd5e9d29b67d64a859a4b3dd48e2933b87de8f3d042'}
+BINDER=BASE/'post-ci-source-guard-v1.py'
+BINDER_ID={'bytes':6770,'sha256':'c67f54cacd73ec0701bf258813523ceeaf140e8b43d9522e1412ed332338114f'}
+DRIVER=BASE/'validate-integrated-v4.py'
+DRIVER_ID={'bytes':26151,'sha256':'0211933b7ffb56cc1f0f406ddc7502fa7834d5d94b53cc25ad33f2f8dd662672'}
+SUPERVISOR=BASE/'owned_processes_v2.py'
+SUPERVISOR_ID={'bytes':19976,'sha256':'7e0217602e4ac8bf885bc1193106aecd7c04961e7f6d0f6b054cc58724bf6716'}
+STAGES=['audit','fixtures','verify-source','verify-reference-copy','release-gates']
+def ident(path):
+ path=Path(path);h=hashlib.sha256()
+ with path.open('rb') as f:
+  while b:=f.read(1048576):h.update(b)
+ return {'bytes':path.stat().st_size,'sha256':h.hexdigest()}
+def now():return datetime.datetime.now(datetime.timezone.utc).isoformat()
+def main():
+ parser=argparse.ArgumentParser(description=__doc__)
+ parser.add_argument('--expected-core-index-sha256',required=True)
+ parser.add_argument('--expected-artifact-seal-sha256',required=True)
+ parser.add_argument('--expected-ci-transition-sha256',required=True)
+ parser.add_argument('--artifact-seal',type=Path,default=SEAL)
+ parser.add_argument('--artifact-transition',type=Path,default=BASE/'runtime-recovery-v1/artifact-transition.json')
+ parser.add_argument('--expected-artifact-transition-sha256',required=True)
+ args=parser.parse_args();assert os.name=='nt'
+ for p,wanted in [(BINDER,BINDER_ID),(DRIVER,DRIVER_ID),(SUPERVISOR,SUPERVISOR_ID)]:assert ident(p)==wanted
+ spec=importlib.util.spec_from_file_location('final_audit_binding',BINDER)
+ binding=importlib.util.module_from_spec(spec);spec.loader.exec_module(binding)
+ assert ident(ARTIFACT_GUARD)==ARTIFACT_GUARD_ID
+ aspec=importlib.util.spec_from_file_location('final_audit_artifact_guard',ARTIFACT_GUARD)
+ artifact_guard=importlib.util.module_from_spec(aspec);aspec.loader.exec_module(artifact_guard)
+ ci_path=BASE/'ci-selection-transition-v1/transition.json'
+ ci_ref=binding.configure_transition(ci_path,args.expected_ci_transition_sha256)
+ transition=json.loads(ci_path.read_bytes())
+ from owned_processes_v2 import Runner
+ sys.dont_write_bytecode=True
+ assert ident(args.artifact_seal)['sha256']==args.expected_artifact_seal_sha256
+ seal=json.loads(args.artifact_seal.read_bytes());assert seal['status']=='succeeded'
+ guards=binding.Guards();index=binding.load_index(CORE,args.expected_core_index_sha256,guards)
+ artifact_context=artifact_guard.load_transition(binding,guards,args.artifact_transition,args.expected_artifact_transition_sha256,index)
+ guards.add(ARTIFACT_GUARD,ARTIFACT_GUARD_ID)
+ assert seal==artifact_context['after']
+ assert binding.identity(transition['admission']['artifact_transition'])==binding.identity(artifact_context['reference'])
+ assert binding.identity(seal['core_completion_index'])==ident(CORE)
+ guards.add(args.artifact_seal);guards.references(seal);guards.add(ci_path,ci_ref);guards.references(transition);guards.add(Path(__file__))
+ for p,wanted in [(BINDER,BINDER_ID),(DRIVER,DRIVER_ID),(SUPERVISOR,SUPERVISOR_ID)]:guards.add(p,wanted)
+ out=BASE/'final-audit-launch-v1';out.mkdir(parents=True,exist_ok=False)
+ runner=Runner(out/'owned-processes')
+ report={'schema':1,'status':'running','started_utc':now(),'core_completion_index':binding.ref(CORE),'artifact_seal':binding.ref(args.artifact_seal),'artifact_transition':artifact_context['reference'],'ci_transition':ci_ref,'final_execution_inputs':binding.accepted_execution_inputs(index,'windows-msvc'),'driver':binding.ref(Path(__file__)),'steps':[],'native_reports':{},'native_execution_inputs':{}}
+ path=out/'report.json'
+ def save():binding.save(path,report)
+ def guard(label):guards.check(label);binding.source_guard(runner,index,label,report);save()
+ env={**os.environ,'CARGO_BUILD_JOBS':'2','PYTHONDONTWRITEBYTECODE':'1','CARGO_TARGET_DIR':str(ROOT/'target')}
+ save()
+ try:
+  guard('before-audits')
+  command=['cargo','run','--release','--offline','--locked','-p','xtask','--','audit','--write']
+  stdout=out/'allowlist.stdout.log';stderr=out/'allowlist.stderr.log';started=time.monotonic()
+  with stdout.open('wb') as so,stderr.open('wb') as se:
+   result=runner.run(command,cwd=ROOT,env=env,stdout=so,stderr=se,timeout=1800)
+  report['steps'].append({'name':'refresh-derived-allowlist','argv':command,'exit_code':result.returncode,'seconds':time.monotonic()-started,'stdout':binding.ref(stdout),'stderr':binding.ref(stderr)})
+  assert result.returncode==0
+  report['derived_allowlist_at_audit']=binding.ref(ROOT/'release/non-rust-allowlist.tsv')
+  guard('after-allowlist')
+  for host in ['windows-msvc','linux-gnu']:
+   command=[sys.executable,'-B',str(DRIVER)] if host=='windows-msvc' else ['/usr/bin/python3','-B',binding.guest(DRIVER)]
+   command.extend(['integrated-v1-final-audits',*STAGES])
+   stdout=out/(host+'.stdout.log');stderr=out/(host+'.stderr.log');started=time.monotonic()
+   with stdout.open('wb') as so,stderr.open('wb') as se:
+    result=runner.run(command,cwd=ROOT,env=env,stdout=so,stderr=se,timeout=1800,remote='Ubuntu' if host=='linux-gnu' else None)
+   report['steps'].append({'name':host,'argv':command,'exit_code':result.returncode,'seconds':time.monotonic()-started,'stdout':binding.ref(stdout),'stderr':binding.ref(stderr)})
+   assert result.returncode==0
+   native_path=BASE/'full-validation/integrated-v1-final-audits'/host/'report.json'
+   native=json.loads(native_path.read_bytes())
+   assert native['status']=='succeeded' and native['unchanged_execution_inputs']
+   assert native['profile']==host and native['driver']==DRIVER_ID
+   assert binding.identity(native['execution_inputs'])==binding.identity(binding.accepted_execution_inputs(index,host))
+   assert len(native['steps'])==len(STAGES) and {x['name'] for x in native['steps']}==set(STAGES)
+   for row in native['steps']:
+    expected=1 if row['name']=='release-gates' else 0
+    assert row['exit_code']==row['expected_exit_code']==expected
+    for stream in ['stdout','stderr']:guards.add(native_path.parent/(row['name']+'.'+stream+'.log'),row[stream])
+   accepted=binding.accepted_execution_inputs(index,host)
+   sidecar=native_path.parent/'execution-inputs.json'
+   report['native_execution_inputs'][host]=guards.add(sidecar,accepted)
+   assert len(json.loads(sidecar.read_bytes()))==accepted['files']
+   report['native_reports'][host]=guards.add(native_path);guard('after-'+host)
+  report['status']='succeeded'
+ except BaseException as error:report['status']='failed';report['error']=repr(error);raise
+ finally:
+  try:guard('finally')
+  except BaseException as error:report['status']='failed';report['guard_error']=repr(error);raise
+  finally:
+   runner.close();report['guarded_receipts']=guards.files;report['receipt_guard_checks']=guards.checks;report['finished_utc']=now();save()
+ print(json.dumps({'status':report['status'],'report':binding.ref(path)}),flush=True)
+if __name__=='__main__':main()

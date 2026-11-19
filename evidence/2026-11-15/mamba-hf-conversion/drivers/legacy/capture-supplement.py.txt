@@ -1,0 +1,88 @@
+from pathlib import Path
+import os,sys,json,hashlib,struct,copy,math
+sys.dont_write_bytecode=True
+HERE=Path(__file__).resolve().parent;REF=HERE.parents[1];prior=REF/"hf-converter-port"
+prelude=(prior/"capture-dense-v2.py").read_text(encoding="utf8").split("\ncases=[]\n")[0]
+ns={"__file__":str(prior/"capture-dense-v2.py")};exec(compile(prelude,str(prior/"capture-dense-v2.py"),"exec"),ns)
+from conversion.mamba import MambaModel
+from gguf.tensor_mapping import TensorNameMap
+from transformers.models.auto.tokenization_auto import TOKENIZER_MAPPING_NAMES
+import gguf
+HOST=ns["host"];OUT=HERE/"original-supplement-v1"/HOST;OUT.mkdir(parents=True,exist_ok=False)
+ns["out"]=OUT;ns["LlamaModel"]=MambaModel
+def dump(p,x):p.write_text(json.dumps(x,indent=2,ensure_ascii=True,default=repr)+"\n",encoding="utf8",newline="\n")
+def j(x):return (json.dumps(x,ensure_ascii=True,indent=2)+"\n").encode()
+rows=[];arch=gguf.MODEL_ARCH.MAMBA
+for group,table in [("root",TensorNameMap.mappings_cfg),("block",dict(TensorNameMap.block_mappings_cfg))]:
+ if group=="block":table.update(TensorNameMap.arch_block_mappings_cfg.get(arch,{}))
+ for kind,aliases in table.items():
+  if kind not in gguf.MODEL_TENSORS[arch]:continue
+  canonical=gguf.TENSOR_NAMES[kind]
+  rows.append({"key":canonical,"canonical":canonical,"block":group=="block","kind":kind.name})
+  rows.extend({"key":a,"canonical":canonical,"block":group=="block","kind":kind.name}for a in aliases)
+dump(OUT/"tables.json",{"tensor_names":rows,"tokenizer_class":TOKENIZER_MAPPING_NAMES.get("mamba"),"raw_configuration":True})
+asset=ns["root"]/"models"/"ggml-vocab-gpt-neox.gguf"
+asset_raw=asset.read_bytes()
+(OUT/"ggml-vocab-gpt-neox.gguf").write_bytes(asset_raw)
+builtin={"path":"models/ggml-vocab-gpt-neox.gguf","bytes":len(asset_raw),"sha256":hashlib.sha256(asset_raw).hexdigest()}
+def inputs(hidden=32,layers=2,dtype="F32"):
+ inner=2*hidden;state=4;rank=math.ceil(hidden/16);conv=4
+ cfg={"architectures":["MambaForCausalLM"],"model_type":"mamba","vocab_size":320,"hidden_size":hidden,"intermediate_size":inner,"num_hidden_layers":layers,"conv_kernel":conv,"state_size":state,"time_step_rank":rank,"layer_norm_epsilon":1e-5,"bos_token_id":1,"eos_token_id":2,"tie_word_embeddings":False}
+ shapes={"backbone.embeddings.weight":[320,hidden],"backbone.norm_f.weight":[hidden],"lm_head.weight":[320,hidden]}
+ for bid in range(layers):
+  p=f"backbone.layers.{bid}."
+  for name,shape in [("norm.weight",[hidden]),("mixer.in_proj.weight",[2*inner,hidden]),("mixer.conv1d.weight",[inner,1,conv]),("mixer.conv1d.bias",[inner]),("mixer.x_proj.weight",[rank+2*state,inner]),("mixer.dt_proj.weight",[inner,rank]),("mixer.dt_proj.bias",[inner]),("mixer.A_log",[inner,state]),("mixer.D",[inner]),("mixer.out_proj.weight",[hidden,inner])]:shapes[p+name]=shape
+ tensors={name:ns["raw_tensor"](name,shape,i+1,dtype)for i,(name,shape)in enumerate(shapes.items())}
+ tok={"tokenizer_class":"LlamaTokenizer","add_prefix_space":True,"add_bos_token":True,"add_eos_token":False,"bos_token":"<s>","eos_token":"</s>","unk_token":"<unk>","clean_up_tokenization_spaces":False}
+ files={"config.json":j(cfg),"tokenizer_config.json":j(tok),"tokenizer.model":ns["SP"],"model.safetensors":ns["safefile"](tensors)}
+ return files,tensors,cfg
+def config(f,patch,remove=()):
+ x=dict(f);cfg=json.loads(x["config.json"])
+ for key in remove:cfg.pop(key,None)
+ cfg.update(patch);x["config.json"]=j(cfg);return x
+def tensorfiles(f,t):
+ x=dict(f);x["model.safetensors"]=ns["safefile"](t);return x
+def vocabfiles(f,kind):
+ x=dict(f)
+ for key in ["tokenizer.json","tokenizer.model","tokenizer_config.json","special_tokens_map.json","added_tokens.json","vocab.json","merges.txt"]:x.pop(key,None)
+ if kind=="builtin":return x
+ if kind=="json":
+  public=HERE/"public-mamba-sidecars"
+  acquired=json.loads((HERE/"mamba-sidecar-acquisition.json").read_text(encoding="utf8"))
+  assert acquired["gated"]is False
+  for key in ["tokenizer.json","tokenizer_config.json","special_tokens_map.json","added_tokens.json","vocab.json","merges.txt"]:
+   if(public/key).is_file():x[key]=(public/key).read_bytes()
+  assert"tokenizer.json"in x
+  return config(x,{"vocab_size":50280})
+ raise AssertionError(kind)
+cases=[]
+def add(name,f,ftype="f32",**kw):
+ row=ns["capture"]("mamba-"+name,f,ftype,opts=kw.pop("opts",{"model_name":"Tiny Mamba Converter Fixture"}),**kw)
+ row.pop("writer_metadata",None);cases.append(row)
+
+f,t,c=inputs(dtype="F16")
+embedding="backbone.embeddings.weight";head="lm_head.weight"
+# The file loader sorts keys. Use aliases whose sorted names enforce the
+# intended canonical output-before-embedding branch.
+tt={k:v for k,v in t.items()if k not in [embedding,head]}
+tt["embed_out.weight"]=copy.deepcopy(t[embedding]);tt["token_embd.weight"]=copy.deepcopy(t[embedding])
+add("ordered-head-before-embedding",tensorfiles(f,tt),"f16")
+row=cases[-1];assert row["status"]=="accepted",row
+assert row["filtered_tensor_order"].index("embed_out.weight")<row["filtered_tensor_order"].index("token_embd.weight")
+assert any(x["name"]=="output.weight"for x in row["writer_tensors"])
+tt={k:v for k,v in t.items()if k!=embedding};add("head-without-embedding",tensorfiles(f,tt),"f16")
+for label,name,shape in [
+ ("conv-weight-rank-five","backbone.layers.0.mixer.conv1d.weight",[1,64,1,4,1]),
+ ("conv-bias-unit-axes","backbone.layers.0.mixer.conv1d.bias",[1,64,1,1]),
+ ("conv-bias-rank-five","backbone.layers.0.mixer.conv1d.bias",[1,64,1,1,1])]:
+ tt=dict(t);tt[name]=ns["raw_tensor"](name,shape,33,"F16");add(label,tensorfiles(f,tt),"f16")
+for bad in ["tokenizer_config.json","added_tokens.json","special_tokens_map.json","tekken.json"]:
+ x=vocabfiles(f,"builtin");x[bad]=b"not valid JSON, deliberately ignored";add("builtin-ignored-"+bad.replace(".","-"),x,vocab_only=True)
+x=vocabfiles(f,"json");x.pop("tokenizer_config.json",None);x=config(x,{},["model_type"])
+add("json-inferred-config-class",x,vocab_only=True)
+prior_report=json.loads((HERE/"original-v1"/HOST/"report.json").read_text(encoding="utf8"))
+report={k:prior_report[k]for k in ["schema","host","source_files","builtin","environment","comparison_policy","excluded_architectures"]}
+report.update({"cases":cases,"capture_program":{"bytes":Path(__file__).stat().st_size,"sha256":hashlib.sha256(Path(__file__).read_bytes()).hexdigest()},"reason":"Source-derived targeted order/squeeze/ignored-sidecar boundaries; retains earlier complete corpus unchanged"})
+report["comparison_policy"]={**report["comparison_policy"],"declared_before_product_implementation":False,"supplement_after_structural_implementation":True,"oracle_independence":"Unmodified original MambaModel; no product output or tolerance consulted"}
+dump(OUT/"report.json",report)
+print(json.dumps({"host":HOST,"cases":len(cases),"accepted":sum(x["status"]=="accepted"for x in cases),"bytes":sum(x.get("output",{}).get("bytes",0)for x in cases)}),flush=True)

@@ -1,0 +1,35 @@
+"""Capture all three GNU Qwen C corpora against the source-bound release library."""
+from pathlib import Path
+import datetime,hashlib,json,os,subprocess,sys,time
+if os.name=="nt":raise RuntimeError("GNU native host required")
+BASE=Path(__file__).resolve().parent
+OUT=BASE/"gnu-capture-validation-v1";OUT.mkdir(exist_ok=False)
+LIB=Path("/home/tdamre/rust-llama-qwen-native-target/release/libllama_ffi.so")
+def ident(p):
+ h=hashlib.sha256()
+ with Path(p).open("rb") as f:
+  for b in iter(lambda:f.read(1048576),b""):h.update(b)
+ return {"bytes":Path(p).stat().st_size,"sha256":h.hexdigest()}
+def utc():return datetime.datetime.now(datetime.timezone.utc).isoformat()
+build_path=BASE/"build-gnu-initial/report.json";build=json.loads(build_path.read_text())
+assert build["status"]=="succeeded" and build["source_unchanged"]
+library=ident(LIB);assert library=={k:build["library"][k] for k in ["bytes","sha256"]}
+script_inputs={str(BASE/name):ident(BASE/name) for name in ["capture-v2.py","compare-v2.py"]}
+report={"schema":1,"profile":"gnu","started_utc":utc(),"driver":ident(__file__),"build_report":ident(build_path),"library":library,"scripts":script_inputs,"status":"running","commands":[]}
+def put():(OUT/"report.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf8",newline="\n")
+put();commands=[]
+for corpus in ["ordinary","vectors","metadata"]:
+ tag=("" if corpus=="ordinary" else corpus+"-")+"rust-gnu-release-v1"
+ commands.append([sys.executable,str(BASE/"capture-v2.py"),"rust",tag,"--library",str(LIB),"--corpus",corpus])
+ commands.append([sys.executable,str(BASE/"compare-v2.py"),"gnu",tag,"--corpus",corpus])
+for index,argv in enumerate(commands):
+ start=time.monotonic();result=subprocess.run(argv,cwd=BASE,capture_output=True,timeout=1200)
+ stdout=OUT/(str(index)+".stdout.log");stderr=OUT/(str(index)+".stderr.log")
+ stdout.write_bytes(result.stdout);stderr.write_bytes(result.stderr)
+ report["commands"].append({"argv":argv,"exit_code":result.returncode,"seconds":time.monotonic()-start,"stdout":ident(stdout),"stderr":ident(stderr)});put()
+ print(result.stdout.decode(errors="replace")[-5000:],flush=True);print(result.stderr.decode(errors="replace")[-2000:],file=sys.stderr,flush=True)
+ if result.returncode:report.update(status="failed",finished_utc=utc());put();raise SystemExit(result.returncode)
+report["final_library"]=ident(LIB);assert report["final_library"]==report["library"]
+report["final_scripts"]={path:ident(path) for path in script_inputs};assert report["final_scripts"]==script_inputs
+assert ident(build_path)==report["build_report"] and ident(__file__)==report["driver"]
+report.update(status="succeeded",finished_utc=utc());put();print(json.dumps(report,indent=2),flush=True)

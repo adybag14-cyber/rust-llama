@@ -1,0 +1,993 @@
+{
+  "schema_version": 1,
+  "status": "passed",
+  "reviewed_utc": "2026-11-15T01:10:06.319871+00:00",
+  "reviewer": "root independent full-byte inspection",
+  "scope": "Classification and identity review of previously unclassified legacy evidence; no new behavioral acceptance claim.",
+  "method": [
+    "Complete native reads; invalid UTF-8 captures re-read as exact base64 bytes.",
+    "All bytes independently SHA-256 hashed in a separate Python runtime; native hashes and byte counts must agree.",
+    "Structured captures fully parsed; original CRT hexadecimal streams and Gemma artifact manifest independently cross-checked.",
+    "No file executed or altered during review. Exact path and SHA pins keep new binary/compressed paths unclassified."
+  ],
+  "counts": {
+    "files": 105,
+    "bytes": 349420,
+    "evidence_files": 104,
+    "classifications": {
+      "MIT license": 1,
+      "HTTP JSON capture": 32,
+      "JSON generation diagnostic": 8,
+      "generated token bytes": 8,
+      "empty application diagnostic": 8,
+      "JSON finite logits": 8,
+      "HTTP SSE capture": 8,
+      "empty launch diagnostic": 2,
+      "JSON-lines launch capture": 2,
+      "native CRT text capture": 28
+    }
+  },
+  "references": [
+    {
+      "path": "evidence/2026-11-14/compact-apps/README.md",
+      "bytes": 1779,
+      "sha256": "02e6e61156011d8cae68f0e6926689c348a228f2b66bc5f02b29ae9afffd2de4"
+    },
+    {
+      "path": "evidence/2026-11-14/gguf-hash-windows-arguments/README.md",
+      "bytes": 2231,
+      "sha256": "05f3d3efb986770581c710607004f6f3a8c502a71c803c1ef66262bf2f2df4de"
+    },
+    {
+      "path": "evidence/2026-11-14/gemma-pretrained/artifact-manifest.tsv",
+      "bytes": 10166,
+      "sha256": "eeb3c7d9d57da72cda1866a7cf9be6f24ff6015201d1b84b46046eeef9323fbe"
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/report.json",
+      "bytes": 3193,
+      "sha256": "eadaf06b99f539a143e476ddd39bde8651af051c1f744ef4c52a2a2482bac80a"
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/report.json",
+      "bytes": 3229,
+      "sha256": "9171ddf61dfafb90fc3f7810c99a7ed01262841b747c286c3925b7108c0036bf"
+    },
+    {
+      "path": "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/report.json",
+      "bytes": 36586,
+      "sha256": "0f638962f4d6086b0794099d294987e4e8a7f761815c8944fc213d07821a8d1d"
+    }
+  ],
+  "files": [
+    {
+      "path": "crates/cpu-threadpool/LICENSE-LLAMA-CPP.txt",
+      "bytes": 1078,
+      "sha256": "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d",
+      "classification": "MIT license",
+      "checks": [
+        "license grant and disclaimer inspected"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-f16-completion.response.bin",
+      "bytes": 134,
+      "sha256": "42a895585323493ea89f127659eb13908f4a92a8538eefa5f4cbe673b1a30f94",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-f16-generate.stderr.bin",
+      "bytes": 257,
+      "sha256": "80f49f06298baa14920e44c60add4c7999c2336e15c9f077691850048077b9a5",
+      "classification": "JSON generation diagnostic",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-f16-generate.stdout.bin",
+      "bytes": 4,
+      "sha256": "6eebb9de075c027566b48283ffc2b8a8b04d39adb1e6c52040010348b1d05445",
+      "classification": "generated token bytes",
+      "checks": [
+        "exact bytes match preserved application report"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-f16-health.response.bin",
+      "bytes": 15,
+      "sha256": "a29ee2b15c494311c52521766e44af56a3ad2248e7a8ab465e5206463c13d288",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-f16-logits.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "empty application diagnostic",
+      "checks": []
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-f16-logits.stdout.bin",
+      "bytes": 40023,
+      "sha256": "07c0bfedf46af9c12f867644662e876cf18f356c21e657a394116f0cbbee3e4a",
+      "classification": "JSON finite logits",
+      "checks": [
+        "all finite numerical values parsed; count matches application report"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-f16-openai.response.bin",
+      "bytes": 234,
+      "sha256": "8bdac9f606a5df4be00fa6eb6864710a2ce08a7aa355bdeefc3aa53a7a3c2427",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-f16-props.response.bin",
+      "bytes": 189,
+      "sha256": "a5d73adaa2de12d04fe0c47652dec507c43d71bd52b0c39db11ce303c3df820b",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-f16-stream.response.bin",
+      "bytes": 282,
+      "sha256": "80e927d876e8d9eedc6b19a088485827af631c584afa0dcd5347914149557238",
+      "classification": "HTTP SSE capture",
+      "checks": [
+        "all event data parsed as JSON"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-q4-k-completion.response.bin",
+      "bytes": 149,
+      "sha256": "af0be6404ffc759cf09ccbb542a498c0018a91d3dd6859286d27ffe8478b090f",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-q4-k-generate.stderr.bin",
+      "bytes": 259,
+      "sha256": "a7b47581e9cbbea48742bfd4c9e73f7361167887cbbc3ec3e0e0837a3c3729af",
+      "classification": "JSON generation diagnostic",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-q4-k-generate.stdout.bin",
+      "bytes": 4,
+      "sha256": "3b555af11d3058dde1e034eb21911551a34ec4b4e4695d1e7c88b7829a87e15e",
+      "classification": "generated token bytes",
+      "checks": [
+        "exact bytes match preserved application report"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-q4-k-health.response.bin",
+      "bytes": 15,
+      "sha256": "a29ee2b15c494311c52521766e44af56a3ad2248e7a8ab465e5206463c13d288",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-q4-k-logits.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "empty application diagnostic",
+      "checks": []
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-q4-k-logits.stdout.bin",
+      "bytes": 40077,
+      "sha256": "ca0d5e4f3ff42e02f56dd25f8e272fa246c2eff1675884151f1d79af36955b89",
+      "classification": "JSON finite logits",
+      "checks": [
+        "all finite numerical values parsed; count matches application report"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-q4-k-openai.response.bin",
+      "bytes": 250,
+      "sha256": "8c757ef30e618440cbd325f474c5dd57d10ae5285942cd6d506d7cfa3931e5b8",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-q4-k-props.response.bin",
+      "bytes": 189,
+      "sha256": "a5d73adaa2de12d04fe0c47652dec507c43d71bd52b0c39db11ce303c3df820b",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma-q4-k-stream.response.bin",
+      "bytes": 297,
+      "sha256": "d690e8e99e515070e42e0b98047f8111be6636e58e22a2804b97f776c863d98e",
+      "classification": "HTTP SSE capture",
+      "checks": [
+        "all event data parsed as JSON"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-f16-completion.response.bin",
+      "bytes": 154,
+      "sha256": "11af4458450e816dc8045997ef6de5ec7386d44ffefbcedd6ccc1bb48cdf8d6b",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-f16-generate.stderr.bin",
+      "bytes": 258,
+      "sha256": "129b27d38d0a35ff6f1d8cad574fd3511342968c07306fa0c675d6b2b55c973e",
+      "classification": "JSON generation diagnostic",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-f16-generate.stdout.bin",
+      "bytes": 4,
+      "sha256": "b451d8a7cc6defde9cb05a0bdc0b13e9c01860479d86fce7db4d093e0793b349",
+      "classification": "generated token bytes",
+      "checks": [
+        "exact bytes match preserved application report"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-f16-health.response.bin",
+      "bytes": 15,
+      "sha256": "a29ee2b15c494311c52521766e44af56a3ad2248e7a8ab465e5206463c13d288",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-f16-logits.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "empty application diagnostic",
+      "checks": []
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-f16-logits.stdout.bin",
+      "bytes": 39975,
+      "sha256": "aab39145e8e7bc653d78a4a421f19bc85dab8547bc83cf3fc20cf2be946c28a7",
+      "classification": "JSON finite logits",
+      "checks": [
+        "all finite numerical values parsed; count matches application report"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-f16-openai.response.bin",
+      "bytes": 255,
+      "sha256": "705ec155971fd80433d033f2637d8ac2db4d45ab61f7049447927ec8534cae52",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-f16-props.response.bin",
+      "bytes": 189,
+      "sha256": "a5d73adaa2de12d04fe0c47652dec507c43d71bd52b0c39db11ce303c3df820b",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-f16-stream.response.bin",
+      "bytes": 302,
+      "sha256": "158d6f92b5c3c365b77e773e2d862eae743d205b54c162e212f9d09b5cce58f2",
+      "classification": "HTTP SSE capture",
+      "checks": [
+        "all event data parsed as JSON"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-q4-k-completion.response.bin",
+      "bytes": 154,
+      "sha256": "11af4458450e816dc8045997ef6de5ec7386d44ffefbcedd6ccc1bb48cdf8d6b",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-q4-k-generate.stderr.bin",
+      "bytes": 259,
+      "sha256": "d7ad54af4e060046626209b56d0a41404a0108e19ef7acbc26f3e052a10f1976",
+      "classification": "JSON generation diagnostic",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-q4-k-generate.stdout.bin",
+      "bytes": 4,
+      "sha256": "b451d8a7cc6defde9cb05a0bdc0b13e9c01860479d86fce7db4d093e0793b349",
+      "classification": "generated token bytes",
+      "checks": [
+        "exact bytes match preserved application report"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-q4-k-health.response.bin",
+      "bytes": 15,
+      "sha256": "a29ee2b15c494311c52521766e44af56a3ad2248e7a8ab465e5206463c13d288",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-q4-k-logits.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "empty application diagnostic",
+      "checks": []
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-q4-k-logits.stdout.bin",
+      "bytes": 38743,
+      "sha256": "025ec10ec1fb8101f4eee85c342a9556da0f5a5f42d3fb8a2cfa08227185eca1",
+      "classification": "JSON finite logits",
+      "checks": [
+        "all finite numerical values parsed; count matches application report"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-q4-k-openai.response.bin",
+      "bytes": 256,
+      "sha256": "3f86b4a98c9da0a83ac4013d3caa491206fed86883ae8ef7464b97067900ee6b",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-q4-k-props.response.bin",
+      "bytes": 189,
+      "sha256": "a5d73adaa2de12d04fe0c47652dec507c43d71bd52b0c39db11ce303c3df820b",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-gnu-debug-v1/gemma2-q4-k-stream.response.bin",
+      "bytes": 302,
+      "sha256": "158d6f92b5c3c365b77e773e2d862eae743d205b54c162e212f9d09b5cce58f2",
+      "classification": "HTTP SSE capture",
+      "checks": [
+        "all event data parsed as JSON"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-f16-completion.response.bin",
+      "bytes": 134,
+      "sha256": "42a895585323493ea89f127659eb13908f4a92a8538eefa5f4cbe673b1a30f94",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-f16-generate.stderr.bin",
+      "bytes": 252,
+      "sha256": "1132cd2c8845cbd0dfc953ed1716c39cf60e37f282998e3c1ad8e0ba4e582c15",
+      "classification": "JSON generation diagnostic",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-f16-generate.stdout.bin",
+      "bytes": 4,
+      "sha256": "6eebb9de075c027566b48283ffc2b8a8b04d39adb1e6c52040010348b1d05445",
+      "classification": "generated token bytes",
+      "checks": [
+        "exact bytes match preserved application report"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-f16-health.response.bin",
+      "bytes": 15,
+      "sha256": "a29ee2b15c494311c52521766e44af56a3ad2248e7a8ab465e5206463c13d288",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-f16-logits.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "empty application diagnostic",
+      "checks": []
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-f16-logits.stdout.bin",
+      "bytes": 39997,
+      "sha256": "5f1882305c896d493413b520c651587f38fc9e2a401a816fc9ef519a2ce5585f",
+      "classification": "JSON finite logits",
+      "checks": [
+        "all finite numerical values parsed; count matches application report"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-f16-openai.response.bin",
+      "bytes": 234,
+      "sha256": "49b588bf85ae89aab96c500a2611a9c86b1f6f150b4fda66c6dd744112aabb03",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-f16-props.response.bin",
+      "bytes": 189,
+      "sha256": "a5d73adaa2de12d04fe0c47652dec507c43d71bd52b0c39db11ce303c3df820b",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-f16-stream.response.bin",
+      "bytes": 282,
+      "sha256": "80e927d876e8d9eedc6b19a088485827af631c584afa0dcd5347914149557238",
+      "classification": "HTTP SSE capture",
+      "checks": [
+        "all event data parsed as JSON"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-q4-k-completion.response.bin",
+      "bytes": 149,
+      "sha256": "af0be6404ffc759cf09ccbb542a498c0018a91d3dd6859286d27ffe8478b090f",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-q4-k-generate.stderr.bin",
+      "bytes": 255,
+      "sha256": "f5d7deeec4a85f9e140458d97112a20eb61643a91b11bdad8b71981d66641de6",
+      "classification": "JSON generation diagnostic",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-q4-k-generate.stdout.bin",
+      "bytes": 4,
+      "sha256": "3b555af11d3058dde1e034eb21911551a34ec4b4e4695d1e7c88b7829a87e15e",
+      "classification": "generated token bytes",
+      "checks": [
+        "exact bytes match preserved application report"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-q4-k-health.response.bin",
+      "bytes": 15,
+      "sha256": "a29ee2b15c494311c52521766e44af56a3ad2248e7a8ab465e5206463c13d288",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-q4-k-logits.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "empty application diagnostic",
+      "checks": []
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-q4-k-logits.stdout.bin",
+      "bytes": 40077,
+      "sha256": "ca0d5e4f3ff42e02f56dd25f8e272fa246c2eff1675884151f1d79af36955b89",
+      "classification": "JSON finite logits",
+      "checks": [
+        "all finite numerical values parsed; count matches application report"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-q4-k-openai.response.bin",
+      "bytes": 250,
+      "sha256": "432983c5cf8be1583223c9cb85360a766fa88a004652260769daeba5e8e51aca",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-q4-k-props.response.bin",
+      "bytes": 189,
+      "sha256": "a5d73adaa2de12d04fe0c47652dec507c43d71bd52b0c39db11ce303c3df820b",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma-q4-k-stream.response.bin",
+      "bytes": 297,
+      "sha256": "d690e8e99e515070e42e0b98047f8111be6636e58e22a2804b97f776c863d98e",
+      "classification": "HTTP SSE capture",
+      "checks": [
+        "all event data parsed as JSON"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-f16-completion.response.bin",
+      "bytes": 154,
+      "sha256": "11af4458450e816dc8045997ef6de5ec7386d44ffefbcedd6ccc1bb48cdf8d6b",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-f16-generate.stderr.bin",
+      "bytes": 254,
+      "sha256": "413204f7e97b2352ff5c2dd57a037537acfb43fbe5634b818ef1c6f98406c3f4",
+      "classification": "JSON generation diagnostic",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-f16-generate.stdout.bin",
+      "bytes": 4,
+      "sha256": "b451d8a7cc6defde9cb05a0bdc0b13e9c01860479d86fce7db4d093e0793b349",
+      "classification": "generated token bytes",
+      "checks": [
+        "exact bytes match preserved application report"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-f16-health.response.bin",
+      "bytes": 15,
+      "sha256": "a29ee2b15c494311c52521766e44af56a3ad2248e7a8ab465e5206463c13d288",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-f16-logits.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "empty application diagnostic",
+      "checks": []
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-f16-logits.stdout.bin",
+      "bytes": 39909,
+      "sha256": "7161f7e69c596afca44dad9c2107d316d4c464863bf7c6d7fd6b3efbcb9c5d7c",
+      "classification": "JSON finite logits",
+      "checks": [
+        "all finite numerical values parsed; count matches application report"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-f16-openai.response.bin",
+      "bytes": 255,
+      "sha256": "944952d0e531a2066c8b5071a347cb395a22557f3035f1f5bfd2168865881e96",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-f16-props.response.bin",
+      "bytes": 189,
+      "sha256": "a5d73adaa2de12d04fe0c47652dec507c43d71bd52b0c39db11ce303c3df820b",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-f16-stream.response.bin",
+      "bytes": 302,
+      "sha256": "158d6f92b5c3c365b77e773e2d862eae743d205b54c162e212f9d09b5cce58f2",
+      "classification": "HTTP SSE capture",
+      "checks": [
+        "all event data parsed as JSON"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-q4-k-completion.response.bin",
+      "bytes": 154,
+      "sha256": "11af4458450e816dc8045997ef6de5ec7386d44ffefbcedd6ccc1bb48cdf8d6b",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-q4-k-generate.stderr.bin",
+      "bytes": 256,
+      "sha256": "ba9bbe42421d1a57f23c1f5fb383347990f148c56fbb1cc2eeb07b1f516dfc9a",
+      "classification": "JSON generation diagnostic",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-q4-k-generate.stdout.bin",
+      "bytes": 4,
+      "sha256": "b451d8a7cc6defde9cb05a0bdc0b13e9c01860479d86fce7db4d093e0793b349",
+      "classification": "generated token bytes",
+      "checks": [
+        "exact bytes match preserved application report"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-q4-k-health.response.bin",
+      "bytes": 15,
+      "sha256": "a29ee2b15c494311c52521766e44af56a3ad2248e7a8ab465e5206463c13d288",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-q4-k-logits.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "empty application diagnostic",
+      "checks": []
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-q4-k-logits.stdout.bin",
+      "bytes": 38728,
+      "sha256": "f7603d2593b17a7eef8b3371d89d2b4eec8b054509e9efa5ee32d60e8a0890a7",
+      "classification": "JSON finite logits",
+      "checks": [
+        "all finite numerical values parsed; count matches application report"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-q4-k-openai.response.bin",
+      "bytes": 256,
+      "sha256": "e04b2d2188a6724866143add993b442361e87496517002e41b7bc7046ec91da6",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-q4-k-props.response.bin",
+      "bytes": 189,
+      "sha256": "a5d73adaa2de12d04fe0c47652dec507c43d71bd52b0c39db11ce303c3df820b",
+      "classification": "HTTP JSON capture",
+      "checks": [
+        "complete stream parses as a JSON object"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/compact-apps/compact-app-msvc-debug-v1/gemma2-q4-k-stream.response.bin",
+      "bytes": 302,
+      "sha256": "158d6f92b5c3c365b77e773e2d862eae743d205b54c162e212f9d09b5cce58f2",
+      "classification": "HTTP SSE capture",
+      "checks": [
+        "all event data parsed as JSON"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gemma-pretrained/pretrained-gnu-v2-gemma-launch.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "empty launch diagnostic",
+      "checks": [
+        "byte count and hash match preserved artifact manifest"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gemma-pretrained/pretrained-gnu-v2-gemma-launch.stdout",
+      "bytes": 2752,
+      "sha256": "752b2149d79c433f3c2702fd4c19e06f956825812087bb429a71d0b922e73196",
+      "classification": "JSON-lines launch capture",
+      "checks": [
+        "byte count and hash match preserved artifact manifest"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gemma-pretrained/pretrained-gnu-v2-gemma2-launch.stderr",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "empty launch diagnostic",
+      "checks": [
+        "byte count and hash match preserved artifact manifest"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gemma-pretrained/pretrained-gnu-v2-gemma2-launch.stdout",
+      "bytes": 2770,
+      "sha256": "fa84497a93669ea7b510f5a5845552e504cd7d2f561662148412eb1003a4d77b",
+      "classification": "JSON-lines launch capture",
+      "checks": [
+        "byte count and hash match preserved artifact manifest"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/best-fit-manifest-name.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "native CRT text capture",
+      "checks": [
+        "byte-for-byte equality with preserved original report hexadecimal stream"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/best-fit-manifest-name.stdout.bin",
+      "bytes": 4185,
+      "sha256": "efbe27aa254e14517722d350c338192ed7470f98596f9aecfc34712145cdedd6",
+      "classification": "native CRT text capture",
+      "checks": [
+        "byte-for-byte equality with preserved original report hexadecimal stream"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/best-fit-model-name.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "native CRT text capture",
+      "checks": [
+        "byte-for-byte equality with preserved original report hexadecimal stream"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/best-fit-model-name.stdout.bin",
+      "bytes": 44,
+      "sha256": "55f5ca0d6a194bcf0faf979b31bdf62d601f68832ff3e76c7f587a2ebdc52b83",
+      "classification": "native CRT text capture",
+      "checks": [
+        "byte-for-byte equality with preserved original report hexadecimal stream"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/best-fit-option-dashes.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "native CRT text capture",
+      "checks": [
+        "byte-for-byte equality with preserved original report hexadecimal stream"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/best-fit-option-dashes.stdout.bin",
+      "bytes": 521,
+      "sha256": "b6338023c79f551c6812cceb386f64af7a2558179d85e0bcbd65624f9cc44291",
+      "classification": "native CRT text capture",
+      "checks": [
+        "byte-for-byte equality with preserved original report hexadecimal stream"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/best-fit-option-letters.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "native CRT text capture",
+      "checks": [
+        "byte-for-byte equality with preserved original report hexadecimal stream"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/best-fit-option-letters.stdout.bin",
+      "bytes": 521,
+      "sha256": "b6338023c79f551c6812cceb386f64af7a2558179d85e0bcbd65624f9cc44291",
+      "classification": "native CRT text capture",
+      "checks": [
+        "byte-for-byte equality with preserved original report hexadecimal stream"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/best-fit-option-underscore.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "native CRT text capture",
+      "checks": [
+        "byte-for-byte equality with preserved original report hexadecimal stream"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/best-fit-option-underscore.stdout.bin",
+      "bytes": 44,
+      "sha256": "55f5ca0d6a194bcf0faf979b31bdf62d601f68832ff3e76c7f587a2ebdc52b83",
+      "classification": "native CRT text capture",
+      "checks": [
+        "byte-for-byte equality with preserved original report hexadecimal stream"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/help-unicode-executable.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "native CRT text capture",
+      "checks": [
+        "byte-for-byte equality with preserved original report hexadecimal stream"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/help-unicode-executable.stdout.bin",
+      "bytes": 533,
+      "sha256": "501e707ecb438cbec239b31a33cac37d774665669a8c4fd48ec599df8bec3598",
+      "classification": "native CRT text capture",
+      "checks": [
+        "byte-for-byte equality with preserved original report hexadecimal stream"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/manifest-acute.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "native CRT text capture",
+      "checks": [
+        "byte-for-byte equality with preserved original report hexadecimal stream"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/manifest-acute.stdout.bin",
+      "bytes": 4185,
+      "sha256": "d8ef347fa238cae21cbfeb370ff466f7579b02ecba084966c304c5935373ea8c",
+      "classification": "native CRT text capture",
+      "checks": [
+        "byte-for-byte equality with preserved original report hexadecimal stream"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/manifest-euro.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "native CRT text capture",
+      "checks": [
+        "byte-for-byte equality with preserved original report hexadecimal stream"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/manifest-euro.stdout.bin",
+      "bytes": 4185,
+      "sha256": "0916fba86374cda7d4b53dfd8cd895c400eb0e222c33d2f4284557fa47cee3d1",
+      "classification": "native CRT text capture",
+      "checks": [
+        "byte-for-byte equality with preserved original report hexadecimal stream"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/missing-unicode-manifest.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "native CRT text capture",
+      "checks": [
+        "byte-for-byte equality with preserved original report hexadecimal stream"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/missing-unicode-manifest.stdout.bin",
+      "bytes": 43,
+      "sha256": "48e23801c1aee16c79603b48de30060f20bb7b0b0d6ffc2f4ceab92a23e15e17",
+      "classification": "native CRT text capture",
+      "checks": [
+        "byte-for-byte equality with preserved original report hexadecimal stream"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/unknown-option-acute.stderr.bin",
+      "bytes": 33,
+      "sha256": "1955d34bcbcbf466eff53f2cbe1126ee74199878966c7287420fd95f31a76806",
+      "classification": "native CRT text capture",
+      "checks": [
+        "byte-for-byte equality with preserved original report hexadecimal stream"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/unknown-option-acute.stdout.bin",
+      "bytes": 521,
+      "sha256": "b6338023c79f551c6812cceb386f64af7a2558179d85e0bcbd65624f9cc44291",
+      "classification": "native CRT text capture",
+      "checks": [
+        "byte-for-byte equality with preserved original report hexadecimal stream"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/unknown-option-diaeresis.stderr.bin",
+      "bytes": 34,
+      "sha256": "0a9a10ec4ad083e50192422643d250888a24e34a9d351246b7811d099e381750",
+      "classification": "native CRT text capture",
+      "checks": [
+        "byte-for-byte equality with preserved original report hexadecimal stream"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/unknown-option-diaeresis.stdout.bin",
+      "bytes": 521,
+      "sha256": "b6338023c79f551c6812cceb386f64af7a2558179d85e0bcbd65624f9cc44291",
+      "classification": "native CRT text capture",
+      "checks": [
+        "byte-for-byte equality with preserved original report hexadecimal stream"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/unknown-option-underscore.stderr.bin",
+      "bytes": 40,
+      "sha256": "b79408515beb618c43d03242329efb197d0ad9c45328be761a13e38f16ffd856",
+      "classification": "native CRT text capture",
+      "checks": [
+        "byte-for-byte equality with preserved original report hexadecimal stream"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/unknown-option-underscore.stdout.bin",
+      "bytes": 521,
+      "sha256": "b6338023c79f551c6812cceb386f64af7a2558179d85e0bcbd65624f9cc44291",
+      "classification": "native CRT text capture",
+      "checks": [
+        "byte-for-byte equality with preserved original report hexadecimal stream"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/unknown-unicode-manifest.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "native CRT text capture",
+      "checks": [
+        "byte-for-byte equality with preserved original report hexadecimal stream"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/unknown-unicode-manifest.stdout.bin",
+      "bytes": 68,
+      "sha256": "564e5924985acd8b1f435d6c6b3050b59f463efeaede74c953f3421ae19f8356",
+      "classification": "native CRT text capture",
+      "checks": [
+        "byte-for-byte equality with preserved original report hexadecimal stream"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/utf8-interpreted-narrow-model-path.stderr.bin",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "native CRT text capture",
+      "checks": [
+        "byte-for-byte equality with preserved original report hexadecimal stream"
+      ]
+    },
+    {
+      "path": "evidence/2026-11-14/gguf-hash-windows-arguments/windows-ansi-original-replay-v2/utf8-interpreted-narrow-model-path.stdout.bin",
+      "bytes": 40,
+      "sha256": "829d870ed26694029c312a937fb7990c50cdca896d7354b941253843a01959c0",
+      "classification": "native CRT text capture",
+      "checks": [
+        "byte-for-byte equality with preserved original report hexadecimal stream"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,645 @@
+"""Merged-source pretrained replay, invoked only by replay-pretrained-v2.py.
+
+Original checkpoints and numerical fixtures are read-only. The GNU entry point
+must run under the shared supervisor's private owned process group.
+"""
+from __future__ import annotations
+
+import argparse
+import ctypes
+import hashlib
+import importlib.util
+import json
+import math
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import time
+import traceback
+
+sys.dont_write_bytecode = True
+BASE = pathlib.Path(__file__).resolve().parent
+GIB = 1024 ** 3
+TESTS = {
+    "mpt-convert": ("llama-convert", "mpt_pretrained",
+                    "crates/convert/tests/mpt_pretrained.rs",
+                    "pretrained_mpt_native_files"),
+    "bert-convert": ("llama-convert", "bert_pretrained",
+                     "crates/convert/tests/bert_pretrained.rs",
+                     "frozen_bert_pretrained_complete_conversions"),
+    "bert-embeddings": ("llama-convert", "bert_pretrained",
+                        "crates/convert/tests/bert_pretrained.rs",
+                        "frozen_converted_bert_exact_embeddings"),
+    "mpt-f16": ("llama-inference", "mpt",
+                "crates/inference/tests/mpt.rs",
+                "pretrained_titulm_mpt_1b_f16_matches_original_native_profile"),
+    "mpt-q8": ("llama-inference", "mpt",
+               "crates/inference/tests/mpt.rs",
+               "pretrained_titulm_mpt_1b_q8_0_matches_original_native_profile"),
+}
+REQUIRED_SOURCE = {
+    item[2] for item in TESTS.values()
+} | {
+    "Cargo.lock", "rust-toolchain.toml", "release/gates.tsv",
+    "crates/model-runtime/tests/data/ggml_reference.tsv", "ledger/baseline-files.tsv",
+    "crates/convert/tests/fixtures/mpt-conversion/pretrained-reference.json",
+    "crates/convert/tests/fixtures/bert-conversion/pretrained-reference.json",
+    "fixtures/inference/mpt/pretrained-msvc-reference.json",
+    "fixtures/inference/mpt/pretrained-gnu-reference.json",
+    "fixtures/inference/mpt/pretrained-msvc-values.f32le.bin",
+    "fixtures/inference/mpt/pretrained-gnu-values.f32le.bin",
+    "fixtures/inference/bert-bge-reference.json",
+    "fixtures/inference/bert-bge-gnu-reference.json",
+}
+
+
+def load_module(path, name):
+    spec = importlib.util.spec_from_file_location(name, str(path))
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def file_identity(path):
+    path = pathlib.Path(path)
+    digest = hashlib.sha256()
+    size = 0
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            size += len(block)
+            digest.update(block)
+    return {"bytes": size, "sha256": digest.hexdigest()}
+
+
+def safe_relative(path):
+    parts = path.split("/")
+    if (not path or path.startswith("/") or "\\" in path or ":" in path
+            or any(part in ("", ".", "..") for part in parts)
+            or any(ord(char) < 32 for char in path)):
+        raise ValueError("unsafe relative path: " + repr(path))
+    return path
+
+
+def native_path(path, profile):
+    if profile == "gnu":
+        normalized = str(path).replace("\\", "/")
+        if re.match(r"^[A-Za-z]:/", normalized):
+            return "/mnt/" + normalized[0].lower() + normalized[2:]
+        return normalized
+    return str(path)
+
+
+def selected_paths(paths):
+    """Use the final matrix's exact tracked-input selection predicate."""
+    explicit = {".github/workflows/ci.yml", ".cargo/config.toml",
+                "rust-toolchain.toml", "Cargo.lock",
+                "release/reviewed-dependencies.json", "release/dependency-inventory.tsv",
+                "release/gates.tsv", "crates/model-runtime/tests/data/ggml_reference.tsv",
+                "ledger/baseline-files.tsv"}
+    return sorted(path for path in paths if path and not path.startswith("evidence/")
+                  and (path.endswith(".rs") or path.endswith("Cargo.toml")
+                       or path in explicit or path.startswith("fixtures/")
+                       or "/tests/fixtures/" in path or path.endswith("fixture-manifest.tsv")))
+
+
+def verify_source(root, manifest):
+    if not isinstance(manifest, dict) or not manifest:
+        raise ValueError("missing execution input manifest")
+    if not REQUIRED_SOURCE.issubset(manifest):
+        raise ValueError("matrix omitted required pretrained execution inputs: "
+                         + repr(sorted(REQUIRED_SOURCE - manifest.keys())))
+    for name, digest in manifest.items():
+        safe_relative(name)
+        if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+            raise ValueError("invalid source digest: " + name)
+        if file_identity(root / name)["sha256"] != digest:
+            raise ValueError("selected execution input changed: " + name)
+    return {"files": len(manifest), "all_selected_bytes_match": True}
+
+
+def verify_expected(path, expected):
+    actual = file_identity(path)
+    wanted = {"bytes": expected["bytes"], "sha256": expected["sha256"]}
+    if actual != wanted:
+        raise ValueError("file identity mismatch: " + str(path)
+                         + ": " + repr((wanted, actual)))
+    return {"path": str(path), **actual}
+
+
+def input_snapshot(directory, expected, allowed_extra=()):
+    """Bind the entire input directory, including acquisition-only sidecars."""
+    expected_by_name = {safe_relative(entry["path"]): entry for entry in expected}
+    if len(expected_by_name) != len(expected):
+        raise ValueError("duplicate declared checkpoint input")
+    files = {}
+    for path in sorted(directory.rglob("*")):
+        if path.is_symlink():
+            raise ValueError("checkpoint symlink is unsupported: " + str(path))
+        if path.is_file():
+            files[path.relative_to(directory).as_posix()] = path
+    if set(files) != set(expected_by_name) | set(allowed_extra):
+        raise ValueError("unexpected checkpoint file inventory: " + repr({
+            "missing": sorted(set(expected_by_name) - files.keys()),
+            "extra": sorted(files.keys() - set(expected_by_name) - set(allowed_extra)),
+        }))
+    result = {}
+    for name, path in files.items():
+        identity = (verify_expected(path, expected_by_name[name])
+                    if name in expected_by_name else {"path": str(path), **file_identity(path)})
+        result[name] = identity
+    return result
+
+
+def choose_artifact(stdout, target_name, expected_source, target_dir):
+    candidates = []
+    finished = []
+    for line in stdout.splitlines():
+        if not line.strip():
+            continue
+        item = json.loads(line)
+        if item.get("reason") == "build-finished":
+            finished.append(item.get("success"))
+        if (item.get("reason") == "compiler-artifact"
+                and item.get("target", {}).get("name") == target_name
+                and item.get("profile", {}).get("test") is True
+                and "test" in item.get("target", {}).get("kind", [])
+                and item.get("executable")):
+            candidates.append(item)
+    if finished != [True] or len(candidates) != 1:
+        raise ValueError("Cargo did not identify one exact executable: "
+                         + repr((finished, len(candidates), target_name)))
+    item = candidates[0]
+    executable = pathlib.Path(item["executable"]).resolve()
+    if pathlib.Path(item["target"]["src_path"]).resolve() != expected_source.resolve():
+        raise ValueError("Cargo test source does not match selected merged source")
+    if executable.parent != (target_dir / "release" / "deps").resolve():
+        raise ValueError("Cargo executable is outside the selected release target")
+    if str(item["profile"].get("opt_level")) != "3":
+        raise ValueError("expected optimized release test executable")
+    return executable, item
+
+
+def require_one_test(stdout, stderr, name):
+    # libtest writes the start marker before invoking a --nocapture test.
+    # println! output may occupy that same line, with the terminal "ok" on
+    # a later line. Treat those as one bounded event, not adjacent words.
+    lines = stdout.splitlines()
+    error_lines = stderr.splitlines()
+    all_lines = lines + error_lines
+    combined = stdout + "\n" + stderr
+    starts = [(index, re.fullmatch(r"test (\S+) \.\.\.(.*)", line))
+              for index, line in enumerate(lines) if re.fullmatch(r"test (\S+) \.\.\.(.*)", line)]
+    if (len(starts) != 1 or starts[0][1].group(1) != name
+            or len(re.findall(r"\btest \S+ \.\.\.", combined)) != 1):
+        raise ValueError("expected exactly one start marker for requested test: " + name)
+    banners = [line for line in all_lines if re.fullmatch(r"running \d+ tests?", line)]
+    if banners != ["running 1 test"]:
+        raise ValueError("expected exactly one single-test libtest run: " + name)
+    summaries = [line for line in all_lines if "test result:" in line]
+    if len(summaries) != 1:
+        raise ValueError("expected exactly one libtest result: " + name)
+    summary = re.fullmatch(
+        r"test result: ok\. (\d+) passed; (\d+) failed; (\d+) ignored; "
+        r"(\d+) measured; (\d+) filtered out;(?: finished in [^\r\n]+)?",
+        summaries[0])
+    if summary is None or tuple(map(int, summary.groups()[:4])) != (1, 0, 0, 0):
+        raise ValueError("exact ignored test did not execute successfully once: " + name)
+    if summaries[0] not in lines or "running 1 test" not in lines:
+        raise ValueError("libtest control records must be in stdout: " + name)
+    start_index, start = starts[0]
+    summary_index = lines.index(summaries[0])
+    if not lines.index("running 1 test") < start_index < summary_index:
+        raise ValueError("libtest records are out of order: " + name)
+    tail = start.group(2).strip()
+    if re.fullmatch(r"FAILED|ignored(?:,.*)?|bench:.*", tail):
+        raise ValueError("requested test has a nonsuccess status: " + name)
+    statuses = [(index, line.strip()) for index, line in enumerate(all_lines)
+                if re.fullmatch(r"ok|FAILED|ignored(?:,.*)?|bench:.*", line.strip())]
+    if tail == "ok":
+        if statuses:
+            raise ValueError("multiple or misplaced terminal test statuses: " + name)
+    elif (len(statuses) != 1 or statuses[0][1] != "ok"
+          or not start_index < statuses[0][0] < summary_index):
+        raise ValueError("missing unique successful terminal status: " + name)
+    return {"passed": 1, "failed": 0, "ignored": 0,
+            "filtered": int(summary.group(5)), "exact_test": name}
+
+def mpt_metrics(stdout, stderr, profile, model):
+    pattern = (r"mpt-native: " + re.escape(model) + r" host=" + profile
+               + r" rows=(\d+) floats=(\d+) bitwise_equal=(\d+) greedy_ids=(\d+)"
+               + r" maximum_absolute=([0-9.eE+-]+) maximum_budget_fraction=([0-9.eE+-]+)")
+    matches = re.findall(pattern, stdout + "\n" + stderr)
+    if len(matches) != 1:
+        raise ValueError("missing or duplicate MPT metrics")
+    values = matches[0]
+    counts = tuple(map(int, values[:4]))
+    maximum, fraction = map(float, values[4:])
+    if counts != (60, 1849152, 1849152, 12):
+        raise ValueError("MPT numerical coverage changed: " + repr(counts))
+    if not math.isfinite(maximum) or not math.isfinite(fraction) or maximum != 0 or fraction != 0:
+        raise ValueError("measured native MPT bits are not exact")
+    return dict(zip(("rows", "floats", "bitwise_equal", "greedy_ids"), counts),
+                maximum_absolute=maximum, maximum_budget_fraction=fraction)
+
+
+def memory():
+    if os.name == "nt":
+        class MemoryStatus(ctypes.Structure):
+            _fields_ = [
+                ("length", ctypes.c_uint32), ("load", ctypes.c_uint32),
+                ("total_physical", ctypes.c_uint64), ("available_physical", ctypes.c_uint64),
+                ("total_commit", ctypes.c_uint64), ("available_commit", ctypes.c_uint64),
+                ("total_virtual", ctypes.c_uint64), ("available_virtual", ctypes.c_uint64),
+                ("extended", ctypes.c_uint64),
+            ]
+        status = MemoryStatus()
+        status.length = ctypes.sizeof(status)
+        if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+            raise OSError("GlobalMemoryStatusEx failed")
+        return {"available_physical": status.available_physical,
+                "available_commit": status.available_commit}
+    values = {line.split(":")[0]: int(line.split()[1]) * 1024
+              for line in pathlib.Path("/proc/meminfo").read_text().splitlines()}
+    return {"available_guest": values["MemAvailable"]}
+
+
+def run_test_output_parser_checks():
+    # Exact retained successful test stdout from the first merged-source replay.
+    # Its surrounding v1 controller failed only because the old adjacency
+    # parser did not admit this ordinary libtest --nocapture representation.
+    observed = "\nrunning 1 test\ntest pretrained_mpt_native_files ... windows titulm-mpt-1b-v1.0 f16: 2641861344 exact bytes, SHA-256 236c819d8b3d7eab4a188ba0c5c7ce4ad5a527a541a4042d1bac9c8dfeabe205\nwindows titulm-mpt-1b-v1.0 q8_0: 1413399264 exact bytes, SHA-256 91f448e00baace84efafd4cd9fe1b5264c08b4493346510d8ac04e9577325ac9\nwindows titulm-mpt-1b-v1.0 auto: 2641861344 exact bytes, SHA-256 43aedcaadf8da66a3653e33283f54bb3f141734fd1a24e759a1518111350320c\nwindows titulm-mpt-1b-v1.0: three exact complete files, 6697121952 bytes; inputs unchanged\nok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 85.76s\n\n"
+    if hashlib.sha256(observed.encode("utf8")).hexdigest() != "45d212ab65b474f008ba28b98de9c1a89e22b8091c9b2cb80dd9cb4c29127825":
+        raise AssertionError("retained real libtest observation changed")
+    name = "pretrained_mpt_native_files"
+    inline = ("running 1 test\ntest " + name + " ... ok\n"
+              "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out;\n")
+    checks = 0
+    for stdout, stderr in ((observed, ""), (observed.replace("\n", "\r\n"), ""),
+                           (inline, ""), (observed, "independent metric detail\n")):
+        assert require_one_test(stdout, stderr, name)["exact_test"] == name
+        checks += 1
+    invalid = [
+        (observed.replace("running 1 test\n", ""), ""),
+        (observed.replace("running 1 test", "running 2 tests"), ""),
+        (observed.replace("test " + name + " ... ", ""), ""),
+        (observed.replace("test " + name + " ... ", "test other ... "), ""),
+        (observed + "test other ... ok\n", ""),
+        (observed.replace(" ... windows", " ... test other ... windows"), ""),
+        (observed.replace("1 passed", "0 passed"), ""),
+        (observed.replace("0 failed", "1 failed"), ""),
+        (observed.replace("0 ignored", "1 ignored"), ""),
+        (observed.replace("test result: ok.", "test result: FAILED."), ""),
+        (observed.replace("\nok\n", "\nFAILED\n"), ""),
+        (observed.replace("\nok\n", "\nignored\n"), ""),
+        (observed.replace("\nok\n", "\n"), ""),
+        (observed.replace("\nok\n", "\nok\nok\n"), ""),
+        (observed + observed, ""),
+        (observed + "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out;\n", ""),
+        ("ok\n" + observed, ""),
+        (inline + "ok\n", ""),
+        (inline.replace(" ... ok", " ... ignored") + "ok\n", ""),
+        (observed, "test other ... ok\n"),
+        (observed, "running 1 test\n"),
+        (observed, "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out;\n"),
+        (observed, "ok\n"),
+    ]
+    for stdout, stderr in invalid:
+        try:
+            require_one_test(stdout, stderr, name)
+        except ValueError:
+            checks += 1
+        else:
+            raise AssertionError("ambiguous, skipped or failed libtest observation accepted")
+    return checks
+
+def run_self_tests():
+    output_parser_checks = run_test_output_parser_checks()
+    assert safe_relative("crates/convert/tests/mpt_pretrained.rs")
+    for bad in ("../escape", "C:/abs", "a\\b", "a//b", "/root", "a/./b"):
+        try:
+            safe_relative(bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(bad)
+    good = "running 1 test\ntest exact_case ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out;\n"
+    assert require_one_test(good, "", "exact_case")["passed"] == 1
+    for bad in (good.replace("1 passed", "0 passed"), good.replace(" ... ok", " ... ignored"), good + good):
+        try:
+            require_one_test(bad, "", "exact_case")
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("invalid test receipt was accepted")
+    metrics = ("mpt-native: titulm-mpt-1b-f16 host=msvc rows=60 floats=1849152 "
+               "bitwise_equal=1849152 greedy_ids=12 maximum_absolute=0.000000000e0 "
+               "maximum_budget_fraction=0.000000000e0")
+    assert mpt_metrics("", metrics, "msvc", "titulm-mpt-1b-f16")["floats"] == 1849152
+    try:
+        mpt_metrics("", metrics.replace("greedy_ids=12", "greedy_ids=0"), "msvc", "titulm-mpt-1b-f16")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("weakened MPT receipt was accepted")
+    assert native_path(r"C:\Users\adyba\x", "gnu") == "/mnt/c/Users/adyba/x"
+    sample_target = BASE / "selftest-target"
+    sample_source = BASE / "selftest-source.rs"
+    artifact = {
+        "reason": "compiler-artifact", "target": {
+            "name": "mpt", "kind": ["test"], "src_path": str(sample_source)},
+        "profile": {"test": True, "opt_level": "3"},
+        "executable": str(sample_target / "release/deps/mpt-test"),
+    }
+    finished = {"reason": "build-finished", "success": True}
+    encoded = json.dumps(artifact) + "\n" + json.dumps(finished)
+    chosen, _ = choose_artifact(encoded, "mpt", sample_source, sample_target)
+    assert chosen == (sample_target / "release/deps/mpt-test").resolve()
+    for broken in (encoded + "\n" + json.dumps(artifact),
+                   encoded.replace('"success": true', '"success": false'),
+                   encoded.replace('"name": "mpt"', '"name": "unrelated"')):
+        try:
+            choose_artifact(broken, "mpt", sample_source, sample_target)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("unbound Cargo executable accepted")
+    assert selected_paths(["Cargo.lock", "crates/a/src/lib.rs", "docs/a.md",
+                           "evidence/driver.rs", "fixtures/x.bin"]) == [
+                               "Cargo.lock", "crates/a/src/lib.rs", "fixtures/x.bin"]
+    print(json.dumps({"status": "passed", "checks": 19 + output_parser_checks, "retained_libtest_parser_checks": output_parser_checks, "scope": "pure harness parser, Cargo artifact binding, and rejection checks"}))
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--self-test", action="store_true")
+    for key in ("profile", "root", "target", "output", "matrix", "binding",
+                "binding-sha256", "mpt-hf", "bert-hf"):
+        parser.add_argument("--" + key)
+    args = parser.parse_args()
+    if args.self_test:
+        run_self_tests()
+        return 0
+    if any(getattr(args, key.replace("-", "_")) is None for key in
+           ("profile", "root", "target", "output", "matrix", "binding",
+            "binding-sha256", "mpt-hf", "bert-hf")):
+        parser.error("all replay binding arguments are required")
+    if args.profile not in ("msvc", "gnu"):
+        parser.error("unsupported profile")
+    if (args.profile == "msvc") != (os.name == "nt"):
+        raise ValueError("native profile and operating system disagree")
+    if args.profile == "gnu":
+        if not os.environ.get("RUST_LLAMA_ACCEPTANCE_GROUP") or os.getpgrp() != os.getpid():
+            raise ValueError("GNU replay requires the shared owned-group supervisor")
+    root = pathlib.Path(args.root).resolve()
+    target = pathlib.Path(args.target).resolve()
+    out = pathlib.Path(args.output).resolve()
+    matrix = pathlib.Path(args.matrix).resolve()
+    helper = load_module(BASE / "launch-final-matrix-v1.py", "_pretrained_owned_helper")
+    binding, binding_sha = helper.read_pinned_json(args.binding, args.binding_sha256)
+    if binding.get("schema") != 1 or binding.get("kind") != "merged-pretrained-replay":
+        raise ValueError("unexpected replay binding")
+    selected = binding["profiles"][args.profile]
+    if (str(root) != str(pathlib.Path(selected["root"]).resolve())
+            or str(target) != str(pathlib.Path(selected["target"]).resolve())
+            or str(matrix) != str(pathlib.Path(selected["matrix"]).resolve())):
+        raise ValueError("native paths differ from the controller binding")
+    pins = {native_path(path, args.profile): sha for path, sha in binding["pins"].items()}
+    helper.verify_pins(pins)
+    source, manifest_sha = helper.read_pinned_json(
+        matrix / "execution-inputs.json", binding["input_manifest_sha256"])
+    profile_report, profile_sha = helper.read_pinned_json(
+        matrix / args.profile / "report.json", binding["profile_reports"][args.profile]["sha256"])
+    if (profile_report["status"] != "passed"
+            or profile_report["revision"] != binding["revision"]
+            or profile_report["profile"] != args.profile
+            or profile_report["input_manifest_sha256"] != manifest_sha):
+        raise ValueError("native matrix receipt does not match replay source")
+    helper.verify_artifacts(args.profile, profile_report)
+    out.mkdir(parents=True, exist_ok=False)
+    (out / "execution-inputs.json").write_bytes((matrix / "execution-inputs.json").read_bytes())
+    report = {
+        "schema": 1, "status": "running", "profile": args.profile,
+        "revision": binding["revision"], "binding_sha256": binding_sha,
+        "input_manifest_sha256": manifest_sha, "matrix_profile_report_sha256": profile_sha,
+        "selected_input_count": len(source), "steps": [], "test_binaries": {},
+        "metrics": {}, "scope": "Merged release Rust only; six complete converted GGUFs, exact BGE F16 embeddings, MPT F16/Q8 inference; original inputs and reference artifacts are not modified.",
+    }
+    helper.write_json(out / "report.json", report)
+    start_all = time.monotonic()
+    try:
+        report["source_before"] = verify_source(root, source)
+        host = "windows" if args.profile == "msvc" else "linux"
+        mpt_ref, _ = helper.read_pinned_json(root / "crates/convert/tests/fixtures/mpt-conversion/pretrained-reference.json")
+        bert_ref, _ = helper.read_pinned_json(root / "crates/convert/tests/fixtures/bert-conversion/pretrained-reference.json")
+        mpt_ref = mpt_ref["profiles"][host]
+        mpt_hf, bert_hf = pathlib.Path(args.mpt_hf), pathlib.Path(args.bert_hf)
+        if str(mpt_hf) != selected["mpt_hf"] or str(bert_hf) != selected["bert_hf"]:
+            raise ValueError("checkpoint path differs from replay binding")
+        if bert_hf.name != bert_ref["model_directory_name"]:
+            raise ValueError("BERT input basename is part of the original name contract")
+        report["input_before"] = {
+            "mpt": input_snapshot(mpt_hf, mpt_ref["inputs"], ("api-metadata.json", "download-manifest.json")),
+            "bert": input_snapshot(bert_hf, bert_ref["input_files"]),
+        }
+        free = shutil.disk_usage(out).free
+        if free < 8 * GIB:
+            raise ValueError("less than 8 GiB output headroom for this native profile")
+        report["disk_free_before"] = free
+        os.environ["RUST_TEST_THREADS"] = "1"
+        os.environ["CARGO_BUILD_JOBS"] = "1"
+        os.environ["CARGO_TARGET_DIR"] = str(target)
+        os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+        if args.profile == "msvc":
+            tool = pathlib.Path(r"C:\Users\adyba\.rustup\toolchains\1.99.1-x86_64-pc-windows-msvc\bin")
+            cargo = str(tool / "cargo.exe")
+            rustc = str(tool / "rustc.exe")
+        else:
+            tool = pathlib.Path("/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin")
+            cargo, rustc = str(tool / "cargo"), str(tool / "rustc")
+            os.environ["PATH"] = str(tool) + ":/usr/bin:/bin"
+            os.environ["CARGO_HOME"] = "/home/tdamre/rust-llama-hf-converter-cargo-home"
+        os.environ["RUSTC"] = rustc
+        report["toolchain_binaries"] = {cargo: file_identity(cargo), rustc: file_identity(rustc)}
+        report["build_environment"] = {key: value for key, value in os.environ.items()
+            if key in ("CARGO_TARGET_DIR", "CARGO_HOME", "CARGO_BUILD_JOBS", "RUSTC", "RUST_TEST_THREADS",
+                       "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER",
+                       "CARGO_BUILD_TARGET") or key.startswith("CARGO_PROFILE_")}
+
+        def run_stage(name, argv, timeout=1800, min_memory=2 * GIB):
+            before = memory()
+            if min(before.values()) < min_memory:
+                raise ValueError("insufficient memory headroom for " + name + ": " + repr(before))
+            stage_dir = out / "stages" / name
+            stage_dir.mkdir(parents=True, exist_ok=False)
+            started = time.monotonic()
+            if args.profile == "msvc":
+                record = helper.run_owned(name, argv, root, stage_dir, timeout)
+                stdout_path = stage_dir / (name + ".stdout.log")
+                stderr_path = stage_dir / (name + ".stderr.log")
+            else:
+                stdout_path, stderr_path = stage_dir / "stdout.log", stage_dir / "stderr.log"
+                timed_out = False
+                with stdout_path.open("xb") as stdout, stderr_path.open("xb") as stderr:
+                    child = subprocess.Popen(argv, cwd=root, stdout=stdout, stderr=stderr,
+                                             stdin=subprocess.DEVNULL)
+                    try:
+                        child.wait(timeout=timeout)
+                    except subprocess.TimeoutExpired:
+                        timed_out = True
+                    record = {
+                        "name": name, "argv": argv, "exit_code": child.poll(),
+                        "timed_out": timed_out,
+                        "cleanup_ok": None if timed_out else True,
+                        "cleanup_owner": "shared GNU process-group supervisor",
+                    }
+                if timed_out:
+                    record["status"] = "failed"
+                    record["failure"] = "stage deadline; exit platform immediately for owned-group cleanup"
+                else:
+                    record["status"] = "passed" if child.returncode == 0 else "failed"
+                helper.write_json(stage_dir / "completion.json", record)
+            record.update(name=name, argv=argv, memory_before=before,
+                          seconds=round(time.monotonic() - started, 3))
+            if record.get("timed_out") and args.profile == "gnu":
+                # The supervisor must clean descendants before logs are read or hashed.
+                record.update(stdout={"path": str(stdout_path), "hash_deferred_until_cleanup": True},
+                              stderr={"path": str(stderr_path), "hash_deferred_until_cleanup": True})
+            else:
+                record.update(memory_after=memory(),
+                              stdout={"path": str(stdout_path), **file_identity(stdout_path)},
+                              stderr={"path": str(stderr_path), **file_identity(stderr_path)})
+            report["steps"].append(record)
+            helper.write_json(out / "report.json", report)
+            print(json.dumps({key: record.get(key) for key in
+                              ("name", "exit_code", "timed_out", "cleanup_ok", "seconds")}), flush=True)
+            if record.get("status") != "passed" or record.get("exit_code") != 0 or record.get("timed_out") or record.get("cleanup_ok") is not True:
+                raise RuntimeError("stage failed: " + name)
+            return (stdout_path.read_text(encoding="utf8", errors="replace"),
+                    stderr_path.read_text(encoding="utf8", errors="replace"), record)
+
+        stdout, _, _ = run_stage("cargo-version", [cargo, "--version"], 60)
+        rust_version, _, _ = run_stage("rustc-version", [rustc, "-vV"], 60)
+        if "1.99.1" not in stdout or "1.99.1" not in rust_version:
+            raise ValueError("unexpected toolchain version")
+        report["cargo_version"], report["rustc_version"] = stdout.strip(), rust_version.strip()
+        artifacts = {}
+        for key in ("mpt-convert", "bert-convert", "mpt-f16"):
+            package, test_target, source_path, _ = TESTS[key]
+            stdout, _, build_record = run_stage("build-" + test_target, [
+                cargo, "test", "--release", "--offline", "--locked", "-p", package,
+                "--test", test_target, "--no-run", "--message-format=json"], 1800)
+            executable, artifact = choose_artifact(stdout, test_target, root / source_path, target)
+            identity = file_identity(executable)
+            artifacts[test_target] = executable
+            report["test_binaries"][test_target] = {
+                "path": str(executable), **identity, "cargo_artifact": artifact,
+                "source_path": source_path, "source_sha256": source[source_path],
+                "build_stage": build_record["name"],
+            }
+            listed, _, _ = run_stage("list-" + test_target, [str(executable), "--list", "--ignored"], 60)
+            requested = [item[3] for item in TESTS.values() if item[1] == test_target]
+            for test_name in requested:
+                if (test_name + ": test") not in listed.splitlines():
+                    raise ValueError("requested ignored test absent: " + test_name)
+        mpt_output_root = out / "models" / "mpt"
+        mpt_output = mpt_output_root / "titulm-mpt-1b-v1.0"
+        bert_output = out / "models" / "bert"
+        env_values = {
+            "LLAMA_TEST_MPT_HF": str(mpt_hf),
+            "LLAMA_TEST_MPT_OUTPUT_ROOT": str(mpt_output_root),
+            "LLAMA_TEST_BERT_HF": str(bert_hf),
+            "LLAMA_TEST_BERT_HF_OUTPUT": str(bert_output),
+            "LLAMA_TEST_CONVERTED_BERT": str(bert_output / "f16.gguf"),
+            "LLAMA_TEST_MPT_F16_MODEL": str(mpt_output / "f16.gguf"),
+            "LLAMA_TEST_MPT_Q8_0_MODEL": str(mpt_output / "q8_0.gguf"),
+        }
+        os.environ.update(env_values)
+        report["test_environment"] = env_values
+        report["converted_outputs"] = {}
+        for key in ("mpt-convert", "bert-convert", "bert-embeddings", "mpt-f16", "mpt-q8"):
+            _, test_target, _, test_name = TESTS[key]
+            executable = artifacts[test_target]
+            wanted = report["test_binaries"][test_target]
+            verify_expected(executable, wanted)
+            stdout, stderr, record = run_stage(key, [
+                str(executable), test_name, "--ignored", "--exact", "--nocapture",
+                "--test-threads=1"], 2400 if key == "mpt-convert" else 1200,
+                7 * GIB if key in ("mpt-f16", "mpt-q8") else 2 * GIB)
+            record["test_counts"] = require_one_test(stdout, stderr, test_name)
+            record["test_binary"] = {"path": str(executable), **file_identity(executable)}
+            verify_expected(executable, wanted)
+            if key == "mpt-convert":
+                if len(mpt_ref["outputs"]) != 3 or {item["mode"] for item in mpt_ref["outputs"]} != {"f16", "q8_0", "auto"}:
+                    raise ValueError("unexpected MPT output format set")
+                files = [verify_expected(mpt_output / (item["mode"] + ".gguf"), item)
+                         for item in mpt_ref["outputs"]]
+                if sum(item["bytes"] for item in files) != 6697121952:
+                    raise ValueError("MPT complete output byte total changed")
+                if {path.name for path in mpt_output.iterdir()} != {"f16.gguf", "q8_0.gguf", "auto.gguf"}:
+                    raise ValueError("unexpected MPT output inventory")
+                report["converted_outputs"]["mpt"] = files
+            elif key == "bert-convert":
+                outputs = bert_ref["profiles"][host]
+                if len(outputs) != 3 or {item["mode"] for item in outputs} != {"f16", "q8_0", "auto"}:
+                    raise ValueError("unexpected BERT output format set")
+                files = [verify_expected(bert_output / (item["mode"] + ".gguf"), item["output"])
+                         for item in outputs]
+                if sum(item["bytes"] for item in files) != 171854080:
+                    raise ValueError("BERT complete output byte total changed")
+                if {path.name for path in bert_output.iterdir()} != {"f16.gguf", "q8_0.gguf", "auto.gguf"}:
+                    raise ValueError("unexpected BERT output inventory")
+                report["converted_outputs"]["bert"] = files
+            elif key == "bert-embeddings":
+                expected = (host + " converted BGE: 13056 exact F32 values, "
+                            "25 token vectors, nine pooled vectors")
+                if expected not in stdout + "\n" + stderr:
+                    raise ValueError("BGE embedding coverage receipt missing")
+                report["metrics"]["bert"] = {
+                    "bitwise_equal_f32": 13056, "token_vectors": 25,
+                    "pooled_vectors": 9, "prompts": 3, "maximum_absolute": 0,
+                }
+            else:
+                model = "titulm-mpt-1b-f16" if key == "mpt-f16" else "titulm-mpt-1b-q8_0"
+                report["metrics"][key] = mpt_metrics(stdout, stderr, args.profile, model)
+            helper.write_json(out / "report.json", report)
+        report["input_after"] = {
+            "mpt": input_snapshot(mpt_hf, mpt_ref["inputs"], ("api-metadata.json", "download-manifest.json")),
+            "bert": input_snapshot(bert_hf, bert_ref["input_files"]),
+        }
+        if report["input_after"] != report["input_before"]:
+            raise ValueError("original HF input directory changed")
+        for files in report["converted_outputs"].values():
+            for entry in files:
+                verify_expected(entry["path"], entry)
+        for entry in report["test_binaries"].values():
+            verify_expected(entry["path"], entry)
+        for path, identity in report["toolchain_binaries"].items():
+            verify_expected(path, identity)
+        helper.verify_artifacts(args.profile, profile_report)
+        helper.verify_pins(pins)
+        report["source_after"] = verify_source(root, source)
+        report.update(
+            status="passed", source_unchanged=True, input_files_unchanged=True,
+            test_binaries_unchanged=True, matrix_artifacts_unchanged=True,
+            passed_tests=5, converted_files=6, converted_bytes=6868976032,
+            elapsed_seconds=round(time.monotonic() - start_all, 3),
+        )
+        helper.write_json(out / "report.json", report)
+        print(json.dumps({key: report[key] for key in
+                          ("status", "profile", "revision", "passed_tests", "converted_files",
+                           "converted_bytes", "metrics", "elapsed_seconds")}), flush=True)
+        return 0
+    except BaseException as error:
+        report.update(status="failed", error=repr(error), traceback=traceback.format_exc(),
+                      elapsed_seconds=round(time.monotonic() - start_all, 3))
+        helper.write_json(out / "report.json", report)
+        print(report["traceback"], file=sys.stderr, flush=True)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

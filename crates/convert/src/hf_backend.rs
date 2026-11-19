@@ -82,6 +82,23 @@ enum Stage {
     Digits { individual: bool },
     QwenSplit,
     BloomSplit,
+    Punctuation(Punctuation),
+    AsciiTriples,
+    Bert,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Punctuation {
+    Removed,
+    Isolated,
+    MergedWithPrevious,
+    MergedWithNext,
+    Contiguous,
+}
+pub(crate) fn falcon_punctuation_member(ch: char) -> bool {
+    let cp = ch as u32;
+    let ranges = crate::falcon_unicode_data::PUNCTUATION;
+    let at = ranges.partition_point(|&(first, _)| first <= cp);
+    at > 0 && cp <= ranges[at - 1].1
 }
 #[derive(Clone, Copy)]
 struct Merge {
@@ -117,6 +134,9 @@ pub(crate) struct Backend<'a> {
     executable: bool,
     normalization: Normalization,
     byte_decoder: bool,
+    wordpiece: Option<usize>,
+    bert_normalization: Option<crate::hf_wordpiece::BertNormalization>,
+    wordpiece_decoder: Option<crate::hf_wordpiece::Decoder<'a>>,
     post: crate::hf_schema::Post<'a>,
     pub split_special_tokens: bool,
     pub clean_up_spaces: bool,
@@ -126,6 +146,12 @@ pub(crate) struct Backend<'a> {
 }
 impl<'a> Backend<'a> {
     pub fn from_json(raw: &'a Json, limits: &Limits) -> Result<Self> {
+        Self::from_json_model(raw, limits, false)
+    }
+    pub fn from_bert_json(raw: &'a Json, limits: &Limits) -> Result<Self> {
+        Self::from_json_model(raw, limits, true)
+    }
+    fn from_json_model(raw: &'a Json, limits: &Limits, admit_wordpiece: bool) -> Result<Self> {
         let root = object(raw)?;
         if let Some(value) = root.get("version")
             && text(value)? != "1.0"
@@ -136,8 +162,17 @@ impl<'a> Backend<'a> {
             root.get("model")
                 .ok_or(Error::Invalid("missing tokenizer model"))?,
         )?;
+        let wordpiece = if admit_wordpiece
+            && (model.get("type").map(text).transpose()? == Some("WordPiece")
+                || (model.get("type").is_none() && model.get("merges").is_none()))
+        {
+            Some(crate::hf_wordpiece::max_word_chars(model)?)
+        } else {
+            None
+        };
         if let Some(value) = model.get("type")
             && text(value)? != "BPE"
+            && wordpiece.is_none()
         {
             return Err(Error::Unsupported(
                 "HF converter tokenizer model is not BPE",
@@ -178,13 +213,36 @@ impl<'a> Backend<'a> {
                 ));
             }
         }
-        let prefix = optional_text(model.get("continuing_subword_prefix"))?;
-        let suffix = optional_text(model.get("end_of_word_suffix"))?;
-        let unk = optional_text(model.get("unk_token"))?;
-        let byte_fallback = model_flag(model, "byte_fallback", false)?;
-        let fuse_unk = model_flag(model, "fuse_unk", false)?;
-        let ignore_merges = model_flag(model, "ignore_merges", false)?;
-        let no_merges = match model.get("dropout") {
+        let required_text = |key| -> Result<&'a str> {
+            text(
+                model
+                    .get(key)
+                    .ok_or(Error::Invalid("missing WordPiece model field"))?,
+            )
+        };
+        let prefix = if wordpiece.is_some() {
+            Some(required_text("continuing_subword_prefix")?)
+        } else {
+            optional_text(model.get("continuing_subword_prefix"))?
+        };
+        let suffix = if wordpiece.is_some() {
+            None
+        } else {
+            optional_text(model.get("end_of_word_suffix"))?
+        };
+        let unk = if wordpiece.is_some() {
+            Some(required_text("unk_token")?)
+        } else {
+            optional_text(model.get("unk_token"))?
+        };
+        let byte_fallback = wordpiece.is_none() && model_flag(model, "byte_fallback", false)?;
+        let fuse_unk = wordpiece.is_none() && model_flag(model, "fuse_unk", false)?;
+        let ignore_merges = wordpiece.is_none() && model_flag(model, "ignore_merges", false)?;
+        let no_merges = match if wordpiece.is_some() {
+            None
+        } else {
+            model.get("dropout")
+        } {
             None | Some(Json::Null) => false,
             Some(Json::Number(n)) => {
                 let value = n.as_f64()?;
@@ -198,10 +256,14 @@ impl<'a> Backend<'a> {
             }
             _ => return Err(Error::Invalid("invalid BPE dropout type")),
         };
-        let raw_merges = model
-            .get("merges")
-            .and_then(Json::as_array)
-            .ok_or(Error::Invalid("missing BPE merges array"))?;
+        let raw_merges = if wordpiece.is_some() {
+            &[][..]
+        } else {
+            model
+                .get("merges")
+                .and_then(Json::as_array)
+                .ok_or(Error::Invalid("missing BPE merges array"))?
+        };
         if raw_merges.len() > limits.json.max_json_nodes {
             return Err(Error::Limit("HF merge count"));
         }
@@ -287,7 +349,19 @@ impl<'a> Backend<'a> {
             .map(text)
             .transpose()?
             == Some("ByteLevel");
-        let executable = normalization != Normalization::Unsupported && stage_execution;
+        let bert_normalization = if wordpiece.is_some() {
+            crate::hf_wordpiece::BertNormalization::parse(root.get("normalizer"))?
+        } else {
+            None
+        };
+        let executable = (normalization != Normalization::Unsupported
+            || bert_normalization.is_some())
+            && stage_execution;
+        let wordpiece_decoder = if wordpiece.is_some() {
+            crate::hf_wordpiece::Decoder::parse(root.get("decoder"), 0)?
+        } else {
+            None
+        };
         let byte_decoder = executable_byte_decoder(root.get("decoder"), 0)?;
         let post = crate::hf_schema::Post::parse(root.get("post_processor"), 0)?;
         crate::hf_schema::settings(root)?;
@@ -310,6 +384,9 @@ impl<'a> Backend<'a> {
             executable,
             normalization,
             byte_decoder,
+            wordpiece,
+            bert_normalization,
+            wordpiece_decoder,
             post,
             split_special_tokens: false,
             clean_up_spaces: false,
@@ -438,15 +515,49 @@ impl<'a> Backend<'a> {
             self.patterns[index].id = self
                 .token_id(token)
                 .ok_or(Error::Invalid("pattern has no added token ID"))?;
-            if self.patterns[index].normalized && self.normalization == Normalization::Nfc {
-                self.patterns[index].normalized_content = Some(nfc::normalize(
-                    token,
-                    self.max_bytes,
-                    &mut self.operations_left,
-                )?);
+            if self.patterns[index].normalized {
+                self.patterns[index].normalized_content = self.normalize_text(token)?;
             }
         }
         self.added.sort_unstable_by_key(|p| p.0);
+        Ok(())
+    }
+    fn normalize_text(&mut self, input: &str) -> Result<Option<String>> {
+        if let Some(normalizer) = self.bert_normalization {
+            Ok(Some(normalizer.normalize(
+                input,
+                self.max_bytes,
+                &mut self.operations_left,
+            )?))
+        } else if self.normalization == Normalization::Nfc {
+            Ok(Some(nfc::normalize(
+                input,
+                self.max_bytes,
+                &mut self.operations_left,
+            )?))
+        } else {
+            Ok(None)
+        }
+    }
+    pub fn override_bert_normalizer(
+        &mut self,
+        root: &Object,
+        config: Option<&Object>,
+    ) -> Result<()> {
+        if root
+            .get("normalizer")
+            .is_none_or(|v| matches!(v, Json::Null))
+        {
+            return Err(Error::Invalid(
+                "BertTokenizerFast requires a saved normalizer",
+            ));
+        }
+        if let Some(normalizer) = &mut self.bert_normalization {
+            // The class applies this after the base fast constructor's added
+            // token patterns have been built. Native replacement does not
+            // rebuild those saved normalized patterns.
+            normalizer.apply_class_options(config)?;
+        }
         Ok(())
     }
     pub fn override_direct_prefix(
@@ -492,9 +603,9 @@ impl<'a> Backend<'a> {
         };
         self.clean_up_spaces = match get("clean_up_tokenization_spaces") {
             None => false,
-            Some(Json::Bool(v)) => *v,
-            Some(value) if is_bloom => crate::util::truth(value),
-            _ => return Err(Error::Invalid("HF cleanup flag type")),
+            // The base fast class stores this option without a Boolean
+            // conversion and tests its Python truth value while decoding.
+            Some(value) => crate::util::truth(value),
         };
         Ok(())
     }
@@ -668,6 +779,36 @@ impl<'a> Backend<'a> {
             let mut next = Vec::new();
             for piece in pieces {
                 match stage {
+                    Stage::Punctuation(behavior) => {
+                        self.charge(piece.len())?;
+                        self.punctuation_pieces(&piece, behavior, &mut next)?;
+                    }
+                    Stage::AsciiTriples => {
+                        self.charge(piece.len())?;
+                        let (mut retained, mut at) = (0, 0);
+                        while at < piece.len() {
+                            if piece.as_bytes()[at..]
+                                .get(..3)
+                                .is_some_and(|v| v.iter().all(u8::is_ascii_digit))
+                            {
+                                if retained < at {
+                                    self.push_piece(&mut next, &piece[retained..at])?;
+                                }
+                                self.push_piece(&mut next, &piece[at..at + 3])?;
+                                at += 3;
+                                retained = at;
+                            } else {
+                                at += piece[at..]
+                                    .chars()
+                                    .next()
+                                    .expect("nonempty triple remainder")
+                                    .len_utf8();
+                            }
+                        }
+                        if retained < piece.len() {
+                            self.push_piece(&mut next, &piece[retained..])?;
+                        }
+                    }
                     Stage::QwenSplit => {
                         self.charge(piece.len())?;
                         let mut start = 0;
@@ -698,6 +839,27 @@ impl<'a> Backend<'a> {
                         }
                         if retained < piece.len() {
                             self.push_piece(&mut next, &piece[retained..])?;
+                        }
+                    }
+                    Stage::Bert => {
+                        let mut start = 0;
+                        for (at, ch) in piece.char_indices() {
+                            self.charge(1)?;
+                            let flags = crate::hf_wordpiece::flags(ch);
+                            if flags & (4 | 8) == 0 {
+                                continue;
+                            }
+                            if start < at {
+                                self.push_piece(&mut next, &piece[start..at])?;
+                            }
+                            let end = at + ch.len_utf8();
+                            if flags & 8 != 0 {
+                                self.push_piece(&mut next, &piece[at..end])?;
+                            }
+                            start = end;
+                        }
+                        if start < piece.len() {
+                            self.push_piece(&mut next, &piece[start..])?;
                         }
                     }
                     Stage::Digits { individual } => {
@@ -747,6 +909,56 @@ impl<'a> Backend<'a> {
             pieces = next;
         }
         Ok(pieces)
+    }
+    fn punctuation_pieces(
+        &mut self,
+        piece: &str,
+        behavior: Punctuation,
+        output: &mut Vec<String>,
+    ) -> Result<()> {
+        let mut start = 0;
+        let mut previous = None;
+        for (at, ch) in piece.char_indices() {
+            let matched = falcon_punctuation_member(ch);
+            if behavior == Punctuation::Contiguous {
+                if at > start && previous != Some(matched) {
+                    self.push_piece(output, &piece[start..at])?;
+                    start = at;
+                }
+                previous = Some(matched);
+                continue;
+            }
+            if !matched {
+                continue;
+            }
+            let end = at + ch.len_utf8();
+            match behavior {
+                Punctuation::Removed | Punctuation::Isolated => {
+                    if start < at {
+                        self.push_piece(output, &piece[start..at])?;
+                    }
+                    if behavior == Punctuation::Isolated {
+                        self.push_piece(output, &piece[at..end])?;
+                    }
+                    start = end;
+                }
+                Punctuation::MergedWithPrevious => {
+                    self.push_piece(output, &piece[start..end])?;
+                    start = end;
+                }
+                Punctuation::MergedWithNext => {
+                    if start < at {
+                        self.push_piece(output, &piece[start..at])?;
+                    }
+                    start = at;
+                }
+                Punctuation::Contiguous => unreachable!("handled before punctuation dispatch"),
+            }
+        }
+        if start < piece.len() {
+            self.push_piece(output, &piece[start..])?;
+        }
+        Ok(())
     }
     fn push_piece(&mut self, pieces: &mut Vec<String>, text: &str) -> Result<()> {
         self.charge(text.len())?;
@@ -885,15 +1097,7 @@ impl<'a> Backend<'a> {
                 continue;
             }
             let fragment = &input[start..end];
-            let normalized = if self.normalization == Normalization::Nfc {
-                Some(nfc::normalize(
-                    fragment,
-                    self.max_bytes,
-                    &mut self.operations_left,
-                )?)
-            } else {
-                None
-            };
+            let normalized = self.normalize_text(fragment)?;
             let fragment = normalized.as_deref().unwrap_or(fragment);
             for (a, b, id) in self.split_added(fragment, true)? {
                 if let Some(id) = id {
@@ -902,11 +1106,81 @@ impl<'a> Backend<'a> {
                     continue;
                 }
                 for piece in self.pieces(&fragment[a..b])? {
-                    self.bpe(&piece, &mut output)?;
+                    if let Some(max_chars) = self.wordpiece {
+                        self.wordpiece_ids(&piece, max_chars, &mut output)?;
+                    } else {
+                        self.bpe(&piece, &mut output)?;
+                    }
                 }
             }
         }
         Ok(output)
+    }
+    fn wordpiece_ids(
+        &mut self,
+        input: &str,
+        max_chars: usize,
+        output: &mut Vec<u32>,
+    ) -> Result<()> {
+        self.charge(input.len())?;
+        let initial = output.len();
+        let mut failed = input.chars().count() > max_chars;
+        let mut at = 0;
+        while !failed && at < input.len() {
+            let mut end = input.len();
+            let mut found = None;
+            while end > at {
+                let mut joined = String::new();
+                let candidate = if at == 0 {
+                    &input[..end]
+                } else {
+                    let prefix = self
+                        .prefix
+                        .ok_or(Error::Invalid("WordPiece continuing prefix"))?;
+                    let size = prefix
+                        .len()
+                        .checked_add(end - at)
+                        .ok_or(Error::Limit("WordPiece candidate size"))?;
+                    self.check_bytes(size)?;
+                    joined
+                        .try_reserve_exact(size)
+                        .map_err(|_| Error::Limit("WordPiece candidate allocation"))?;
+                    joined.push_str(prefix);
+                    joined.push_str(&input[at..end]);
+                    &joined
+                };
+                self.charge(candidate.len())?;
+                if let Ok(index) = self.base.binary_search_by(|v| v.0.cmp(candidate)) {
+                    found = Some(self.base[index].1);
+                    break;
+                }
+                end -= input[at..end]
+                    .chars()
+                    .next_back()
+                    .expect("nonempty WordPiece candidate")
+                    .len_utf8();
+            }
+            if let Some(id) = found {
+                reserve(output, 1, "WordPiece output IDs")?;
+                output.push(id);
+                at = end;
+            } else {
+                failed = true;
+            }
+        }
+        if failed {
+            output.truncate(initial);
+            let unk = self
+                .unk
+                .ok_or(Error::Invalid("WordPiece unknown token is absent"))?;
+            let at = self
+                .base
+                .binary_search_by(|v| v.0.cmp(unk))
+                .map_err(|_| Error::Invalid("WordPiece unknown token has no base vocabulary ID"))?;
+            reserve(output, 1, "WordPiece unknown output")?;
+            output.push(self.base[at].1);
+        }
+        Ok(())
     }
     pub fn set_llama_post(
         &mut self,
@@ -929,6 +1203,25 @@ impl<'a> Backend<'a> {
             .apply(ids, special, &mut self.operations_left, self.max_bytes)
     }
     pub fn decode(&mut self, ids: &[u32]) -> Result<String> {
+        if let Some(decoder) = self.wordpiece_decoder {
+            self.charge(ids.len())?;
+            self.check_bytes(
+                ids.len()
+                    .checked_mul(std::mem::size_of::<&str>())
+                    .ok_or(Error::Limit("WordPiece decode descriptors"))?,
+            )?;
+            let mut tokens = Vec::new();
+            reserve(&mut tokens, ids.len(), "WordPiece decode descriptors")?;
+            for &id in ids {
+                // The native tokenizer filters IDs that have no vocabulary
+                // entry before invoking its decoder.
+                if let Some(token) = self.by_id.get(id as usize).and_then(|v| *v) {
+                    tokens.push(token);
+                }
+            }
+            let result = decoder.decode(tokens, self.max_bytes, &mut self.operations_left)?;
+            return self.cleanup_decoded(result);
+        }
         if !self.byte_decoder {
             return Err(Error::Unsupported("HF decoder execution is not ByteLevel"));
         }
@@ -992,6 +1285,9 @@ impl<'a> Backend<'a> {
                 }
             }
         }
+        self.cleanup_decoded(output)
+    }
+    fn cleanup_decoded(&self, mut output: String) -> Result<String> {
         self.check_bytes(output.len())?;
         if self.clean_up_spaces {
             for (from, to) in [
@@ -1049,11 +1345,29 @@ fn parse_stages(value: Option<&Json>, stages: &mut Vec<Stage>, depth: usize) -> 
             });
             Ok(true)
         }
+        "BertPreTokenizer" => {
+            reserve(stages, 1, "HF pretokenizer stages")?;
+            stages.push(Stage::Bert);
+            Ok(true)
+        }
         "Digits" => {
             reserve(stages, 1, "HF pretokenizer stages")?;
             stages.push(Stage::Digits {
                 individual: flag(value, "individual_digits", false, true)?,
             });
+            Ok(true)
+        }
+        "Punctuation" => {
+            let behavior = match value.get("behavior").map(text).transpose()? {
+                None | Some("Isolated") => Punctuation::Isolated,
+                Some("Removed") => Punctuation::Removed,
+                Some("MergedWithPrevious") => Punctuation::MergedWithPrevious,
+                Some("MergedWithNext") => Punctuation::MergedWithNext,
+                Some("Contiguous") => Punctuation::Contiguous,
+                _ => return Err(Error::Invalid("HF punctuation behavior")),
+            };
+            reserve(stages, 1, "HF pretokenizer stages")?;
+            stages.push(Stage::Punctuation(behavior));
             Ok(true)
         }
         "Split" => {
@@ -1071,14 +1385,15 @@ fn parse_stages(value: Option<&Json>, stages: &mut Vec<Stage>, depth: usize) -> 
             let stage = match expression {
                 Some(crate::hf_schema::QWEN_PATTERN) => Stage::QwenSplit,
                 Some(crate::hf_schema::BLOOM_PATTERN) => Stage::BloomSplit,
+                Some(crate::hf_schema::FALCON_TRIPLES_PATTERN) => Stage::AsciiTriples,
                 _ => return Ok(false),
             };
             reserve(stages, 1, "HF pretokenizer stages")?;
             stages.push(stage);
             Ok(true)
         }
-        "Metaspace" | "Whitespace" | "WhitespaceSplit" | "BertPreTokenizer" | "Punctuation"
-        | "CharDelimiterSplit" | "UnicodeScripts" | "FixedLength" => Ok(false),
+        "Metaspace" | "Whitespace" | "WhitespaceSplit" | "CharDelimiterSplit"
+        | "UnicodeScripts" | "FixedLength" => Ok(false),
         _ => Err(Error::Unsupported("HF pretokenizer schema")),
     }
 }

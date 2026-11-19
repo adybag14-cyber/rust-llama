@@ -1,0 +1,251 @@
+{
+  "schema": 1,
+  "scope": "isolated F16 cache component numerical validation and same-process matrix microbenchmark",
+  "component_commit": "e353d0d841168c0df83896a8165e60c1489a23d1",
+  "base_commit": "c3225d059948e4d70c7206c744963b39c6c6b66c",
+  "merged_source_commit": "709ef3edceaa12dade5280583fdc998b0d97d945",
+  "main_head_observed_for_packaging": "09ecb71b5e4011cd2cd284fe0d1867fe6f0704ca",
+  "main_validation_claimed_by_this_package": false,
+  "validation_job": "job-1794678612622-f8239983-1de",
+  "passed_stages": 19,
+  "test_counts": {
+    "msvc-debug-quant-reference": {
+      "passed": 9,
+      "failed": 0,
+      "ignored": 0
+    },
+    "msvc-debug-runtime-inference": {
+      "passed": 149,
+      "failed": 0,
+      "ignored": 15
+    },
+    "msvc-release-quant-reference": {
+      "passed": 9,
+      "failed": 0,
+      "ignored": 0
+    },
+    "msvc-release-runtime-inference": {
+      "passed": 149,
+      "failed": 0,
+      "ignored": 15
+    },
+    "gnu-debug-quant-reference": {
+      "passed": 9,
+      "failed": 0,
+      "ignored": 0
+    },
+    "gnu-debug-runtime-inference": {
+      "passed": 151,
+      "failed": 0,
+      "ignored": 15
+    },
+    "gnu-release-quant-reference": {
+      "passed": 9,
+      "failed": 0,
+      "ignored": 0
+    },
+    "gnu-release-runtime-inference": {
+      "passed": 151,
+      "failed": 0,
+      "ignored": 15
+    }
+  },
+  "source_before_after_identical": true,
+  "recorded_input_identities": 17200,
+  "source_snapshot_sha256": "4cbc20bda52c059935086634012174befff65cbbfd05fbe68eb4b34e0fe5afde",
+  "independent_numerical_coverage": {
+    "f16_graph_records": 68,
+    "f16_exact_output_values": 6168,
+    "matrix_original_cases": 642,
+    "matrix_dtypes": 29,
+    "new_tests": 4
+  },
+  "source": {
+    "crates/model-runtime/src/math.rs": {
+      "bytes": 27691,
+      "sha256": "06d274edb427ee72416dfccc11c1d520cb7b73a3944705b3529d35218e1c1938"
+    },
+    "crates/model-runtime/tests/f16_cache.rs": {
+      "bytes": 9533,
+      "sha256": "55d87c65005aa40554a4b9e3724f7b40c9ffa37ddd4a6913391c762063601986"
+    },
+    "crates/quant/src/matvec.rs": {
+      "bytes": 6071,
+      "sha256": "642c8259350aa68214fd83c74b8620366bf3d108f8bdd31c95cd39dcaa3e27f1"
+    }
+  },
+  "fixtures": {
+    "f16-matmul-reference.bin": {
+      "bytes": 1896236,
+      "sha256": "879883caabd39c68fcf9fabb8ef9c2a0664bd53b9d37f55044fd833e74a50dd6"
+    },
+    "matvec-reference.bin": {
+      "bytes": 561072,
+      "sha256": "a556025bdb90641c354e0fd0d2a0f7934e48cfec097eddd4f3ed5fcfca2cdc53"
+    },
+    "matvec-extended-reference.bin": {
+      "bytes": 2224368,
+      "sha256": "d9e6a403a3bc967223c64067d8cc2c9c4792833e9b301dc63ab2566862565574"
+    }
+  },
+  "benchmarks": {
+    "msvc": {
+      "binary_sha256": "abb691dbbb589b29c5ffd79553f8c6b4a47c9f0141ffbc2cc85fffa6892cd5e6",
+      "rows": [
+        {
+          "case": "2560x2560",
+          "rows": 2560,
+          "cols": 2560,
+          "samples": 9,
+          "iterations_per_sample": 3,
+          "output_bits_equal_before_and_after": true,
+          "owned_bytes": 39321600,
+          "old_ms": [
+            32.914566666666666,
+            33.253,
+            30.269599999999997,
+            32.7844,
+            31.90363333333333,
+            30.013566666666666,
+            29.837699999999998,
+            35.41976666666667,
+            30.851533333333336
+          ],
+          "cached_ms": [
+            3.690433333333333,
+            3.6968,
+            3.6825666666666668,
+            3.7730999999999995,
+            3.7294666666666667,
+            3.7271666666666667,
+            3.8084000000000002,
+            3.8037666666666663,
+            4.2109
+          ],
+          "old_median_ms": 31.90363333333333,
+          "cached_median_ms": 3.7294666666666667,
+          "speedup": 8.55447606449537
+        },
+        {
+          "case": "10240x2560",
+          "rows": 10240,
+          "cols": 2560,
+          "samples": 9,
+          "iterations_per_sample": 3,
+          "output_bits_equal_before_and_after": true,
+          "owned_bytes": 157286400,
+          "old_ms": [
+            137.78043333333335,
+            151.39953333333332,
+            131.18186666666665,
+            154.86953333333332,
+            145.6346,
+            154.79823333333334,
+            188.36933333333334,
+            154.7171,
+            140.15356666666668
+          ],
+          "cached_ms": [
+            15.089433333333332,
+            15.065366666666668,
+            15.466566666666667,
+            15.468433333333332,
+            15.758966666666666,
+            15.768266666666667,
+            15.016733333333333,
+            15.111733333333333,
+            15.782933333333334
+          ],
+          "old_median_ms": 151.39953333333332,
+          "cached_median_ms": 15.466566666666667,
+          "speedup": 9.788826220859185
+        }
+      ]
+    },
+    "gnu": {
+      "binary_sha256": "98061a4ee2e44f2c186d99bf0ddfa572bc4966680fa1949d8759859795126fc1",
+      "rows": [
+        {
+          "case": "2560x2560",
+          "rows": 2560,
+          "cols": 2560,
+          "samples": 9,
+          "iterations_per_sample": 3,
+          "output_bits_equal_before_and_after": true,
+          "owned_bytes": 39321600,
+          "old_ms": [
+            23.227242,
+            23.46987466666667,
+            23.59885866666667,
+            23.543899666666672,
+            23.570866,
+            23.087497999999997,
+            23.333926666666667,
+            23.041304999999998,
+            23.400735666666666
+          ],
+          "cached_ms": [
+            3.758347666666667,
+            3.796007,
+            3.841639666666667,
+            3.8238966666666663,
+            3.8181670000000003,
+            3.807933666666667,
+            3.816013333333333,
+            3.813333666666667,
+            3.935458
+          ],
+          "old_median_ms": 23.400735666666666,
+          "cached_median_ms": 3.816013333333333,
+          "speedup": 6.1322468300250526
+        },
+        {
+          "case": "10240x2560",
+          "rows": 10240,
+          "cols": 2560,
+          "samples": 9,
+          "iterations_per_sample": 3,
+          "output_bits_equal_before_and_after": true,
+          "owned_bytes": 157286400,
+          "old_ms": [
+            95.979336,
+            121.70219866666667,
+            120.18761599999999,
+            103.256656,
+            94.70139833333333,
+            94.45223566666665,
+            96.87767400000001,
+            94.26675866666666,
+            92.56210066666667
+          ],
+          "cached_ms": [
+            15.272872999999999,
+            15.486989,
+            15.453657999999999,
+            15.915238666666667,
+            15.621666666666664,
+            15.287746,
+            15.463719333333335,
+            15.556758,
+            15.702965333333331
+          ],
+          "old_median_ms": 95.979336,
+          "cached_median_ms": 15.486989,
+          "speedup": 6.197417457970688
+        }
+      ]
+    }
+  },
+  "timing_scope": "matrix call elapsed time on deterministic synthetic weights; no loading or model throughput claim",
+  "end_to_end_evidence": "../phi-inference/pretrained-validation.json",
+  "packaging": {
+    "created_utc": "2026-11-14T18:05:03.668468+00:00",
+    "copied_files": 55,
+    "raw_bytes_preserved": true,
+    "product_builds_or_model_runs": false,
+    "source_test_fixture_edits": false,
+    "committed": false,
+    "filename_correction": "packaging-correction.json",
+    "existing_xtask_audit_exit_code": 0
+  }
+}

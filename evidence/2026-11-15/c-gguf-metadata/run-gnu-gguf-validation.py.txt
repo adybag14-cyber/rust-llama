@@ -1,0 +1,37 @@
+"""Bounded host launcher for the separately admitted GNU component matrix."""
+from pathlib import Path
+import datetime
+import json
+import subprocess
+import sys
+import time
+
+BASE = Path(__file__).resolve().parent
+OUT = BASE / sys.argv[1]
+OUT.mkdir(exist_ok=False)
+guest_base = "/mnt/c/Users/adyba/rust-llama-reference/gguf-metadata-20261115"
+guest_root = "/mnt/c/Users/adyba/rust-llama-worktrees/ffi-prerequisites-20261115"
+code = "import os,runpy,sys; assert os.geteuid()!=0, 'GNU checks require the existing non-root user'; sys.argv=sys.argv[1:]; runpy.run_path(sys.argv[0],run_name='__main__')"
+argv = ["wsl.exe", "--distribution", "Ubuntu", "--cd", guest_root, "--exec",
+        "/usr/bin/timeout", "--signal=TERM", "--kill-after=15s", "2400s",
+        "/usr/bin/env", "-i", "HOME=/home/tdamre", "USER=tdamre", "LOGNAME=tdamre",
+        "PATH=/usr/local/bin:/usr/bin:/bin", "LANG=C.UTF-8", "LC_ALL=C.UTF-8",
+        "/usr/bin/python3", "-c", code, guest_base + "/validate-gguf-context-gnu.py", sys.argv[2], *sys.argv[3:]]
+receipt = {"argv": argv, "started_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(), "status": "running"}
+(OUT / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
+start = time.monotonic()
+with (OUT / "stdout.bin").open("wb") as stdout, (OUT / "stderr.bin").open("wb") as stderr:
+    try:
+        result = subprocess.run(argv, stdout=stdout, stderr=stderr, timeout=2450)
+        receipt.update(status="passed" if result.returncode == 0 else "failed", exit=result.returncode)
+    except subprocess.TimeoutExpired:
+        receipt.update(status="host-timeout", guest_termination_not_assumed=True)
+        raise
+    finally:
+        receipt.update(seconds=time.monotonic() - start, completed_utc=datetime.datetime.now(datetime.timezone.utc).isoformat())
+        (OUT / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
+print(json.dumps(receipt), flush=True)
+if result.returncode:
+    print((OUT / "stdout.bin").read_bytes().decode("utf-8", "replace")[-5000:], flush=True)
+    print((OUT / "stderr.bin").read_bytes().decode("utf-8", "replace")[-5000:], flush=True)
+raise SystemExit(result.returncode)

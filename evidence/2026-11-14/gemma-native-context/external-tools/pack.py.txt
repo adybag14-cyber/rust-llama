@@ -1,0 +1,45 @@
+from pathlib import Path
+import hashlib,json,datetime
+BASE=Path(__file__).resolve().parent
+W=Path(r'C:\Users\adyba\rust-llama-worktrees\models-evening-20261114')
+OUT=W/'fixtures/ffi/gemma-context';OUT.mkdir(exist_ok=False)
+index=json.loads((BASE/'request-index.json').read_text())
+source=W/'fixtures/inference/gemma'
+tiny=json.loads((source/'tiny-models.json').read_text())
+model_files={x['path']:x for x in tiny['files']}
+def ident(p):
+ data=p.read_bytes();return {'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest()}
+def js(p,data):p.write_text(json.dumps(data,indent=2)+'\n',encoding='utf8',newline='\n')
+data=bytearray();offsets={}
+def packed(raw):
+ key=hashlib.sha256(raw).hexdigest()
+ if key in offsets:
+  off,n=offsets[key];assert data[off:off+n]==raw
+ else:
+  off=len(data);n=len(raw);data.extend(raw);offsets[key]=(off,n)
+ return {'offset':off,'bytes':len(raw),'sha256':key}
+document={'schema':1,'scope':'Gemma1 native C contexts; Gemma2 ISWA explicitly unsupported by Rust','contract':json.loads((BASE/'contract.json').read_text()),'source_model_pool':ident(source/'tiny-inputs.bin'),'models':[],'cases':[],'profiles':{},'counts':{},'excluded_native_features':['Gemma2 base/sliding ISWA','Gemma model save']}
+for m in index['models']:
+ document['models'].append({'name':m['name'],'width':m['width'],'source_file':m['file'],'input':model_files[m['file']]})
+document['gemma2_negative_model']={'name':'gemma2-f32','input':model_files['gemma2-f32.gguf']}
+for c in index['cases']:
+ document['cases'].append({'name':c['name'],'model':c['model'],'scope':c['scope'],'request':json.loads((BASE/'requests'/c['request_file']).read_text()),'request_identity':c['request_identity']})
+for profile in ['msvc','gnu']:
+ captures=[];counts={k:0 for k in ['cases','steps','decode_steps','logit_words','embedding_words','state_files','state_bytes','binary_files','binary_bytes','snapshot_files','session_files']}
+ for number,c in enumerate(index['cases']):
+  path=BASE/('original-'+profile)/c['name'];r=json.loads((path/'reference.json').read_text())
+  files=[]
+  for f in sorted(path.iterdir()):
+   if f.suffix in ['.bin','.f32le','.f16le']:
+    item={'name':f.name,**packed(f.read_bytes())};files.append(item)
+    counts['binary_files']+=1;counts['binary_bytes']+=item['bytes']
+    counts['snapshot_files']+=f.name.endswith('.snapshot.bin');counts['session_files']+=f.name.endswith('.session.bin')
+  captures.append({'case':number,'report':r,'files':files,'source_report':ident(path/'reference.json')})
+  counts['cases']+=1;counts['steps']+=len(r['steps'])
+  for s in r['steps']:
+   counts['decode_steps']+=s['op']=='decode';counts['logit_words']+=s.get('logit_words',0);counts['embedding_words']+=s.get('embedding_words',0);counts['state_files']+=1;counts['state_bytes']+=s['state_bytes']
+ document['profiles'][profile]=captures;document['counts'][profile]=counts
+(OUT/'data.bin').write_bytes(data);document['data']=ident(OUT/'data.bin')
+js(OUT/'reference.json',document)
+manifest={'schema':1,'created_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'source_contract':ident(BASE/'contract.json'),'oracle_source':ident(BASE/'oracle.cpp'),'captures':{profile:ident(BASE/('original-'+profile)/'report.json') for profile in ['msvc','gnu']},'output':{p.name:ident(p) for p in OUT.iterdir()},'unique_binary_payloads':len(offsets)}
+js(BASE/'packing-report.json',manifest);print(json.dumps(manifest,indent=2))

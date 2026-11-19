@@ -1,0 +1,176 @@
+"""Append final audit/documentation receipts and reseal only the new continuation package."""
+from pathlib import Path
+import argparse,datetime,hashlib,importlib.util,json,os,shutil,sys,types
+sys.dont_write_bytecode=True
+ROOT=Path(r'C:\Users\adyba\rust-llama')
+BASE=ROOT.parent/'rust-llama-reference/continue-20261114b'
+OUT=ROOT/'evidence/2026-11-14/continued-port'
+def ident(path):
+ path=Path(path);h=hashlib.sha256()
+ with path.open('rb') as f:
+  while b:=f.read(1048576):h.update(b)
+ return {'bytes':path.stat().st_size,'sha256':h.hexdigest()}
+def ref(path):return {'path':str(path),**ident(path)}
+def save(path,value):path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes((json.dumps(value,indent=2,sort_keys=True)+'\n').encode())
+def verify_manifest(root,path):
+ m=json.loads(path.read_bytes());assert m['schema']==1
+ expected={row['path']:{k:row[k] for k in ['bytes','sha256']} for row in m['files']}
+ assert len(expected)==m['file_count']==len(m['files'])
+ actual={p.relative_to(root).as_posix():ident(p) for p in sorted(root.rglob('*')) if p.is_file() and (not m['self_excluded'] or p!=path)}
+ assert actual==expected,('package closure/hash mismatch',str(root))
+ assert sum(row['bytes'] for row in actual.values())==m['total_bytes']
+def main():
+ parser=argparse.ArgumentParser(description=__doc__)
+ parser.add_argument('--expected-initial-manifest-sha256',required=True)
+ parser.add_argument('--expected-final-audit-report-sha256',required=True)
+ parser.add_argument('--expected-documentation-report-sha256',required=True)
+ parser.add_argument('--expected-core-index-sha256',required=True)
+ parser.add_argument('--expected-ci-transition-sha256',required=True)
+ args=parser.parse_args();assert os.name=='nt'
+ manifest=OUT/'manifest.json';assert ident(manifest)['sha256']==args.expected_initial_manifest_sha256
+ verify_manifest(OUT,manifest)
+ binder=BASE/'post-ci-source-guard-v1.py'
+ assert ident(binder)=={'bytes':6770,'sha256':'c67f54cacd73ec0701bf258813523ceeaf140e8b43d9522e1412ed332338114f'}
+ spec=importlib.util.spec_from_file_location('final_package_binding',binder)
+ binding=importlib.util.module_from_spec(spec);spec.loader.exec_module(binding)
+ ci_path=BASE/'ci-selection-transition-v1/transition.json'
+ ci_ref=binding.configure_transition(ci_path,args.expected_ci_transition_sha256)
+ transition=json.loads(ci_path.read_bytes())
+ from owned_processes_v2 import Runner
+ control=BASE/'continued-port-finalization-v1';control.mkdir(parents=True,exist_ok=False)
+ runner=Runner(control/'owned-processes');guards=binding.Guards()
+ initial_manifest=control/'initial-manifest.json';initial_ledger=control/'initial-copy-ledger.json'
+ initial_manifest.write_bytes(manifest.read_bytes());initial_ledger.write_bytes((OUT/'copy-ledger.json').read_bytes())
+ assert ident(initial_manifest)==ident(manifest)
+ assert ident(initial_manifest)['sha256']==args.expected_initial_manifest_sha256
+ old_manifest=json.loads(initial_manifest.read_bytes())
+ old_ledger_row=next(row for row in old_manifest['files'] if row['path']=='copy-ledger.json')
+ assert ident(initial_ledger)=={key:old_ledger_row[key] for key in ['bytes','sha256']}
+ assert binding.identity(transition['admission']['initial_package_manifest'])==ident(initial_manifest)
+ report={'schema':1,'status':'running','started_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'initial_manifest':{'original_location':str(manifest),'snapshot':ref(initial_manifest)},'initial_copy_ledger':{'original_location':str(OUT/'copy-ledger.json'),'snapshot':ref(initial_ledger)},'driver':ref(Path(__file__)),'ci_transition':ci_ref,'source_guard_checks':[]}
+ guards.add(initial_manifest);guards.add(initial_ledger);guards.add(Path(__file__));guards.add(binder);guards.add(ci_path,ci_ref);guards.references(transition)
+ original_rows=json.loads(initial_manifest.read_bytes())['files']
+ for row in original_rows:
+  if row['path'] not in {'manifest.json','copy-ledger.json'}:guards.add(OUT/row['path'],row)
+ index=binding.load_index(BASE/'core-completion-v2/index.json',args.expected_core_index_sha256,guards)
+ ledger=json.loads(initial_ledger.read_bytes());assert ledger['schema']==1
+ original_ledger_rows=list(ledger['files'])
+ additions=[]
+ def copy_file(source,destination):
+  source=Path(source);destination=OUT/destination;assert not destination.exists()
+  before=ident(source);destination.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(source,destination)
+  assert ident(source)==before==ident(destination);guards.add(source,before)
+  row={'source':str(source),'destination':destination.relative_to(OUT).as_posix(),**before}
+  ledger['files'].append(row);additions.append(row)
+ def tree(source,prefix):
+  source=Path(source);assert source.is_dir()
+  for p in sorted(source.rglob('*')):
+   if not p.is_file():continue
+   name=p.relative_to(source).as_posix();suffix=p.suffix.lower()
+   if suffix in {'.json','.jsonl','.tsv','.csv','.txt','.log','.sha256','.md'}:copy_file(p,Path(prefix)/name)
+   elif suffix in {'.py','.patch','.diff'}:copy_file(p,Path(prefix)/(name+'.txt'))
+   elif suffix in {'.stdout','.stderr'}:copy_file(p,Path(prefix)/(name+'.log'))
+   else:assert suffix in {'.heartbeat','.lease','.lock'} or p.name in {'heartbeat','stop'},('unexpected final audit artifact',str(p))
+ def save_report():save(control/'report.json',report)
+ try:
+  audit_path=BASE/'final-audit-launch-v1/report.json';docs_path=BASE/'shared-documentation-v2/report.json'
+  assert ident(audit_path)['sha256']==args.expected_final_audit_report_sha256
+  assert ident(docs_path)['sha256']==args.expected_documentation_report_sha256
+  audit=json.loads(audit_path.read_bytes());docs=json.loads(docs_path.read_bytes())
+  assert audit['status']==docs['status']=='succeeded'
+  correction_guard_path=BASE/'documentation-correction-guard-v1.py'
+  correction_guard_id={"bytes":16438,"sha256":"ea684fb6bb9e423ae3013b88909a623da39c1f1faed3e372d96e99fe5447dd19"}
+  assert ident(correction_guard_path)==correction_guard_id
+  cspec=importlib.util.spec_from_file_location('final_documentation_correction_guard',correction_guard_path)
+  correction_guard=importlib.util.module_from_spec(cspec);cspec.loader.exec_module(correction_guard)
+  correction_binding=types.SimpleNamespace(ROOT=ROOT,local=binding.local)
+  correction_context=correction_guard.load_correction(correction_binding,guards,docs_path,args.expected_documentation_report_sha256)
+  assert correction_context['record']==docs
+  assert binding.identity(correction_context['audit_reference'])==ident(audit_path)
+  assert correction_context['audit_record']==audit
+  original_docs=correction_context['original_record']
+  guards.add(correction_guard_path,correction_guard_id)
+  report['documentation_correction']={'guard':ref(correction_guard_path),'original_report':correction_context['original_reference'],'audit_before_correction':correction_context['audit_reference'],'scope':'One exact Markdown wording correction after both native audits; Rust, fixtures, CI selection and numerical acceptance are unchanged. Final derived allowlist refresh follows this package seal.'}
+  accepted=binding.accepted_execution_inputs(index,'windows-msvc')
+  assert binding.identity(audit['ci_transition'])==binding.identity(docs['ci_transition'])==binding.identity(ci_ref)
+  assert audit['final_execution_inputs']==docs['final_execution_inputs']==accepted
+  assert set(audit['native_reports'])=={'windows-msvc','linux-gnu'}
+  guards.add(audit_path);guards.references(audit);guards.add(docs_path)
+  summary=json.loads((OUT/'summary.json').read_bytes())
+  stale_ref=summary['stale_documentation_report'];stale_path=binding.local(stale_ref['path'])
+  guards.add(stale_path,stale_ref);stale=json.loads(stale_path.read_bytes())
+  assert stale['schema']==1 and stale['status']=='succeeded'
+  assert binding.identity(stale['helper'])=={'bytes':8492,'sha256':'d37fb9986f08019c71558691d6e76bbb9574bd96d188ab1f76b976576c8ccdfd'}
+  assert binding.identity(stale['runtime_acceptance'])==binding.identity(summary['runtime_launch_report'])
+  assert binding.identity(stale['cli_acceptance'])==binding.identity(summary['cli_launch_report'])
+  assert len(stale['changes'])==2 and {row['path'] for row in stale['changes']}=={'docs/CUDA_RUNTIME.md','crates/ffi/README.md'}
+  guards.references(stale)
+  for row in stale['changes']:
+   assert binding.identity(row['before_snapshot'])==row['before'] and binding.identity(row['after_snapshot'])==row['after']
+   guards.add(ROOT/row['path'],row['after'])
+  assert stale['guard_checks'] and all(row['unchanged'] for row in stale['guard_checks'])
+  report['stale_documentation_report']=binding.ref(stale_path)
+  for row in docs['changes']:guards.add(ROOT/row['path'],row['after'])
+  for host,entry in audit['native_reports'].items():
+   native_path=binding.local(entry['path']);native=json.loads(native_path.read_bytes())
+   assert native['status']=='succeeded' and native['unchanged_execution_inputs']
+   assert native['profile']==host and len(native['steps'])==5
+   accepted_host=binding.accepted_execution_inputs(index,host)
+   assert binding.identity(native['execution_inputs'])==binding.identity(accepted_host)
+   sidecar=native_path.parent/'execution-inputs.json'
+   assert binding.local(audit['native_execution_inputs'][host]['path']).resolve()==sidecar.resolve()
+   assert binding.identity(audit['native_execution_inputs'][host])==binding.identity(accepted_host)
+   guards.add(sidecar,accepted_host)
+   assert len(json.loads(sidecar.read_bytes()))==accepted_host['files']
+   for row in native['steps']:
+    expected=1 if row['name']=='release-gates' else 0
+    assert row['exit_code']==row['expected_exit_code']==expected
+    for stream in ['stdout','stderr']:guards.add(native_path.parent/(row['name']+'.'+stream+'.log'),row[stream])
+   gates=(native_path.parent/'release-gates.stdout.log').read_text(encoding='utf-8')
+   assert sum(line.startswith('OPEN ') for line in gates.splitlines())==20
+  binding.source_guard(runner,index,'before-final-copy',report);guards.check('before-final-copy')
+  for p in sorted((OUT/'component-manifests').glob('*.json')):
+   m=json.loads(p.read_bytes());verify_manifest(ROOT/m['package_root'],p);guards.add(p)
+  copy_file(initial_manifest,'history/initial-manifest.json')
+  copy_file(initial_ledger,'history/initial-copy-ledger.json')
+  tree(BASE/'final-audit-launch-v1','final-audits/launcher')
+  tree(BASE/'full-validation/integrated-v1-final-audits','final-audits/native')
+  tree(BASE/'shared-documentation-v2','documentation-update')
+  tree(BASE/'shared-documentation-v1','documentation-update-original')
+  tree(BASE/'ci-selection-transition-v1','ci-transition')
+  tree(BASE/'ci-transition-preparation-v1','ci-transition-preparation')
+  copy_file(BASE/'post-ci-source-guard-v1.py','tooling/helpers/post-ci-source-guard-v1.py.txt')
+  for executed in [transition['helper'],audit['driver'],docs['driver'],original_docs['driver'],ref(correction_guard_path)]:
+   helper=binding.local(executed['path']);guards.add(helper,executed)
+   copy_file(helper,'tooling/helpers/'+helper.name+'.txt')
+  copy_file(Path(__file__),'tooling/helpers/'+Path(__file__).name+'.txt')
+  facts=docs['facts']
+  text=('\n'.join([
+   '# Final audit and documentation boundary','',
+   'Both native hosts pass the source/dependency audit, fixture integrity and both complete 4,082-file frozen-source tree checks after the new evidence package and initial shared documentation update.',
+   'After those native audits, a separately pinned documentation correction changes one exact phrase in docs/PORT_STATUS.md from omits embedding tensors to omits the token embedding tensor. The original update, its three before/after document pairs, the correction snapshots and both executed helpers remain preserved. The final derived allowlist refresh verifies the resulting file inventory after packaging; no numerical run is replayed for this wording correction.','',
+   'The fixture inventory contains '+str(facts['fixture_files'])+' files, '+str(facts['fixture_declarations'])+' declarations and '+str(facts['fixture_manifests'])+' manifests. The language audit inventories '+str(facts['rust_files'])+' Rust source files.',
+   'Each native release check returns its expected exit code 1 and lists all twenty broad mandatory gates as open. No full-port gate is closed by these component results.','',
+   'The shared summary update changes README.md, docs/PORT_STATUS.md and release/gates.tsv. A separately preserved documentation-correction receipt fixes stale CUDA HTTP and C model-save statements in docs/CUDA_RUNTIME.md and crates/ffi/README.md. Their exact before/after snapshots and helper are retained. Concrete test, fixture and runtime counts are derived from the completed merged reports. Native core/runtime acceptance retains its original 1,786-file selected-input manifest. A separately recorded transition changes only the CI prerequisite-selection command; Rust implementation, tests, fixtures, toolchain and numerical rules remain unchanged. Final audits verify the accepted post-CI manifest.','',
+   'The original core artifact seal and C replay are preserved. The runtime wrapper artifact-check failure is retained separately from the complete successful native numerical results. An explicit post-runtime transition binds the final actual server binaries, with all four C libraries and both debug server identities unchanged. No fixture or numerical threshold is changed to accept that build-output transition.','',
+   'The audit counts describe the tree at audit time. Copying the final receipts increases evidence file counts afterward; the final package manifest verifies their complete closure separately. The derived non-Rust allowlist is refreshed after this final manifest, with the final verification receipt retained externally to avoid a self-referential manifest hash cycle.','']))
+  (OUT/'final-audits/README.md').write_bytes(text.encode())
+  report['audit_report']=ref(audit_path);report['documentation_report']=ref(docs_path)
+  report['facts']=facts;report['final_execution_inputs']=accepted;report['copied_additions_excluding_this_report']=len(additions)
+  binding.source_guard(runner,index,'after-final-copy',report);guards.check('after-final-copy')
+  report['status']='succeeded';report['finished_utc']=datetime.datetime.now(datetime.timezone.utc).isoformat();report['receipt_guard_checks']=guards.checks
+  save_report()
+  copy_file(control/'report.json','finalization-report.json')
+  assert ledger['files'][:len(original_ledger_rows)]==original_ledger_rows
+  assert len(ledger['files'])==len(original_ledger_rows)+len(additions)
+  save(OUT/'copy-ledger.json',ledger)
+  guards.check('before-final-reseal')
+  rows=[{'path':p.relative_to(OUT).as_posix(),**ident(p)} for p in sorted(OUT.rglob('*')) if p.is_file() and p!=manifest]
+  save(manifest,{'schema':1,'package_root':OUT.relative_to(ROOT).as_posix(),'file_count':len(rows),'total_bytes':sum(row['bytes'] for row in rows),'self_excluded':True,'files':rows})
+  verify_manifest(OUT,manifest)
+  complete={'schema':1,'status':'succeeded','manifest':ref(manifest),'report':ref(control/'report.json')}
+  save(control/'completion.json',complete);print(json.dumps(complete),flush=True)
+ except BaseException as error:
+  report['status']='failed';report['error']=repr(error);report['finished_utc']=datetime.datetime.now(datetime.timezone.utc).isoformat();save_report();raise
+ finally:runner.close()
+if __name__=='__main__':main()

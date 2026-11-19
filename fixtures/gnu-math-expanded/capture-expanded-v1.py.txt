@@ -1,0 +1,341 @@
+"""Capture unchanged native GNU libm outputs before extending the Rust port.
+
+Only original input bytes and native provider outputs determine this corpus.
+The old failed qualification, expectations and all product files stay unchanged.
+"""
+import argparse
+import datetime
+import hashlib
+import itertools
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import struct
+import subprocess
+import sys
+import traceback
+import types
+
+BASE = Path(__file__).absolute().parent
+ROOT = Path(r'C:\Users\adyba\rust-llama-worktrees\integration-night-20261114')
+MATH = Path(r'C:\Users\adyba\rust-llama-worktrees\gnu-math-20261115')
+SUPERVISOR = BASE.parent / 'continue-night-20261114/integration/launch-final-matrix-v1.py'
+SUPERVISOR_SHA = 'c78d0661be1948a8642b56e7354691704a85ff3682b79327b909a2ecec47b091'
+CONTRACT_SHA = '94f721e61c50324353b8b1109730f4531abd47a9b26ae94abd197382dec5122c'
+OLD_INPUT = {'bytes': 661984, 'sha256': '6a5d3e75cb4904e1f30390d8248c93e2eacbb94b93a87bbfbcdc1b27d3520506'}
+DIAGNOSIS = {'bytes': 125363, 'sha256': 'be4105b02e7ae2e63f14a9cd4213605b1210459f3046ce64ed87c7e0e2995759'}
+OLD_LIBM = {'bytes': 940560, 'sha256': '3dd5511ae94785c9f921429b0f2b2f7aabb461b6f0e6de6dfdbef15f24bdfee6'}
+RUNTIME = {
+    'ld-linux-x86-64.so.2': {'bytes': 254864, 'sha256': 'c0b20d6e1ced12abfe0b1ef2b5b68017950beaaea3df69eb6949d73e0ecf7b40'},
+    'libc.so.6': {'bytes': 2190608, 'sha256': '9941dc28e68bc5fd788d9cd024c69e68c791d63799e7538a97b6040dd9f50fb6'},
+    'libm.so.6': {'bytes': 1198376, 'sha256': '37b9e6c977b2a0b02a110d93eb8f01b643c9848653f18bd51682c5279ac88f54'},
+}
+COLUMNS = ['input', 'erff', 'expf', 'log1pf', 'log1pf_expf', 'softplus', 'scaled_input', 'erff_scaled']
+
+
+def need(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def no_links(path):
+    path = Path(path)
+    need(path.is_absolute(), 'absolute path required')
+    for part in (path, *path.parents):
+        need(not part.is_symlink() and not getattr(part, 'is_junction', lambda: False)(), 'linked artifact: ' + str(part))
+
+
+def identity(path):
+    path = Path(path)
+    no_links(path)
+    need(stat.S_ISREG(path.lstat().st_mode), 'regular artifact required: ' + str(path))
+    h, size = hashlib.sha256(), 0
+    with path.open('rb') as stream:
+        for block in iter(lambda: stream.read(1048576), b''):
+            h.update(block)
+            size += len(block)
+    return {'bytes': size, 'sha256': h.hexdigest()}
+
+
+def check(path, pin):
+    need(identity(path) == {k: pin[k] for k in ('bytes', 'sha256')}, 'input changed: ' + str(path))
+
+
+def pinned_bytes(path, pin):
+    check(path, pin)
+    raw = Path(path).read_bytes()
+    need(len(raw) == pin['bytes'] and hashlib.sha256(raw).hexdigest() == pin['sha256'], 'changed during read')
+    return raw
+
+
+def write_json(path, value):
+    with path.open('x', encoding='utf-8', newline='\n') as stream:
+        stream.write(json.dumps(value, indent=2) + '\n')
+
+
+def linux(path):
+    value = str(path).replace('\\', '/')
+    need(value.startswith('C:/'), 'explicit C mount required')
+    return '/mnt/c/' + value[3:]
+
+
+def source_state(root):
+    def git(*argv):
+        return subprocess.check_output(['git', '--no-optional-locks', '-C', str(root), *argv], timeout=30)
+    names = set(filter(None, git('diff', '--name-only', 'HEAD', '-z').decode().split('\0')))
+    names.update(filter(None, git('ls-files', '--others', '--exclude-standard', '-z').decode().split('\0')))
+    files = {}
+    for name in sorted(names):
+        need(not Path(name).is_absolute() and '..' not in Path(name).parts, 'unsafe Git path')
+        files[name] = identity(root / name)
+    patch = git('diff', '--binary', '--full-index', 'HEAD')
+    return {'head': git('rev-parse', 'HEAD').decode().strip(),
+            'branch': git('branch', '--show-current').decode().strip(),
+            'status': git('status', '--porcelain=v1', '-z', '--untracked-files=all').decode(),
+            'patch': {'bytes': len(patch), 'sha256': hashlib.sha256(patch).hexdigest()}, 'changed_files': files}
+
+
+def promote_half(word):
+    sign = (word & 0x8000) << 16
+    exponent, fraction = (word >> 10) & 31, word & 1023
+    if exponent == 31:
+        return sign | 0x7f800000 | (fraction << 13)
+    if exponent:
+        return sign | ((exponent + 112) << 23) | (fraction << 13)
+    if not fraction:
+        return sign
+    shift = 10 - (fraction.bit_length() - 1)
+    return sign | ((113 - shift) << 23) | ((fraction << shift & 1023) << 13)
+
+
+def case_words(raw, case):
+    item = case['inputs'][0]
+    dtype, shape, strides = item['dtype'], item['shape'], item['strides']
+    need(dtype in (0, 1, 30) and len(shape) == len(strides) == 4, 'unsupported fixture input')
+    size = 4 if dtype == 0 else 2
+    start, end = item['data_offset'], item['data_offset'] + item['bytes']
+    need(0 <= start < end <= len(raw), 'bad fixture span')
+    for reverse in itertools.product(*[range(n) for n in reversed(shape)]):
+        coords = tuple(reversed(reverse))
+        offset = start + sum(i * stride for i, stride in zip(coords, strides))
+        need(start <= offset and offset + size <= end, 'logical coordinate outside input span')
+        word = int.from_bytes(raw[offset:offset + size], 'little')
+        yield word if dtype == 0 else promote_half(word) if dtype == 1 else word << 16
+
+
+def write_words(path, words):
+    with path.open('xb') as stream:
+        for word in words:
+            stream.write(struct.pack('<I', word))
+
+
+def read_records(path, inputs):
+    raw = path.read_bytes()
+    need(len(raw) == 32 * len(inputs), 'wrong raw capture length')
+    rows = list(struct.iter_unpack('<8I', raw))
+    need([row[0] for row in rows] == inputs, 'capture input ordering differs')
+    return rows
+
+
+def compare(a, b):
+    need(len(a) == len(b), 'comparison lengths differ')
+    counts = {name: {'raw_differences': 0, 'finite_differences': 0, 'examples': []} for name in COLUMNS}
+    for left, right in zip(a, b):
+        need(left[0] == right[0], 'input differs')
+        for index, name in enumerate(COLUMNS):
+            if left[index] == right[index]:
+                continue
+            item = counts[name]
+            item['raw_differences'] += 1
+            item['finite_differences'] += (left[index] & 0x7fffffff) < 0x7f800000 and (right[index] & 0x7fffffff) < 0x7f800000
+            if len(item['examples']) < 12:
+                item['examples'].append({'input': f'{left[0]:08x}', 'old': f'{left[index]:08x}', 'new': f'{right[index]:08x}'})
+    need(counts['input']['raw_differences'] == counts['scaled_input']['raw_differences'] == 0, 'provider-independent calculation changed')
+    return counts
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--tag', required=True)
+    ap.add_argument('--manifest-sha256', required=True)
+    args = ap.parse_args()
+    need(os.name == 'nt' and not sys.flags.optimize, 'unoptimized Windows controller required')
+    need(re.fullmatch(r'[a-z0-9-]{1,50}', args.tag), 'safe output tag required')
+    need(re.fullmatch(r'[a-f0-9]{64}', args.manifest_sha256), 'manifest SHA required')
+    manifest_path = BASE / 'expanded-inputs-v1.json'
+    manifest_raw = manifest_path.read_bytes()
+    need(hashlib.sha256(manifest_raw).hexdigest() == args.manifest_sha256, 'capture manifest differs')
+    manifest = json.loads(manifest_raw)
+    for name, pin in manifest['files'].items():
+        need(Path(name).name == name, 'single basename inputs required')
+        check(BASE / name, pin)
+    helper_raw = SUPERVISOR.read_bytes()
+    need(hashlib.sha256(helper_raw).hexdigest() == SUPERVISOR_SHA, 'supervisor differs')
+    helper = types.ModuleType('expanded_original_ownership')
+    helper.__file__ = str(SUPERVISOR)
+    exec(compile(helper_raw, str(SUPERVISOR), 'exec'), helper.__dict__)
+    out = BASE / args.tag
+    no_links(out)
+    out.mkdir(exist_ok=False)
+    guest = {'output': linux(out), 'cwd': linux(BASE), 'controller': linux(SUPERVISOR)}
+    report = {'schema': 1, 'status': 'failed', 'scope': 'Original-only provider measurements, not product qualification',
+              'started_utc': datetime.datetime.now(datetime.timezone.utc).isoformat(), 'stages': [],
+              'columns': COLUMNS, 'record_bytes': 32, 'manifest': identity(manifest_path),
+              'product_execution': False, 'expectations_modified': False}
+    pinned = {BASE / name: pin for name, pin in manifest['files'].items()}
+    pinned[manifest_path] = identity(manifest_path)
+    pinned[SUPERVISOR] = identity(SUPERVISOR)
+    pinned[BASE / 'diagnosis-v1/report.json'] = DIAGNOSIS
+    pinned[BASE / 'diagnosis-v1/inputs.u32le.bin'] = OLD_INPUT
+    for name, pin in RUNTIME.items():
+        pinned[BASE / 'diagnosis-v1/private-runtime' / name] = pin
+    def stable():
+        for path, pin in pinned.items():
+            check(path, pin)
+    def run(name, argv, timeout=90):
+        stable()
+        command = ['/usr/bin/env', '-u', 'LD_LIBRARY_PATH', '-u', 'LD_PRELOAD', '-u', 'LD_AUDIT', '-u', 'GLIBC_TUNABLES', *argv]
+        result = helper.run_owned(name, command, BASE, out, timeout, guest)
+        report['stages'].append(result)
+        need(result['cleanup_ok'] and not result['timed_out'] and 'error' not in result and
+             result['guest']['exit_code'] == 0, 'owned original stage failed: ' + name)
+        completion = json.loads((out / (name + '-completion.json')).read_bytes())
+        need(completion == result, 'ownership completion differs')
+        return (out / (name + '.stdout.log')).read_bytes()
+    try:
+        stable()
+        before = {str(root): source_state(root) for root in (ROOT, MATH)}
+        report['source_before'] = before
+        need(before[str(ROOT)]['head'] == 'c611235132c327f22a0ff7cde60e9a7172eace39' and not before[str(ROOT)]['status'], 'integration head changed')
+        need(before[str(MATH)]['head'] == '74cc3335747f5780daa9b4fa9134422e2131a572' and
+             before[str(MATH)]['branch'] == 'work/gnu-math-20261115', 'arithmetic worktree identity changed')
+        contract_path = BASE / 'row-policy-input-contract-v1.json'
+        contract_raw = contract_path.read_bytes()
+        need(hashlib.sha256(contract_raw).hexdigest() == CONTRACT_SHA, 'row input contract changed')
+        contract = json.loads(contract_raw)
+        fixture_path = Path(contract['source']['path'])
+        fixture_raw = pinned_bytes(fixture_path, contract['source'])
+        need(fixture_raw[:8] == b'GGTR0002' and len(contract['cases']) == 15, 'row input format changed')
+        pinned[fixture_path] = {k: contract['source'][k] for k in ('bytes', 'sha256')}
+        inputs = [word[0] for word in struct.iter_unpack('<I', pinned_bytes(BASE / 'diagnosis-v1/inputs.u32le.bin', OLD_INPUT))]
+        need(len(inputs) == len(set(inputs)) == 165496, 'existing input census differs')
+        seen = set(inputs)
+        counts = {'prior_frozen_words': len(inputs)}
+        def add(word):
+            if word not in seen:
+                seen.add(word)
+                inputs.append(word)
+        all_case_words, case_slices = [], []
+        for case in contract['cases']:
+            words = list(case_words(fixture_raw, case))
+            case_slices.append({'name': case['name'], 'word_offset': len(all_case_words), 'words': len(words)})
+            all_case_words.extend(words)
+            for word in words:
+                add(word)
+        counts['with_exact_row_inputs'] = len(inputs)
+        for center in (0, 0x04000000, 0x24800000, 0x31000000, 0x31800000, 0x3e95f61f,
+                       0x3ed413d7, 0x3f580000, 0x3f800000, 0x3fa00000, 0x4036db6e,
+                       0x40c00000, 0x41a00000, 0x42b00000, 0x42b17217, 0x42cff1b4,
+                       0x42ce8ecf, 0x5a000000, 0x7f800000):
+            for delta in range(-256, 257):
+                if 0 <= center + delta <= 0x7fffffff:
+                    for sign in (0, 0x80000000):
+                        add(sign | (center + delta))
+        counts['with_source_branch_neighbors'] = len(inputs)
+        write_words(out / 'inputs.u32le.bin', inputs)
+        write_words(out / 'row-inputs.u32le.bin', all_case_words)
+        write_json(out / 'row-input-slices.json', case_slices)
+        report['input_counts'] = counts
+        report['inputs'] = identity(out / 'inputs.u32le.bin')
+        report['row_inputs'] = identity(out / 'row-inputs.u32le.bin')
+        report['row_slices'] = identity(out / 'row-input-slices.json')
+        for name in ('inputs.u32le.bin', 'row-inputs.u32le.bin', 'row-input-slices.json'):
+            pinned[out / name] = identity(out / name)
+        libdir = linux(BASE / 'diagnosis-v1/private-runtime')
+        providers = {'/usr/lib/x86_64-linux-gnu/libm.so.6': OLD_LIBM,
+                     **{libdir + '/' + name: pin for name, pin in RUNTIME.items()}}
+        provider_check = 'import pathlib,hashlib,json\npins=' + repr(providers) + '\nrows=[]\nfor name,pin in pins.items():\n p=pathlib.Path(name); raw=p.read_bytes(); actual={"bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}; assert actual==pin,(name,actual,pin); rows.append({"path":name,"resolved":str(p.resolve()),**actual})\nprint(json.dumps(rows))'
+        report['providers_before'] = json.loads(run('providers-before', ['/usr/bin/python3', '-B', '-c', provider_check]))
+        run('compiler-version', ['/usr/bin/cc', '--version'])
+        probe = linux(out / 'provider-expanded')
+        run('build-original-provider-probe', ['/usr/bin/cc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
+             '-fno-builtin', '-ffp-contract=off', '-fno-fast-math', '-mno-fma', linux(BASE / 'provider-expanded-v1.c'), '-lm', '-ldl', '-o', probe])
+        pinned[out / 'provider-expanded'] = identity(out / 'provider-expanded')
+        report['probe'] = pinned[out / 'provider-expanded']
+        prefix = {'old': [], 'new': [libdir + '/ld-linux-x86-64.so.2', '--library-path', libdir]}
+        captures = {}
+        def capture(phase, words):
+            result = {}
+            source = out / ('inputs.u32le.bin' if phase == 'primary' else 'intermediate-inputs.u32le.bin')
+            for profile in ('old', 'new'):
+                name = phase + '-' + profile
+                dest = out / (name + '.u32le.bin')
+                observation = json.loads(run(name, prefix[profile] + [probe, linux(source), linux(dest)]))
+                need(observation['rows'] == len(words) and observation['record_bytes'] == 32 and
+                     observation['rounding'] == 'nearest-even' and observation['flush_to_zero'] is False and
+                     observation['denormals_are_zero'] is False and observation['scale_bits'] == 0x3f3504f3, 'native observation contract changed')
+                desired = '/usr/lib/x86_64-linux-gnu/libm.so.6' if profile == 'old' else libdir + '/libm.so.6'
+                check_providers = 'import pathlib,json\na=' + repr(observation['providers']) + '; want=pathlib.Path(' + repr(desired) + ').resolve(strict=True)\nassert set(a)=={"erff","expf","log1pf"}\nassert all(pathlib.Path(p).resolve(strict=True)==want for p in a.values()),(a,str(want))\nprint(json.dumps({k:str(pathlib.Path(v).resolve()) for k,v in a.items()}))'
+                observation['resolved_providers'] = json.loads(run(name + '-provider-identity', ['/usr/bin/python3', '-B', '-c', check_providers]))
+                result[profile] = read_records(dest, words)
+                captures[name] = {'raw': identity(dest), 'observation': observation}
+                pinned[dest] = identity(dest)
+            return result
+        primary = capture('primary', inputs)
+        report['primary_comparison'] = compare(primary['old'], primary['new'])
+        for profile in ('old', 'new'):
+            observation = captures['primary-' + profile]['observation']
+            offset = observation['function_offsets']['expf']
+            need(isinstance(offset, int) and 0 <= offset <= 4000000, 'bad loaded expf offset')
+            run(profile + '-selected-expf-disassembly', ['/usr/bin/objdump', '-d',
+                '--start-address=' + str(offset), '--stop-address=' + str(offset + 1024),
+                observation['resolved_providers']['expf']])
+        report['cpu_dispatch_features'] = json.loads(run('cpu-dispatch-features', ['/usr/bin/python3', '-B', '-c',
+            'import pathlib,json\ns=pathlib.Path("/proc/cpuinfo").read_text(); p=s.split("\\n\\n")[0]; d=dict(x.split(":",1) for x in p.splitlines() if ":" in x); d={k.strip():v.strip() for k,v in d.items()}; flags=d["flags"].split(); print(json.dumps({"model_name":d.get("model name"),"cpu_family":d.get("cpu family"),"model":d.get("model"),"stepping":d.get("stepping"),"fma":"fma" in flags,"avx2":"avx2" in flags,"sse2":"sse2" in flags}))']))
+        intermediate = list(dict.fromkeys(row[col] for profile in ('old', 'new') for row in primary[profile] for col in (2, 6)))
+        write_words(out / 'intermediate-inputs.u32le.bin', intermediate)
+        pinned[out / 'intermediate-inputs.u32le.bin'] = identity(out / 'intermediate-inputs.u32le.bin')
+        report['intermediate_inputs'] = pinned[out / 'intermediate-inputs.u32le.bin']
+        report['intermediate_rows'] = len(intermediate)
+        extra = capture('intermediate', intermediate)
+        for profile in ('old', 'new'):
+            need(captures['primary-' + profile]['observation']['function_offsets'] ==
+                 captures['intermediate-' + profile]['observation']['function_offsets'], 'provider dispatch changed')
+        report['intermediate_comparison'] = compare(extra['old'], extra['new'])
+        lookup = {profile: {row[0]: row for row in extra[profile]} for profile in ('old', 'new')}
+        hybrids = {'new_exp_old_log1p_differences': 0, 'old_exp_new_log1p_differences': 0}
+        for a, b in zip(primary['old'], primary['new']):
+            need(lookup['old'][a[2]][3] == a[4] and lookup['new'][b[2]][3] == b[4], 'composition not independently reproduced')
+            need(lookup['old'][a[6]][1] == a[7] and lookup['new'][b[6]][1] == b[7], 'scaled erf not independently reproduced')
+            x = struct.unpack('<f', struct.pack('<I', a[0]))[0]
+            if not x > 20.0:
+                hybrids['new_exp_old_log1p_differences'] += lookup['old'][b[2]][3] != a[5]
+                hybrids['old_exp_new_log1p_differences'] += lookup['new'][a[2]][3] != a[5]
+        report['softplus_hybrid_attribution'] = hybrids
+        primary_lookup = {profile: {row[0]: row for row in primary[profile]} for profile in ('old', 'new')}
+        report['row_cases'] = []
+        for case in case_slices:
+            words = all_case_words[case['word_offset']:case['word_offset'] + case['words']]
+            report['row_cases'].append({**case, 'comparison': compare([primary_lookup['old'][w] for w in words], [primary_lookup['new'][w] for w in words])})
+        report['captures'] = captures
+        report['providers_after'] = json.loads(run('providers-after', ['/usr/bin/python3', '-B', '-c', provider_check]))
+        need(report['providers_before'] == report['providers_after'], 'providers changed')
+        stable()
+        report['source_after'] = {str(root): source_state(root) for root in (ROOT, MATH)}
+        need(report['source_before'] == report['source_after'], 'source changed during original capture')
+        report['preserved_inputs'] = {str(path): pin for path, pin in pinned.items()}
+        report['status'] = 'passed'
+    except BaseException as error:
+        report['error'] = repr(error)
+        report['traceback'] = traceback.format_exc()
+    finally:
+        report['completed_utc'] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        write_json(out / 'report.json', report)
+        print(json.dumps({'status': report['status'], 'error': report.get('error'), 'report': str(out / 'report.json'), **identity(out / 'report.json')}), flush=True)
+    return 0 if report['status'] == 'passed' else 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

@@ -1,0 +1,103 @@
+"""Preserve byte-exact external evidence; never derive expectations from Rust."""
+from pathlib import Path
+import gzip
+import hashlib
+import io
+import json
+import os
+import subprocess
+import sys
+import tarfile
+
+reference=Path(__file__).resolve().parent
+prefix=Path('C:/Users/adyba') if os.name=='nt' else Path('/mnt/c/Users/adyba')
+tree=prefix/'rust-llama-worktrees/abi-evening-20261114'
+frozen=prefix/'Downloads/llama.cpp-master (4)/llama.cpp-master'
+evidence=tree/'evidence/2026-11-14/c-threadpool-scheduling'
+fixtures=tree/'fixtures/ffi/threadpool-scheduling'
+evidence.mkdir(parents=True,exist_ok=True)
+final='--final' in sys.argv
+
+def sha(data):return hashlib.sha256(data).hexdigest()
+def put(path,data):
+    path.parent.mkdir(parents=True,exist_ok=True)
+    if path.exists():assert path.read_bytes()==data,('existing artifact changed',path)
+    else:path.write_bytes(data)
+
+archives=[]
+folders=['original-msvc-v2','original-gnu','rust-msvc-debug-v1','rust-gnu-debug-v1']
+if final:folders+=['msvc-baseline-final','gnu-baseline-final','msvc-scheduling-final','gnu-scheduling-final','msvc-stdio-original','gnu-stdio-original','msvc-stdio-final','gnu-stdio-final']
+for name in folders:
+    source=reference/name
+    receipt=json.loads((source/'receipt.json').read_text())
+    # The older baseline driver records successful individual library replays.
+    if 'ok' in receipt:assert receipt['ok'],name
+    if 'passed' in receipt:assert receipt['passed'],name
+    members=[]
+    stream=io.BytesIO()
+    with tarfile.open(fileobj=stream,mode='w',format=tarfile.USTAR_FORMAT) as archive:
+        for p in sorted(source.rglob('*')):
+            if not p.is_file():continue
+            data=p.read_bytes();relative=p.relative_to(source).as_posix()
+            item=tarfile.TarInfo(name+'/'+relative);item.size=len(data);item.mode=0o644;item.mtime=0
+            archive.addfile(item,io.BytesIO(data))
+            members.append({'path':relative,'bytes':len(data),'sha256':sha(data)})
+    data=gzip.compress(stream.getvalue(),mtime=0)
+    output=evidence/(name+'.tar.gz');put(output,data)
+    with tarfile.open(output,'r:gz') as archive:
+        for member in members:
+            raw=archive.extractfile(name+'/'+member['path']).read()
+            assert len(raw)==member['bytes'] and sha(raw)==member['sha256']
+    archives.append({'path':output.relative_to(tree).as_posix(),'bytes':len(data),'sha256':sha(data),'members':members})
+
+copies={
+ 'oracle/scheduling.cpp':'scheduling-oracle.cpp.txt',
+ 'oracle/CMakeLists.txt':'CMakeLists.txt',
+ 'scheduling_matrix.py':'scheduling-matrix.py.txt',
+ 'derive_fixture.py':'derive-fixture.py.txt',
+ 'validate_scheduling.py':'validate-scheduling.py.txt',
+ 'pack_scheduling.py':'pack-scheduling.py.txt',
+ 'host-msvc.json':'host-msvc.json',
+ 'host-gnu.json':'host-gnu.json',
+ 'queue-cancelled.json':'queue-cancelled.json',
+ 'stdio-oracle/stdio.cpp':'scheduling-stdio-oracle.cpp.txt',
+ 'stdio-oracle/CMakeLists.txt':'stdio-CMakeLists.txt',
+ 'stdio_matrix.py':'stdio-matrix.py.txt',
+}
+for source,dest in copies.items():put(evidence/dest,(reference/source).read_bytes())
+if final:
+    for profile in ['msvc','gnu']:
+        receipt=json.loads((reference/(profile+'-validation.json')).read_text());assert receipt['passed']
+        put(evidence/(profile+'-validation.json'),(reference/(profile+'-validation.json')).read_bytes())
+        for entry in receipt['commands']:
+            raw=entry['log']
+            path=Path('C:/'+raw[7:]) if os.name=='nt' and raw.startswith('/mnt/c/') else Path(raw)
+            data=path.read_bytes();assert sha(data)==entry['sha256'];put(evidence/path.name,data)
+    put(evidence/'gnu-host-preflight.json',(reference/'gnu-host-preflight.json').read_bytes())
+
+metadata={'schema':1,'frozen_archive_sha256':'2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122',
+          'source_files':[], 'profiles':{},'caller_source_sha256':sha((reference/'oracle/scheduling.cpp').read_bytes()),
+          'derivation_sha256':sha((reference/'derive_fixture.py').read_bytes()),
+          'normalizations':['portable TSV maps actual allowed CPU IDs to all/first/last/ends roles','portable TSV maps original baseline policy/priority pairs to inherit','C warning comparisons normalize only pointer addresses and concurrent line order'],
+          'limitations':['single NUMA node per host; no NUMA implementation','no effective GNU CAP_SYS_NICE; FIFO40/80/90 requests fail EPERM; privileged success not certified','Windows frozen first64 mask, no multi-group extension','other OS/musl/Android scheduling and performance gates remain open']}
+for relative in ['ggml/src/ggml-cpu/ggml-cpu.c','ggml/include/ggml.h','ggml/include/ggml-cpu.h','include/llama.h']:
+    data=(frozen/relative).read_bytes();metadata['source_files'].append({'path':relative,'bytes':len(data),'sha256':sha(data)})
+for profile,folder in [('msvc','original-msvc-v2'),('gnu','original-gnu')]:
+    source=reference/folder
+    subprocess.run([sys.executable,str(reference/'derive_fixture.py'),str(source),str(fixtures/f'reference-{profile}.tsv')],check=True,timeout=15)
+    original=json.loads((source/'receipt.json').read_text());assert original['ok']
+    core=[json.loads((source/'original/core'/f'{index}.json').read_text()) for index in range(19)]
+    models=[json.loads((source/'original/llama'/f'{index}.json').read_text()) for index in range(19)]
+    metadata['profiles'][profile]={'original_receipt_sha256':sha((source/'receipt.json').read_bytes()),'original_libraries':original['runs'][0]['libraries'],
+       'original_oracle':{'path':original['oracle'],'sha256':original['oracle_sha256']},'baseline':core[0]['baseline']['caller'],
+       'host':json.loads((reference/f'host-{profile}.json').read_text()),'core_cases':len(core),'model_cases':len(models),'model_stages':sum(len(d['work']) for d in models),
+       'model_words':sum(len(w['words']) for d in models for w in d['work']),'portable_cases':14,'portable_rows':152,'fixture_sha256':sha((fixtures/f'reference-{profile}.tsv').read_bytes())}
+put(fixtures/'provenance.json',(json.dumps(metadata,indent=2)+'\n').encode())
+index_path=evidence/('raw-artifacts-final.json' if final else 'raw-artifacts-debug.json')
+put(index_path,(json.dumps({'archives':archives},indent=2)+'\n').encode())
+rows=['path\tbytes\tsha256\tpurpose']
+for p in sorted(fixtures.iterdir()):
+    if p.name=='fixture-manifest.tsv':continue
+    data=p.read_bytes();rows.append(f'{p.relative_to(tree).as_posix()}\t{len(data)}\t{sha(data)}\toriginal native CPU scheduling observation or provenance')
+manifest=('\n'.join(rows)+'\n').encode();put(fixtures/'fixture-manifest.tsv',manifest)
+print('preserved',len(archives),'lossless archives', 'final' if final else 'debug checkpoint')

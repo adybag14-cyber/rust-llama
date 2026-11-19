@@ -1,0 +1,121 @@
+"""Seal source-bound Qwen candidate checks and raw C acceptance artifacts."""
+from pathlib import Path
+import csv,datetime,gzip,hashlib,io,json,re,shutil,tarfile
+BASE=Path(__file__).resolve().parent
+ROOT=Path(r"C:\Users\adyba\rust-llama-worktrees\qwen-native-20261114")
+EVIDENCE=ROOT/"evidence/2026-11-15/qwen-native-context"
+FIXTURES=ROOT/"fixtures/ffi/qwen-context"
+def ident(p):
+ h=hashlib.sha256()
+ with p.open("rb") as f:
+  for b in iter(lambda:f.read(1048576),b""):h.update(b)
+ return {"bytes":p.stat().st_size,"sha256":h.hexdigest()}
+def raw_id(data):return {"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()}
+def put(p,data):p.write_text(json.dumps(data,indent=2)+"\n",encoding="utf8",newline="\n")
+def read(p):return json.loads(p.read_text())
+def verify(p,wanted):assert ident(p)=={k:wanted[k] for k in ["bytes","sha256"]},str(p)
+def copy(p,name=None):
+ dest=EVIDENCE/(name or p.name);raw=p.read_bytes()
+ if dest.exists():assert dest.read_bytes()==raw,str(dest)
+ else:dest.write_bytes(raw)
+ return {"path":dest.relative_to(ROOT).as_posix(),**ident(dest)}
+def archive(name,files):
+ target=EVIDENCE/(name+".tar.gz");pending=target.with_suffix(target.suffix+".pending")
+ members=[]
+ for member,path in files:members.append({"path":member,**ident(path)})
+ if not target.exists():
+  assert not pending.exists(),str(pending)
+  with pending.open("xb") as output,gzip.GzipFile(filename="",mode="wb",fileobj=output,compresslevel=6,mtime=0) as stream,tarfile.open(fileobj=stream,mode="w") as tar:
+   for (member,path),expected in zip(files,members):
+    raw=path.read_bytes();assert raw_id(raw)=={k:expected[k] for k in ["bytes","sha256"]}
+    info=tarfile.TarInfo(name+"/"+member);info.size=len(raw);info.mtime=0;info.uid=0;info.gid=0;info.mode=0o644
+    tar.addfile(info,io.BytesIO(raw))
+  pending.replace(target)
+ with tarfile.open(target,"r:gz") as tar:
+  listed=tar.getmembers();assert len(listed)==len(members)
+  for member,expected in zip(listed,members):
+   assert member.isfile() and member.name==name+"/"+expected["path"]
+   assert raw_id(tar.extractfile(member).read())=={k:expected[k] for k in ["bytes","sha256"]}
+ return {"path":target.relative_to(ROOT).as_posix(),**ident(target),"members":members}
+
+EVIDENCE.mkdir(parents=True,exist_ok=True)
+document=read(FIXTURES/"reference.json")
+external_inputs={}
+for relative,wanted in document["contracts"]["ordinary"]["external_oracle"].items():
+ path=BASE/relative;verify(path,wanted);external_inputs[str(path)]=ident(path)
+for contract in document["contracts"].values():
+ for relative,wanted in contract.get("source_files",{}).items():
+  for source_root in [Path(r"C:\Users\adyba\Downloads\llama.cpp-master (4)\llama.cpp-master"),Path(r"C:\Users\adyba\rust-llama-reference\llama.cpp-master")]:
+   path=source_root/relative;verify(path,wanted);external_inputs[str(path)]=ident(path)
+assert ident(FIXTURES/"reference.json")["sha256"]=="b4be49342f63cf844dd89cc5f3f5a4d3aae7e23cf8f0d7706bfb34a23829ed75"
+verify(FIXTURES/"data.bin",document["data"]);verify(FIXTURES/"inputs.bin",document["new_inputs"])
+with (FIXTURES/"fixture-manifest.tsv").open(encoding="utf8",newline="") as f:
+ for row in csv.DictReader(f,delimiter="\t"):
+  verify(ROOT/row["path"],{"bytes":int(row["bytes"]),"sha256":row["sha256"]})
+names=["build-msvc-initial","build-gnu-initial","test-msvc-native-context-v1","test-gnu-native-context-v1","test-msvc-highlevel-v1","test-gnu-highlevel-v1","clippy-msvc-v1","clippy-gnu-v1","fmt-check-v1"]
+checks={};sources=None;check_files=[]
+for name in names:
+ folder=BASE/name;r=read(folder/"report.json")
+ assert r["status"]=="succeeded" and r["exit_code"]==0 and r["source_unchanged"],name
+ assert r["guard"]["accepted"] and r["environment_overrides"]["CARGO_BUILD_JOBS"]=="1" and r["environment_overrides"]["RUST_TEST_THREADS"]=="1"
+ verify(folder/"stdout.log",r["stdout"]);verify(folder/"stderr.log",r["stderr"])
+ if sources is None:sources=r["source_identity"]
+ else:assert sources==r["source_identity"],"source changed between checks: "+name
+ counts=[{"passed":int(a),"failed":int(b),"ignored":int(c)} for a,b,c in re.findall(r"test result: ok\. (\d+) passed; (\d+) failed; (\d+) ignored;",(folder/"stdout.log").read_text())]
+ checks[name]={"report":ident(folder/"report.json"),"argv":r["argv"],"profile":r["profile"],"guard":r["guard"],"seconds":r["seconds"],"started_utc":r["started_utc"],"finished_utc":r["finished_utc"],"test_results":counts}
+ for p in sorted(folder.rglob("*")):
+  if p.is_file():check_files.append((name+"/"+p.relative_to(folder).as_posix(),p))
+for profile in ["msvc","gnu"]:
+ assert checks["test-"+profile+"-native-context-v1"]["test_results"]==[{"passed":17,"failed":0,"ignored":1}]
+ assert checks["test-"+profile+"-highlevel-v1"]["test_results"]==[{"passed":3,"failed":0,"ignored":5},{"passed":4,"failed":0,"ignored":0},{"passed":4,"failed":0,"ignored":1}]
+for relative,wanted in sources.items():verify(ROOT/relative,wanted)
+libraries={profile:{key:read(BASE/("build-"+profile+"-initial")/"report.json")["library"][key] for key in ["bytes","sha256"]} for profile in ["msvc","gnu"]}
+verify(ROOT/"target/release/llama_ffi.dll",libraries["msvc"])
+archives={};captures={};comparisons={};counts={}
+for profile in ["msvc","gnu"]:
+ counts[profile]={key:0 for key in ["cases","exact_cases","unsupported_cases","binary_files","binary_bytes","logit_words","embedding_words"]}
+ for corpus,total in [("ordinary",104),("vectors",14),("metadata",4)]:
+  tag=("" if corpus=="ordinary" else corpus+"-")+"rust-"+profile+"-release-v1"
+  directory=BASE/tag;r=read(directory/"report.json")
+  assert r["status"]=="succeeded" and r["kind"]=="rust" and r["profile"]==profile and len(r["cases"])==total
+  assert {key:r["library"][key] for key in ["bytes","sha256"]}==libraries[profile]
+  assert r["final_library"]==libraries[profile] and r["final_driver"]==r["driver"]
+  for case in r["cases"]:
+   assert case["accepted_outcome"]
+   verify(directory/(case["name"]+".stdout.log"),case["stdout"]);verify(directory/(case["name"]+".stderr.log"),case["stderr"])
+   for relative,wanted in case["artifacts"].items():verify(directory/case["name"]/relative,wanted)
+  comparison_path=BASE/("compare-"+tag+".json");comparison=read(comparison_path)
+  assert comparison["status"]=="succeeded" and comparison["mismatches"]==[] and comparison["cases"]==total
+  assert comparison["source_capture"]==document["captures"][profile][corpus]
+  assert comparison["candidate_capture"]==ident(directory/"report.json")
+  for key in counts[profile]:counts[profile][key]+=comparison[key]
+  comparisons[tag]=copy(comparison_path)
+  archives[tag]=archive(tag,[(p.relative_to(directory).as_posix(),p) for p in sorted(directory.rglob("*")) if p.is_file()])
+  captures[tag]={"profile":profile,"corpus":corpus,"report":ident(directory/"report.json"),"oracle":r["oracle"],"library":r["library"],"started_utc":r["started_utc"],"finished_utc":r["finished_utc"],"cases":total}
+ assert counts[profile]=={"cases":122,"exact_cases":108,"unsupported_cases":14,"binary_files":5686,"binary_bytes":29679994,"logit_words":901120,"embedding_words":20760}
+ assert read(BASE/("test-"+profile+"-native-context-v1")/"report.json")["library"]["sha256"]==libraries[profile]["sha256"]
+for name in ["gnu-build-host-v1","gnu-capture-host-v1","gnu-context-tests-host-v1","gnu-highlevel-host-v1","gnu-clippy-host-v1","gnu-capture-validation-v1","msvc-boundary-validation-v1"]:
+ folder=BASE/name
+ r=read(folder/("receipt.json" if "-host-" in name else "report.json"))
+ assert r["status"]=="succeeded",name
+ for p in sorted(folder.rglob("*")):
+  if p.is_file():check_files.append((name+"/"+p.relative_to(folder).as_posix(),p))
+archives["candidate-checks"]=archive("candidate-checks",check_files)
+tools={}
+for name in ["run-gnu.py","gnu-capture-validation.py","msvc-boundary-validation.py"]:
+ tools[name]=copy(BASE/name,name+".txt")
+tools["replay-qwen-libraries.py"]=copy(BASE/"replay-qwen-libraries.py","replay-qwen-libraries-final.py.txt")
+tools["package-candidate.py"]=copy(Path(__file__),"package-candidate.py.txt")
+receipts={}
+for name in ["independent-review.json","test-budget-review-fix.json","pretrained-metadata-preflight.json","host-orchestration-syntax.json","replay-driver-independent-review.json","validation-plan.json","validation-job-receipts.json"]:
+ receipts[name]=copy(BASE/name)
+raw={"schema":1,"archives":archives,"tools":tools,"receipts":receipts,"comparisons":comparisons}
+put(EVIDENCE/"raw-candidate-artifacts.json",raw)
+summary={"schema":1,"status":"succeeded","sealed_utc":datetime.datetime.now(datetime.timezone.utc).isoformat(),"base_commit":document["contracts"]["ordinary"]["base_commit"],"source_zip_sha256":document["contracts"]["ordinary"]["source_zip_sha256"],"source_identity":sources,"source_unchanged_across_all_checks":True,"reference_identity":ident(FIXTURES/"reference.json"),"fixture_manifest":ident(FIXTURES/"fixture-manifest.tsv"),"checks":checks,"candidate_captures":captures,"counts_per_profile":counts,"release_libraries":libraries,"raw_artifacts":{"path":(EVIDENCE/"raw-candidate-artifacts.json").relative_to(ROOT).as_posix(),**ident(EVIDENCE/"raw-candidate-artifacts.json")},"original_artifacts":{"path":(EVIDENCE/"raw-original-artifacts.json").relative_to(ROOT).as_posix(),**ident(EVIDENCE/"raw-original-artifacts.json")},"native_pretrained_execution_claimed":False,"default_c_decoded_weight_budget_bytes":2*1024**3,"default_c_budget_changed":False,"remaining_scope":["No Qwen pretrained C execution in this slice; cached measured public models exceed the unchanged decoded cap.","Nonflash multiple workers, partial/scaled RoPE, unsupported model modes/geometry and model-save stay explicit.","Debug/release merged-library replay driver is prepared and independently reviewed; integration owner runs it against the final merged revision."]}
+summary["external_inputs"]=external_inputs
+summary["external_inputs_after"]={path:ident(Path(path)) for path in external_inputs}
+assert summary["external_inputs_after"]==external_inputs
+for relative,wanted in sources.items():verify(ROOT/relative,wanted)
+put(EVIDENCE/"validation.json",summary)
+receipt={"status":"succeeded","validation":{"path":(EVIDENCE/"validation.json").relative_to(ROOT).as_posix(),**ident(EVIDENCE/"validation.json")},"raw_artifacts":summary["raw_artifacts"],"archive_count":len(archives),"counts_per_profile":counts,"release_libraries":libraries}
+put(BASE/"candidate-packaging-receipt.json",receipt);print(json.dumps(receipt,indent=2))

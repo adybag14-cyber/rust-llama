@@ -1,0 +1,174 @@
+"""Seal the scoped GGUF metadata implementation's independently captured evidence."""
+from pathlib import Path
+import datetime
+import hashlib
+import json
+import re
+import shutil
+
+BASE = Path(__file__).resolve().parent
+ROOT = Path(r"C:\Users\adyba\rust-llama-worktrees\ffi-prerequisites-20261115")
+OUT = ROOT / "evidence/2026-11-15/c-gguf-metadata"
+
+
+def identity(path):
+    data = path.read_bytes()
+    return {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def check_inputs(report_dir):
+    report = read(report_dir / "report.json")
+    assert report["passed"] and report["source_unchanged"], report_dir
+    before = read(report_dir / "inputs-before.json")
+    assert before == read(report_dir / "inputs-after.json")
+    assert len(before) == report["source_count"]
+    for row in before:
+        assert identity(ROOT / row["path"]) == {key: row[key] for key in ["bytes", "sha256"]}, row
+    native = read(report_dir / "native-c/report.json")
+    assert native["passed"] and native["sources_unchanged"] and native["fixtures_unchanged"]
+    for library in native["libraries"]:
+        assert library["complete_bytes_equal"] and library["library_unchanged"]
+        assert len(library["exports"]) == 307 and library["llama_count"] == 251 and library["gguf_count"] == 45
+        assert len(library["missing_llama"]) == 4 and len(library["missing_gguf"]) == 16
+    return report, native, before
+
+
+def copy(source, relative):
+    destination = OUT / relative
+    assert not destination.exists(), destination
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, destination)
+    assert identity(source) == identity(destination)
+
+
+def tree(name, skip=()):
+    source = BASE / name
+    assert source.is_dir(), source
+    for path in sorted(source.rglob("*")):
+        if path.is_file() and path.name not in skip:
+            copy(path, Path(name) / path.relative_to(source))
+
+
+def test_totals(directory, stage):
+    data = (BASE / directory / (stage + ".stdout.bin")).read_bytes().decode("utf-8")
+    matches = re.findall(r"test result: ok\. (\d+) passed; (\d+) failed; (\d+) ignored; (\d+) measured; (\d+) filtered out", data)
+    assert len(matches) == 1, (directory, stage)
+    passed, failed, ignored, measured, filtered = map(int, matches[0])
+    assert failed == 0
+    return {"passed": passed, "failed": failed, "ignored": ignored, "measured": measured, "filtered_out": filtered}
+
+
+def main():
+    assert __debug__
+    accepted = ["msvc-debug-v2", "msvc-release-v1", "gnu-debug-v1", "gnu-release-v1"]
+    results = {name: check_inputs(BASE / name) for name in accepted}
+    guard = results[accepted[0]][2]
+    assert all(item[2] == guard for item in results.values())
+    original = [read(BASE / f"original-{profile}-v1/report.json") for profile in ["msvc", "gnu"]]
+    assert all(row["status"] == "passed" and row["sources_unchanged"] and row["library_unchanged"] for row in original)
+    assert all(row["requests"] == 110 and row["records"] == 26 and row["snapshots"] == 16 and row["helpers"] == 45 for row in original)
+    reference = (BASE / "original-msvc-v1/reference.json").read_bytes()
+    assert reference == (BASE / "original-gnu-v1/reference.json").read_bytes()
+    assert reference == (ROOT / "fixtures/ffi/gguf-metadata/reference.json").read_bytes()
+    assert hashlib.sha256(reference).hexdigest() == "fb64f382383b2494ffb18bc276d907fc3598037a04eede44fccb453701026dee"
+    assert not OUT.exists()
+    OUT.mkdir(parents=True)
+    for name in ["original-msvc-v1", "original-gnu-v1"]:
+        tree(name, skip={"reference.json"})
+    for name in ["msvc-check-v1", "msvc-check-v2", "msvc-debug-v1", *accepted, "gnu-host-v1", "execution-receipts"]:
+        tree(name)
+    for source, relative in [
+        ("oracle/gguf-metadata-oracle.cpp", "oracle/gguf-metadata-oracle.cpp.txt"),
+        ("oracle/CMakeLists.txt", "oracle/CMakeLists.txt"),
+        ("generate-requests.py.txt", "generate-requests.py.txt"),
+        ("capture-original.py", "capture-original.py.txt"),
+        ("check-msvc.py", "check-msvc.py.txt"),
+        ("validate-gguf-context.py", "validate-gguf-context.py.txt"),
+        ("validate-gguf-context-gnu.py", "validate-gguf-context-gnu.py.txt"),
+        ("replay-metadata-libraries.py", "replay-metadata-libraries.py.txt"),
+        ("run-gnu-gguf-validation.py", "run-gnu-gguf-validation.py.txt"),
+        ("package-gguf-context.py", "package-gguf-context.py.txt"),
+    ]:
+        copy(BASE / source, relative)
+    libraries = [row for name in accepted for row in results[name][1]["libraries"]]
+    assert len(libraries) == 4
+    units = {
+        "msvc_debug_gguf": test_totals("msvc-debug-v2", "gguf-debug"),
+        "msvc_debug_ffi": test_totals("msvc-debug-v2", "ffi-debug"),
+        "msvc_release_gguf": test_totals("msvc-release-v1", "gguf-release"),
+        "msvc_release_ffi": test_totals("msvc-release-v1", "ffi-release"),
+        "gnu_debug_gguf": test_totals("gnu-debug-v1", "gguf-debug"),
+        "gnu_debug_ffi": test_totals("gnu-debug-v1", "ffi-debug"),
+        "gnu_release_gguf": test_totals("gnu-release-v1", "gguf-release"),
+        "gnu_release_ffi": test_totals("gnu-release-v1", "ffi-release"),
+    }
+    index = {
+        "status": "passed", "utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "base_revision": "abf824e45bb559917fc9a8a354594318e7b6bb0a",
+        "frozen_zip_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+        "independent_original_captures_before_product_implementation": True,
+        "original_capture": {"bytes": len(reference), "sha256": hashlib.sha256(reference).hexdigest(), "requests": 110, "observations": 26, "snapshots": 16, "helpers": 45},
+        "accepted_runs": accepted, "units": units,
+        "source_guard": {"scope": "all tracked/untracked Rust sources, Cargo manifests/lock/toolchain/config and the three captured GGUF fixtures", "inputs": len(guard), "identical_in_all_accepted_runs": True, "sha256": identity(BASE / "msvc-debug-v2/inputs-before.json")["sha256"]},
+        "actual_libraries": libraries,
+        "inventory_per_library": {"llama": 251, "diagnostic_extensions": 4, "ggml_pool": 7, "gguf_metadata": 45, "total": 307, "missing_llama": 4, "missing_gguf": 16},
+        "preserved_unsuccessful_attempts": [
+            {"path": "execution-receipts/msvc-validation-v1-no-work.json", "reason": "heavy queue admission expired after 300 seconds; no child or work started"},
+            {"path": "execution-receipts/msvc-release-v1-no-work.json", "reason": "heavy queue admission expired after 300 seconds; no child or release work started"},
+            {"path": "msvc-debug-v1", "reason": "all scoped tests passed; strict Clippy flagged the test-only constant chunks_exact(2) call; changed to as_chunks::<2>().0.iter() and final scoped checks passed"},
+        ],
+        "ownership_review": {"agent": "model_architectures", "read_only": True, "reviewed_context_sha256": "c69bf7649dc5b615162bdccba9ce006d77ae5239ec4753c156bcd740f89e85bf", "reviewed_ffi_sha256": "834f046022265db45f1538a57f2b582eb948e8c04e01beec6c7aee5fe417f363", "finding": "No concrete soundness defect in aligned initialized ownership, pre-mutation copying, borrowed view lifetime or atomic checked failure; subsequent production change adds two checked counters and explicit big-endian serialization rejection."},
+        "boundaries": ["metadata-only Rust owners", "no original implementation runtime dependency", "Windows x64 MSVC and GNU/Linux x64 little-endian certification", "explicit unsupported big-endian serialization", "no reader/tensor/backend/model-construction/training/NUMA closure", "invalid foreign memory and allocator aborts are outside recovery"],
+    }
+    (OUT / "validation-index.json").write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8", newline="\n")
+    readme = """# GGUF metadata C-context evidence
+
+The unchanged frozen-header caller captured both original native libraries
+before the Rust owner was implemented. Its 110 operations produce 26
+observations and 16 complete snapshots. Both original captures are exactly
+identical to the pinned fixture. The actual Rust debug/release DLLs and SOs
+produce those same complete bytes and expose exactly 307 symbols: 251 llama,
+four diagnostics, seven GGML pool helpers and 45 GGUF metadata helpers.
+
+`validation-index.json` is the validation entry point. Accepted runs retain
+complete raw stdout/stderr, executed commands, memory preflights, compiler
+identity, source guards, exact binary identities and native replay/export
+receipts. Each profile ran all 20 GGUF library tests and the three new focused
+FFI tests in debug and release. Strict scoped Clippy and formatting passed.
+
+The initial full and release heavy submissions did not start and expired in admission. The first
+executed debug run passed its tests but strict Clippy rejected one test-only
+constant `chunks_exact` call; the subsequent accepted run uses `as_chunks`.
+These attempts and the earlier incremental checks remain separate. They are
+not presented as production behavior failures or as full workspace matrices.
+
+Caller and operational driver sources are retained as inert text. No original
+library, test executable, Cargo build output or duplicate model is included.
+Original complete capture bytes live once in the pinned fixture; their native
+capture reports and raw process logs are retained here. Native Rust replay
+outputs remain with their actual library receipts. All copied file bytes are
+unchanged.
+
+This is the metadata context foundation. Four llama exports and sixteen other
+GGUF helpers remain absent. See `crates/ffi/GGUF_CONTEXT.md` for exact ordering,
+pointer lifetime, bounds and unsupported-platform semantics.
+"""
+    (OUT / "README.md").write_text(readme, encoding="utf-8", newline="\n")
+    files = []
+    for path in sorted(OUT.rglob("*")):
+        if path.is_file():
+            files.append({"path": path.relative_to(OUT).as_posix(), **identity(path)})
+    (OUT / "artifacts.json").write_text(json.dumps(files, indent=2) + "\n", encoding="utf-8", newline="\n")
+    raw_data = [{"path": "evidence/2026-11-15/c-gguf-metadata/" + row["path"], "bytes": row["bytes"], "sha256": row["sha256"]} for row in files if row["path"].endswith(".bin")]
+    (BASE / "reviewed-raw-evidence.json").write_text(json.dumps(raw_data, indent=2) + "\n", encoding="utf-8", newline="\n")
+    seal = {"files_excluding_seal": len(files) + 1, "bytes_excluding_seal": sum(row["bytes"] for row in files) + (OUT / "artifacts.json").stat().st_size, "artifacts": identity(OUT / "artifacts.json"), "validation_index": identity(OUT / "validation-index.json"), "raw_data_files": len(raw_data), "source_guard_inputs": len(guard)}
+    (OUT / "seal.json").write_text(json.dumps(seal, indent=2) + "\n", encoding="utf-8", newline="\n")
+    print(json.dumps({"path": str(OUT), **seal}), flush=True)
+
+
+if __name__ == "__main__":
+    main()

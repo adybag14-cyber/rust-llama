@@ -1,0 +1,378 @@
+"""Package a completed isolated GGUF qualification as data plus inert provenance."""
+from pathlib import Path
+import argparse
+import gzip
+import hashlib
+import importlib.util
+import io
+import json
+import os
+import subprocess
+import sys
+import tarfile
+
+BASE = Path(__file__).resolve().parent
+ROOT = Path(r"C:\Users\adyba\rust-llama-worktrees\gguf-buffer-20261115")
+DEST = ROOT / "evidence/2026-11-15/c-gguf-buffer"
+REVISION = "d66b45a61ce4647810528500fb83d931d4b9d5f7"
+BRANCH = "work/gguf-buffer-20261115"
+CONTROL = BASE.parent / "continue-night-20261114/integration/launch-final-matrix-v1.py"
+PINS = {
+    CONTROL: "c78d0661be1948a8642b56e7354691704a85ff3682b79327b909a2ecec47b091",
+    BASE / "qualify-both.py": "9f766363a10aa0c4f77adc6518b135dfff623398b4620e80458d52c6cdfc2722",
+    BASE / "qualify-profile.py": "ed89cf48720a06cb113dbd34783f517b71289ad61194d5f8a8f0c7a2008888a3",
+    BASE / "replay-libraries.py": "5322ff073a1f67b9a078cabf9b5ee94f53eda15b2e712001ef94cd8603e0a27a",
+    BASE / "original-archive-review.json": "72a5e672da5b14793f7bd2042960375cb0730677eca62f3d5d0e7d41d0ebab9f",
+    DEST / "original-captures.tar.gz": "6de9247be92793b1681ddb0528452eb4b110320d57a0cef0c5e17873115c1457",
+    DEST / "original-artifacts.json": "96a1b2533caef7e3b178012e78999f3debf02d6c7355095d74631a020791c3fe",
+}
+STEPS = ["rust-version", "format", "gguf-debug", "ffi-debug", "clippy", "build-debug",
+         "gguf-release", "ffi-release", "build-release", "native-c-replay"]
+COUNTS = {"requests": 384, "loads": 368, "accepted": 158, "rejected": 210,
+          "records": 533, "snapshots": 164, "metadata_bytes": 27934, "tensor_views": 146}
+sys.dont_write_bytecode = True
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+def identity(path):
+    path = Path(path)
+    require(path.is_file() and not path.is_symlink() and not path.is_junction(),
+            "regular owned file required: " + str(path))
+    digest = hashlib.sha256()
+    size = 0
+    with path.open("rb") as stream:
+        while block := stream.read(1024 * 1024):
+            size += len(block)
+            digest.update(block)
+    return {"bytes": size, "sha256": digest.hexdigest()}
+
+def checked_json(path, expected=None):
+    raw = Path(path).read_bytes()
+    value = {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+    if expected is not None:
+        require(value == {key: expected[key] for key in ("bytes", "sha256")},
+                "bound JSON changed: " + str(path))
+    require(identity(path) == value, "JSON changed during reading")
+    return json.loads(raw), value
+
+def encoded(value):
+    return (json.dumps(value, indent=2, sort_keys=True) + "\n").encode("utf8")
+
+def create(path, raw):
+    require(path.is_relative_to(DEST), "published path escaped component evidence")
+    def check_parents():
+        require(not path.is_symlink() and not path.is_junction(), "linked publication target rejected")
+        for parent in path.parents:
+            require(not parent.is_symlink() and not parent.is_junction(), "linked publication parent rejected")
+            if parent == ROOT:
+                break
+        else:
+            raise ValueError("publication parent chain escaped owned checkout")
+    check_parents()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    check_parents()
+    expected = {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+    if path.exists():
+        require(identity(path) == expected, "refusing different existing output: " + str(path))
+    else:
+        with path.open("xb") as target:
+            target.write(raw)
+    check_parents()
+    require(identity(path) == expected, "published bytes differ")
+
+def publish_bound(target, source, expected):
+    raw = source.read_bytes()
+    observed = {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+    require(observed == expected and identity(source) == observed, "publication input changed")
+    create(target, raw)
+    require(identity(target) == expected, "bound publication differs")
+
+def pins():
+    for path, digest in PINS.items():
+        require(identity(path)["sha256"] == digest, "reviewed input changed: " + str(path))
+
+def module(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    value = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(value)
+    return value
+
+def inventory(root):
+    require(root.is_dir() and not root.is_symlink() and not root.is_junction(),
+            "owned data directory required")
+    paths = []
+    for directory, dirs, names in os.walk(root, followlinks=False):
+        for name in dirs + names:
+            path = Path(directory) / name
+            require(not path.is_symlink() and not path.is_junction(), "linked artifact rejected")
+        for name in names:
+            path = Path(directory) / name
+            require(path.is_file(), "nonregular artifact rejected")
+            paths.append(path)
+    return sorted(paths, key=lambda path: path.relative_to(root).as_posix())
+
+def safe_name(name):
+    parts = name.split("/")
+    require(parts and all(part and part not in (".", "..") for part in parts)
+            and "\\" not in name and ":" not in name and not name.startswith("/"),
+            "unsafe archive member")
+    require(len(name.encode("ascii")) < 100, "archive member exceeds USTAR name field")
+    return name
+
+def validate_profile(profile, tag, host):
+    folder = BASE / (tag + "-" + profile)
+    report, report_id = checked_json(folder / "report.json", host["profiles"][profile]["report"])
+    require(report["status"] == "passed" and report["profile"] == profile
+            and report["phase"] == "all" and report["base_revision"] == REVISION,
+            "profile did not pass the requested isolated source")
+    require(all(report[key] for key in ("source_unchanged", "scripts_unchanged", "revision_unchanged"))
+            and report["revision_after"] == REVISION, "profile input/revision guard failed")
+    before, before_id = checked_json(folder / "inputs-before.json")
+    after, _ = checked_json(folder / "inputs-after.json")
+    require(before == after and before_id["sha256"] == report["inputs_sha256"]
+            and len(before) == report["source_count"], "profile source manifest differs")
+    require([step["name"] for step in report["steps"]] == STEPS
+            and all(step["status"] == "passed" and step["exit_code"] == 0
+                    and not step.get("timed_out", False) for step in report["steps"]),
+            "required focused execution stage missing or failed")
+    if profile == "msvc":
+        require(all(step["cleanup_ok"] is True for step in report["steps"]),
+                "Windows owned cleanup not confirmed")
+    for step in report["steps"]:
+        if step["name"].startswith(("gguf-", "ffi-")):
+            require(step["passed_tests"] == (20 if step["name"].startswith("gguf-") else 6),
+                    "focused test count changed")
+    wanted = {"qualify-profile.py": PINS[BASE / "qualify-profile.py"],
+              "qualify-both.py": PINS[BASE / "qualify-both.py"],
+              "replay-libraries.py": PINS[BASE / "replay-libraries.py"],
+              "launch-final-matrix-v1.py": PINS[CONTROL]}
+    actual = {path.replace("\\", "/").split("/")[-1]: data["sha256"]
+              for path, data in report["scripts"].items()}
+    require(actual == wanted, "executed qualification helper changed")
+    replay, replay_id = checked_json(folder / "native-c/report.json", report["native_replay"])
+    require(replay["status"] == "passed" and replay["profile"] == profile
+            and replay["revision"] == REVISION and replay["guarded_inputs_unchanged"]
+            and replay["before"] == replay["after"], "native C input guards differ")
+    require(replay["original_counts"] == COUNTS
+            and len(replay["expected_exports"]) == len(set(replay["expected_exports"])) == 318
+            and len(replay["libraries"]) == 2, "native C scope differs")
+    require(len(report["libraries"]) == 2, "expected two qualified native libraries")
+    libraries = {}
+    for entry in replay["libraries"]:
+        library = entry["library"]
+        path = library["path"]
+        mode = path.replace("\\", "/").split("/")[-2]
+        require(mode in ("debug", "release") and mode not in libraries, "unexpected library mode")
+        require(entry["exports"] == replay["expected_exports"]
+                and {key: library[key] for key in ("bytes", "sha256")} == report["libraries"][path],
+                "native artifact/export binding differs")
+        replays = {row["name"]: row for row in entry["replays"]}
+        require(len(entry["replays"]) == 3 and set(replays) == {"buffer", "metadata", "allocation-rejection"},
+                "expected three native comparisons per library")
+        require(all(row["exit"] == 0 for row in replays.values()), "native caller failed")
+        require(replays["buffer"]["complete_bytes_equal"] and replays["buffer"]["counts"] == COUNTS,
+                "complete buffer reference differs")
+        require(replays["metadata"]["complete_bytes_equal"] and replays["metadata"]["counts"] ==
+                {"requests": 110, "records": 26, "snapshots": 16}, "historical metadata reference differs")
+        boundary = replays["allocation-rejection"]["counts"]
+        require(boundary["loads"] == boundary["rejected"] == 6 and boundary["accepted"] == 0,
+                "unsupported allocation boundary differs")
+        for row in replays.values():
+            capture = folder / "native-c" / row["capture"]["path"].replace("\\", "/").split("/")[-1]
+            require(identity(capture) == {key: row["capture"][key] for key in ("bytes", "sha256")},
+                    "native capture changed after qualification")
+        libraries[mode] = library
+    return {"report": report, "report_identity": report_id, "source": before,
+            "source_identity": before_id, "replay_identity": replay_id, "libraries": libraries}
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--tag", default="validation-v1")
+    parser.add_argument("--package-tag", required=True)
+    args = parser.parse_args()
+    require(os.name == "nt" and not sys.flags.optimize, "native Windows unoptimized packager required")
+    for tag in (args.tag, args.package_tag):
+        require(tag and all(c.isascii() and (c.isalnum() or c in "-_") for c in tag), "simple fresh tag required")
+    out = BASE / args.package_tag
+    require(not out.exists(), "choose a fresh external package tag")
+    pins()
+    own = identity(Path(__file__).resolve())
+    control = module(CONTROL, "_gguf_candidate_pack_control")
+    qualifier = module(BASE / "qualify-profile.py", "_gguf_candidate_pack_source")
+    require(qualifier.repository_git("rev-parse", "HEAD").decode().strip() == REVISION
+            and qualifier.repository_git("branch", "--show-current").decode().strip() == BRANCH,
+            "isolated checkout base/branch changed")
+    host, host_id = checked_json(BASE / (args.tag + "-host/report.json"))
+    require(host["status"] == "passed" and set(host["profiles"]) == {"msvc", "gnu"},
+            "both native profiles must pass before packaging")
+    require(all(row["status"] == "passed" and row["exit_code"] == 0
+                and row["cleanup_ok"] is True and not row["timed_out"]
+                for row in host["profiles"].values()), "native host supervisor did not finish cleanly")
+    profiles = {profile: validate_profile(profile, args.tag, host) for profile in ("msvc", "gnu")}
+    source = profiles["msvc"]["source"]
+    require(source == profiles["gnu"]["source"] == qualifier.inputs(),
+            "current source differs from identical qualified native inputs")
+    out.mkdir()
+    report = {"schema": 1, "status": "running", "scope": "Completed isolated GGUF buffer qualification only; no full-port or GGML allocation completion claim.",
+              "base_revision": REVISION, "source_count": len(source),
+              "source_manifest": profiles["msvc"]["source_identity"], "host_report": host_id,
+              "native_reports": {p: v["report_identity"] for p, v in profiles.items()},
+              "driver": own, "files": {}}
+    control.write_json(out / "report.json", report)
+    try:
+        for row in profiles["msvc"]["libraries"].values():
+            require(identity(Path(row["path"])) == {k: row[k] for k in ("bytes", "sha256")},
+                    "qualified Windows artifact changed")
+        guest_libraries = profiles["gnu"]["libraries"]
+        for mode, row in guest_libraries.items():
+            require(row["path"] == "/home/tdamre/rust-llama-gguf-buffer-target/" + mode + "/libllama_ffi.so",
+                    "unexpected GNU target location")
+        code = """import hashlib,json,pathlib,sys
+out={}
+for arg in sys.argv[1:]:
+ p=pathlib.Path(arg)
+ h=hashlib.sha256(); size=0
+ with p.open('rb') as f:
+  for block in iter(lambda:f.read(1024*1024),b''):
+   h.update(block); size+=len(block)
+ out[arg]={'bytes':size,'sha256':h.hexdigest()}
+print(json.dumps(out))
+"""
+        guest_base = "/mnt/c/Users/adyba/rust-llama-reference/gguf-buffer-20261115"
+        step = control.run_owned("gnu-artifact-recheck",
+            ["/usr/bin/python3", "-B", "-c", code, *[row["path"] for row in guest_libraries.values()]],
+            BASE, out, 180,
+            guest={"controller": "/mnt/c/Users/adyba/rust-llama-reference/continue-night-20261114/integration/launch-final-matrix-v1.py",
+                   "cwd": guest_base, "output": guest_base + "/" + args.package_tag})
+        require(step["status"] == "passed" and step["cleanup_ok"], "GNU artifact recheck failed")
+        observed = json.loads((out / "gnu-artifact-recheck.stdout.log").read_bytes())
+        expected = {row["path"]: {key: row[key] for key in ("bytes", "sha256")} for row in guest_libraries.values()}
+        require(observed == expected, "qualified GNU artifact changed")
+        report["native_artifacts_rechecked"] = True
+        data_roots = {args.tag + "-" + part: BASE / (args.tag + "-" + part) for part in ("host", "msvc", "gnu")}
+        data_roots["artifact-recheck"] = out
+        files = {}
+        inventories = {}
+        for label, directory in data_roots.items():
+            paths = [path for path in inventory(directory) if not (directory == out and path.name == "report.json")]
+            inventories[label] = [path.relative_to(directory).as_posix() for path in paths]
+            for path in paths:
+                name = safe_name(label + "/" + path.relative_to(directory).as_posix())
+                require(name.casefold() not in {n.casefold() for n in files}, "duplicate casefold member")
+                require(path.suffix in (".json", ".log", ".bin", ".tsv", ".txt"), "unexpected executable/source extension")
+                raw = path.read_bytes()
+                require(not raw.startswith((b"MZ", b"\x7fELF")), "executable-looking archive member")
+                if path.suffix == ".json":
+                    json.loads(raw)
+                elif path.suffix == ".tsv":
+                    raw.decode("ascii")
+                row = {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest(), "origin": str(path),
+                       "classification": "structured capture/provenance" if path.suffix == ".json" else "raw process stream"}
+                require(identity(path) == {k: row[k] for k in ("bytes", "sha256")}, "data changed during reading")
+                files[name] = row
+        require(sum(row["bytes"] for row in files.values()) < 256 * 1024 ** 2,
+                "component evidence exceeds bounded archive budget")
+        manifest = {"schema": 1, "scope": report["scope"], "base_revision": REVISION,
+                    "source_manifest": report["source_manifest"], "source_count": len(source),
+                    "members": [{"path": name, **row} for name, row in sorted(files.items())],
+                    "archive_kind": "regular data files only; compiled libraries remain external"}
+        archive = out / "candidate-captures.tar.gz"
+        def add(tar, name, raw):
+            info = tarfile.TarInfo(safe_name(name))
+            info.size = len(raw); info.mode = 0o644; info.mtime = 0
+            tar.addfile(info, io.BytesIO(raw))
+        with archive.open("xb") as raw:
+            with gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as zipped:
+                with tarfile.open(fileobj=zipped, mode="w", format=tarfile.USTAR_FORMAT) as tar:
+                    for name, row in sorted(files.items()):
+                        data = Path(row["origin"]).read_bytes()
+                        require(len(data) == row["bytes"] and hashlib.sha256(data).hexdigest() == row["sha256"],
+                                "data changed during packing")
+                        add(tar, name, data)
+        seen = set()
+        with gzip.open(archive, "rb") as zipped:
+            with tarfile.open(fileobj=zipped, mode="r|") as tar:
+                for member in tar:
+                    require(member.isfile() and not member.issparse() and member.mode == 0o644
+                            and member.name in files and member.name not in seen, "unexpected tar member")
+                    seen.add(member.name)
+                    data = tar.extractfile(member).read()
+                    row = files[member.name]
+                    require(len(data) == row["bytes"] and hashlib.sha256(data).hexdigest() == row["sha256"],
+                            "archive bytes differ from retained native data")
+                while block := tar.fileobj.read(1024 * 1024):
+                    require(not any(block), "nonzero buffered tar tail")
+            while block := zipped.read(1024 * 1024):
+                require(not any(block), "nonzero tar tail")
+        require(seen == set(files), "archive missing a member")
+        # Archive is under the external package folder, not a qualification root.
+        for label, directory in data_roots.items():
+            actual = [path.relative_to(directory).as_posix() for path in inventory(directory)
+                      if not (directory == out and path.name in ("report.json", "candidate-captures.tar.gz"))]
+            require(actual == inventories[label], "native evidence inventory changed")
+        for row in files.values():
+            require(identity(Path(row["origin"])) == {k: row[k] for k in ("bytes", "sha256")},
+                    "native evidence changed after packing")
+        require(qualifier.inputs() == source
+                and qualifier.repository_git("rev-parse", "HEAD").decode().strip() == REVISION
+                and qualifier.repository_git("branch", "--show-current").decode().strip() == BRANCH,
+                "isolated product inputs changed")
+        pins()
+        require(identity(Path(__file__).resolve()) == own, "packager source changed")
+        archive_id = identity(archive)
+        manifest["archive"] = {"path": "evidence/2026-11-15/c-gguf-buffer/candidate-captures.tar.gz", **archive_id}
+        publish_bound(DEST / "candidate-captures.tar.gz", archive, archive_id)
+        create(DEST / "candidate-artifacts.json", encoded(manifest))
+        publish_bound(DEST / "original-archive-review.json", BASE / "original-archive-review.json",
+                      {"bytes": 49194, "sha256": PINS[BASE / "original-archive-review.json"]})
+        sources = []
+        for path in [BASE / "qualify-both.py", BASE / "qualify-profile.py", BASE / "replay-libraries.py", Path(__file__).resolve()]:
+            raw = path.read_bytes()
+            value = {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+            expected_sha = own["sha256"] if path == Path(__file__).resolve() else PINS[path]
+            require(value["sha256"] == expected_sha and identity(path) == value,
+                    "inert source input differs from executed identity")
+            target = DEST / "source-text" / (path.name + ".txt")
+            create(target, raw)
+            require(identity(target) == value, "inert source output differs")
+            sources.append({"path": target.relative_to(ROOT).as_posix(), "origin": str(path), **value,
+                            "classification": "inert provenance; no executable product code"})
+        # Publication adds only non-implementation evidence; recheck the actual
+        # qualified product and helper identities after all publication writes.
+        pins()
+        require(identity(Path(__file__).resolve()) == own
+                and qualifier.inputs() == source
+                and qualifier.repository_git("rev-parse", "HEAD").decode().strip() == REVISION
+                and qualifier.repository_git("branch", "--show-current").decode().strip() == BRANCH,
+                "qualified source/helper changed during publication")
+        for row in sources:
+            expected = {key: row[key] for key in ("bytes", "sha256")}
+            require(identity(Path(row["origin"])) == expected
+                    and identity(ROOT / row["path"]) == expected,
+                    "inert source identity changed after publication")
+        require(identity(DEST / "candidate-captures.tar.gz") == archive_id
+                and (DEST / "candidate-artifacts.json").read_bytes() == encoded(manifest),
+                "published archive or manifest changed")
+        report.update(status="passed", archive=archive_id, archive_members=len(files),
+                      archive_member_bytes=sum(row["bytes"] for row in files.values()),
+                      candidate_libraries=4, exports_per_library=318,
+                      complete_buffer_requests=1536, accepted_loads=632, rejected_loads=840,
+                      complete_buffer_observations=2132, complete_buffer_snapshots=656,
+                      complete_buffer_snapshot_bytes=111736, tensor_views=584,
+                      historical_metadata_requests=440, allocation_unsupported_rejections=24,
+                      focused_gguf_unit_tests=80, focused_ffi_unit_tests=24,
+                      source_unchanged=True, source_text=sources,
+                      manifest=identity(DEST / "candidate-artifacts.json"),
+                      all_data_members_rechecked=True, all_source_and_driver_inputs_rechecked=True)
+        create(DEST / "candidate-index.json", encoded(report))
+        control.write_json(out / "report.json", report)
+        print(json.dumps({key: report[key] for key in ("status", "archive", "archive_members", "candidate_libraries", "exports_per_library")}), flush=True)
+    except BaseException as error:
+        report.update(status="failed", error=repr(error))
+        control.write_json(out / "report.json", report)
+        raise
+
+if __name__ == "__main__":
+    main()

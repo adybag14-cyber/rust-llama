@@ -1,0 +1,61 @@
+from pathlib import Path
+import ctypes,datetime,hashlib,json,os,subprocess
+BASE=Path(__file__).resolve().parent
+REF=BASE.parents[1]
+def ident(p):
+ b=p.read_bytes();return {'bytes':len(b),'sha256':hashlib.sha256(b).hexdigest()}
+def put(p,v):p.write_text(json.dumps(v,indent=2)+'\n',encoding='utf8',newline='\n')
+shared=[
+ {'name':'f32'}, {'name':'f16','matrix_type':1}, {'name':'bf16','matrix_type':30},
+ {'name':'q4-0','matrix_type':2}, {'name':'q8-0','matrix_type':8},
+ {'name':'q4-k','matrix_type':12,'width':256,'feed_forward':512},
+ {'name':'grouped-query','kv_heads':2},{'name':'multi-query','kv_heads':1},
+ {'name':'head-independent','head_dim':32,'kv_heads':2},{'name':'head-small','head_dim':8},
+ {'name':'width60-heads3','width':60,'heads':3}, {'name':'single-head','heads':1},
+ {'name':'single-layer','layers':1},{'name':'three-layers','layers':3},
+ {'name':'epsilon','epsilon':0.001}, {'name':'implicit-kv','omit_kv_heads':True},
+ {'name':'rope-base','rope_base':12345.0}, {'name':'fused','fused':True},
+ {'name':'no-bias','omit_qkv_bias':True},
+ {'name':'fused-no-bias','fused':True,'omit_qkv_bias':True},
+ {'name':'fused-separate-bias','fused':True,'omit_qkv_bias':True,'separate_biases':True},
+ {'name':'fused-partial-bias','fused':True,'omit_qkv_bias':True,'separate_biases':True,'partial_biases':True},
+ {'name':'partial-bias','partial_biases':True},
+ {'name':'missing-norm','remove_tensor':'blk.0.attn_norm.weight','rust_scope':'invalid'},
+ {'name':'missing-epsilon','omit_epsilon':True,'rust_scope':'invalid'},
+ {'name':'wrong-shape','wrong_shape':'blk.0.attn_norm.weight','rust_scope':'invalid'},
+ {'name':'norm-f16','vector_f16':'blk.0.attn_norm.weight','rust_scope':'unsupported'},
+ {'name':'scaled-rope','rope_scaling':'linear','scaling_factor':2.0,'rust_scope':'unsupported'},
+ {'name':'noncausal','noncausal':True,'rust_scope':'unsupported'},
+ {'name':'partial-rope','rope_dim':8,'rust_scope':'unsupported'},
+ {'name':'head-array','head_array':True,'rust_scope':'unsupported'},
+ {'name':'untied-extra','untied':True,'rust_scope':'unsupported'},
+]
+extra=[
+ {'name':'window-one','sliding_window':1}, {'name':'window-three','sliding_window':3},
+ {'name':'window-five','sliding_window':5}, {'name':'all-sliding','sliding_window':3,'sliding_pattern':0},
+ {'name':'all-dense','sliding_window':3,'sliding_pattern':1},
+ {'name':'pattern-three','sliding_window':3,'sliding_pattern':3,'layers':4},
+ {'name':'pattern-array','sliding_window':3,'sliding_pattern_array':[0,1,1],'layers':3},
+ {'name':'short-pattern-array','sliding_window':3,'sliding_pattern_array':[1],'layers':3},
+ {'name':'nonbool-pattern-array','sliding_window':3,'sliding_pattern_array':[2,0,7],'layers':3},
+ {'name':'different-swa-rope','sliding_window':3,'swa_rope_base':123.0},
+ {'name':'softcaps','sliding_window':3,'attention_cap':1.25,'final_cap':2.5},
+ {'name':'gemma27b-scale','layers':46,'head_dim':8,'width':32,'feed_forward':32},
+ {'name':'missing-postnorm','remove_tensor':'blk.0.post_attention_norm.weight','rust_scope':'invalid'},
+ {'name':'postnorm-f16','vector_f16':'blk.0.post_ffw_norm.weight','rust_scope':'unsupported'},
+ {'name':'zero-cap','attention_cap':0.0,'rust_scope':'invalid'},
+]
+cases=[{**c,'name':a+'-'+c['name'],'architecture':a} for a,extras in [('gemma',[]),('gemma2',extra)] for c in shared+extras]
+OUT=BASE/'tiny-inputs-v2';OUT.mkdir(exist_ok=False)
+put(OUT/'comparison-contract.json',{'schema':1,'utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'absolute_budget':2e-4,'relative_budget':2e-5,'native_profile_goal':'exact F32 bits','token_ids':'exact','token_pieces':'exact','source_zip_sha256':'2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122','independence':'Expected output produced only by frozen native library, not by Rust implementation. Contract recorded before first Rust-oracle comparison.'})
+env={**os.environ,'PATH':str(REF/'build/bin/Release')+os.pathsep+os.environ.get('PATH','')}
+ctypes.windll.kernel32.SetErrorMode(0x0001|0x0002|0x8000)
+records=[]
+for c in cases:
+ name=c['name'];request=OUT/(name+'.json');put(request,c);model=OUT/(name+'.gguf')
+ with (OUT/(name+'.generate.log')).open('wb') as log:
+  p=subprocess.run([str(BASE/'native-build/Release/tiny-gemma.exe'),str(REF.parent/'rust-llama/fixtures/ffi/native-context-model.gguf'),str(request),str(model)],env=env,stdout=log,stderr=subprocess.STDOUT,timeout=30)
+ if p.returncode:raise RuntimeError((name,p.returncode))
+ records.append({'name':name,'config':c,'rust_scope':c.get('rust_scope','supported'),'model':model.name,**ident(model)})
+put(OUT/'inputs.json',{'schema':1,'cases':records,'generator':ident(BASE/'tiny-gemma.cpp'),'oracle':ident(BASE/'gemma-inference-oracle.cpp'),'generated_utc':datetime.datetime.now(datetime.timezone.utc).isoformat()})
+print(json.dumps({'status':'prepared','cases':len(records)}))

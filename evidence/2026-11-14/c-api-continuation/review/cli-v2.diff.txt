@@ -1,0 +1,64 @@
+--- validate-server-cli-merged.py
++++ validate-server-cli-merged-v2.py
+@@ -20,16 +20,37 @@
+   if (ROOT/name).is_file():result[name]=identity(ROOT/name)
+  return result
+ previous=REF/'continue-20261114b/full-validation'/TAG/PROFILE/'report.json'
+-prior=json.loads(previous.read_bytes())
++previous_bytes=previous.read_bytes();prior=json.loads(previous_bytes)
++previous_id={'bytes':len(previous_bytes),'sha256':hashlib.sha256(previous_bytes).hexdigest()}
+ assert prior['status']=='succeeded' and prior['unchanged_execution_inputs'] is True
+-prior_inputs=json.loads((previous.parent/'execution-inputs.json').read_bytes())
++assert prior['profile']==PROFILE and prior['tag']==TAG, 'source receipt profile/tag differs'
++manifest=previous.parent/'execution-inputs.json';manifest_bytes=manifest.read_bytes()
++manifest_id={'bytes':len(manifest_bytes),'sha256':hashlib.sha256(manifest_bytes).hexdigest()}
++assert manifest_id=={k:prior['execution_inputs'][k] for k in ['bytes','sha256']}, 'execution-input manifest differs from source receipt'
++prior_inputs=json.loads(manifest_bytes)
++assert len(prior_inputs)==prior['execution_inputs']['files']
++assert len({row['path'] for row in prior_inputs})==len(prior_inputs), 'duplicate execution-input path'
+ before=inputs();assert before=={r['path']:{k:r[k] for k in ['bytes','sha256']} for r in prior_inputs}
+ model=REF/'models/stories260K.gguf'
+ assert identity(model)=={'bytes':1185376,'sha256':'270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d'}
+ reference=ROOT/'fixtures/inference'/('stories260k-reference.json' if WIN else 'stories260k-gnu-reference.json')
+ native=json.loads(reference.read_bytes());case=native['cases'][0]
+-R={'schema':1,'status':'running','profile':PROFILE,'driver':identity(Path(__file__)),'started_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'source_receipt':identity(previous),'model':identity(model),'reference':identity(reference),'profiles':{}}
++R={'schema':1,'status':'running','profile':PROFILE,'driver':identity(Path(__file__)),'started_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'source_receipt':previous_id,'execution_input_manifest':manifest_id,'source_receipt_path':str(previous),'model':identity(model),'reference':identity(reference),'profiles':{}}
+ def save():(OUT/'report.json').write_text(json.dumps(R,indent=2)+'\n',encoding='utf-8',newline='\n')
++def guard(phase):
++ failures=[]
++ expected={Path(__file__):R['driver'],previous:previous_id,manifest:manifest_id,model:R['model'],reference:R['reference']}
++ for mode,row in R['profiles'].items():expected[TARGET/mode/('llama-server.exe' if WIN else 'llama-server')]=row['binary']
++ for path,wanted in expected.items():
++  try:
++   actual=identity(path)
++   if actual!=wanted:failures.append({'path':str(path),'expected':wanted,'actual':actual})
++  except OSError as error:failures.append({'path':str(path),'error':repr(error)})
++ if before!=inputs():failures.append({'scope':'product execution inputs','error':'current input map differs from sealed source manifest'})
++ record={'phase':phase,'files':len(expected),'unchanged':not failures}
++ if failures:record['failures']=failures
++ R.setdefault('guard_checks',[]).append(record);save()
++ if failures:raise AssertionError(('CLI source/input/binary drift',phase,failures))
+ def request(port,method,path,body=None):
+  c=http.client.HTTPConnection('127.0.0.1',port,timeout=15)
+  try:
+@@ -101,11 +122,16 @@
+    row['rejections'].append({'name':name,'argv':base+args,'exit_code':rejection.returncode,'stdout':identity(OUT/(mode+'-'+name+'.stdout.log')),'stderr':identity(OUT/(mode+'-'+name+'.stderr.log'))})
+   assert identity(binary)==binary_id
+   row['status']='passed';save();print(PROFILE,mode,'actual CUDA server executable passed',flush=True)
+- assert before==inputs()
+- assert identity(model)==R['model'] and identity(reference)==R['reference']
++ guard('after-profiles')
+  R['unchanged_inputs']=True;R['status']='succeeded'
+ except BaseException as error:
+  R['status']='failed';R['error']=repr(error);raise
+ finally:
+- R['finished_utc']=datetime.datetime.now(datetime.timezone.utc).isoformat();save()
+- print(str(OUT/'report.json'),flush=True)
++ try:
++  guard('finally')
++ except BaseException as guard_error:
++  R['status']='failed';R['guard_error']=repr(guard_error);R.setdefault('error',repr(guard_error))
++  raise
++ finally:
++  R['finished_utc']=datetime.datetime.now(datetime.timezone.utc).isoformat();save()
++  print(str(OUT/'report.json'),flush=True)

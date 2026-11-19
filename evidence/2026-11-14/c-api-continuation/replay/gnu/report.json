@@ -1,0 +1,310 @@
+{
+  "schema": 1,
+  "profile": "gnu",
+  "run_id": "merged-20261114-v1",
+  "completed_utc": "2026-11-14T19:27:49.710558+00:00",
+  "status": "passed",
+  "driver": {
+    "path": "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114b/c-api-integration/replay.py",
+    "bytes": 13065,
+    "sha256": "3b3e05796863dde4c45ff828d6819168853620f66ba0706c4be324d917c7ee5b"
+  },
+  "historical_export_delta": {
+    "prior_implemented": 247,
+    "prior_missing": 8,
+    "added": [
+      "llama_model_save_to_file",
+      "llama_opt_param_filter_all"
+    ],
+    "current_implemented": 249,
+    "current_missing": 6
+  },
+  "input_seal": {
+    "path": "/mnt/c/Users/adyba/rust-llama-reference/c-api-integration-20261114/input-seal.json",
+    "bytes": 9480,
+    "sha256": "39ee41f998e504518f8bde1565c34b132a3f6b8330d35dd33e9048ed401addc0"
+  },
+  "source_fingerprint": "827ebbf68076ffde48e9feca15c832888f951047555d86f439d630628611acdc",
+  "steps": [
+    {
+      "name": "original-exports",
+      "command": [
+        "/usr/bin/nm",
+        "-D",
+        "--defined-only",
+        "/mnt/c/Users/adyba/rust-llama-reference/build-ggml-linux-llama/bin/libllama.so.0.9.0"
+      ],
+      "exit_code": 0,
+      "seconds": 0.505
+    },
+    {
+      "name": "sampling-debug",
+      "command": [
+        "/mnt/c/Users/adyba/rust-llama-reference/backend-sampler-20261114/oracle-gnu",
+        "/home/tdamre/rust-llama-target-continue/debug/libllama_ffi.so",
+        "/mnt/c/Users/adyba/rust-llama/fixtures/ffi/native-context-model.gguf",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114b/c-api-integration/merged-20261114-v1/gnu/sampling-debug.json"
+      ],
+      "exit_code": 0,
+      "seconds": 0.152
+    },
+    {
+      "name": "suffix-debug",
+      "command": [
+        "/mnt/c/Users/adyba/rust-llama-reference/backend-sampler-20261114/cpu-suffix-oracle-gnu",
+        "/home/tdamre/rust-llama-target-continue/debug/libllama_ffi.so",
+        "/mnt/c/Users/adyba/rust-llama-reference/backend-sampler-20261114/original-gnu.json",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114b/c-api-integration/merged-20261114-v1/gnu/suffix-debug.json"
+      ],
+      "exit_code": 0,
+      "seconds": 0.149
+    },
+    {
+      "name": "context-debug",
+      "command": [
+        "/mnt/c/Users/adyba/rust-llama-reference/context-perf-20261113/oracle-gnu",
+        "/home/tdamre/rust-llama-target-continue/debug/libllama_ffi.so",
+        "/mnt/c/Users/adyba/rust-llama/fixtures/ffi/native-context-model.gguf",
+        "/mnt/c/Users/adyba/rust-llama/fixtures/ffi/encoder/plain.gguf",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114b/c-api-integration/merged-20261114-v1/gnu/context-debug.json"
+      ],
+      "exit_code": 0,
+      "seconds": 0.073
+    },
+    {
+      "name": "file-debug",
+      "command": [
+        "/mnt/c/Users/adyba/rust-llama-reference/file-pointer-20261113/oracle-gnu",
+        "/home/tdamre/rust-llama-target-continue/debug/libllama_ffi.so",
+        "/mnt/c/Users/adyba/rust-llama/fixtures/ffi",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114b/c-api-integration/merged-20261114-v1/gnu/file-debug.json",
+        "/mnt/c/Users/adyba/rust-llama/fixtures/ffi/adapters/inputs/model-four.gguf"
+      ],
+      "exit_code": 0,
+      "seconds": 0.282
+    },
+    {
+      "name": "exports-debug",
+      "command": [
+        "/usr/bin/nm",
+        "-D",
+        "--defined-only",
+        "/home/tdamre/rust-llama-target-continue/debug/libllama_ffi.so"
+      ],
+      "exit_code": 0,
+      "seconds": 0.078
+    },
+    {
+      "name": "sampling-release",
+      "command": [
+        "/mnt/c/Users/adyba/rust-llama-reference/backend-sampler-20261114/oracle-gnu",
+        "/home/tdamre/rust-llama-target-continue/release/libllama_ffi.so",
+        "/mnt/c/Users/adyba/rust-llama/fixtures/ffi/native-context-model.gguf",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114b/c-api-integration/merged-20261114-v1/gnu/sampling-release.json"
+      ],
+      "exit_code": 0,
+      "seconds": 0.107
+    },
+    {
+      "name": "suffix-release",
+      "command": [
+        "/mnt/c/Users/adyba/rust-llama-reference/backend-sampler-20261114/cpu-suffix-oracle-gnu",
+        "/home/tdamre/rust-llama-target-continue/release/libllama_ffi.so",
+        "/mnt/c/Users/adyba/rust-llama-reference/backend-sampler-20261114/original-gnu.json",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114b/c-api-integration/merged-20261114-v1/gnu/suffix-release.json"
+      ],
+      "exit_code": 0,
+      "seconds": 0.151
+    },
+    {
+      "name": "context-release",
+      "command": [
+        "/mnt/c/Users/adyba/rust-llama-reference/context-perf-20261113/oracle-gnu",
+        "/home/tdamre/rust-llama-target-continue/release/libllama_ffi.so",
+        "/mnt/c/Users/adyba/rust-llama/fixtures/ffi/native-context-model.gguf",
+        "/mnt/c/Users/adyba/rust-llama/fixtures/ffi/encoder/plain.gguf",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114b/c-api-integration/merged-20261114-v1/gnu/context-release.json"
+      ],
+      "exit_code": 0,
+      "seconds": 0.053
+    },
+    {
+      "name": "file-release",
+      "command": [
+        "/mnt/c/Users/adyba/rust-llama-reference/file-pointer-20261113/oracle-gnu",
+        "/home/tdamre/rust-llama-target-continue/release/libllama_ffi.so",
+        "/mnt/c/Users/adyba/rust-llama/fixtures/ffi",
+        "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114b/c-api-integration/merged-20261114-v1/gnu/file-release.json",
+        "/mnt/c/Users/adyba/rust-llama/fixtures/ffi/adapters/inputs/model-four.gguf"
+      ],
+      "exit_code": 0,
+      "seconds": 0.186
+    },
+    {
+      "name": "exports-release",
+      "command": [
+        "/usr/bin/nm",
+        "-D",
+        "--defined-only",
+        "/home/tdamre/rust-llama-target-continue/release/libllama_ffi.so"
+      ],
+      "exit_code": 0,
+      "seconds": 0.065
+    }
+  ],
+  "reports": [
+    {
+      "mode": "debug",
+      "library": {
+        "path": "/home/tdamre/rust-llama-target-continue/debug/libllama_ffi.so",
+        "bytes": 52291680,
+        "sha256": "996db72443c47e2531a707717f79fdc037458ce6fbdd0ae231807e3b83cf4f00"
+      },
+      "sampling": {
+        "scenarios": 26,
+        "accessor_rows": 390,
+        "float_words": 77016,
+        "candidate_ids": 181356,
+        "comparison": "every JSON value exact"
+      },
+      "cpu_suffix": {
+        "stages": 4,
+        "float_words": 2500,
+        "candidate_ids": 1250,
+        "comparison": "every JSON value exact"
+      },
+      "context": {
+        "scenarios": 6,
+        "observations": 124,
+        "abi_and_null_print": "exact",
+        "counts_status_logits": "exact",
+        "real_nonnegative_timers": true,
+        "graph_counters": "zero for direct executor",
+        "runtime_features": "implementation-specific truthful string"
+      },
+      "file_pointer": {
+        "model_cases": 48,
+        "adapter_cases": 24,
+        "all_status_metadata_invocation_output_bits": "exact",
+        "caller_ownership": "native client closes each FILE before inference",
+        "cursor": "Rust coherently restores origin; native positions recorded separately"
+      },
+      "frozen_exports": 249,
+      "extensions": [
+        "llama_rust_abi_layout",
+        "llama_rust_clear_error",
+        "llama_rust_last_error",
+        "llama_rust_sampler_abi_layout"
+      ],
+      "absent": [
+        "llama_attach_threadpool",
+        "llama_detach_threadpool",
+        "llama_model_init_from_user",
+        "llama_numa_init",
+        "llama_opt_epoch",
+        "llama_opt_init"
+      ],
+      "exact_named_inventory": true,
+      "outputs": {
+        "sampling": {
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114b/c-api-integration/merged-20261114-v1/gnu/sampling-debug.json",
+          "bytes": 6083555,
+          "sha256": "0e32d13c485efd8f504091d6c61b084a04e42416c8787d506e20ad65087ddaf5"
+        },
+        "suffix": {
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114b/c-api-integration/merged-20261114-v1/gnu/suffix-debug.json",
+          "bytes": 124383,
+          "sha256": "3a4f20c6a6482b94c80234ee491ed95d3e7265c887c1adc04847f7e3e8403b3c"
+        },
+        "context": {
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114b/c-api-integration/merged-20261114-v1/gnu/context-debug.json",
+          "bytes": 76824,
+          "sha256": "f63169178dd6b0748dac120c93fce5d9786e41c693bff678d82f0aa0a3b0e8d5"
+        },
+        "file": {
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114b/c-api-integration/merged-20261114-v1/gnu/file-debug.json",
+          "bytes": 316641,
+          "sha256": "d1640497e81f15b4c7ab0793d4c05bbb8d23017f852f906cba7fc81b13e504c3"
+        }
+      }
+    },
+    {
+      "mode": "release",
+      "library": {
+        "path": "/home/tdamre/rust-llama-target-continue/release/libllama_ffi.so",
+        "bytes": 3831088,
+        "sha256": "0510c08ebb837f5b0b2c1d7cb4117dd64c8012f275e59bf41a1b04dabcb49082"
+      },
+      "sampling": {
+        "scenarios": 26,
+        "accessor_rows": 390,
+        "float_words": 77016,
+        "candidate_ids": 181356,
+        "comparison": "every JSON value exact"
+      },
+      "cpu_suffix": {
+        "stages": 4,
+        "float_words": 2500,
+        "candidate_ids": 1250,
+        "comparison": "every JSON value exact"
+      },
+      "context": {
+        "scenarios": 6,
+        "observations": 124,
+        "abi_and_null_print": "exact",
+        "counts_status_logits": "exact",
+        "real_nonnegative_timers": true,
+        "graph_counters": "zero for direct executor",
+        "runtime_features": "implementation-specific truthful string"
+      },
+      "file_pointer": {
+        "model_cases": 48,
+        "adapter_cases": 24,
+        "all_status_metadata_invocation_output_bits": "exact",
+        "caller_ownership": "native client closes each FILE before inference",
+        "cursor": "Rust coherently restores origin; native positions recorded separately"
+      },
+      "frozen_exports": 249,
+      "extensions": [
+        "llama_rust_abi_layout",
+        "llama_rust_clear_error",
+        "llama_rust_last_error",
+        "llama_rust_sampler_abi_layout"
+      ],
+      "absent": [
+        "llama_attach_threadpool",
+        "llama_detach_threadpool",
+        "llama_model_init_from_user",
+        "llama_numa_init",
+        "llama_opt_epoch",
+        "llama_opt_init"
+      ],
+      "exact_named_inventory": true,
+      "outputs": {
+        "sampling": {
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114b/c-api-integration/merged-20261114-v1/gnu/sampling-release.json",
+          "bytes": 6083555,
+          "sha256": "0e32d13c485efd8f504091d6c61b084a04e42416c8787d506e20ad65087ddaf5"
+        },
+        "suffix": {
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114b/c-api-integration/merged-20261114-v1/gnu/suffix-release.json",
+          "bytes": 124383,
+          "sha256": "3a4f20c6a6482b94c80234ee491ed95d3e7265c887c1adc04847f7e3e8403b3c"
+        },
+        "context": {
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114b/c-api-integration/merged-20261114-v1/gnu/context-release.json",
+          "bytes": 77102,
+          "sha256": "605c66f61cbfe066eecf5f801f4937e7019df4aa961ec9faf5f291fbcfe507ce"
+        },
+        "file": {
+          "path": "/mnt/c/Users/adyba/rust-llama-reference/continue-20261114b/c-api-integration/merged-20261114-v1/gnu/file-release.json",
+          "bytes": 316641,
+          "sha256": "d1640497e81f15b4c7ab0793d4c05bbb8d23017f852f906cba7fc81b13e504c3"
+        }
+      }
+    }
+  ],
+  "source_and_libraries_stable": true,
+  "no_build_performed": true,
+  "comparison_policy": "Sampling and suffix exact; unchanged 13 November context and FILE comparison functions retain their documented timing/graph-counter/cursor boundaries."
+}

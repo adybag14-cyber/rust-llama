@@ -1,0 +1,53 @@
+from pathlib import Path
+import subprocess, os, hashlib, json, datetime
+ROOT=Path(r"C:\Users\adyba\rust-llama-worktrees\integration-night-20261114")
+BASE=Path(r"C:\Users\adyba\rust-llama-reference\continue-night-20261114\integration")
+OUT=BASE/"qwen-pin-review-v1"
+OUT.mkdir(exist_ok=False)
+def digest(p):
+    b=p.read_bytes()
+    return {"bytes":len(b),"sha256":hashlib.sha256(b).hexdigest()}
+def git(*args): return subprocess.check_output(["git",*args],cwd=ROOT,text=True).strip()
+parent=git("rev-parse","HEAD")
+assert parent=="e2ea612e557bca52b3f60aacbad4cedbf3221cff"
+paths=["README.md","crates/ffi/README.md","crates/ffi/COVERAGE.md","crates/inference/README.md","docs/PORT_STATUS.md","docs/QWEN3_IMPLEMENTATION.md","docs/target-and-runtime-matrix.md","release/gates.tsv","evidence/2026-11-15/continuation-integration/README.md","crates/llama-conformance/src/package.rs","evidence/2026-11-15/continuation-integration/qwen-native-context-archive-review.json"]
+review=ROOT/paths[-1]
+assert digest(review)["sha256"]=="a81371b44d537c61389023d78c2c1a931e5e0eb30c1676ea499ea1dee58f3969"
+receipts=json.loads(review.read_text())
+assert receipts["status"]=="passed" and receipts["archive_count"]==14 and not receipts["unclassified_members"]
+bound={}
+for record in receipts["archives"]+receipts["manifests"]:
+    path=record["path"]
+    actual=digest(ROOT/path)
+    assert actual=={k:record[k] for k in ("bytes","sha256")},path
+    bound[path]=actual
+report={"schema":1,"status":"running","parent":parent,"started_utc":datetime.datetime.now(datetime.timezone.utc).isoformat(),"driver":digest(Path(__file__)),"inputs_before":{p:digest(ROOT/p) for p in paths},"reviewed_evidence_before":bound,"stages":[]}
+def save(): (OUT/"report.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
+save()
+env=os.environ.copy()
+env.update(CARGO_BUILD_JOBS="2",RUSTUP_TOOLCHAIN="1.99.1-x86_64-pc-windows-msvc",CARGO_TARGET_DIR=str(ROOT/"target-tokenize"))
+cargo=r"C:\Users\adyba\.cargo\bin\cargo.exe"
+commands=[("format",[cargo,"fmt","--all","--","--check"]),("conformance-units",[cargo,"test","--offline","--locked","-p","llama-conformance","--lib","--","--test-threads=1"])]
+try:
+    for name,command in commands:
+        stdout=OUT/(name+".stdout.log")
+        stderr=OUT/(name+".stderr.log")
+        with stdout.open("wb") as so,stderr.open("wb") as se:
+            rc=subprocess.run(command,cwd=ROOT,env=env,stdout=so,stderr=se).returncode
+        report["stages"].append({"name":name,"command":command,"exit":rc,"stdout":digest(stdout),"stderr":digest(stderr)})
+        save()
+        print(json.dumps({"stage":name,"exit":rc}),flush=True)
+        assert rc==0,(name,stderr.read_text(errors="replace")[-4000:])
+    report["inputs_after"]={p:digest(ROOT/p) for p in paths}
+    report["reviewed_evidence_after"]={p:digest(ROOT/p) for p in bound}
+    assert report["inputs_before"]==report["inputs_after"]
+    assert report["reviewed_evidence_before"]==report["reviewed_evidence_after"]
+    assert git("rev-parse","HEAD")==parent
+    report["status"]="passed"
+except BaseException as error:
+    report.update(status="failed",error=repr(error))
+    raise
+finally:
+    report["ended_utc"]=datetime.datetime.now(datetime.timezone.utc).isoformat()
+    save()
+print(json.dumps({"status":report["status"],"report":str(OUT/"report.json")}),flush=True)

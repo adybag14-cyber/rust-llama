@@ -1,0 +1,46 @@
+import pathlib,subprocess,os,json,time,hashlib,argparse,psutil
+p=argparse.ArgumentParser();p.add_argument('stage');a=p.parse_args()
+root=pathlib.Path(r'C:\Users\adyba\rust-llama-worktrees\tools-evening-20261114')
+base=pathlib.Path(r'C:\Users\adyba\rust-llama-reference\hash-evening-20261114')
+out=base/'native-stdio-msvc-v2'
+tool=pathlib.Path(r'C:\Users\adyba\.rustup\toolchains\1.99.1-x86_64-pc-windows-msvc\bin')
+env=os.environ.copy();env.update({'CARGO_BUILD_JOBS':'3','RUST_TEST_THREADS':'1'})
+cargo=str(tool/'cargo.exe')
+paths=['crates/platform-loader/src/lib.rs','crates/platform-loader/src/native_stdio.rs','crates/cli/src/gguf_hash.rs','crates/cli/tests/gguf_hash_native.rs','crates/cli/tests/gguf_hash_console.rs']
+def run(name,args):
+ start=time.monotonic();child=subprocess.Popen(args,cwd=root,env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+ try:stdout,stderr=child.communicate(timeout=80)
+ except subprocess.TimeoutExpired:
+  descendants=psutil.Process(child.pid).children(recursive=True);child.kill()
+  for c in descendants:
+   try:c.kill()
+   except psutil.NoSuchProcess:pass
+  stdout,stderr=child.communicate();(out/(name+'.stdout.log')).write_bytes(stdout);(out/(name+'.stderr.log')).write_bytes(stderr)
+  (out/(name+'.timeout.json')).write_text(json.dumps({'pid':child.pid,'owned_child_pids':[c.pid for c in descendants]}));raise
+ (out/(name+'.stdout.log')).write_bytes(stdout);(out/(name+'.stderr.log')).write_bytes(stderr)
+ record={'argv':args,'exit_code':child.returncode,'seconds':round(time.monotonic()-start,3),'cargo_build_jobs':3,'rust_test_threads':1}
+ (out/(name+'.json')).write_text(json.dumps(record,indent=2)+'\n',newline='\n')
+ print(json.dumps({'stage':name,**record}),flush=True)
+ if child.returncode:print(stdout.decode(errors='replace')[-3000:]);print(stderr.decode(errors='replace')[-5000:]);raise SystemExit(child.returncode)
+if a.stage=='format':
+ out.mkdir(exist_ok=False);run('rustfmt',[str(tool/'rustfmt.exe'),'--edition','2024',*paths]);run('format-check',[cargo,'fmt','--all','--','--check'])
+ tracked=subprocess.run(['git','ls-files','-z'],cwd=root,capture_output=True,check=True).stdout.decode().split('\0')
+ selected=sorted(set([s for s in tracked if s and (s.endswith('.rs') or s.endswith('Cargo.toml') or s=='Cargo.lock' or s.endswith('fixture-manifest.tsv'))]+paths+['fixtures/gguf-hash/windows-console.json']))
+ inventory={name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in selected}
+ (out/'source-sha256.json').write_text(json.dumps(inventory,indent=2)+'\n',newline='\n')
+else:
+ inventory=json.loads((out/'source-sha256.json').read_text())
+ for name,sha in inventory.items():assert hashlib.sha256((root/name).read_bytes()).hexdigest()==sha,('source drift',name)
+ commands={
+  'platform-units':[cargo,'test','--offline','--locked','-p','llama-platform-loader','--lib'],
+  'debug-hash':[cargo,'test','--offline','--locked','-p','rust-llama-cli','--test','gguf_hash_native','--test','gguf_hash_console'],
+  'debug-ansi':[cargo,'test','--offline','--locked','-p','rust-llama-cli','--test','gguf_hash_native','frozen_windows_ansi_arguments_and_labels','--','--ignored','--exact','--nocapture'],
+  'debug-console':[cargo,'test','--offline','--locked','-p','rust-llama-cli','--test','gguf_hash_console','frozen_windows_native_console_and_pipe_output','--','--ignored','--exact','--nocapture'],
+  'clippy':[cargo,'clippy','--offline','--locked','-p','llama-platform-loader','-p','rust-llama-cli','--all-targets','--','-D','warnings'],
+  'release-hash':[cargo,'test','--release','--offline','--locked','-p','rust-llama-cli','--test','gguf_hash_native','--test','gguf_hash_console'],
+  'release-ansi':[cargo,'test','--release','--offline','--locked','-p','rust-llama-cli','--test','gguf_hash_native','frozen_windows_ansi_arguments_and_labels','--','--ignored','--exact','--nocapture'],
+  'release-console':[cargo,'test','--release','--offline','--locked','-p','rust-llama-cli','--test','gguf_hash_console','frozen_windows_native_console_and_pipe_output','--','--ignored','--exact','--nocapture']
+ }
+ assert a.stage in commands,a.stage;assert not (out/(a.stage+'.json')).exists()
+ run(a.stage,commands[a.stage])
+ for name,sha in inventory.items():assert hashlib.sha256((root/name).read_bytes()).hexdigest()==sha,('source drift',name)

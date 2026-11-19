@@ -1,0 +1,224 @@
+"""Adopt byte-identical qualified MPT source into a fresh successor worktree.
+
+This driver never builds or executes product code. The qualified original
+worktree is read-only. Its source/fixture manifest is retained unchanged.
+"""
+from pathlib import Path
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import traceback
+
+sys.dont_write_bytecode = True
+BASE = Path('C:/Users/adyba/rust-llama-reference/mpt-native-resume-20261115')
+ORIGINAL_BASE = Path('C:/Users/adyba/rust-llama-reference/mpt-native-20261115')
+ORIGINAL_ROOT = Path('C:/Users/adyba/rust-llama-worktrees/mpt-native-20261115')
+ROOT = Path('C:/Users/adyba/rust-llama-worktrees/mpt-native-resume-20261115')
+REVISION = '3285ca4ab4b2a258fcc85bd74162d0a34c5305f4'
+BRANCH = 'work/mpt-native-resume-20261115'
+ORIGINAL_BRANCH = 'work/mpt-native-20261115'
+GIT = Path('C:/Program Files/Git/cmd/git.EXE')
+GIT_SHA = '3cbd024d9d11ef08bd6a0cb5a973613c50825b4952bc6006f3f4222f436091e5'
+QUALIFIER_SHA = 'c3b522a986614c02246cc268989f31439feffe1998c4e622a05f455dd4bfa8e1'
+MANIFEST_PIN = {'bytes': 340358, 'sha256': '6cf1d383691a0d180d34d5b7366862b23d67918ef4f120886f2e61f0ecd575b0'}
+ADMISSION_PIN = {'bytes': 163205, 'sha256': '2d12f7195e64876db44dc2983ab475107a5bb7b9c2c9d07327291e26dd4353eb'}
+TOTALS = {'profiles': 2, 'builds': 4, 'native_requests': 760, 'exact_replays': 616, 'checked_boundaries': 144}
+OWNED = {
+    'crates/ffi/src/lib.rs', 'crates/ffi/src/model.rs',
+    'crates/ffi/src/mpt_context_reference_tests.rs', 'crates/inference/tests/mpt.rs',
+    'crates/model-runtime/src/context/native.rs', 'crates/model-runtime/src/context/native_decode.rs',
+    'crates/model-runtime/src/context/native_model.rs', 'crates/model-runtime/src/mpt.rs',
+    'fixtures/ffi/mpt-context/data-gnu.bin', 'fixtures/ffi/mpt-context/data-msvc.bin',
+    'fixtures/ffi/mpt-context/fixture-manifest.tsv', 'fixtures/ffi/mpt-context/reference.json',
+}
+
+def need(value, message):
+    if not value:
+        raise RuntimeError(message)
+
+def no_links(path):
+    path = Path(path)
+    need(path.is_absolute(), 'absolute owned path required')
+    for part in (path, *path.parents):
+        need(not part.is_symlink() and not getattr(part, 'is_junction', lambda: False)(),
+             'linked path rejected: ' + str(part))
+
+def identity(path):
+    path = Path(path)
+    no_links(path)
+    need(stat.S_ISREG(path.lstat().st_mode), 'regular file required: ' + str(path))
+    digest, size = hashlib.sha256(), 0
+    with path.open('rb') as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b''):
+            digest.update(block)
+            size += len(block)
+    return {'bytes': size, 'sha256': digest.hexdigest()}
+
+def pin(value):
+    return {key: value[key] for key in ('bytes', 'sha256')}
+
+def check(path, wanted):
+    need(identity(path) == pin(wanted), 'bound bytes changed: ' + str(path))
+
+def json_read(path, wanted):
+    check(path, wanted)
+    raw = Path(path).read_bytes()
+    need({'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()} == pin(wanted), 'document changed during read')
+    return json.loads(raw)
+
+def safe(root, name):
+    need(name and not name.startswith('/') and '\\' not in name and ':' not in name and
+         all(part not in ('', '.', '..') for part in name.split('/')) and
+         all(ord(char) >= 32 for char in name), 'safe source path required')
+    path = root.joinpath(*name.split('/'))
+    no_links(path)
+    return path
+
+def git_at(root, *arguments, allowed=(0,)):
+    need(identity(GIT)['sha256'] == GIT_SHA, 'Git binary changed')
+    result = subprocess.run([str(GIT), '--no-optional-locks', '-C', str(root), *arguments],
+                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180)
+    need(result.returncode in allowed, 'Git operation failed: ' + repr(arguments) + ': ' + result.stderr.decode('utf8', 'replace'))
+    return result.returncode, result.stdout
+
+def git(*arguments):
+    return git_at(ROOT, *arguments)[1]
+
+def selected(root):
+    # The exact selection predicate from the pinned original qualifier. This
+    # new driver changes only the explicitly declared publication location.
+    names = git_at(root, 'ls-files', '--cached', '--others', '--exclude-standard', '-z')[1].decode().split('\0')
+    result = {}
+    for name in sorted(set(names) - {''}):
+        if name in ('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', 'rustfmt.toml', 'AGENTS.md', 'docs/plan.md',
+                    '.gitattributes', '.github/workflows/ci.yml', 'release/gates.tsv', 'ledger/baseline-files.tsv',
+                    'release/reviewed-dependencies.json', 'release/dependency-inventory.tsv',
+                    'crates/model-runtime/tests/data/ggml_reference.tsv') or \
+                name.endswith(('.rs', '.toml')) or name.startswith('.cargo/') or \
+                name.startswith('fixtures/') or '/tests/fixtures/' in name or name.endswith('fixture-manifest.tsv'):
+            result[name] = identity(safe(root, name))
+    return result
+
+def verify_successor(manifest, expected_head=REVISION, exact_status=False):
+    need(git('rev-parse', 'HEAD').decode().strip() == expected_head and
+         git('branch', '--show-current').decode().strip() == BRANCH, 'successor revision or branch changed')
+    need(not git('ls-files', '-u'), 'successor has unmerged entries')
+    need(selected(ROOT) == manifest['files'], 'successor source/fixture inventory differs from qualified bytes')
+    if exact_status:
+        need(git('status', '--porcelain=v1', '--untracked-files=all').decode() == manifest['status'],
+             'successor source/index state differs from qualified twelve-path delta')
+    return manifest
+
+def verify_adoption(manifest, qualification_pin):
+    path = BASE / 'adoption-v1/report.json'
+    receipt_pin = identity(path)
+    value = json_read(path, receipt_pin)
+    need(value['status'] == 'passed' and value['driver'] == identity(BASE / 'adopt-mpt-resume-v1.py') and
+         value['revision'] == REVISION and value['branch'] == BRANCH and value['root'] == str(ROOT) and
+         value['original_root'] == str(ORIGINAL_ROOT) and value['qualification'] == qualification_pin and
+         value['source_manifest'] == MANIFEST_PIN and value['admission'] == ADMISSION_PIN and
+         value['files'] == {name: manifest['files'][name] for name in sorted(OWNED)} and
+         value['complete_selected_source_equal'] is True and value['compiler_or_native_execution'] is False,
+         'complete byte-identical successor adoption receipt required')
+    return value, receipt_pin
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--qualification-sha256', required=True)
+    args = parser.parse_args()
+    need(os.name == 'nt' and not sys.flags.optimize and re.fullmatch('[0-9a-f]{64}', args.qualification_sha256),
+         'native unoptimized exact-report adoption required')
+    out = BASE / 'adoption-v1'
+    no_links(out)
+    out.mkdir(exist_ok=False)
+    report = {'schema': 1, 'status': 'running', 'driver': identity(Path(__file__).absolute()),
+              'root': str(ROOT), 'original_root': str(ORIGINAL_ROOT), 'revision': REVISION,
+              'branch': BRANCH, 'compiler_or_native_execution': False}
+    receipt = out / 'report.json'
+    previous = None
+    def save():
+        nonlocal previous
+        if previous is None:
+            need(not receipt.exists(), 'fresh adoption receipt required')
+        else:
+            check(receipt, previous)
+        pending = out / 'report.pending.json'
+        no_links(pending)
+        raw = (json.dumps(report, indent=2, sort_keys=True) + '\n').encode()
+        with pending.open('xb') as stream:
+            stream.write(raw)
+        os.replace(pending, receipt)
+        previous = identity(receipt)
+    save()
+    try:
+        qualified = ORIGINAL_BASE / 'qualification-v2'
+        host_pin = identity(qualified / 'report.json')
+        need(host_pin['sha256'] == args.qualification_sha256, 'terminal qualification report changed')
+        host = json_read(qualified / 'report.json', host_pin)
+        need(host['status'] == 'passed' and host['counts'] == TOTALS and
+             host['driver']['sha256'] == QUALIFIER_SHA and host['source_manifest'] == MANIFEST_PIN and
+             host['original_before'] == host['original_after'] and set(host['profiles']) == {'msvc', 'gnu'},
+             'complete unchanged-original qualification required')
+        need(all(p['status'] == 'passed' and p['exit_code'] == 0 and p['cleanup_ok'] is True and p['timed_out'] is False
+                 for p in host['profiles'].values()), 'terminal successful profile cleanup required')
+        manifest = json_read(qualified / 'source-manifest.json', MANIFEST_PIN)
+        admission = json_read(ORIGINAL_BASE / 'source-admission-v2/receipt.json', ADMISSION_PIN)
+        need(manifest['revision'] == REVISION and pin(manifest['admission']) == ADMISSION_PIN and
+             admission['status'] == 'passed' and admission['revision'] == REVISION and admission['branch'] == ORIGINAL_BRANCH and
+             set(admission['files']) == OWNED and
+             all(admission['files'][name] == manifest['files'][name] for name in OWNED), 'qualified admitted source scope differs')
+        def original_guard():
+            need(git_at(ORIGINAL_ROOT, 'rev-parse', 'HEAD')[1].decode().strip() == REVISION and
+                 git_at(ORIGINAL_ROOT, 'branch', '--show-current')[1].decode().strip() == ORIGINAL_BRANCH and
+                 git_at(ORIGINAL_ROOT, 'status', '--porcelain=v1', '--untracked-files=all')[1].decode() == manifest['status'] and
+                 selected(ORIGINAL_ROOT) == manifest['files'], 'original worker progressed; reconcile instead of duplicating')
+            check(qualified / 'report.json', host_pin)
+            check(qualified / 'source-manifest.json', MANIFEST_PIN)
+            check(ORIGINAL_BASE / 'source-admission-v2/receipt.json', ADMISSION_PIN)
+        original_guard()
+        no_links(ROOT)
+        need(not ROOT.exists(), 'fresh unique successor worktree required')
+        need(git_at(ORIGINAL_ROOT, 'show-ref', '--verify', '--quiet', 'refs/heads/' + BRANCH, allowed=(0, 1))[0] == 1,
+             'successor branch already exists; reconcile instead of duplicating')
+        git_at(ORIGINAL_ROOT, 'worktree', 'add', '-b', BRANCH, str(ROOT), REVISION)
+        need(not git('status', '--porcelain=v1', '--untracked-files=all'), 'fresh successor is not clean')
+        before = selected(ROOT)
+        need({name: value for name, value in before.items() if name not in OWNED} ==
+             {name: value for name, value in manifest['files'].items() if name not in OWNED}, 'successor base source differs')
+        for name in sorted(OWNED):
+            source, destination = safe(ORIGINAL_ROOT, name), safe(ROOT, name)
+            check(source, admission['files'][name])
+            if name in before:
+                check(destination, before[name])
+            else:
+                need(not destination.exists(), 'new successor destination appeared')
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            pending = destination.with_name(destination.name + '.mpt-adopt.pending')
+            no_links(pending)
+            with source.open('rb') as original, pending.open('xb') as copied:
+                shutil.copyfileobj(original, copied, 1024 * 1024)
+            check(pending, admission['files'][name])
+            check(source, admission['files'][name])
+            os.replace(pending, destination)
+            check(destination, admission['files'][name])
+        git('add', '--', *sorted(OWNED))
+        verify_successor(manifest, exact_status=True)
+        original_guard()
+        check(Path(__file__).absolute(), report['driver'])
+        report.update(status='passed', qualification=host_pin, source_manifest=MANIFEST_PIN, admission=ADMISSION_PIN,
+                      files={name: manifest['files'][name] for name in sorted(OWNED)},
+                      complete_selected_source_equal=True, selected_files=len(manifest['files']), original_worktree_unchanged=True)
+    except BaseException as error:
+        report.update(status='failed', error=repr(error), traceback=traceback.format_exc())
+    save()
+    print(json.dumps({key: report.get(key) for key in ('status', 'root', 'selected_files', 'error')}), flush=True)
+    return 0 if report['status'] == 'passed' else 1
+
+if __name__ == '__main__':
+    raise SystemExit(main())

@@ -282,13 +282,40 @@ pub enum Op {
         strides: [usize; 3],
         offset: usize,
     },
+    /// One-worker in-place ACC ordering over an owned output snapshot.
+    /// Repeated destinations read earlier updates; neither input is mutated.
+    AccInplace {
+        strides: [usize; 3],
+        offset: usize,
+    },
+    /// Runtime form for canonical source/destination aliases. The signed byte
+    /// offset locates contribution byte zero relative to base byte zero. Reads
+    /// use the evolving owned output; both supplied snapshots stay immutable.
+    AccInplaceAliased {
+        strides: [usize; 3],
+        offset: usize,
+        contribution_offset: i64,
+    },
     Set {
         strides: [usize; 3],
         offset: usize,
     },
+    /// Scalar SET read ordering for an aliased contribution, with the same
+    /// relative storage relation as AccInplaceAliased.
+    SetInplaceAliased {
+        strides: [usize; 3],
+        offset: usize,
+        contribution_offset: i64,
+    },
     /// CPY with a new dtype and the same shape. Only source CPU conversions.
     Cast {
         dtype: DType,
+    },
+    /// CPY into a contiguous destination of the explicit logical shape.
+    /// The public destination descriptor and its alias stay with the FFI owner.
+    Copy {
+        dtype: DType,
+        shape: [usize; 4],
     },
     /// Checked immutable view, with a byte offset relative to the input.
     View {
@@ -324,7 +351,8 @@ pub enum Op {
     Roll {
         shifts: [i32; 4],
     },
-    /// A zero-input graph operation; stop must exceed start and step be positive.
+    /// A zero-input graph operation. The ordinary graph constructor requires
+    /// stop to exceed start; execution also checks the signed kernel count.
     Arange {
         start: f32,
         stop: f32,
@@ -352,6 +380,12 @@ pub enum Op {
     /// not defined by the frozen CPU and is not accepted here.
     SoftmaxBack {
         scale: f32,
+    },
+    /// Preserve both frozen SOFT_MAX_BACK parameters through graph construction.
+    /// The CPU rejects nonzero ALiBi bias when this node is evaluated.
+    SoftmaxBackExt {
+        scale: f32,
+        max_bias: f32,
     },
     GetRowsBack {
         rows: usize,
@@ -408,6 +442,10 @@ pub enum Op {
     },
     MatMul,
     Contiguous,
+    /// CONT_1D through CONT_4D preserve logical element order in a new shape.
+    ContiguousShape {
+        shape: [usize; 4],
+    },
     Reshape {
         shape: [usize; 4],
     },
@@ -500,9 +538,9 @@ impl Op {
             Argsort { .. } => OpCode::ARGSORT,
             TopK { .. } => OpCode::TOP_K,
             TopKMask { .. } => OpCode::TOP_K_MASK,
-            Acc { .. } => OpCode::ACC,
-            Set { .. } => OpCode::SET,
-            Cast { .. } => OpCode::CPY,
+            Acc { .. } | AccInplace { .. } | AccInplaceAliased { .. } => OpCode::ACC,
+            Set { .. } | SetInplaceAliased { .. } => OpCode::SET,
+            Cast { .. } | Copy { .. } => OpCode::CPY,
             View { .. } => OpCode::VIEW,
             CumSum => OpCode::CUMSUM,
             ArgMax => OpCode::ARGMAX,
@@ -522,7 +560,7 @@ impl Op {
             Fill { .. } => OpCode::FILL,
             SiluBack => OpCode::SILU_BACK,
             RmsNormBack { .. } => OpCode::RMS_NORM_BACK,
-            SoftmaxBack { .. } => OpCode::SOFT_MAX_BACK,
+            SoftmaxBack { .. } | SoftmaxBackExt { .. } => OpCode::SOFT_MAX_BACK,
             GetRowsBack { .. } => OpCode::GET_ROWS_BACK,
             Xielu { .. } => OpCode::UNARY,
             GluPacked { .. }
@@ -547,7 +585,7 @@ impl Op {
             Repeat { .. } => OpCode::REPEAT,
             Concat { .. } => OpCode::CONCAT,
             MatMul => OpCode::MUL_MAT,
-            Contiguous => OpCode::CONT,
+            Contiguous | ContiguousShape { .. } => OpCode::CONT,
             Reshape { .. } => OpCode::RESHAPE,
             Permute { .. } => OpCode::PERMUTE,
             Transpose => OpCode::TRANSPOSE,
@@ -563,7 +601,7 @@ impl Op {
             Rope { .. } => OpCode::ROPE,
         }
     }
-    fn arity(&self) -> usize {
+    pub(crate) fn arity(&self) -> usize {
         match self {
             Self::MapCustom1 { .. } => 1,
             Self::MapCustom2 { .. } => 2,
@@ -610,7 +648,10 @@ impl Op {
                 2 + usize::from(*with_scores) + usize::from(*with_blocks) + usize::from(*with_extra)
             }
             Self::Acc { .. }
+            | Self::AccInplace { .. }
+            | Self::AccInplaceAliased { .. }
             | Self::Set { .. }
+            | Self::SetInplaceAliased { .. }
             | Self::Im2col { .. }
             | Self::Im2colBack { .. }
             | Self::Im2col3d { .. }
@@ -625,6 +666,7 @@ impl Op {
             | Self::SiluBack
             | Self::RmsNormBack { .. }
             | Self::SoftmaxBack { .. }
+            | Self::SoftmaxBackExt { .. }
             | Self::GetRowsBack { .. }
             | Self::SwiGluOai { .. }
             | Self::SwiGluClamp { .. }
@@ -692,6 +734,20 @@ impl Graph {
     /// Dependencies must already belong to this graph's node range.
     /// Appending only backward edges makes cycles unrepresentable.
     pub fn op(&mut self, op: Op, inputs: &[NodeId]) -> Result<NodeId> {
+        self.op_internal(op, inputs, true)
+    }
+    /// Append ARANGE using the parameter words of an existing foreign node.
+    /// GGML permits these words to change after its constructor has checked
+    /// `stop > start`. Execution still validates the kernel count and storage.
+    pub fn arange_kernel(&mut self, start: f32, stop: f32, step: f32) -> Result<NodeId> {
+        self.op_internal(Op::Arange { start, stop, step }, &[], false)
+    }
+    fn op_internal(
+        &mut self,
+        op: Op,
+        inputs: &[NodeId],
+        check_arange_constructor: bool,
+    ) -> Result<NodeId> {
         if inputs.len() != op.arity() {
             return Err(TensorError::InvalidArity {
                 expected: op.arity(),
@@ -702,6 +758,9 @@ impl Graph {
             if id.graph != self.id || id.index >= self.nodes.len() {
                 return Err(TensorError::InvalidNode(id.index));
             }
+        }
+        if check_arange_constructor && let Op::Arange { start, stop, step } = &op {
+            crate::arange_steps(*start, *stop, *step)?;
         }
         let id = NodeId {
             index: self.nodes.len(),
@@ -811,6 +870,7 @@ impl Graph {
         }
         let mut values: Vec<Option<NodeValue>> = crate::reserved(last + 1)?;
         values.resize_with(last + 1, || None);
+        let _numa = llama_quant::threadpool::numa::GraphScope::enter();
         for (index, node) in self.nodes.iter().enumerate().take(last + 1) {
             if !needed[index] {
                 continue;

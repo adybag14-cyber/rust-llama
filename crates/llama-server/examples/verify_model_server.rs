@@ -3,8 +3,8 @@
 //! cargo run -p llama-server --example verify_model_server -- PATH/stories260K.gguf
 use llama_behavior::json::{self, Value};
 use llama_server::{
-    CancellationToken, GenerationRequest, GenerationSummary, InferenceProvider, Prompt,
-    ProviderError, ProviderStatus, RuntimeProvider, Server, ServerConfig, TokenSink,
+    CancellationToken, CudaProvider, GenerationRequest, GenerationSummary, InferenceProvider,
+    Prompt, ProviderError, ProviderStatus, RuntimeProvider, Server, ServerConfig, TokenSink,
 };
 use std::{
     error::Error,
@@ -156,11 +156,54 @@ impl TokenSink for Collect {
     }
 }
 
+// A cancelled CUDA call returns before device cleanup can finish. Retry only
+// the documented busy result; every other result retains the original oracle.
+fn direct(
+    provider: &dyn InferenceProvider,
+    request: &GenerationRequest,
+    sink: &mut dyn TokenSink,
+    cancel: &CancellationToken,
+) -> std::result::Result<GenerationSummary, ProviderError> {
+    let start = std::time::Instant::now();
+    loop {
+        let result = provider.generate(request, sink, cancel);
+        if result.as_ref().is_err_and(|e| e.status == 429)
+            && start.elapsed() < Duration::from_secs(5)
+        {
+            std::thread::sleep(Duration::from_millis(2));
+        } else {
+            return result;
+        }
+    }
+}
+
 fn main() -> Result<()> {
     let model_path = std::env::args_os()
         .nth(1)
         .ok_or("supply the external stories260K.gguf path")?;
-    let provider = Arc::new(RuntimeProvider::load(&model_path)?);
+    let mode = std::env::args().nth(2).unwrap_or_else(|| "cpu".into());
+    if !matches!(mode.as_str(), "cpu" | "cuda") {
+        return Err("second argument must be cpu or cuda".into());
+    }
+    assert_eq!(
+        llama_conformance::digest::hash_reader(std::fs::File::open(&model_path)?)?,
+        (
+            1_185_376,
+            "270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d".into()
+        )
+    );
+    let provider: Arc<dyn InferenceProvider> = if mode == "cuda" {
+        let provider = CudaProvider::load_with_options(
+            &model_path,
+            &llama_inference::LoadOptions::default(),
+            &llama_cuda_runtime::Options::default(),
+        )?;
+        eprintln!("CUDA acceptance: {:?}", provider.info());
+        Arc::new(provider)
+    } else {
+        Arc::new(RuntimeProvider::load(&model_path)?)
+    };
+    let model_id = provider.models()[0].id.clone();
     assert_eq!(provider.status(), ProviderStatus::Ready);
     let original = if cfg!(all(
         target_arch = "x86_64",
@@ -192,7 +235,7 @@ fn main() -> Result<()> {
             .get("id")
             .unwrap()
             .as_str(),
-        Some(provider.model_id())
+        Some(model_id.as_str())
     );
 
     for (index, case) in cases.iter().enumerate() {
@@ -390,9 +433,13 @@ fn main() -> Result<()> {
         stop: Vec::new(),
         parameters: Value::object(std::iter::empty::<(&str, Value)>()),
     };
-    let error = provider
-        .generate(&typed, &mut RejectSink, &CancellationToken::new())
-        .unwrap_err();
+    let error = direct(
+        provider.as_ref(),
+        &typed,
+        &mut RejectSink,
+        &CancellationToken::new(),
+    )
+    .unwrap_err();
     assert_eq!(error.status, 418);
     assert_eq!(error.kind, "acceptance_sink_error");
     let cancel = CancellationToken::new();
@@ -400,32 +447,84 @@ fn main() -> Result<()> {
         cancel: cancel.clone(),
         calls: 0,
     };
-    let error = provider
-        .generate(&typed, &mut cancelling, &cancel)
-        .unwrap_err();
+    let error = direct(provider.as_ref(), &typed, &mut cancelling, &cancel).unwrap_err();
     assert_eq!(error.status, 499);
     assert_eq!(cancelling.calls, 1);
     let mut collection = Collect(String::new());
-    let recovered: GenerationSummary =
-        provider.generate(&typed, &mut collection, &CancellationToken::new())?;
+    let recovered: GenerationSummary = direct(
+        provider.as_ref(),
+        &typed,
+        &mut collection,
+        &CancellationToken::new(),
+    )?;
     assert_eq!(collection.0.as_bytes(), complete);
     assert_eq!(recovered.completion_tokens, 16);
 
-    // Concurrent requests must not share a sequence or mutable sampler state.
-    let request_a = request(prompt, 16, false);
-    let request_b = request_a.clone();
-    let one = std::thread::spawn(move || {
-        let r = http(address, "POST", "/v1/completions", &request_a, "").unwrap();
-        assert_eq!(r.status, 200);
-        completion_text(&r.json()).to_owned()
-    });
-    let two = std::thread::spawn(move || {
-        let r = http(address, "POST", "/v1/completions", &request_b, "").unwrap();
-        assert_eq!(r.status, 200);
-        completion_text(&r.json()).to_owned()
-    });
-    assert_eq!(one.join().unwrap().as_bytes(), complete);
-    assert_eq!(two.join().unwrap().as_bytes(), complete);
+    if mode == "cuda" {
+        // Hold an actual GPU generation after its first output. A second direct
+        // library call must be rejected while the worker owns the active request.
+        let (entered, wait_entered) = std::sync::mpsc::sync_channel(1);
+        let (release, wait_release) = std::sync::mpsc::sync_channel(1);
+        struct Hold {
+            entered: Option<std::sync::mpsc::SyncSender<()>>,
+            released: std::sync::mpsc::Receiver<()>,
+            text: String,
+        }
+        impl TokenSink for Hold {
+            fn send(&mut self, text: &str) -> std::result::Result<(), ProviderError> {
+                if let Some(entered) = self.entered.take() {
+                    entered.send(()).unwrap();
+                    self.released.recv_timeout(Duration::from_secs(5)).unwrap();
+                }
+                self.text.push_str(text);
+                Ok(())
+            }
+        }
+        let running = provider.clone();
+        let active_request = typed.clone();
+        let active = std::thread::spawn(move || {
+            let mut sink = Hold {
+                entered: Some(entered),
+                released: wait_release,
+                text: String::new(),
+            };
+            let result = direct(
+                running.as_ref(),
+                &active_request,
+                &mut sink,
+                &CancellationToken::new(),
+            )
+            .unwrap();
+            (result, sink.text)
+        });
+        wait_entered.recv_timeout(Duration::from_secs(5))?;
+        let mut sink = Collect(String::new());
+        let overlap = provider
+            .generate(&typed, &mut sink, &CancellationToken::new())
+            .unwrap_err();
+        assert_eq!(overlap.status, 429);
+        assert!(sink.0.is_empty());
+        release.send(())?;
+        let (result, text) = active.join().unwrap();
+        assert_eq!(text.as_bytes(), complete);
+        assert_eq!(result.completion_tokens, 16);
+    } else {
+        // Concurrent requests must not share a sequence or mutable sampler state.
+        let request_a = request(prompt, 16, false);
+        let request_b = request_a.clone();
+        let one = std::thread::spawn(move || {
+            let r = http(address, "POST", "/v1/completions", &request_a, "").unwrap();
+            assert_eq!(r.status, 200);
+            completion_text(&r.json()).to_owned()
+        });
+        let two = std::thread::spawn(move || {
+            let r = http(address, "POST", "/v1/completions", &request_b, "").unwrap();
+            assert_eq!(r.status, 200);
+            completion_text(&r.json()).to_owned()
+        });
+        assert_eq!(one.join().unwrap().as_bytes(), complete);
+        assert_eq!(two.join().unwrap().as_bytes(), complete);
+    }
     server.shutdown()?;
 
     println!(
@@ -438,12 +537,13 @@ fn main() -> Result<()> {
                 (REQUESTS.load(Ordering::Relaxed) as u64).into()
             ),
             ("stop_completion_tokens", stop_tokens.into()),
-            ("model_id", provider.model_id().into()),
+            ("model_id", model_id.as_str().into()),
             ("exact_native_generation", true.into()),
             ("exact_http_generation_and_sse", true.into()),
             ("exact_replay_suffix", true.into()),
             ("actual_model_cancellation_and_recovery", true.into()),
-            ("concurrent_sequence_isolation", true.into()),
+            ("bounded_execution_admission", true.into()),
+            ("backend", mode.as_str().into()),
         ]))?
     );
     Ok(())

@@ -1,0 +1,60 @@
+from pathlib import Path
+import ctypes,datetime,hashlib,json,os,subprocess,time
+WIN=os.name=='nt'
+REF=Path(r'C:\Users\adyba\rust-llama-reference') if WIN else Path('/mnt/c/Users/adyba/rust-llama-reference')
+BASE=REF/'continue-20261114-evening/gemma-runtime'
+PROFILE='msvc' if WIN else 'gnu'
+OUT=BASE/('padding-native-'+PROFILE);OUT.mkdir(exist_ok=False)
+def ident(p):
+ h=hashlib.sha256();n=0
+ with p.open('rb') as f:
+  while b:=f.read(1048576):h.update(b);n+=len(b)
+ return {'bytes':n,'sha256':h.hexdigest()}
+def put(p,v):p.write_text(json.dumps(v,indent=2)+'\n',encoding='utf8',newline='\n')
+LIB=REF/('build/bin/Release' if WIN else 'build-ggml-linux-llama/bin')
+env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1'}
+if WIN:
+ ctypes.windll.kernel32.SetErrorMode(0x0001|0x0002|0x8000)
+ env['PATH']=str(LIB)+os.pathsep+env.get('PATH','')
+ EXE=BASE/'native-build/Release/gemma-inference-oracle.exe'
+else:
+ aliases=BASE/'native-libs-gnu';aliases.mkdir(exist_ok=True)
+ for stem,version in [('llama','0.9.0'),('ggml','0.29.0'),('ggml-base','0.29.0'),('ggml-cpu','0.29.0')]:
+  actual=LIB/('lib'+stem+'.so.'+version);assert actual.is_file(),actual
+  for suffix in ['', '.0', '.'+version]:
+   link=aliases/('lib'+stem+'.so'+suffix)
+   if not link.is_symlink():os.symlink(actual,link)
+ env['LD_LIBRARY_PATH']=str(aliases)+os.pathsep+str(LIB)
+ env['GGML_BACKEND_PATH']=str(aliases)
+ EXE=BASE/'native-build-gnu/gemma-inference-oracle';EXE.parent.mkdir(exist_ok=True)
+ source=REF/'llama.cpp-master'
+ args=['g++','-std=c++17','-O2',str(BASE/'gemma-inference-oracle.cpp'),'-o',str(EXE)]
+ args+=['-I'+str(source/p) for p in ['include','ggml/include','vendor']]
+ args+=['-L'+str(aliases),'-Wl,-rpath,'+str(aliases),'-lllama','-lggml','-lggml-base']
+ with (OUT/'build.stdout.log').open('wb') as so,(OUT/'build.stderr.log').open('wb') as se:
+  result=subprocess.run(args,stdout=so,stderr=se,env=env,timeout=180)
+ if result.returncode:raise RuntimeError('GNU oracle compilation failed')
+cases=json.loads((BASE/'padding-inputs/inputs.json').read_text())['cases']
+report={'schema':1,'profile':PROFILE,'status':'running','started_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'source_zip_sha256':'2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122','harness':ident(BASE/'gemma-inference-oracle.cpp'),'executable':ident(EXE),'driver':ident(Path(__file__)),'cases':[]}
+put(OUT/'capture-report.json',report)
+for case in cases:
+ name=case['name'];model=BASE/'padding-inputs'/case['model'];width=case['config'].get('width',64)
+ request={'n_ctx':512,'max_tokens':1,'cases':[
+  {'name':'hello','prompt':'Hello','add_special':True,'parse_special':True},
+  {'name':'story','prompt':'Once upon a time','add_special':True,'parse_special':True},
+  {'name':'code','prompt':'def add(a, b):','add_special':True,'parse_special':True}],
+  'embedding_cases':[{'name':'explicit-embeddings','rows':[[(i*13+row*7)%19/64-0.125 if row!=1 else 0.0 for i in range(width)] for row in range(260)]}]}
+ req=OUT/(name+'.request.json');put(req,request);args=[str(EXE),str(model),str(req),str(OUT/(name+'.json'))]
+ with (OUT/(name+'.stdout.log')).open('wb') as so,(OUT/(name+'.stderr.log')).open('wb') as se:
+  start=time.monotonic()
+  try:p=subprocess.run(args,env=env,stdout=so,stderr=se,timeout=60);code=p.returncode
+  except subprocess.TimeoutExpired:code='timeout'
+ record={'name':name,'rust_scope':case['rust_scope'],'exit_code':code,'runtime_seconds':time.monotonic()-start,'model':ident(model),'request':ident(req),'argv':args,'stdout':ident(OUT/(name+'.stdout.log')),'stderr':ident(OUT/(name+'.stderr.log'))}
+ if (OUT/(name+'.json')).exists():record['reference']=ident(OUT/(name+'.json'))
+ report['cases'].append(record);put(OUT/'capture-report.json',report)
+ print(json.dumps({'profile':PROFILE,'name':name,'exit':code}),flush=True)
+libraries=['llama.dll','ggml-base.dll','ggml-cpu.dll','ggml.dll'] if WIN else ['libllama.so.0.9.0','libggml-base.so.0.29.0','libggml-cpu.so.0.29.0']
+report['libraries']={n:ident(LIB/n) for n in libraries}
+report['status']='succeeded' if all(c['exit_code']==0 for c in report['cases'] if c['rust_scope']=='supported') else 'failed'
+report['finished_utc']=datetime.datetime.now(datetime.timezone.utc).isoformat();put(OUT/'capture-report.json',report)
+print(json.dumps({'status':report['status'],'profile':PROFILE,'cases':len(report['cases'])}),flush=True)

@@ -1,0 +1,16 @@
+--- validate-integrated-v3.py
++++ validate-integrated-v4.py
+@@ -37,10 +37,10 @@
+ REPORT={'schema':1,'status':'running','profile':PROFILE,'tag':TAG,'started_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'steps':[],'native_clients':{}}
+ C_CLIENT_GUARDS={}
+ 
+-SUPERVISOR_PATH=Path(__file__).with_name('owned_processes_v1.py')
+-SUPERVISOR_ID={'bytes':19669,'sha256':'22e3fa9fc11295ec5418ce1481941ae1541097b1f19675b6c70f6946ecda5d6f'}
++SUPERVISOR_PATH=Path(__file__).with_name('owned_processes_v2.py')
++SUPERVISOR_ID={'bytes':19976,'sha256':'7e0217602e4ac8bf885bc1193106aecd7c04961e7f6d0f6b054cc58724bf6716'}
+ assert SUPERVISOR_PATH.stat().st_size==SUPERVISOR_ID['bytes'] and hashlib.sha256(SUPERVISOR_PATH.read_bytes()).hexdigest()==SUPERVISOR_ID['sha256'],'supervisor identity mismatch'
+-from owned_processes_v1 import Runner
++from owned_processes_v2 import Runner
+ RUNNER=Runner(OUT/'owned-processes')
+ REPORT['process_supervisor']={'path':str(SUPERVISOR_PATH),**SUPERVISOR_ID,'scope':'Per-command suspended Windows job or Linux subreaper guardian, owned descendant cleanup on cancellation/timeout and command completion. Guest launchers use heartbeat leases.'}
+ 

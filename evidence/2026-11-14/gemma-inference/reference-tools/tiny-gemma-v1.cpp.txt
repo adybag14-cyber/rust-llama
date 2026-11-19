@@ -1,0 +1,125 @@
+// Independent synthetic inputs: original GGUF writer and scalar quantizers.
+#include "ggml.h"
+#include "gguf.h"
+#include "nlohmann/json.hpp"
+#include <cstdint>
+#include <algorithm>
+#include <cstring>
+#include <fstream>
+#include <iostream>
+#include <memory>
+#include <limits>
+#include <stdexcept>
+#include <string>
+#include <vector>
+using json=nlohmann::ordered_json;
+struct spec_t { std::string name; std::vector<int64_t> shape; int type; bool norm; };
+int main(int argc,char**argv){
+ try{
+  if(argc!=4)throw std::runtime_error("usage: tiny-gemma METADATA.gguf REQUEST.json OUTPUT.gguf");
+  std::ifstream input(argv[2],std::ios::binary);const auto r=json::parse(input);
+  std::unique_ptr<gguf_context,decltype(&gguf_free)> src(gguf_init_from_file(argv[1],{true,nullptr}),gguf_free);
+  if(!src)throw std::runtime_error("metadata source");
+  std::unique_ptr<gguf_context,decltype(&gguf_free)> out(gguf_init_empty(),gguf_free);
+  gguf_set_kv(out.get(),src.get());
+  for(int64_t i=gguf_get_n_kv(out.get());i-->0;){
+   const std::string k=gguf_get_key(out.get(),i);
+   if(k.rfind("llama.",0)==0||k.rfind("split.",0)==0)gguf_remove_key(out.get(),k.c_str());
+  }
+  const int width=r.value("width",64),heads=r.value("heads",4),kv=r.value("kv_heads",heads);
+  const int ff=r.value("feed_forward",128),layers=r.value("layers",2),positions=r.value("positions",128);
+  const int hd=r.value("head_dim",width/heads),qw=hd*heads,kw=hd*kv,vocab=512,kind=r.value("matrix_type",0);
+  const std::string arch=r.at("architecture").get<std::string>();
+  gguf_set_val_str(out.get(),"general.architecture",arch.c_str());
+  gguf_set_val_str(out.get(),"general.name",r.at("name").get<std::string>().c_str());
+  gguf_set_val_u32(out.get(),"general.file_type",kind==1?1:kind==2?2:kind==12?15:0);
+  auto u32=[&](const char*k,uint32_t v){gguf_set_val_u32(out.get(),(arch+"."+k).c_str(),v);};
+  u32("block_count",layers);u32("embedding_length",width);u32("feed_forward_length",ff);
+  u32("context_length",positions);u32("attention.head_count",heads);
+  if(!r.value("omit_kv_heads",false))u32("attention.head_count_kv",kv);
+  gguf_set_val_f32(out.get(),(arch+".attention.layer_norm_rms_epsilon").c_str(),r.value("epsilon",1e-5f));
+  gguf_set_val_bool(out.get(),(arch+".attention.causal").c_str(),!r.value("noncausal",false));
+  if(r.contains("alibi_metadata"))gguf_set_val_f32(out.get(),(arch+".attention.max_alibi_bias").c_str(),r["alibi_metadata"].get<float>());
+  if(!r.value("omit_rope_dim",false))u32("rope.dimension_count",r.value("rope_dim",hd));
+  u32("attention.key_length",hd);u32("attention.value_length",r.value("value_length",hd));
+  if(r.contains("rope_base"))gguf_set_val_f32(out.get(),(arch+".rope.freq_base").c_str(),r["rope_base"].get<float>());
+  if(r.contains("rope_scaling"))gguf_set_val_str(out.get(),(arch+".rope.scaling.type").c_str(),r["rope_scaling"].get<std::string>().c_str());
+  std::vector<spec_t> specs;
+  auto vec=[&](const std::string&n,int s,bool norm=false){specs.push_back({n,{s},0,norm});};
+  auto mat=[&](const std::string&n,int cols,int rows){specs.push_back({n,{cols,rows},kind,false});};
+  mat("token_embd.weight",width,vocab);
+
+  vec("output_norm.weight",width,true);
+  if(r.value("untied",false))mat("output.weight",width,vocab);
+  if(r.value("output_bias",false))vec("output.bias",vocab);
+  for(int i=0;i<layers;++i){
+   const auto p="blk."+std::to_string(i)+".";
+   vec(p+"attn_norm.weight",width,true);
+
+   if(r.value("fused",false)){
+    mat(p+"attn_qkv.weight",width,qw+2*kw);
+    if(!r.value("omit_qkv_bias",false))vec(p+"attn_qkv.bias",qw+2*kw);
+    if(r.value("separate_biases",false)){
+     vec(p+"attn_q.bias",qw);if(!r.value("partial_biases",false)){vec(p+"attn_k.bias",kw);vec(p+"attn_v.bias",kw);}
+    }
+   }else{
+    mat(p+"attn_q.weight",width,qw);mat(p+"attn_k.weight",width,kw);mat(p+"attn_v.weight",width,kw);
+    if(!r.value("omit_qkv_bias",false)){vec(p+"attn_q.bias",qw);if(!r.value("partial_biases",false)){vec(p+"attn_k.bias",kw);vec(p+"attn_v.bias",kw);}}
+   }
+   mat(p+"attn_output.weight",qw,width);
+   vec(p+"ffn_norm.weight",width,true);
+   if(arch=="gemma2"){vec(p+"attn_post_norm.weight",width,true);vec(p+"ffn_post_norm.weight",width,true);}
+   mat(p+"ffn_up.weight",width,ff);mat(p+"ffn_gate.weight",width,ff);
+   mat(p+"ffn_down.weight",ff,width);
+  }
+
+  if(r.contains("original_context"))u32("rope.scaling.original_context_length",r["original_context"].get<uint32_t>());
+  if(r.contains("attention_factor"))gguf_set_val_f32(out.get(),(arch+".rope.scaling.attn_factor").c_str(),r["attention_factor"].get<float>());
+  if(r.contains("sliding_window"))u32("attention.sliding_window",r["sliding_window"].get<uint32_t>());
+  if(r.contains("legacy_factor"))gguf_set_val_f32(out.get(),(arch+".rope.scale_linear").c_str(),r["legacy_factor"].get<float>());
+  if(r.contains("swa_rope_base"))gguf_set_val_f32(out.get(),(arch+".rope.freq_base_swa").c_str(),r["swa_rope_base"].get<float>());
+  if(r.contains("attention_cap"))gguf_set_val_f32(out.get(),(arch+".attn_logit_softcapping").c_str(),r["attention_cap"].get<float>());
+  if(r.contains("final_cap"))gguf_set_val_f32(out.get(),(arch+".final_logit_softcapping").c_str(),r["final_cap"].get<float>());
+  if(r.contains("sliding_pattern"))u32("attention.sliding_window_pattern",r["sliding_pattern"].get<uint32_t>());
+  if(r.contains("sliding_pattern_array")){
+   auto a=r["sliding_pattern_array"].get<std::vector<uint32_t>>();
+   gguf_set_arr_data(out.get(),(arch+".attention.sliding_window_pattern").c_str(),GGUF_TYPE_UINT32,a.data(),a.size());
+  }
+  if(r.value("head_array",false)){
+   std::vector<uint32_t>a(layers,heads);gguf_set_arr_data(out.get(),(arch+".attention.head_count").c_str(),GGUF_TYPE_UINT32,a.data(),a.size());
+  }
+  if(r.value("omit_epsilon",false))gguf_remove_key(out.get(),(arch+".attention.layer_norm_rms_epsilon").c_str());
+  if(r.contains("scaling_factor"))gguf_set_val_f32(out.get(),(arch+".rope.scaling.factor").c_str(),r["scaling_factor"].get<float>());
+  if(r.contains("vector_f16"))for(auto&s:specs)if(s.name==r["vector_f16"].get<std::string>())s.type=1;
+  if(r.contains("wrong_shape"))for(auto&s:specs)if(s.name==r["wrong_shape"].get<std::string>())s.shape[0]+=1;
+  if(r.contains("remove_tensor")){
+   const std::string name=r["remove_tensor"].get<std::string>();
+   specs.erase(std::remove_if(specs.begin(),specs.end(),[&](const spec_t&s){return s.name==name;}),specs.end());
+  }
+  ggml_init_params ip={ggml_tensor_overhead()*(specs.size()+1),nullptr,true};
+  std::unique_ptr<ggml_context,decltype(&ggml_free)> ctx(ggml_init(ip),ggml_free);
+  if(!ctx)throw std::runtime_error("tensor descriptor allocation");
+  std::vector<std::vector<uint8_t>> buffers;buffers.reserve(specs.size());
+  for(const auto&s:specs){
+   const auto type=static_cast<ggml_type>(s.type);
+   auto*t=ggml_new_tensor(ctx.get(),type,static_cast<int>(s.shape.size()),s.shape.data());
+   if(!t)throw std::runtime_error("tensor creation");ggml_set_name(t,s.name.c_str());
+   const auto count=static_cast<size_t>(ggml_nelements(t));
+   uint32_t seed=2166136261u;for(unsigned char c:s.name)seed=(seed^c)*16777619u;
+   std::vector<float> values(count);
+   for(size_t j=0;j<count;++j){
+    const int v=static_cast<int>((j*17+seed%101)%101)-50;
+    values[j]=s.norm?0.875f+static_cast<float>(v)/256.f:static_cast<float>(v)/(s.shape.size()==1?1024.f:256.f);
+   }
+
+   if(r.value("overflow_output_norm",false)&&s.name=="output_norm.weight")for(auto&x:values)x=std::numeric_limits<float>::max();
+   buffers.emplace_back(ggml_nbytes(t));auto&data=buffers.back();
+   if(type==GGML_TYPE_F32)std::memcpy(data.data(),values.data(),data.size());
+   else if(ggml_quantize_chunk(type,values.data(),data.data(),0,static_cast<int64_t>(count)/s.shape[0],s.shape[0],nullptr)!=data.size())throw std::runtime_error("original quantizer byte count");
+   t->data=data.data();gguf_add_tensor(out.get(),t);
+  }
+  if(!gguf_write_to_file(out.get(),argv[3],false))throw std::runtime_error("original GGUF write");
+  std::cout<<json({{"name",r.at("name")},{"tensors",specs.size()},{"matrix_type",kind}}).dump()<<"\n";
+  return 0;
+ }catch(const std::exception&e){std::cerr<<e.what()<<"\n";return 1;}
+}

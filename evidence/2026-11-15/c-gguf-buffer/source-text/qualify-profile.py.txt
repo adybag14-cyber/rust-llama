@@ -1,0 +1,154 @@
+"""Focused GGUF buffer/descriptor component checks, with unchanged source guards."""
+from pathlib import Path
+import argparse
+import ctypes
+import datetime
+import hashlib
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import traceback
+
+BASE=Path(__file__).resolve().parent
+WINDOWS=os.name=="nt"
+PROFILE="msvc" if WINDOWS else "gnu"
+PREFIX=Path("C:/Users/adyba") if WINDOWS else Path("/mnt/c/Users/adyba")
+ROOT=PREFIX/"rust-llama-worktrees/gguf-buffer-20261115"
+TOOLCHAIN=Path(r"C:\Users\adyba\.rustup\toolchains\1.99.1-x86_64-pc-windows-msvc\bin") if WINDOWS else Path("/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin")
+TARGET=BASE/"target-msvc" if WINDOWS else Path("/home/tdamre/rust-llama-gguf-buffer-target")
+CONTROLLER=BASE.parent/"continue-night-20261114/integration/launch-final-matrix-v1.py"
+CONTROLLER_SHA="c78d0661be1948a8642b56e7354691704a85ff3682b79327b909a2ecec47b091"
+
+def identity(path):
+    digest=hashlib.sha256();size=0
+    with Path(path).open("rb") as source:
+        for block in iter(lambda:source.read(1048576),b""):
+            digest.update(block);size+=len(block)
+    return {"bytes":size,"sha256":digest.hexdigest()}
+def save(path,value):Path(path).write_text(json.dumps(value,indent=2)+"\n",encoding="utf8",newline="\n")
+def repository_git(*args):
+    # The shared worktree's .git file contains a Windows-owned absolute gitdir.
+    # Use installed Windows Git on both hosts without rewriting that file.
+    executable=Path("C:/Program Files/Git/cmd/git.EXE") if WINDOWS else Path("/mnt/c/Program Files/Git/cmd/git.EXE")
+    return subprocess.check_output([str(executable),"--no-optional-locks","-C","C:/Users/adyba/rust-llama-worktrees/gguf-buffer-20261115",*args],cwd=ROOT,stderr=subprocess.PIPE,timeout=30)
+def inputs():
+    raw=repository_git("ls-files","-z","--cached","--others","--exclude-standard")
+    names=sorted({name.decode("utf8") for name in raw.split(b"\0") if name})
+    selected=[name for name in names if name.endswith(".rs") or Path(name).name in ["Cargo.toml","Cargo.lock","rust-toolchain.toml"]
+              or name.startswith(".cargo/") or name.startswith("fixtures/") or "/tests/fixtures/" in name
+              or name.endswith("fixture-manifest.tsv") or name=="crates/model-runtime/tests/data/ggml_reference.tsv"]
+    return [{"path":name,**identity(ROOT/name)} for name in selected]
+def memory():
+    if WINDOWS:
+        import psutil
+        return {"available_physical":psutil.virtual_memory().available}
+    values={}
+    for line in Path("/proc/meminfo").read_text().splitlines():
+        key,value=line.split(":",1);values[key]=int(value.split()[0])*1024
+    return {"available_physical":values["MemAvailable"]}
+def main():
+    assert __debug__
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output")
+    parser.add_argument("--phase",choices=["all","debug","release"],default="all")
+    args=parser.parse_args()
+    out=BASE/args.output;out.mkdir(exist_ok=False)
+    assert identity(CONTROLLER)["sha256"]==CONTROLLER_SHA
+    spec=importlib.util.spec_from_file_location("gguf_buffer_component_supervisor",CONTROLLER)
+    control=importlib.util.module_from_spec(spec);spec.loader.exec_module(control)
+    if not WINDOWS:
+        token=os.environ.get("RUST_LLAMA_ACCEPTANCE_GROUP","")
+        assert len(token)==32 and all(c in "0123456789abcdef" for c in token)
+        assert os.getpid()==os.getpgrp()==os.getsid(0),"GNU profile must lead its owned supervisor group"
+    os.environ["PATH"]=str(TOOLCHAIN)+os.pathsep+os.environ.get("PATH","")
+    os.environ["CARGO_TARGET_DIR"]=str(TARGET)
+    os.environ["CARGO_BUILD_JOBS"]="1";os.environ["RUST_TEST_THREADS"]="1"
+    if not WINDOWS:os.environ["CARGO_HOME"]="/home/tdamre/rust-llama-hf-converter-cargo-home"
+    cargo=str(TOOLCHAIN/("cargo.exe" if WINDOWS else "cargo"))
+    before=inputs();save(out/"inputs-before.json",before)
+    revision=repository_git("rev-parse","HEAD").decode().strip()
+    assert revision=="d66b45a61ce4647810528500fb83d931d4b9d5f7","isolated component base changed"
+    scripts={str(path):identity(path) for path in [Path(__file__).resolve(),BASE/"replay-libraries.py",BASE/"qualify-both.py",CONTROLLER]}
+    report={"status":"running","profile":PROFILE,"phase":args.phase,"base_revision":revision,
+            "source_count":len(before),"inputs_sha256":identity(out/"inputs-before.json")["sha256"],
+            "scripts":scripts,"steps":[],"started_utc":datetime.datetime.now(datetime.timezone.utc).isoformat()}
+    save(out/"report.json",report)
+    def run(name,command,seconds,tests=None):
+        available=memory()
+        assert available["available_physical"]>=2*1024**3,available
+        command=[str(x) for x in command]
+        if WINDOWS:
+            step=control.run_owned(name,command,str(ROOT),out,seconds)
+        else:
+            step={"name":name,"argv":command,"status":"failed","cleanup":"outer owned GNU supervisor"}
+            start=time.monotonic()
+            try:
+                with (out/(name+".stdout.log")).open("wb") as stdout,(out/(name+".stderr.log")).open("wb") as stderr:
+                    child=subprocess.Popen(command,cwd=ROOT,stdout=stdout,stderr=stderr)
+                    step["exit_code"]=child.wait(timeout=seconds)
+                step["status"]="passed" if step["exit_code"]==0 else "failed"
+            except subprocess.TimeoutExpired:
+                step["timed_out"]=True
+                raise
+            finally:
+                step["seconds"]=time.monotonic()-start
+                save(out/(name+"-completion.json"),step)
+        step["memory_before"]=available
+        report["steps"].append(step);save(out/"report.json",report)
+        assert step["status"]=="passed",step
+        if tests is not None:
+            text=(out/(name+".stdout.log")).read_text(encoding="utf8")
+            summaries=re.findall(r"test result: ok\. (\d+) passed; 0 failed;",text)
+            assert len(summaries)==1 and int(summaries[0])==tests,(name,summaries)
+            if name.startswith("ffi-"):
+                required={"frozen_c_buffer_requests_and_complete_header_bytes",
+                          "allocation_requests_and_invalid_foreign_ranges_are_checked",
+                          "failed_loaded_copy_preserves_wire_values_and_tensor_layout",
+                          "frozen_c_metadata_requests_and_complete_bytes",
+                          "checked_errors_and_oversized_arrays_do_not_mutate_context",
+                          "unaligned_numeric_input_is_copied_to_owned_aligned_storage"}
+                observed=set(re.findall(r"test gguf::(?:buffer_reference_tests|reference_tests)::(\w+) \.\.\. ok",text))
+                assert observed==required,(name,observed)
+            step["passed_tests"]=tests
+        print(json.dumps({"profile":PROFILE,"step":name,"status":"passed","seconds":step.get("seconds")}),flush=True)
+    try:
+        run("rust-version",[TOOLCHAIN/("rustc.exe" if WINDOWS else "rustc"),"-Vv"],30)
+        run("format",[cargo,"fmt","-p","llama-gguf","-p","llama-ffi","--check"],60)
+        if args.phase in ["all","debug"]:
+            run("gguf-debug",[cargo,"test","--offline","--locked","-j1","-p","llama-gguf","--lib"],300,20)
+            run("ffi-debug",[cargo,"test","--offline","--locked","-j1","-p","llama-ffi","--lib","gguf::"],600,6)
+            run("clippy",[cargo,"clippy","--offline","--locked","-j1","-p","llama-gguf","-p","llama-ffi","--all-targets","--","-D","warnings"],600)
+            run("build-debug",[cargo,"build","--offline","--locked","-j1","-p","llama-ffi","--lib"],600)
+        if args.phase in ["all","release"]:
+            run("gguf-release",[cargo,"test","--release","--offline","--locked","-j1","-p","llama-gguf","--lib"],600,20)
+            run("ffi-release",[cargo,"test","--release","--offline","--locked","-j1","-p","llama-ffi","--lib","gguf::"],1800,6)
+            run("build-release",[cargo,"build","--release","--offline","--locked","-j1","-p","llama-ffi","--lib"],1800)
+        phases=["debug","release"] if args.phase=="all" else [args.phase]
+        libraries=[TARGET/p/("llama_ffi.dll" if WINDOWS else "libllama_ffi.so") for p in phases]
+        run("native-c-replay",[sys.executable,BASE/"replay-libraries.py","--repository",ROOT,"--output",out/"native-c","--revision",revision,*libraries],300)
+        replay=json.loads((out/"native-c/report.json").read_bytes())
+        assert replay["status"]=="passed" and replay["guarded_inputs_unchanged"]
+        assert len(replay["libraries"])==len(phases)
+        report["libraries"]={str(path):identity(path) for path in libraries}
+        report["native_replay"]=identity(out/"native-c/report.json")
+        report["status"]="passed"
+    except BaseException as error:
+        report["error"]=repr(error);report["traceback"]=traceback.format_exc()
+        report["status"]="failed"
+        raise
+    finally:
+        after=inputs();save(out/"inputs-after.json",after)
+        report["source_unchanged"]=after==before
+        report["revision_after"]=repository_git("rev-parse","HEAD").decode().strip()
+        report["revision_unchanged"]=report["revision_after"]==revision
+        report["scripts_unchanged"]=scripts=={str(path):identity(path) for path in map(Path,scripts)}
+        if not all(report[k] for k in ["source_unchanged","scripts_unchanged","revision_unchanged"]):report["status"]="failed"
+        report["completed_utc"]=datetime.datetime.now(datetime.timezone.utc).isoformat()
+        save(out/"report.json",report)
+        assert all(report[k] for k in ["source_unchanged","scripts_unchanged","revision_unchanged"]),"component source, revision or driver changed during qualification"
+
+if __name__=="__main__":main()

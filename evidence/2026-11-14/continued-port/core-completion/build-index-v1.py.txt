@@ -1,0 +1,494 @@
+"""Seal completed core receipts without running builds or tests.
+
+The Windows debug result consists of the verified 66-suite completed prefix from
+the failed v1 attempt plus the full corrected remainder. The failed model-runtime
+partial run is discarded. GNU debug and both release runs cover the full workspace.
+This helper only reads existing inputs/receipts and exclusively creates index.json.
+"""
+from pathlib import Path, PurePosixPath
+import argparse
+import datetime
+import hashlib
+import json
+import os
+import re
+import subprocess
+
+ROOT = Path(r"C:\Users\adyba\rust-llama")
+WORK = ROOT.parent / "rust-llama-reference/continue-20261114b"
+OUT = WORK / "core-completion-v2"
+CORRECTION_DIR = WORK / "smoke-inventory-correction-v1"
+OLD = WORK / "full-validation/integrated-v1-core/windows-msvc"
+TAG = "integrated-v2-core"
+HOSTS = ("windows-msvc", "linux-gnu")
+STAGES = (
+    "fmt", "debug-tests", "release-tests", "clippy", "audit", "fixtures",
+    "release-build", "debug-library", "verify-source", "verify-reference-copy",
+    "release-gates",
+)
+COUNT_KEYS = ("passed", "failed", "ignored", "suites")
+COMPLETED = [
+    "llama-behavior", "llama-checkpoint", "llama-conformance", "llama-convert",
+    "llama-cuda-runtime", "llama-device-family", "llama-ffi", "llama-gguf",
+    "llama-inference", "llama-kernel-ir", "llama-media", "llama-model-quant",
+]
+RETAINED = {"passed": 410, "failed": 0, "ignored": 42, "suites": 66}
+CORRECTION_ID = {
+    "bytes": 16035,
+    "sha256": "41cedd7835858b9ada0055c33d0636232ea48f5d86170559356b9afe4830211b",
+}
+FAILED_REPORT_ID = {
+    "bytes": 2909,
+    "sha256": "33e176457645099211aa14bf4b6fdc1aac8b894b854f2550adc5d2eff8856b87",
+}
+FOCUSED_REPORT_ID = {
+    "bytes": 684,
+    "sha256": "847274ec4dc92805e7a9a85c0198750ec68a5f346469a977fc1b33ed1b4a4ca0",
+}
+GUARDS = {}
+
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def ident(path):
+    h = hashlib.sha256()
+    with path.open("rb") as stream:
+        while block := stream.read(1024 * 1024):
+            h.update(block)
+    return {"bytes": path.stat().st_size, "sha256": h.hexdigest()}
+
+
+def basic(value):
+    return {key: value[key] for key in ("bytes", "sha256")}
+
+
+def windows_path(value):
+    value = str(value)
+    if value.startswith("/mnt/c/"):
+        value = "C:/" + value[len("/mnt/c/"):]
+    path = Path(value)
+    require(path.is_absolute(), "Receipt path is not absolute: " + value)
+    return path.resolve()
+
+
+def seal(path, expected=None):
+    path = windows_path(path)
+    require(path.is_file(), "Missing input: " + str(path))
+    actual = ident(path)
+    if expected is not None:
+        require(actual == basic(expected), "Identity mismatch: " + str(path))
+    key = str(path)
+    require(key not in GUARDS or GUARDS[key] == actual,
+            "Input changed during index construction: " + key)
+    GUARDS[key] = actual
+    return {"path": key, **actual}
+
+
+def read_json(path, expected=None):
+    record = seal(path, expected)
+    return json.loads(Path(record["path"]).read_bytes()), record
+
+
+def receipt_streams(directory, stage):
+    return {
+        stream: seal(directory / (stage["name"] + "." + stream + ".log"), stage[stream])
+        for stream in ("stdout", "stderr")
+    }
+
+
+def parse_results(path):
+    text = Path(path).read_text(encoding="utf-8")
+    rows = [
+        {"status": status, "passed": int(passed), "failed": int(failed),
+         "ignored": int(ignored)}
+        for status, passed, failed, ignored in re.findall(
+            r"^test result: (ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;",
+            text, re.MULTILINE,
+        )
+    ]
+    require(rows, "No test result summaries: " + str(path))
+    return rows, text
+
+
+def counts(rows):
+    return {
+        **{key: sum(row[key] for row in rows) for key in COUNT_KEYS[:3]},
+        "suites": len(rows),
+    }
+
+
+def sum_counts(parts):
+    return {key: sum(part[key] for part in parts) for key in COUNT_KEYS}
+
+
+def calls_from(path):
+    return [
+        line for line in Path(path).read_text(encoding="utf-8").splitlines()
+        if re.match(r"^\s+Running ", line)
+    ]
+
+
+def validate_manifest(rows):
+    require(isinstance(rows, list) and rows, "Empty or invalid source manifest")
+    names = []
+    for row in rows:
+        require(set(row) == {"path", "bytes", "sha256"}, "Unexpected manifest row")
+        name = row["path"]
+        require(isinstance(name, str) and name and "\\" not in name and ":" not in name,
+                "Invalid source path")
+        pure = PurePosixPath(name)
+        require(not pure.is_absolute() and ".." not in pure.parts and str(pure) == name,
+                "Source path escapes checkout: " + name)
+        require(type(row["bytes"]) is int and row["bytes"] >= 0
+                and re.fullmatch(r"[0-9a-f]{64}", row["sha256"]),
+                "Invalid source identity: " + name)
+        names.append(name)
+    require(names == sorted(set(names)), "Source manifest order or uniqueness changed")
+
+
+def current_inputs():
+    env = dict(os.environ)
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    names = subprocess.check_output(
+        ["git", "ls-files", "-co", "--exclude-standard"],
+        cwd=ROOT, env=env, timeout=60,
+    ).decode("utf-8").splitlines()
+    rows = []
+    for name in sorted(set(names)):
+        if (name.startswith("evidence/") or name.endswith(".md")
+                or name in ("release/gates.tsv", "release/non-rust-allowlist.tsv")):
+            continue
+        path = ROOT / name
+        if path.is_file():
+            rows.append({"path": name, **ident(path)})
+    validate_manifest(rows)
+    payload = (json.dumps(rows, sort_keys=True, separators=(",", ":")) + "\n").encode()
+    return rows, payload
+
+
+def check_correction():
+    correction, correction_ref = read_json(
+        CORRECTION_DIR / "correction.json", CORRECTION_ID
+    )
+    require(correction["schema"] == 1 and correction["status"] == "corrected",
+            "Correction is not finalized")
+    old, old_ref = read_json(OLD / "report.json", FAILED_REPORT_ID)
+    require(windows_path(correction["failed_report"]["path"]) == OLD / "report.json",
+            "Correction points at a different failed run")
+    require(basic(correction["failed_report"]) == FAILED_REPORT_ID,
+            "Failed report pin differs from reviewed correction")
+    require(old["schema"] == 1 and old["status"] == "failed"
+            and old["profile"] == "windows-msvc" and old["tag"] == "integrated-v1-core",
+            "Historical failed report identity changed")
+    require([step["name"] for step in old["steps"]] == ["fmt", "debug-tests"],
+            "Unexpected failed-run stage boundary")
+    require(old["steps"][0]["exit_code"] == 0
+            and old["steps"][1]["exit_code"] == 101
+            and old["steps"][1]["expected_exit_code"] == 0,
+            "Historical failure was not the reviewed debug test failure")
+    old_driver = seal(WORK / "validate-integrated-v2.py", old["driver"])
+    require(old_driver["sha256"] ==
+            "9a4019f1cab521915e4c20291e4530ccd13277f2ae5eb48c7a6d0a6e9e2277f9",
+            "Historical validation driver differs")
+    old_logs = {
+        step["name"]: receipt_streams(OLD, step) for step in old["steps"]
+    }
+    old_rows, old_source_ref = read_json(OLD / "execution-inputs.json", old["execution_inputs"])
+    before_rows, before_ref = read_json(
+        CORRECTION_DIR / "execution-inputs-before.json", correction["before_manifest"]
+    )
+    after_rows, after_ref = read_json(
+        CORRECTION_DIR / "execution-inputs-after.json", correction["after_manifest"]
+    )
+    validate_manifest(old_rows)
+    validate_manifest(before_rows)
+    validate_manifest(after_rows)
+    require(len(old_rows) == old["execution_inputs"]["files"], "Old manifest count differs")
+    require(Path(old_source_ref["path"]).read_bytes() == Path(before_ref["path"]).read_bytes(),
+            "Correction before manifest differs from failed execution")
+    before_map = {row["path"]: row for row in before_rows}
+    after_map = {row["path"]: row for row in after_rows}
+    delta = [
+        {"path": name, "before": before_map.get(name), "after": after_map.get(name)}
+        for name in sorted(before_map.keys() | after_map.keys())
+        if before_map.get(name) != after_map.get(name)
+    ]
+    require(delta == correction["changed_execution_inputs"]
+            and len(delta) == 1
+            and delta[0]["path"] == "crates/model-runtime/tests/runtime.rs",
+            "Correction changed more than the smoke inventory expectation")
+    before_test_ref = seal(CORRECTION_DIR / "runtime-before.rs.txt", delta[0]["before"])
+    after_test_ref = seal(CORRECTION_DIR / "runtime-after.rs.txt", delta[0]["after"])
+    before_test = Path(before_test_ref["path"]).read_bytes()
+    after_test = Path(after_test_ref["path"]).read_bytes()
+    needle = b"assert_eq!(report.executable_f32_slices, 11);"
+    require(before_test.count(needle) == 1
+            and before_test.replace(
+                needle, b"assert_eq!(report.executable_f32_slices, 13);"
+            ) == after_test, "Smoke snapshot delta is not exactly 11 to 13")
+    seal(ROOT / delta[0]["path"], delta[0]["after"])
+
+    result_rows, old_stdout = parse_results(OLD / "debug-tests.stdout.log")
+    calls = calls_from(OLD / "debug-tests.stderr.log")
+    boundaries = [i for i, line in enumerate(calls) if "llama_model_runtime-" in line]
+    require(boundaries and boundaries[0] == 66 and len(result_rows) == len(calls) == 79,
+            "Historical complete-package boundary changed")
+    boundary = boundaries[0]
+    retained_rows = result_rows[:boundary]
+    require(counts(result_rows) == old["steps"][1]["tests"],
+            "Old raw log totals differ from failed report")
+    require(counts(retained_rows) == RETAINED == correction["retained_completed_debug"],
+            "Retained prefix counts differ")
+    require(correction["retained_target_results"] == retained_rows
+            and correction["retained_target_calls"] == calls[:boundary],
+            "Retained target identities differ from original raw logs")
+    require(all(row["status"] == "ok" and row["failed"] == 0 for row in retained_rows),
+            "A retained target did not complete successfully")
+    require(correction["retained_completed_packages"] == COMPLETED,
+            "Retained package inventory differs")
+    require("smoke_demo_is_real_execution_with_reproducible_state" in old_stdout
+            and "left: 13\n right: 11" in old_stdout,
+            "Historical failure is not the recorded stale inventory assertion")
+
+    metadata, metadata_ref = read_json(CORRECTION_DIR / "workspace-metadata.json")
+    members = {
+        package["name"] for package in metadata["packages"]
+        if package["id"] in metadata["workspace_members"]
+    }
+    require(len(members) == 23 and sorted(members) == correction["workspace_packages"]
+            and set(COMPLETED) < members, "Workspace package snapshot differs")
+    correction_driver = seal(WORK / "correct-smoke-inventory-v1.py", correction["driver"])
+    focused, focused_ref = read_json(
+        CORRECTION_DIR / "focused-report.json", FOCUSED_REPORT_ID
+    )
+    focused_logs = {
+        stream: seal(CORRECTION_DIR / ("focused." + stream + ".log"), focused[stream])
+        for stream in ("stdout", "stderr")
+    }
+    require(focused["exit_code"] == 0 and focused["source"] == basic(after_test_ref),
+            "Focused smoke check did not validate the corrected source")
+    focused_rows, focused_stdout = parse_results(CORRECTION_DIR / "focused.stdout.log")
+    require(counts(focused_rows) == {"passed": 1, "failed": 0, "ignored": 0, "suites": 1}
+            and "test smoke_demo_is_real_execution_with_reproducible_state ... ok" in focused_stdout,
+            "Focused smoke check did not pass the one exact corrected test")
+    require(focused["argv"] == [
+        "cargo", "test", "-p", "llama-model-runtime", "--test", "runtime",
+        "--offline", "--locked", "smoke_demo_is_real_execution_with_reproducible_state",
+        "--", "--exact", "--nocapture",
+    ], "Focused smoke command changed")
+    focused_driver = seal(WORK / "verify-smoke-correction-v1.py", {
+        "bytes": 1807,
+        "sha256": "c38a2961b0286c32640b96d16c79695bdb234bfb8d3f98f35563084e0d093862",
+    })
+    history = {
+        "failed_attempt": {
+            "report": old_ref, "driver": old_driver,
+            "execution_inputs": {**old_source_ref, "files": len(old_rows)},
+            "logs": old_logs,
+            "result": "failed; retained only the completed prefix explicitly listed below",
+        },
+        "smoke_inventory_correction": {
+            "record": correction_ref, "driver": correction_driver,
+            "before_manifest": before_ref, "after_manifest": after_ref,
+            "before_test_snapshot": before_test_ref, "after_test_snapshot": after_test_ref,
+            "workspace_metadata": metadata_ref,
+            "focused_report": focused_ref, "focused_logs": focused_logs,
+            "focused_driver": focused_driver,
+            "change": "One test inventory assertion: executable_f32_slices 11 to 13.",
+        },
+        "retained_completed_debug": {
+            **RETAINED, "packages": COMPLETED,
+            "boundary": {
+                "complete_target_count": boundary,
+                "first_discarded_target": calls[boundary],
+                "discarded_partial_tests": counts(result_rows[boundary:]),
+                "policy": "Discard every partial llama-model-runtime result; rerun that entire package.",
+            },
+        },
+    }
+    return correction, correction_ref, old_ref, after_rows, after_ref, history
+
+
+def validate_profile(host, driver_path, correction, correction_ref, old_ref, after_rows, after_ref):
+    directory = WORK / "full-validation" / TAG / host
+    report, report_ref = read_json(directory / "report.json")
+    require(report["schema"] == 1 and report["status"] == "succeeded"
+            and report["profile"] == host and report["tag"] == TAG
+            and report.get("unchanged_execution_inputs") is True,
+            "Core report has not successfully completed: " + host)
+    require(len(report["requested_stages"]) == len(STAGES)
+            and set(report["requested_stages"]) == set(STAGES),
+            "Core requested stage set is incomplete: " + host)
+    require(len(report["steps"]) == len(STAGES)
+            and {step["name"] for step in report["steps"]} == set(STAGES),
+            "Core executed stage set is incomplete or duplicated: " + host)
+    driver_ref = seal(driver_path, report["driver"])
+    supervisor_ref = seal(
+        windows_path(report["process_supervisor"]["path"]), report["process_supervisor"]
+    )
+    manifest_rows, manifest_ref = read_json(
+        directory / "execution-inputs.json", report["execution_inputs"]
+    )
+    validate_manifest(manifest_rows)
+    require(manifest_rows == after_rows
+            and len(manifest_rows) == report["execution_inputs"]["files"]
+            and Path(manifest_ref["path"]).read_bytes() == Path(after_ref["path"]).read_bytes(),
+            "Final source manifest differs from corrected snapshot: " + host)
+    continuation = report["continuation"]
+    for key, expected in (("correction", correction_ref), ("failed_attempt", old_ref)):
+        value = continuation[key]
+        require(windows_path(value["path"]) == windows_path(expected["path"])
+                and basic(value) == basic(expected), "Continuation pin differs: " + host + "/" + key)
+    require(continuation["changed_execution_inputs"] == correction["changed_execution_inputs"],
+            "Continuation source delta differs: " + host)
+    require(continuation["retained_completed_packages"] == (COMPLETED if host == "windows-msvc" else [])
+            and continuation["retained_completed_debug"] == (RETAINED if host == "windows-msvc" else None),
+            "Host continuation retained the wrong packages: " + host)
+    started = datetime.datetime.fromisoformat(report["started_utc"])
+    finished = datetime.datetime.fromisoformat(report["finished_utc"])
+    corrected = datetime.datetime.fromisoformat(correction["created_utc"])
+    require(corrected < started < finished, "Core receipt timing is invalid: " + host)
+
+    steps = {step["name"]: step for step in report["steps"]}
+    stage_receipts = []
+    tests = {}
+    for name in STAGES:
+        step = steps[name]
+        expected_exit = 1 if name == "release-gates" else 0
+        require(step["exit_code"] == step["expected_exit_code"] == expected_exit,
+                "Core stage has unexpected result: " + host + "/" + name)
+        logs = receipt_streams(directory, step)
+        row = {"name": name, "exit_code": step["exit_code"],
+               "expected_exit_code": expected_exit, "argv": step["argv"], **logs}
+        if name in ("debug-tests", "release-tests"):
+            result_rows, _ = parse_results(logs["stdout"]["path"])
+            actual = counts(result_rows)
+            require(actual == step["tests"]
+                    and actual["failed"] == 0 and actual["passed"] > 0
+                    and all(value["status"] == "ok" for value in result_rows),
+                    "Raw test totals differ or fail: " + host + "/" + name)
+            require(len(calls_from(logs["stderr"]["path"])) == actual["suites"],
+                    "Target launch count differs from completed test suites: " + host + "/" + name)
+            row["tests"] = actual
+            tests[name] = actual
+        if name == "release-gates":
+            require("20 mandatory gates remain open" in Path(logs["stderr"]["path"]).read_text(encoding="utf-8"),
+                    "Release-gate failure is not the recorded open-gate result")
+        stage_receipts.append(row)
+
+    debug_command = ["cargo", "test", "--workspace", "--all-targets", "--offline", "--locked"]
+    if host == "windows-msvc":
+        for package in COMPLETED:
+            debug_command.extend(["--exclude", package])
+    require(steps["debug-tests"]["argv"] == debug_command,
+            "Debug command does not exactly cover intended package set: " + host)
+    require(steps["release-tests"]["argv"] == [
+        "cargo", "test", "--workspace", "--all-targets", "--release", "--offline", "--locked"
+    ], "Release command does not cover full workspace: " + host)
+    fresh_component = {
+        "kind": "corrected_remainder" if host == "windows-msvc" else "complete_workspace",
+        "tests": tests["debug-tests"],
+        "report": report_ref, "stage": "debug-tests",
+        "packages_excluded": COMPLETED if host == "windows-msvc" else [],
+    }
+    components = []
+    if host == "windows-msvc":
+        components.append({
+            "kind": "retained_complete_packages", "tests": RETAINED,
+            "report": old_ref, "correction": correction_ref,
+            "stage": "debug-tests", "suite_range": {"start_inclusive": 0, "end_exclusive": 66},
+            "packages": COMPLETED,
+            "excludes": "Every partial result from llama-model-runtime in the failed run.",
+        })
+    components.append(fresh_component)
+    debug_total = sum_counts([component["tests"] for component in components])
+    require(debug_total == tests["release-tests"],
+            "Aggregate debug counts differ from complete release counts: " + host)
+    return {
+        "report": report_ref,
+        "execution_inputs": {**manifest_ref, "files": len(manifest_rows)},
+        "driver": driver_ref,
+        "process_supervisor": supervisor_ref,
+        "core_stages": list(STAGES),
+        "stage_receipts": stage_receipts,
+        "debug_tests": {**debug_total, "components": components},
+        "release_tests": tests["release-tests"],
+        "unchanged_execution_inputs": True,
+    }, manifest_rows, Path(manifest_ref["path"]).read_bytes()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--native-final-reports-ready", action="store_true",
+                        help="Root has confirmed both final native core reports are complete.")
+    parser.add_argument("--windows-driver", default=str(WORK / "validate-integrated-core-v3.py"))
+    parser.add_argument("--gnu-driver", default=str(WORK / "validate-integrated-core-v4.py"))
+    args = parser.parse_args()
+    require(os.name == "nt", "Run this index builder using Windows Python.")
+    require(args.native_final_reports_ready, "Await root's final-core readiness before execution.")
+    destination = OUT / "index.json"
+    require(not destination.exists(), "Refusing to replace an existing completion index.")
+    builder_ref = seal(Path(__file__))
+    started = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    correction, correction_ref, old_ref, after_rows, after_ref, history = check_correction()
+    before_rows, before_payload = current_inputs()
+    require(before_rows == after_rows and before_payload == Path(after_ref["path"]).read_bytes(),
+            "Current execution inputs differ from the corrected core snapshot.")
+    profiles = {}
+    payloads = []
+    for host, driver in (("windows-msvc", args.windows_driver), ("linux-gnu", args.gnu_driver)):
+        profile, rows, payload = validate_profile(
+            host, driver, correction, correction_ref, old_ref, after_rows, after_ref
+        )
+        profiles[host] = profile
+        payloads.append(payload)
+        require(rows == before_rows, "Core host source rows differ from current source: " + host)
+    require(payloads[0] == payloads[1] == before_payload,
+            "Native hosts do not share byte-identical execution-input manifests.")
+    after_current, after_payload = current_inputs()
+    require(after_current == before_rows and after_payload == before_payload,
+            "Execution inputs changed while constructing the index.")
+    for path, expected in GUARDS.items():
+        require(ident(Path(path)) == expected, "Guard changed while constructing index: " + path)
+    record = {
+        "schema": 1, "status": "succeeded",
+        "tag": TAG, "started_utc": started,
+        "finished_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "builder": builder_ref, "profiles": profiles, "history": history,
+        "same_execution_inputs": True, "unchanged_execution_inputs": True,
+        "guarded_receipt_files": len(GUARDS),
+        "scope": (
+            "Read-only reconciliation of completed validation receipts. No builds or tests run by this helper. "
+            "Windows debug combines only the failed attempt's 66 fully completed suites in 12 packages with "
+            "the corrected remainder; all partial historical model-runtime results are excluded. GNU debug "
+            "and both release runs cover the complete workspace. Per-host debug totals equal release totals. "
+            "Each host's actual driver and all raw stage logs are hash-pinned."
+        ),
+        "release_gate_status": {
+            "expected_exit_code": 1, "mandatory_gates_still_open": 20,
+            "qualification": "Core stage execution succeeded as specified; the overall port's mandatory release gates remain open.",
+        },
+        "artifact_boundary": (
+            "This index binds source and completed commands, not emitted library/server bytes. "
+            "The subsequent post-core artifact seal must bind each native artifact before replay."
+        ),
+    }
+    payload = (json.dumps(record, indent=2) + "\n").encode("utf-8")
+    with destination.open("xb") as stream:
+        stream.write(payload)
+    print(json.dumps({
+        "status": "succeeded", "index": {"path": str(destination), **ident(destination)},
+        "profiles": {host: {
+            "debug_tests": {key: profiles[host]["debug_tests"][key] for key in COUNT_KEYS},
+            "release_tests": profiles[host]["release_tests"],
+            "driver": profiles[host]["driver"],
+        } for host in HOSTS},
+        "guarded_receipt_files": len(GUARDS),
+    }))
+
+
+if __name__ == "__main__":
+    main()

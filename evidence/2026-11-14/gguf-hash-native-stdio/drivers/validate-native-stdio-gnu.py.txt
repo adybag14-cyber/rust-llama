@@ -1,0 +1,26 @@
+import pathlib,subprocess,os,json,time,hashlib,sys
+root=pathlib.Path('/mnt/c/Users/adyba/rust-llama-worktrees/tools-evening-20261114')
+base=pathlib.Path('/mnt/c/Users/adyba/rust-llama-reference/hash-evening-20261114')
+out=base/'native-stdio-gnu-v1';out.mkdir(exist_ok=False)
+tool='/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin'
+target=pathlib.Path('/home/tdamre/rust-llama-hash-evening-target')
+env=os.environ.copy();env.update({'PATH':tool+':/usr/bin:/bin','RUSTC':tool+'/rustc','CARGO_HOME':'/home/tdamre/rust-llama-hf-converter-cargo-home','CARGO_TARGET_DIR':str(target),'CARGO_BUILD_JOBS':'3','RUST_TEST_THREADS':'1'})
+source=json.loads((base/'native-stdio-msvc-v5/source-sha256.json').read_text())
+def verify():
+ for name,sha in source.items():assert hashlib.sha256((root/name).read_bytes()).hexdigest()==sha,('source drift',name)
+verify();(out/'source-sha256.json').write_bytes((base/'native-stdio-msvc-v5/source-sha256.json').read_bytes())
+steps=[]
+cargo=tool+'/cargo'
+for name,args in [
+ ('platform-units',[cargo,'test','--offline','--locked','-p','llama-platform-loader','--lib']),
+ ('debug-hash',[cargo,'test','--offline','--locked','-p','rust-llama-cli','--test','gguf_hash_native','--test','gguf_hash_console']),
+ ('clippy',[cargo,'clippy','--offline','--locked','-p','llama-platform-loader','-p','rust-llama-cli','--all-targets','--','-D','warnings'])]:
+ start=time.monotonic()
+ with (out/(name+'.stdout.log')).open('wb') as stdout,(out/(name+'.stderr.log')).open('wb') as stderr:
+  p=subprocess.run(args,cwd=root,env=env,stdout=stdout,stderr=stderr,timeout=300)
+ rec={'name':name,'argv':args,'exit_code':p.returncode,'seconds':round(time.monotonic()-start,3)};steps.append(rec);(out/'steps.json').write_text(json.dumps(steps,indent=2)+'\n');print(json.dumps(rec),flush=True)
+ if p.returncode:
+  print((out/(name+'.stderr.log')).read_bytes()[-5000:].decode(errors='replace'));raise SystemExit(p.returncode)
+verify()
+report={'status':'passed','source_files_unchanged':len(source),'source_manifest_sha256':hashlib.sha256((out/'source-sha256.json').read_bytes()).hexdigest(),'scope':'Platform units, every ordinary GNU hash request (157 original requests plus Rust bounds checks), Windows-only console test compiles out, strict platform/CLI Clippy. Final integrated GNU release matrix is recorded separately.','steps':steps,'binary':{'path':str(target/'debug/llama-gguf-hash'),'sha256':hashlib.sha256((target/'debug/llama-gguf-hash').read_bytes()).hexdigest()}}
+(out/'report.json').write_text(json.dumps(report,indent=2)+'\n');print(json.dumps({'status':'passed','source_files':len(source)}),flush=True)

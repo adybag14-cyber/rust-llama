@@ -1,0 +1,14 @@
+import pathlib,subprocess,json,os,hashlib
+root=pathlib.Path(r'C:\Users\adyba\rust-llama-worktrees\tools-evening-20261114')
+ref=pathlib.Path(r'C:\Users\adyba\rust-llama-reference\hash-evening-20261114')
+out=ref/'windows-final-v2';out.mkdir(exist_ok=True)
+env=dict(os.environ,CARGO_BUILD_JOBS='2',RUST_TEST_THREADS='2')
+report={'steps':[]}
+for name,args in [('fmt',['cargo','fmt','-p','rust-llama-cli']),('debug',['cargo','test','--offline','--locked','-p','rust-llama-cli','--test','gguf_hash_native']),('release',['cargo','test','--release','--offline','--locked','-p','rust-llama-cli','--test','gguf_hash_native']),('clippy',['cargo','clippy','--offline','--locked','-p','rust-llama-cli','--all-targets','--','-D','warnings']),('audit',['cargo','run','--release','--offline','--locked','-p','xtask','--','audit'])]:
+ p=subprocess.run(args,cwd=root,env=env,capture_output=True,timeout=300)
+ (out/(name+'.stdout.log')).write_bytes(p.stdout);(out/(name+'.stderr.log')).write_bytes(p.stderr)
+ row={'stage':name,'argv':args,'exit':p.returncode,'stdout_sha256':hashlib.sha256(p.stdout).hexdigest(),'stderr_sha256':hashlib.sha256(p.stderr).hexdigest()}
+ report['steps'].append(row);(out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
+ print(json.dumps({'stage':name,'exit':p.returncode,'stdout':p.stdout.decode(errors='replace')[-1500:],'stderr':p.stderr.decode(errors='replace')[-1500:]}),flush=True)
+ if p.returncode:raise SystemExit(p.returncode)
+report['status']='passed';(out/'report.json').write_text(json.dumps(report,indent=2)+'\n')

@@ -26,6 +26,12 @@ impl AdapterSet {
             let weight = model.weight(&adapter.target).ok_or_else(|| {
                 Error::InvalidAdapter(format!("unknown or non-matrix target {}", adapter.target))
             })?;
+            if let Model::Llama(llama) = model {
+                llama.validate_lora_target_scales(&adapter.target, weight)?;
+            }
+            if let Model::Serial(serial) = model {
+                serial.validate_lora_target(&adapter.target)?;
+            }
             if !adapter.alpha.is_finite() || !adapter.scale.is_finite() {
                 return Err(Error::InvalidAdapter("LoRA scales must be finite".into()));
             }
@@ -111,7 +117,23 @@ impl AdapterSet {
         Ok(output)
     }
     pub(crate) fn multiply(&self, name: &str, weight: &Matrix, input: &[f32]) -> Result<Vec<f32>> {
+        self.multiply_scaled(name, weight, input, None)
+    }
+    /// The frozen graph scales the base matrix product before adding LoRA.
+    /// FFN architectural scales use a separate boundary after bias addition.
+    pub(crate) fn multiply_scaled(
+        &self,
+        name: &str,
+        weight: &Matrix,
+        input: &[f32],
+        base_scale: Option<f32>,
+    ) -> Result<Vec<f32>> {
         let mut output = weight.multiply(input)?;
+        if let Some(scale) = base_scale {
+            for value in &mut output {
+                *value *= scale;
+            }
+        }
         for adapter in self.lora.iter().filter(|x| x.target == name) {
             let intermediate = adapter.a.multiply(input)?;
             let correction = adapter.b.multiply(&intermediate)?;

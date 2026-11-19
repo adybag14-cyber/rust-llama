@@ -1,0 +1,390 @@
+{
+  "schema": 1,
+  "status": "succeeded",
+  "profile": "windows-msvc",
+  "tag": "integrated-v2-core",
+  "started_utc": "2026-11-14T18:31:24.549878+00:00",
+  "steps": [
+    {
+      "name": "fmt",
+      "argv": [
+        "cargo",
+        "fmt",
+        "--all",
+        "--",
+        "--check"
+      ],
+      "exit_code": 0,
+      "expected_exit_code": 0,
+      "elapsed_seconds": 2.294,
+      "stdout": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "debug-tests",
+      "argv": [
+        "cargo",
+        "test",
+        "--workspace",
+        "--all-targets",
+        "--offline",
+        "--locked",
+        "--exclude",
+        "llama-behavior",
+        "--exclude",
+        "llama-checkpoint",
+        "--exclude",
+        "llama-conformance",
+        "--exclude",
+        "llama-convert",
+        "--exclude",
+        "llama-cuda-runtime",
+        "--exclude",
+        "llama-device-family",
+        "--exclude",
+        "llama-ffi",
+        "--exclude",
+        "llama-gguf",
+        "--exclude",
+        "llama-inference",
+        "--exclude",
+        "llama-kernel-ir",
+        "--exclude",
+        "llama-media",
+        "--exclude",
+        "llama-model-quant"
+      ],
+      "exit_code": 0,
+      "expected_exit_code": 0,
+      "elapsed_seconds": 278.662,
+      "stdout": {
+        "bytes": 40881,
+        "sha256": "35bf2b7a8ba0490ee22041d174bec35ebf375caca7d465c7321e3300dfb4b7d6"
+      },
+      "stderr": {
+        "bytes": 8221,
+        "sha256": "c3cce655e89a8d2b1a8059782e24b6eb80c3d7effad62bddc823a2f1d379c24a"
+      },
+      "tests": {
+        "passed": 391,
+        "failed": 0,
+        "ignored": 14,
+        "suites": 87
+      }
+    },
+    {
+      "name": "release-tests",
+      "argv": [
+        "cargo",
+        "test",
+        "--workspace",
+        "--all-targets",
+        "--release",
+        "--offline",
+        "--locked"
+      ],
+      "exit_code": 0,
+      "expected_exit_code": 0,
+      "elapsed_seconds": 781.493,
+      "stdout": {
+        "bytes": 84862,
+        "sha256": "895ce5f633f42d18b319f4cbe52679888a2666539e1ec68b30679e709c2bf403"
+      },
+      "stderr": {
+        "bytes": 15636,
+        "sha256": "c7318df42cde9ed1a7542d683927fba2be96a507d0212d88afd2fab86f682448"
+      },
+      "tests": {
+        "passed": 801,
+        "failed": 0,
+        "ignored": 56,
+        "suites": 153
+      }
+    },
+    {
+      "name": "clippy",
+      "argv": [
+        "cargo",
+        "clippy",
+        "--workspace",
+        "--all-targets",
+        "--offline",
+        "--locked",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit_code": 0,
+      "expected_exit_code": 0,
+      "elapsed_seconds": 10.318,
+      "stdout": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stderr": {
+        "bytes": 771,
+        "sha256": "183394fe02948ce85b9cda862c3d44e55a9d44e592ea054f8ae68160e3140373"
+      }
+    },
+    {
+      "name": "audit",
+      "argv": [
+        "cargo",
+        "run",
+        "--release",
+        "--offline",
+        "--locked",
+        "-p",
+        "xtask",
+        "--",
+        "audit"
+      ],
+      "exit_code": 0,
+      "expected_exit_code": 0,
+      "elapsed_seconds": 12.491,
+      "stdout": {
+        "bytes": 69931,
+        "sha256": "3172ec214f7ce27bfed35cd70f65767d311b12b98bd8c4af807c301943bc78e4"
+      },
+      "stderr": {
+        "bytes": 108,
+        "sha256": "42ca35b44e416c05b07e33a76472813b1f86fac0bd059147572f02d1865d6a9a"
+      }
+    },
+    {
+      "name": "fixtures",
+      "argv": [
+        "cargo",
+        "run",
+        "--release",
+        "--offline",
+        "--locked",
+        "-p",
+        "xtask",
+        "--",
+        "fixtures"
+      ],
+      "exit_code": 0,
+      "expected_exit_code": 0,
+      "elapsed_seconds": 10.761,
+      "stdout": {
+        "bytes": 200,
+        "sha256": "887a7e5abc6ca1bb988dc13f60af620a45c13dda6e604055ecb79125e856e322"
+      },
+      "stderr": {
+        "bytes": 111,
+        "sha256": "df44f15d8f7ce22bd6c43dd1f53515c1388937be89e4183d2e2f4fcfb9b8d617"
+      }
+    },
+    {
+      "name": "release-build",
+      "argv": [
+        "cargo",
+        "build",
+        "--workspace",
+        "--release",
+        "--offline",
+        "--locked"
+      ],
+      "exit_code": 0,
+      "expected_exit_code": 0,
+      "elapsed_seconds": 68.964,
+      "stdout": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stderr": {
+        "bytes": 931,
+        "sha256": "77b0b07d3aadab40eabb11ddaeee5088c8cd0282b9c5ff5dea59e739baad4b45"
+      }
+    },
+    {
+      "name": "debug-library",
+      "argv": [
+        "cargo",
+        "build",
+        "-p",
+        "llama-ffi",
+        "--offline",
+        "--locked"
+      ],
+      "exit_code": 0,
+      "expected_exit_code": 0,
+      "elapsed_seconds": 3.874,
+      "stdout": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stderr": {
+        "bytes": 141,
+        "sha256": "e0df3a0bbfcb8e5aad07bc63be55e46dd7015c9a85323e8105bca006c98aef2e"
+      }
+    },
+    {
+      "name": "verify-source",
+      "argv": [
+        "cargo",
+        "run",
+        "--release",
+        "--offline",
+        "--locked",
+        "-p",
+        "xtask",
+        "--",
+        "verify-source",
+        "C:\\Users\\adyba\\Downloads\\llama.cpp-master (4)\\llama.cpp-master"
+      ],
+      "exit_code": 0,
+      "expected_exit_code": 0,
+      "elapsed_seconds": 9.874,
+      "stdout": {
+        "bytes": 66,
+        "sha256": "62879f033cc79f28340a6ccb80cae1e1d28912e2c7afaaaf70b580b2736a0922"
+      },
+      "stderr": {
+        "bytes": 241,
+        "sha256": "19e175c24c2c35a7c4e6307db976c76c7cfe3248a365d6d454f995dd9b127bc3"
+      }
+    },
+    {
+      "name": "verify-reference-copy",
+      "argv": [
+        "cargo",
+        "run",
+        "--release",
+        "--offline",
+        "--locked",
+        "-p",
+        "xtask",
+        "--",
+        "verify-source",
+        "C:\\Users\\adyba\\rust-llama-reference\\llama.cpp-master"
+      ],
+      "exit_code": 0,
+      "expected_exit_code": 0,
+      "elapsed_seconds": 2.551,
+      "stdout": {
+        "bytes": 66,
+        "sha256": "62879f033cc79f28340a6ccb80cae1e1d28912e2c7afaaaf70b580b2736a0922"
+      },
+      "stderr": {
+        "bytes": 169,
+        "sha256": "d37a821eefb69ddd494aceef2a6fc5f4fad28268d4f7910c2b826bfc959a2bd6"
+      }
+    },
+    {
+      "name": "release-gates",
+      "argv": [
+        "cargo",
+        "run",
+        "--release",
+        "--offline",
+        "--locked",
+        "-p",
+        "xtask",
+        "--",
+        "release-check"
+      ],
+      "exit_code": 1,
+      "expected_exit_code": 1,
+      "elapsed_seconds": 0.11,
+      "stdout": {
+        "bytes": 4225,
+        "sha256": "a4ba73d0b851cf68ca81d2857aac707ddffd71ed85da472e8556e7b1b0fb4cc1"
+      },
+      "stderr": {
+        "bytes": 284,
+        "sha256": "8b919ab796d6d2939f7e6babc7ff041e50522c6d1bc80c45873341b76440f9c1"
+      }
+    }
+  ],
+  "native_clients": {},
+  "process_supervisor": {
+    "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\owned_processes_v1.py",
+    "bytes": 19669,
+    "sha256": "22e3fa9fc11295ec5418ce1481941ae1541097b1f19675b6c70f6946ecda5d6f",
+    "scope": "Per-command suspended Windows job or Linux subreaper guardian, owned descendant cleanup on cancellation/timeout and command completion. Guest launchers use heartbeat leases."
+  },
+  "execution_inputs": {
+    "files": 1786,
+    "bytes": 269922,
+    "sha256": "22fe49b556c7094e5511a5ef49edf4d968a0a434b2db7365f3e53130bf9764aa",
+    "scope": "All Git-listed tracked/unignored files except evidence/, Markdown documentation, release/gates.tsv and the derived release/non-rust-allowlist.tsv. Includes all Rust source, Cargo/toolchain/configuration, dependency controls, fixtures and fixture manifests. Documentation and final package audit are sealed separately."
+  },
+  "continuation": {
+    "correction": {
+      "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\smoke-inventory-correction-v1\\correction.json",
+      "bytes": 16035,
+      "sha256": "41cedd7835858b9ada0055c33d0636232ea48f5d86170559356b9afe4830211b"
+    },
+    "failed_attempt": {
+      "path": "C:\\Users\\adyba\\rust-llama-reference\\continue-20261114b\\full-validation\\integrated-v1-core\\windows-msvc\\report.json",
+      "bytes": 2909,
+      "sha256": "33e176457645099211aa14bf4b6fdc1aac8b894b854f2550adc5d2eff8856b87"
+    },
+    "changed_execution_inputs": [
+      {
+        "path": "crates/model-runtime/tests/runtime.rs",
+        "before": {
+          "bytes": 24496,
+          "path": "crates/model-runtime/tests/runtime.rs",
+          "sha256": "ef449ae0124fb1fd00f08d7d788f9a293b2570ecdffa2fd0b646e642c8537224"
+        },
+        "after": {
+          "path": "crates/model-runtime/tests/runtime.rs",
+          "bytes": 24496,
+          "sha256": "1d2f3f642b3eef55e26c70eee6f82987e4a5d33b7563d96fa418838fe3537267"
+        }
+      }
+    ],
+    "retained_completed_packages": [
+      "llama-behavior",
+      "llama-checkpoint",
+      "llama-conformance",
+      "llama-convert",
+      "llama-cuda-runtime",
+      "llama-device-family",
+      "llama-ffi",
+      "llama-gguf",
+      "llama-inference",
+      "llama-kernel-ir",
+      "llama-media",
+      "llama-model-quant"
+    ],
+    "retained_completed_debug": {
+      "passed": 410,
+      "failed": 0,
+      "ignored": 42,
+      "suites": 66
+    },
+    "scope": "Windows reruns all of llama-model-runtime and every later package, retaining only the twelve entirely completed packages from the failed attempt. GNU runs the complete workspace. All product implementation and numeric/protocol reference bytes are unchanged; one explicit smoke inventory expectation changes11 to13."
+  },
+  "requested_stages": [
+    "audit",
+    "clippy",
+    "debug-library",
+    "debug-tests",
+    "fixtures",
+    "fmt",
+    "release-build",
+    "release-gates",
+    "release-tests",
+    "verify-reference-copy",
+    "verify-source"
+  ],
+  "driver": {
+    "bytes": 30059,
+    "sha256": "b2dbff3040e4fa264d9021706b7b8c58fa8fbf97404268bd89d0efeaf40ebf5e"
+  },
+  "git_head": "d26b81d38e3bd2ab01bc7e092f0190c335043cfb",
+  "compiler": "rustc 1.99.1 (58cf8f9c3 2026-10-13)\nbinary: rustc\ncommit-hash: 58cf8f9c35b355199727627d07ae34a4e2846d67\ncommit-date: 2026-10-13\nhost: x86_64-pc-windows-msvc\nrelease: 1.99.1\nLLVM version: 23.1.1\n",
+  "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)\nrelease: 1.99.1\ncommit-hash: 5f94df4789f005f9a352888e8355ffc645b7ed0e\ncommit-date: 2026-08-27\nhost: x86_64-pc-windows-msvc\nlibgit2: 1.9.6 (sys:0.21.0 vendored)\nlibcurl: 8.21.0-DEV (sys:0.4.90+curl-8.21.0 vendored ssl:Schannel)\nos: Windows 10.0.26300 (Windows 11 Professional) [64-bit]\n",
+  "unchanged_execution_inputs": true,
+  "finished_utc": "2026-11-14T18:51:11.737361+00:00"
+}

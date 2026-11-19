@@ -1,0 +1,549 @@
+{
+  "name": "matrix-position-only-k1-v1-f0",
+  "params": {
+    "embeddings": false,
+    "flash": 0,
+    "n_batch": 64,
+    "n_ctx": 512,
+    "n_seq_max": 4,
+    "n_ubatch": 4,
+    "threads": 1,
+    "threads_batch": 1,
+    "type_k": 1,
+    "type_v": 1,
+    "unified": true
+  },
+  "schema": 1,
+  "steps": [
+    {
+      "op": "decode",
+      "tokens": [
+        {
+          "id": 1,
+          "output": true,
+          "pos": 0,
+          "seq": [
+            0
+          ]
+        },
+        {
+          "id": 3,
+          "output": false,
+          "pos": 1,
+          "seq": [
+            0
+          ]
+        },
+        {
+          "id": 5,
+          "output": true,
+          "pos": 2,
+          "seq": [
+            0
+          ]
+        },
+        {
+          "id": 7,
+          "output": false,
+          "pos": 3,
+          "seq": [
+            0
+          ]
+        },
+        {
+          "id": 9,
+          "output": true,
+          "pos": 4,
+          "seq": [
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "label": "full",
+      "legacy": false,
+      "op": "save"
+    },
+    {
+      "label": "sequence",
+      "op": "save",
+      "seq": 0
+    },
+    {
+      "destination": 1,
+      "op": "copy",
+      "source": 0
+    },
+    {
+      "op": "decode",
+      "tokens": [
+        {
+          "id": 11,
+          "output": true,
+          "pos": 5,
+          "seq": [
+            0
+          ]
+        },
+        {
+          "id": 13,
+          "output": true,
+          "pos": 5,
+          "seq": [
+            1
+          ]
+        },
+        {
+          "id": 15,
+          "output": true,
+          "pos": 0,
+          "seq": [
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "begin": 1,
+      "end": 3,
+      "op": "remove",
+      "seq": 0
+    },
+    {
+      "op": "keep",
+      "seq": 1
+    },
+    {
+      "begin": 2,
+      "delta": 2,
+      "end": -1,
+      "op": "shift",
+      "seq": 1
+    },
+    {
+      "op": "decode",
+      "tokens": [
+        {
+          "id": 17,
+          "output": true,
+          "pos": 8,
+          "seq": [
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "divisor": 2,
+      "op": "divide",
+      "seq": 1
+    },
+    {
+      "op": "decode",
+      "tokens": [
+        {
+          "id": 19,
+          "output": true,
+          "pos": 5,
+          "seq": [
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "label": "shifted-sequence",
+      "op": "save",
+      "seq": 1
+    },
+    {
+      "op": "remove",
+      "seq": 1
+    },
+    {
+      "label": "shifted-sequence",
+      "op": "restore",
+      "seq": 3
+    },
+    {
+      "op": "decode",
+      "tokens": [
+        {
+          "id": 21,
+          "output": true,
+          "pos": 6,
+          "seq": [
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "label": "full",
+      "op": "restore"
+    },
+    {
+      "op": "decode",
+      "tokens": [
+        {
+          "id": 23,
+          "output": true,
+          "pos": 5,
+          "seq": [
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "label": "sequence",
+      "op": "restore",
+      "seq": 2
+    },
+    {
+      "op": "decode",
+      "tokens": [
+        {
+          "id": 25,
+          "output": true,
+          "pos": 5,
+          "seq": [
+            2
+          ]
+        },
+        {
+          "id": 27,
+          "output": true,
+          "pos": 6,
+          "seq": [
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "label": "session",
+      "op": "save_session",
+      "tokens": [
+        1,
+        3,
+        5,
+        7,
+        9
+      ]
+    },
+    {
+      "data": false,
+      "op": "clear"
+    },
+    {
+      "label": "session",
+      "op": "restore_session"
+    },
+    {
+      "op": "decode",
+      "tokens": [
+        {
+          "id": 29,
+          "output": false,
+          "pos": 7,
+          "seq": [
+            0
+          ]
+        },
+        {
+          "id": 31,
+          "output": true,
+          "pos": 6,
+          "seq": [
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "flags": 2,
+      "label": "device",
+      "op": "save",
+      "seq": 0
+    },
+    {
+      "op": "remove",
+      "seq": 0
+    },
+    {
+      "flags": 2,
+      "label": "device",
+      "op": "restore",
+      "seq": 1
+    },
+    {
+      "op": "decode",
+      "tokens": [
+        {
+          "id": 33,
+          "output": true,
+          "pos": 8,
+          "seq": [
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "flags": 1,
+      "label": "partial",
+      "op": "save",
+      "seq": 2
+    },
+    {
+      "flags": 1,
+      "label": "partial",
+      "op": "restore",
+      "seq": 3
+    },
+    {
+      "batch": 1,
+      "generation": 1,
+      "op": "threads"
+    },
+    {
+      "enabled": true,
+      "op": "embeddings"
+    },
+    {
+      "op": "decode",
+      "tokens": [
+        {
+          "id": 35,
+          "output": true,
+          "pos": 9,
+          "seq": [
+            1
+          ]
+        },
+        {
+          "id": 37,
+          "output": false,
+          "pos": 7,
+          "seq": [
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "label": "legacy",
+      "legacy": true,
+      "op": "save"
+    },
+    {
+      "label": "legacy-session",
+      "legacy": true,
+      "op": "save_session",
+      "tokens": [
+        1,
+        3
+      ]
+    },
+    {
+      "label": "sequence-session",
+      "op": "save_session",
+      "seq": 1,
+      "tokens": [
+        1,
+        3,
+        35
+      ]
+    },
+    {
+      "data": true,
+      "op": "clear"
+    },
+    {
+      "label": "legacy",
+      "legacy": true,
+      "op": "restore"
+    },
+    {
+      "op": "decode",
+      "tokens": [
+        {
+          "id": 39,
+          "output": true,
+          "pos": 10,
+          "seq": [
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "label": "legacy-session",
+      "legacy": true,
+      "op": "restore_session"
+    },
+    {
+      "label": "sequence-session",
+      "op": "restore_session",
+      "seq": 3
+    },
+    {
+      "label": "full",
+      "op": "restore"
+    },
+    {
+      "inputs": "embeddings",
+      "op": "decode",
+      "tokens": [
+        {
+          "embedding": [
+            -0.21875,
+            -0.109375,
+            0.0,
+            0.109375,
+            0.21875,
+            -0.125,
+            -0.015625,
+            0.09375,
+            0.203125,
+            -0.140625,
+            -0.03125,
+            0.078125,
+            0.1875,
+            -0.15625,
+            -0.046875,
+            0.0625,
+            0.171875,
+            -0.171875,
+            -0.0625,
+            0.046875,
+            0.15625,
+            -0.1875,
+            -0.078125,
+            0.03125,
+            0.140625,
+            -0.203125,
+            -0.09375,
+            0.015625,
+            0.125,
+            -0.21875,
+            -0.109375,
+            0.0,
+            0.109375,
+            0.21875,
+            -0.125,
+            -0.015625,
+            0.09375,
+            0.203125,
+            -0.140625,
+            -0.03125,
+            0.078125,
+            0.1875,
+            -0.15625,
+            -0.046875,
+            0.0625,
+            0.171875,
+            -0.171875,
+            -0.0625,
+            0.046875,
+            0.15625,
+            -0.1875,
+            -0.078125,
+            0.03125,
+            0.140625,
+            -0.203125,
+            -0.09375,
+            0.015625,
+            0.125,
+            -0.21875,
+            -0.109375,
+            0.0,
+            0.109375,
+            0.21875,
+            -0.125
+          ],
+          "output": true,
+          "pos": 5,
+          "seq": [
+            0
+          ]
+        },
+        {
+          "embedding": [
+            -0.171875,
+            -0.0625,
+            0.046875,
+            0.15625,
+            -0.1875,
+            -0.078125,
+            0.03125,
+            0.140625,
+            -0.203125,
+            -0.09375,
+            0.015625,
+            0.125,
+            -0.21875,
+            -0.109375,
+            0.0,
+            0.109375,
+            0.21875,
+            -0.125,
+            -0.015625,
+            0.09375,
+            0.203125,
+            -0.140625,
+            -0.03125,
+            0.078125,
+            0.1875,
+            -0.15625,
+            -0.046875,
+            0.0625,
+            0.171875,
+            -0.171875,
+            -0.0625,
+            0.046875,
+            0.15625,
+            -0.1875,
+            -0.078125,
+            0.03125,
+            0.140625,
+            -0.203125,
+            -0.09375,
+            0.015625,
+            0.125,
+            -0.21875,
+            -0.109375,
+            0.0,
+            0.109375,
+            0.21875,
+            -0.125,
+            -0.015625,
+            0.09375,
+            0.203125,
+            -0.140625,
+            -0.03125,
+            0.078125,
+            0.1875,
+            -0.15625,
+            -0.046875,
+            0.0625,
+            0.171875,
+            -0.171875,
+            -0.0625,
+            0.046875,
+            0.15625,
+            -0.1875,
+            -0.078125
+          ],
+          "output": true,
+          "pos": 6,
+          "seq": [
+            0
+          ]
+        }
+      ]
+    }
+  ]
+}

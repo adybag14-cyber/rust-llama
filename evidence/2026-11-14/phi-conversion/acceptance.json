@@ -1,0 +1,812 @@
+{
+  "schema": 1,
+  "created_utc": "2026-11-14T17:39:55.629556+00:00",
+  "scope": "Native Rust Phi-2/Phi-3 dense HF Safetensors conversion; inference is separately validated.",
+  "baseline_zip_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+  "corpus": {
+    "profiles": {
+      "windows": {
+        "cases": 220,
+        "accepted": 168,
+        "rejected": 52,
+        "bytes": 143520895
+      },
+      "linux": {
+        "cases": 220,
+        "accepted": 168,
+        "rejected": 52,
+        "bytes": 143520895
+      }
+    },
+    "blobs": 216,
+    "payload": 16617202,
+    "aliases": 1332
+  },
+  "pretrained": {
+    "repository": "microsoft/phi-2",
+    "revision": "810d367871c1d460086d9f82db8696f2e0a0fcd0",
+    "input_file_count": 14,
+    "input_bytes": 5562842631,
+    "output_files_per_host": 3,
+    "output_bytes_per_host": 14084232576,
+    "inputs_unchanged": true,
+    "input_adaptations": []
+  },
+  "validation": [
+    {
+      "host": "windows",
+      "step": "clippy",
+      "argv": [
+        "C:\\Users\\adyba\\.cargo\\bin\\cargo.exe",
+        "clippy",
+        "-p",
+        "llama-convert",
+        "--all-targets",
+        "--offline",
+        "--locked",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "seconds": 3.0012238999988767,
+      "exit_code": 0,
+      "records": [
+        {
+          "path": "evidence/2026-11-14/phi-conversion/validation/windows/clippy/report.json",
+          "bytes": 11256,
+          "sha256": "991b717b0922d30262c78b1d982dc53990e411231cd32c056407e95c3ccdc858"
+        },
+        {
+          "path": "evidence/2026-11-14/phi-conversion/validation/windows/clippy/stdout.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "evidence/2026-11-14/phi-conversion/validation/windows/clippy/stderr.log",
+          "bytes": 180,
+          "sha256": "d7bbfc9d510e6fa30701265230219925a6bfa8ee5d82e96c1efa38623b090beb"
+        }
+      ]
+    },
+    {
+      "host": "windows",
+      "step": "debug",
+      "argv": [
+        "C:\\Users\\adyba\\.cargo\\bin\\cargo.exe",
+        "test",
+        "-p",
+        "llama-convert",
+        "--lib",
+        "--test",
+        "phi_conversion",
+        "--offline",
+        "--locked",
+        "phi",
+        "--",
+        "--nocapture"
+      ],
+      "seconds": 76.46223660000032,
+      "exit_code": 0,
+      "records": [
+        {
+          "path": "evidence/2026-11-14/phi-conversion/validation/windows/debug/report.json",
+          "bytes": 11291,
+          "sha256": "0dd7e26280d4ccffa7211e33cc348dc17d015902fc64fcd83162d0512603a649"
+        },
+        {
+          "path": "evidence/2026-11-14/phi-conversion/validation/windows/debug/stdout.log",
+          "bytes": 13452,
+          "sha256": "8a74262776c762a717e7cc006dc6c744049765e593d6d0b75160930eae8c367e"
+        },
+        {
+          "path": "evidence/2026-11-14/phi-conversion/validation/windows/debug/stderr.log",
+          "bytes": 523,
+          "sha256": "398424d2c2ccb697d8596a891e47be7ab97ca45539e438bd0c81286254be208e"
+        }
+      ]
+    },
+    {
+      "host": "windows",
+      "step": "release",
+      "argv": [
+        "C:\\Users\\adyba\\.cargo\\bin\\cargo.exe",
+        "test",
+        "-p",
+        "llama-convert",
+        "--lib",
+        "--test",
+        "phi_conversion",
+        "--release",
+        "--offline",
+        "--locked",
+        "phi",
+        "--",
+        "--nocapture"
+      ],
+      "seconds": 41.01533070000005,
+      "exit_code": 0,
+      "records": [
+        {
+          "path": "evidence/2026-11-14/phi-conversion/validation/windows/release/report.json",
+          "bytes": 11309,
+          "sha256": "cbc68585e71faf0396b3612debc6d1908d57ac0f9e85721bda7e5c2e0d916e6e"
+        },
+        {
+          "path": "evidence/2026-11-14/phi-conversion/validation/windows/release/stdout.log",
+          "bytes": 13383,
+          "sha256": "8f392351b10cab4961597336c4b5686157a24bc6837afd3e6357353777f88495"
+        },
+        {
+          "path": "evidence/2026-11-14/phi-conversion/validation/windows/release/stderr.log",
+          "bytes": 517,
+          "sha256": "038f86ecd8f386c08702d2817dd7879b96ff64fe07a48bb8fadc2c97ab098823"
+        }
+      ]
+    },
+    {
+      "host": "windows",
+      "step": "pretrained",
+      "argv": [
+        "C:\\Users\\adyba\\.cargo\\bin\\cargo.exe",
+        "test",
+        "-p",
+        "llama-convert",
+        "--release",
+        "--test",
+        "phi_pretrained",
+        "--offline",
+        "--locked",
+        "--",
+        "--ignored",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "seconds": 162.675192900002,
+      "exit_code": 0,
+      "records": [
+        {
+          "path": "evidence/2026-11-14/phi-conversion/validation/windows/pretrained/report.json",
+          "bytes": 726,
+          "sha256": "d8c012d2d543abbe2a82b8b749dcdc7fa51572d6525f607a5f4904e5b0bbacb5"
+        },
+        {
+          "path": "evidence/2026-11-14/phi-conversion/validation/windows/pretrained/stdout.log",
+          "bytes": 584,
+          "sha256": "311fe26409fa83fc44c526672cbd37e07ba29ba5c052257708ef4f1b939b3841"
+        },
+        {
+          "path": "evidence/2026-11-14/phi-conversion/validation/windows/pretrained/stderr.log",
+          "bytes": 237,
+          "sha256": "ae400d5ce71d08142e929ce1f5e90f5be83fae94f1dc03634c508561d1ab5af4"
+        }
+      ]
+    },
+    {
+      "host": "linux",
+      "step": "clippy",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "clippy",
+        "-p",
+        "llama-convert",
+        "--all-targets",
+        "--offline",
+        "--locked",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "seconds": 5.985583024001244,
+      "exit_code": 0,
+      "records": [
+        {
+          "path": "evidence/2026-11-14/phi-conversion/validation/linux/clippy/report.json",
+          "bytes": 10955,
+          "sha256": "65f31bf6cf1689f3685c632bbcc22f57e8fc9901307d6020d21bf07c730a3a3c"
+        },
+        {
+          "path": "evidence/2026-11-14/phi-conversion/validation/linux/clippy/stdout.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "evidence/2026-11-14/phi-conversion/validation/linux/clippy/stderr.log",
+          "bytes": 1031,
+          "sha256": "5efd24362ed389ea9b9d0709a6151b405ea6508abf91c75d9f89436454a16339"
+        }
+      ]
+    },
+    {
+      "host": "linux",
+      "step": "debug",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "test",
+        "-p",
+        "llama-convert",
+        "--lib",
+        "--test",
+        "phi_conversion",
+        "--offline",
+        "--locked",
+        "phi",
+        "--",
+        "--nocapture"
+      ],
+      "seconds": 42.82519397299984,
+      "exit_code": 0,
+      "records": [
+        {
+          "path": "evidence/2026-11-14/phi-conversion/validation/linux/debug/report.json",
+          "bytes": 10988,
+          "sha256": "1c65a2aa28644f8c3d345bd7f89e804d5bc929368804f2ee0dc2579d6114aeb6"
+        },
+        {
+          "path": "evidence/2026-11-14/phi-conversion/validation/linux/debug/stdout.log",
+          "bytes": 12942,
+          "sha256": "479429d16ee0c9218fa4a9660dffb41c69bc805acd84ce64460f0fc5cda73348"
+        },
+        {
+          "path": "evidence/2026-11-14/phi-conversion/validation/linux/debug/stderr.log",
+          "bytes": 435,
+          "sha256": "d827a0a29345d1f755f108a30d9f7332016ed64e2ef32117826234cbb2597742"
+        }
+      ]
+    },
+    {
+      "host": "linux",
+      "step": "release",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "test",
+        "-p",
+        "llama-convert",
+        "--lib",
+        "--test",
+        "phi_conversion",
+        "--release",
+        "--offline",
+        "--locked",
+        "phi",
+        "--",
+        "--nocapture"
+      ],
+      "seconds": 28.441200769000716,
+      "exit_code": 0,
+      "records": [
+        {
+          "path": "evidence/2026-11-14/phi-conversion/validation/linux/release/report.json",
+          "bytes": 11006,
+          "sha256": "3096213cd96fdd758daa7c04483e82239685ccdb13b41d32efc1337a5e3f1901"
+        },
+        {
+          "path": "evidence/2026-11-14/phi-conversion/validation/linux/release/stdout.log",
+          "bytes": 12941,
+          "sha256": "25cfc414329cc28a60a47ede3cd27bf5b5bd091bfaf388a4286bfa52ded9f15d"
+        },
+        {
+          "path": "evidence/2026-11-14/phi-conversion/validation/linux/release/stderr.log",
+          "bytes": 429,
+          "sha256": "81e7c51dd419aea364d0b4118af82a8d19e1076032db375d2c236dee97e2f77d"
+        }
+      ]
+    },
+    {
+      "host": "linux",
+      "step": "pretrained",
+      "argv": [
+        "/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin/cargo",
+        "test",
+        "-p",
+        "llama-convert",
+        "--release",
+        "--test",
+        "phi_pretrained",
+        "--offline",
+        "--locked",
+        "--",
+        "--ignored",
+        "--nocapture",
+        "--test-threads=1"
+      ],
+      "seconds": 395.2418055079979,
+      "exit_code": 0,
+      "records": [
+        {
+          "path": "evidence/2026-11-14/phi-conversion/validation/linux/pretrained/report.json",
+          "bytes": 727,
+          "sha256": "7ccad29d3fa32913f84b7cd1778e2ad22b7fe0e8c5f4ba12c9d90d37561ea573"
+        },
+        {
+          "path": "evidence/2026-11-14/phi-conversion/validation/linux/pretrained/stdout.log",
+          "bytes": 576,
+          "sha256": "c5cc736cff2191fb30c05c77f84378a2053703fc6740f98c13c52a66d7ca56ec"
+        },
+        {
+          "path": "evidence/2026-11-14/phi-conversion/validation/linux/pretrained/stderr.log",
+          "bytes": 304,
+          "sha256": "c480f862731685274602306a5a6ca7d3c01f1aa9024c2dfd6ee0713f345476de"
+        }
+      ]
+    }
+  ],
+  "original_reference_records": [
+    {
+      "path": "evidence/2026-11-14/phi-conversion/original-reference/pipeline-v2-windows.report.json",
+      "bytes": 330,
+      "sha256": "def0164dd32858f7c5ddd72c02cb2336b3994288c93faacdb8861651f66c524a"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/original-reference/pipeline-v2-windows.stdout.log",
+      "bytes": 11840,
+      "sha256": "bd288943eb6252d40be2ca4af86457e34502e7021c5a2a21f04c0415c653d47c"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/original-reference/pipeline-v2-windows.stderr.log",
+      "bytes": 14207,
+      "sha256": "883b08f50ce22d6baeb672cbacee35d983cdeedf3393418f37b0d2078711a0ce"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/original-reference/pipeline-v2-linux.report.json",
+      "bytes": 303,
+      "sha256": "1b9b25a92617de29902ee7708bc0eadbb01dff272dc51cbf86f715e590cdcca1"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/original-reference/pipeline-v2-linux.stdout.log",
+      "bytes": 11620,
+      "sha256": "b045f10aa024671487ddde0dda088bb79cd30b8d870c83b6376445bbb7192976"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/original-reference/pipeline-v2-linux.stderr.log",
+      "bytes": 16990,
+      "sha256": "c238487ab77919c7e4cb2d222bc54c61aaa86f236be8e896db3babd5cf3ef2e5"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/original-reference/official-v1-windows.report.json",
+      "bytes": 331,
+      "sha256": "0cce3c6d600beb01c0093c5f05ae246560a56469a642900cc39ab52445db1c84"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/original-reference/official-v1-windows.stdout.log",
+      "bytes": 686,
+      "sha256": "c8b90bf745abf364b3da1106a89881126ac0b60e3f8faaaffe630bcccdb05dc5"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/original-reference/official-v1-windows.stderr.log",
+      "bytes": 1488,
+      "sha256": "ea15632b515549dfdf1a57b9aef2e3b0ac9667c1c8a39f1aece1947f8cbb5ca7"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/original-reference/official-v1-linux.report.json",
+      "bytes": 303,
+      "sha256": "7d597e61de07571b561f4ebcd8d9203ac64a10167940123f14f8f428e975a58f"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/original-reference/official-v1-linux.stdout.log",
+      "bytes": 672,
+      "sha256": "d325ba194c4a61d096e761b11484513ba60d6c9d7c9aa0c63bb0759d7a01a193"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/original-reference/official-v1-linux.stderr.log",
+      "bytes": 1712,
+      "sha256": "b73279a595b4305fadf9c8051e55f07bc06042dde13bf9cedddc00c39997000c"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/original-reference/arithmetic-v1-windows.report.json",
+      "bytes": 333,
+      "sha256": "828bcfe61a72c66f858a0cd9fd4bc4472a2606b25b32c918d9c2c739767014f7"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/original-reference/arithmetic-v1-windows.stdout.log",
+      "bytes": 435,
+      "sha256": "eeae37ec9c0d3086d1d0556c5c727c196c92fc8fd632e4fd3b1938bac9e4f47a"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/original-reference/arithmetic-v1-windows.stderr.log",
+      "bytes": 634,
+      "sha256": "d52d749b93d936ee5bef44a0a9f130279ec50bc05e1739523f39132928ecec3b"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/original-reference/arithmetic-v1-linux.report.json",
+      "bytes": 305,
+      "sha256": "b198f1f4993b101ee9038a6152173ebed6506cea1219ddaa103601b1a6adffce"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/original-reference/arithmetic-v1-linux.stdout.log",
+      "bytes": 402,
+      "sha256": "166e5f61784461d9f9d96c94900bd5a6cd0b8ec025c1348e4dcba6618ddf70b7"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/original-reference/arithmetic-v1-linux.stderr.log",
+      "bytes": 716,
+      "sha256": "4fe5d3ff2fc3e288dca9e201216676d3e1d1e556d14983fcd40a75ccebc5d18a"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/original-reference/pretrained-v1-windows.report.json",
+      "bytes": 333,
+      "sha256": "a1551a6331452430e9c21b876d95ca3b3df02a0b7dadb51c93d8cd1d0bc12444"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/original-reference/pretrained-v1-windows.stdout.log",
+      "bytes": 564,
+      "sha256": "9cf5b0302a5f83a61cde83f8c312587029975f243f00cc70cf6804596c3839cc"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/original-reference/pretrained-v1-windows.stderr.log",
+      "bytes": 18823,
+      "sha256": "422d62527c1501d7b5c478a83e17967bceb4618d852cd3b68e64c4eef0632db5"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/original-reference/pretrained-v1-linux.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/original-reference/pretrained-v1-linux.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/original-reference/pretrained-v2-linux.report.json",
+      "bytes": 305,
+      "sha256": "22f609e6f5070a672824e4e12972e3cb6e7c19d5ac5601311c28f53e93d55345"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/original-reference/pretrained-v2-linux.stdout.log",
+      "bytes": 558,
+      "sha256": "1a3f2af50d2e21e50ab4655b3f68157c690c0c47a000e8335babc9a31632e5e0"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/original-reference/pretrained-v2-linux.stderr.log",
+      "bytes": 44593,
+      "sha256": "0c7b525f073bc9d0cb664a1bf6428529580b0146198aeab0d07c7f790375f0b8"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/original-reference/pretrained-native-windows.json",
+      "bytes": 6027,
+      "sha256": "96818a5976b40b1c33590e3d91b16b7f283356e3c13ac0f54fce60d24138fe77"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/original-reference/pretrained-native-linux.json",
+      "bytes": 5882,
+      "sha256": "f822030bb9c48300e78bb4907fbfd4b7d7c30220acb168a21ac68a1f274128fd"
+    }
+  ],
+  "prior_validation_records": [
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/check-v1/windows/report.json",
+      "bytes": 597,
+      "sha256": "8bc21e50703f2df1ad690d6a3d8ca320735e15591f08e8c7b9beb17e6db81056"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/check-v1/windows/stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/check-v1/windows/stderr.log",
+      "bytes": 1003,
+      "sha256": "27af5ddfd2d862bc19ca94d10d7f35c49f1b500c42ac15d16e56c91c28c67a16"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/fmt-v1/windows/report.json",
+      "bytes": 538,
+      "sha256": "b3cc65b88245d7aac083d08fbf9d1e94295875adfe3ec77fd478a433225830ac"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/fmt-v1/windows/stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/fmt-v1/windows/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/fmt-v2/windows/report.json",
+      "bytes": 539,
+      "sha256": "6cb2621ad20475402cab1739264196152806725a82a295dfdae1f5880e76a464"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/fmt-v2/windows/stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/fmt-v2/windows/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/fmt-v3/windows/report.json",
+      "bytes": 539,
+      "sha256": "b141725effad4d8dd00360e486c47d3e750c11087bd59026b25f007c29e13c69"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/fmt-v3/windows/stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/fmt-v3/windows/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/fmt-v4/windows/report.json",
+      "bytes": 11135,
+      "sha256": "8a0a25a5105ab8760eabe0404f9d0df2594b237481723d9784275871b7203a53"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/fmt-v4/windows/stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/fmt-v4/windows/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/git-recorder-check-v1/linux/report.json",
+      "bytes": 10838,
+      "sha256": "ac86cc640e9c7735dd32a88f8ca6afec3ea59ab87ddec3e5ea2dd5d95e86aecd"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/git-recorder-check-v1/linux/stdout.log",
+      "bytes": 36,
+      "sha256": "c35608815f43d0b8788a9b826fad2bb17384f49fb328dc4fe64da9db5f5ef4d6"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/git-recorder-check-v1/linux/stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/phi-clippy-final-v1/windows/report.json",
+      "bytes": 657,
+      "sha256": "fa1a50542323c9dfd365107cb222c129ad9142016eaa2206158a33b9bd373f7b"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/phi-clippy-final-v1/windows/stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/phi-clippy-final-v1/windows/stderr.log",
+      "bytes": 850,
+      "sha256": "a9024c3d7e866cb029adc07c6a3ba99c5707ec71d8b18a3f778c2ea4181a00ae"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/phi-debug-final-v1/linux/report.json",
+      "bytes": 646,
+      "sha256": "fb0e7748d4f5bceb6e7edef435a59c482cda431f8e01302e71b4057a941b328a"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/phi-debug-final-v1/linux/stdout.log",
+      "bytes": 14128,
+      "sha256": "63c09ca322c272b94c41de71869a5296648e522b10489b0bf9ae41d4f504e71c"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/phi-debug-final-v1/linux/stderr.log",
+      "bytes": 2966,
+      "sha256": "e975b4ba32647d83fa89dcf97e1a26314d1de0bc4b37366c2b922e9f30e10dce"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/phi-debug-final-v1/windows/report.json",
+      "bytes": 643,
+      "sha256": "55207dbb9afb8268480e7c125e026e99a85a22a8f5fbc271c065520aa629b9bc"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/phi-debug-final-v1/windows/stdout.log",
+      "bytes": 14558,
+      "sha256": "834274b420610240bcdf84b9aadeb3849ba458224937d224f629810acdc79fc7"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/phi-debug-final-v1/windows/stderr.log",
+      "bytes": 2804,
+      "sha256": "91545a180a307d949890f993396611d62d44660704590a685b8a455073dac653"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/phi-pretrained-final-v1/linux/report.json",
+      "bytes": 727,
+      "sha256": "7ccad29d3fa32913f84b7cd1778e2ad22b7fe0e8c5f4ba12c9d90d37561ea573"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/phi-pretrained-final-v1/linux/stdout.log",
+      "bytes": 576,
+      "sha256": "c5cc736cff2191fb30c05c77f84378a2053703fc6740f98c13c52a66d7ca56ec"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/phi-pretrained-final-v1/linux/stderr.log",
+      "bytes": 304,
+      "sha256": "c480f862731685274602306a5a6ca7d3c01f1aa9024c2dfd6ee0713f345476de"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/phi-pretrained-final-v1/windows/report.json",
+      "bytes": 726,
+      "sha256": "d8c012d2d543abbe2a82b8b749dcdc7fa51572d6525f607a5f4904e5b0bbacb5"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/phi-pretrained-final-v1/windows/stdout.log",
+      "bytes": 584,
+      "sha256": "311fe26409fa83fc44c526672cbd37e07ba29ba5c052257708ef4f1b939b3841"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/phi-pretrained-final-v1/windows/stderr.log",
+      "bytes": 237,
+      "sha256": "ae400d5ce71d08142e929ce1f5e90f5be83fae94f1dc03634c508561d1ab5af4"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/phi-release-final-v1/linux/report.json",
+      "bytes": 664,
+      "sha256": "8e249deb119f3fcb92fdbcda0c6a95205809906cd000bf3f2644710e7caea7e3"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/phi-release-final-v1/linux/stdout.log",
+      "bytes": 14127,
+      "sha256": "2db90cc49e9b1d074063da905b9ecb46f8495966368f7596f06d7a3d39d33e46"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/phi-release-final-v1/linux/stderr.log",
+      "bytes": 2985,
+      "sha256": "5832ee270273a9e51261247e383bf1e4cb2d413729b94d9f32f5c5ea0debce67"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/phi-release-final-v1/windows/report.json",
+      "bytes": 662,
+      "sha256": "270c256da86715ccd9fa7406d22bfa96722cd2e822abe4668b23a7165281a50d"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/phi-release-final-v1/windows/stdout.log",
+      "bytes": 14557,
+      "sha256": "51db5dcc72a9facbb02927c532d42579ce14f24ea850684dc0023a9f62fb18f3"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/phi-release-final-v1/windows/stderr.log",
+      "bytes": 3647,
+      "sha256": "5f8d5ca76650f94e65bccd9fe1ac1765518ea2269d8838611d5dcde684d811c9"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/phi-test-v1/windows/report.json",
+      "bytes": 669,
+      "sha256": "6d26f6fd029735a78f2242dd19c398ea73797eda92f9811e2d8710ca095dca6e"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/phi-test-v1/windows/stdout.log",
+      "bytes": 11905,
+      "sha256": "bf191a319e9a70124de330ba4af3af0e9575e64ac875448d044c3afca5358267"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/phi-test-v1/windows/stderr.log",
+      "bytes": 1177,
+      "sha256": "2bbf7d9dc60f085c7d2085d95974463895aab5dade534f42e871cd64e8572302"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/phi-unit-v1/windows/report.json",
+      "bytes": 654,
+      "sha256": "54ce7a1a839faadd8bf5171c0f68cd5ab60e4972bc68abe027b72d1e8452b55a"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/phi-unit-v1/windows/stdout.log",
+      "bytes": 272,
+      "sha256": "93e4a9054d790b5c9a97c2881f3b43c017ded3189064c9c368d9a6df7e9e0278"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/prior-validation/phi-unit-v1/windows/stderr.log",
+      "bytes": 350,
+      "sha256": "437a9189c3fe76c909fa2f128d7b5a5a25cb0bdf5574440c1f32f92c04dec5b4"
+    }
+  ],
+  "capture_attempt_records": [
+    {
+      "path": "evidence/2026-11-14/phi-conversion/capture-attempts/pipeline-v1-linux.stderr.log",
+      "bytes": 866,
+      "sha256": "63efc89582dfcba7968c1df5daff6480edce16f157c5229a38e9bbc0abe19545"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/capture-attempts/pipeline-v1-linux.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/capture-attempts/pipeline-v1-windows.stderr.log",
+      "bytes": 866,
+      "sha256": "636ee3b014f36c74957f2731bfd7b14a47945dca4de13c4d72d52138c72fc06b"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/capture-attempts/pipeline-v1-windows.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/capture-attempts/pipeline-v1-wsl-bridge.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/capture-attempts/pipeline-v1-wsl-bridge.stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/capture-attempts/pipeline-v1-linux.report.json",
+      "bytes": 305,
+      "sha256": "1ed9a5037b7da74ebcf2a2d64ba3e36beed9c299b18a304f785d63793809dc97"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/capture-attempts/pipeline-v1-windows.report.json",
+      "bytes": 334,
+      "sha256": "964c4daa82b715a5225b99a6426c0613eb82c87795cd09ff9ed98a151ddb6a58"
+    },
+    {
+      "path": "evidence/2026-11-14/phi-conversion/capture-attempts/pipeline-v1-wsl-bridge.report.json",
+      "bytes": 303,
+      "sha256": "00df44281b6a82fd50e386a9161c3f53ebc3ae9c84fce1e3ee4172780ca158ad"
+    }
+  ],
+  "external_capture_script_identities": {
+    "capture-pipeline.py": {
+      "bytes": 13379,
+      "sha256": "5b8d9f4db8fea3636d28d48cfa6d80d64a86826c2db97046fba5c8e81d697456"
+    },
+    "capture-official.py": {
+      "bytes": 5918,
+      "sha256": "04a11d12997d5b1c5318aacdc1af881f7078233f2cf2a29d10259dcf7855dc64"
+    },
+    "capture-arithmetic.py": {
+      "bytes": 5275,
+      "sha256": "1014fe22ff9b1e4a1d611809dc8d1f8ecbf89e87454f9f763d3fbb38d2c8a5ff"
+    },
+    "capture-pretrained.py": {
+      "bytes": 1721,
+      "sha256": "5068b062b3e945f5602cdc0a37b30cfa75ee7d67b8fb52358e7f786504fcf6ef"
+    },
+    "capture-tables.py": {
+      "bytes": 1827,
+      "sha256": "11b38b64947d6c78a8d511ece070251c4894a20d6aac26e7bdaefdd865b1943c"
+    },
+    "capture-aliases.py": {
+      "bytes": 1342,
+      "sha256": "3d8ca973134e819eac4ff56307bceb06babca1d76797e555a7a493ea963d78a0"
+    },
+    "run-reference.py": {
+      "bytes": 1071,
+      "sha256": "2dc397d9b5bee433f7afb03a757f549ae521f10a335d833da0da70d6aa59c30f"
+    },
+    "run-cargo.py": {
+      "bytes": 2673,
+      "sha256": "076f04fb6812738e6dd1182f82fac5c33da5f72028bebc46b4f2da4a7192aa84"
+    },
+    "validate-both-v2.py": {
+      "bytes": 865,
+      "sha256": "400c86e9a62761a19e43e0ed2a88412e45a3b51b0a0f0d147fdbb99e85960079"
+    },
+    "pack-v2.py": {
+      "bytes": 5382,
+      "sha256": "3b2dc7d5066f86919f51f38d099a23f221adcfd8a2a250a1d2c92d73c575fb43"
+    },
+    "pack-v3.py": {
+      "bytes": 5388,
+      "sha256": "997d2964f7169ab1480bc9dba0a396427db2ea619ad703a36a4c0f133357cd8b"
+    }
+  },
+  "validation_delta": {
+    "retained_pretrained_run": "phi-pretrained-final-v1",
+    "rust_source_hash_recording": "Final v2 clippy/debug/release receipts bind every converter Rust source file. Retained v1 pretrained receipts bind all source-checkpoint files and full outputs but do not contain contemporaneous Rust source hashes.",
+    "change_after_windows_pretrained": "The Phi rotary-dimension calculation now admits a UINT64 intermediate instead of requiring INT64; tensor mapping, tokenization, tensor preparation, quantization and publication paths are unchanged.",
+    "gnu_pretrained": "Cargo rebuilt llama-convert after the UINT64 change before executing the GNU pretrained test; later rustfmt changed formatting only.",
+    "actual_phi2_rotary_calculation": "0.4 * 2560 truncates to 1024; 1024 // 32 = 32 under both implementations.",
+    "final_recheck": "The final 220-case debug/release corpus includes unchanged official Phi-2 config/tokenizer/model-card cases and six new original numeric-boundary cases. Frozen expectations and source-checkpoint inputs are unchanged."
+  },
+  "cancellation_note": "Queued GNU reference job1794675640630 was cancelled on scheduler coordination; receipt showed a two-second start race. Exact WSL process scan found no surviving owned capture and no Linux output directory. Fresh pretrained-v2 reference capture succeeded; all original and retry artifacts remain external.",
+  "limits": [
+    "Phi-3 pretrained HF numerical weights have not been captured; its ordinary corpus uses official tokenizer/config/model-card bytes and synthetic weights.",
+    "Numeric JSON rotary parameters and the shared converter input/resource limits apply.",
+    "PhiMoE, multimodal projectors, prequantized checkpoint layouts and remote executable tokenizer code remain unsupported.",
+    "The project-wide port and release gates remain open."
+  ],
+  "frozen_expectations_rewritten": false,
+  "new_registry_dependencies": []
+}

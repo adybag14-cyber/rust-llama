@@ -1,0 +1,113 @@
+from pathlib import Path
+import copy,datetime,hashlib,json
+BASE=Path(__file__).resolve().parent
+ROOT=Path(r'C:\Users\adyba\rust-llama-worktrees\models-evening-20261114')
+FIX=ROOT/'fixtures/inference/gemma'
+MODELS=BASE/'models';REQUESTS=BASE/'requests'
+MODELS.mkdir(exist_ok=False);REQUESTS.mkdir(exist_ok=False)
+def ident(p):
+ data=p.read_bytes();return {'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest()}
+def put(p,x):p.write_text(json.dumps(x,indent=2)+'\n',encoding='utf8',newline='\n')
+document=json.loads((FIX/'tiny-models.json').read_text())
+selected=['gemma-f32','gemma-f16','gemma-bf16','gemma-q4-0','gemma-q8-0','gemma-q4-k','gemma-grouped-query','gemma-multi-query','gemma-head-independent','gemma-head-small','gemma-width60-heads3','gemma-single-head','gemma-rope-base','gemma-fused','gemma-fused-separate-bias','gemma-fused-partial-bias','gemma-no-bias','gemma-partial-bias']
+files={x['path']:x for x in document['files']};source_cases={x['name']:x for x in document['cases']}
+models=[]
+with (FIX/'tiny-inputs.bin').open('rb') as pool:
+ for name in selected:
+  case=source_cases[name];info=files[case['model']]
+  pool.seek(info['offset']);data=pool.read(info['bytes'])
+  assert hashlib.sha256(data).hexdigest()==info['sha256']
+  path=MODELS/case['model'];path.write_bytes(data)
+  models.append({'name':name,'file':case['model'],'source_fixture':case,'identity':ident(path),'width':case['config'].get('width',64)})
+def token(i,p,seq=0,output=True):return {'id':i,'pos':p,'seq':[seq] if isinstance(seq,int) else seq,'output':output}
+def decode(*entries):return {'op':'decode','tokens':list(entries)}
+def lifecycle(width):
+ emb=[[((i*7+j*3)%29-14)/64 for i in range(width)] for j in range(2)]
+ return [
+  decode(*[token(1+2*i,i,output=i%2==0) for i in range(5)]),
+  {'op':'save','label':'full','legacy':False},
+  {'op':'save','label':'sequence','seq':0},
+  {'op':'copy','source':0,'destination':1},
+  decode(token(11,5,0),token(13,5,1),token(15,0,2)),
+  {'op':'remove','seq':0,'begin':1,'end':3},
+  {'op':'keep','seq':1},
+  {'op':'shift','seq':1,'begin':2,'end':-1,'delta':2},
+  decode(token(17,8,1)),
+  {'op':'divide','seq':1,'divisor':2},
+  decode(token(19,5,1)),
+  {'op':'save','label':'shifted-sequence','seq':1},
+  {'op':'remove','seq':1},
+  {'op':'restore','label':'shifted-sequence','seq':3},
+  decode(token(21,6,3)),
+  {'op':'restore','label':'full'},
+  decode(token(23,5,0)),
+  {'op':'restore','label':'sequence','seq':2},
+  decode(token(25,5,2),token(27,6,0)),
+  {'op':'save_session','label':'session','tokens':[1,3,5,7,9]},
+  {'op':'clear','data':False},
+  {'op':'restore_session','label':'session'},
+  decode(token(29,7,0,False),token(31,6,2)),
+  {'op':'save','label':'device','seq':0,'flags':2},
+  {'op':'remove','seq':0},
+  {'op':'restore','label':'device','seq':1,'flags':2},
+  decode(token(33,8,1)),
+  {'op':'save','label':'partial','seq':2,'flags':1},
+  {'op':'restore','label':'partial','seq':3,'flags':1},
+  {'op':'threads','generation':2,'batch':4},
+  {'op':'embeddings','enabled':True},
+  decode(token(35,9,1),token(37,7,2,False)),
+  {'op':'save','label':'legacy','legacy':True},
+  {'op':'save_session','label':'legacy-session','legacy':True,'tokens':[1,3]},
+  {'op':'save_session','label':'sequence-session','seq':1,'tokens':[1,3,35]},
+  {'op':'clear','data':True},
+  {'op':'restore','label':'legacy','legacy':True},
+  decode(token(39,10,1)),
+  {'op':'restore_session','label':'legacy-session','legacy':True},
+  {'op':'restore_session','label':'sequence-session','seq':3},
+  {'op':'restore','label':'full'},
+  {'op':'decode','inputs':'embeddings','tokens':[{'embedding':emb[i],'pos':5+i,'seq':[0],'output':True} for i in range(2)]},
+ ]
+params={'n_ctx':512,'n_batch':64,'n_ubatch':8,'n_seq_max':4,'threads':1,'threads_batch':2,'type_k':0,'type_v':0,'flash':0,'unified':True,'embeddings':False}
+cases=[]
+def case(name,model,steps=None,settings=None,scope='supported'):
+ m=selected.index(model);p={**params,**(settings or {})}
+ request={'schema':1,'name':name,'params':p,'steps':steps if steps is not None else lifecycle(models[m]['width'])}
+ path=REQUESTS/(name+'.json');put(path,request)
+ cases.append({'name':name,'model':m,'scope':scope,'request_file':path.name,'request_identity':ident(path)})
+for k in [0,1]:
+ for v in [0,1]:
+  for flash in [0,-1,1]:
+   for unified in [True,False]:
+    case(f'lifecycle-k{k}-v{v}-flash{flash}-unified{int(unified)}','gemma-f32',settings={'type_k':k,'type_v':v,'flash':flash,'unified':unified})
+for i,model in enumerate(selected[1:]):
+ case('geometry-'+model,model,settings={'type_k':i%2,'type_v':(i//2)%2,'flash':[0,-1,1][i%3]})
+for model in ['gemma-f32','gemma-head-independent']:
+ for flash in [0,1]:
+  steps=[
+   decode(*[token(3+(i%400),i,output=i%31==0 or i==259) for i in range(260)]),
+   {'op':'remove','seq':0,'begin':0,'end':256},
+   decode(*[token(7+i,260+i) for i in range(4)]),
+   {'op':'save','label':'padded'},
+   decode(*[token(11+(i%400),264+i,output=i%61==0 or i==259) for i in range(260)]),
+   {'op':'restore','label':'padded'},
+   decode(token(17,264)),
+  ]
+  case(f'physical-padding-{model}-flash{flash}',model,steps,{'n_ctx':1024,'n_batch':512,'n_ubatch':128,'n_seq_max':1,'threads':2,'threads_batch':4,'type_k':1,'type_v':1,'flash':flash})
+for microbatch in [1,8]:
+ for flash in [0,1]:
+  steps=[decode(token(3,0),token(5,0),token(7,1)),decode(token(11,1),token(13,2))]
+  case(f'duplicate-positions-u{microbatch}-flash{flash}','gemma-head-independent',steps,{'n_ubatch':microbatch,'flash':flash})
+for unified in [True,False]:
+ steps=[decode(token(3,0,1),token(5,0,0),token(7,1,1),token(9,1,0)),decode(token(13,2,0),token(15,0,2),token(17,2,1)),{'op':'copy','source':1,'destination':3},decode(token(19,3,3))]
+ case(f'ragged-unified{int(unified)}','gemma-grouped-query',steps,{'unified':unified,'flash':1,'n_ubatch':4,'type_k':0,'type_v':1})
+steps=[decode(token(3,0,[0,1]),token(5,1,[0,1])),decode(token(7,2,0),token(9,2,1))]
+case('shared-prefix','gemma-multi-query',steps,{'flash':1,'type_k':1,'type_v':0})
+for flash in [0,1]:
+ steps=[decode(token(3,0),token(5,1)),{'op':'decode','tokens':[token(7,2)],'abort_after':1},{'op':'clear','data':True},decode(token(11,0))]
+ case(f'cancel-first-flash{flash}','gemma-f32',steps,{'flash':flash},'checked-cancellation')
+steps=[decode(token(3,0)),decode(token(-1,1)),decode(token(7,1))]
+case('invalid-token','gemma-f32',steps,scope='checked-invalid-token')
+contract={'schema':1,'fixed_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'source_zip_sha256':'2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122','expected_source':'Frozen original C API only; no Rust expected-value generation.','numeric_comparison':'Exact F32 words on native MSVC and GNU, plus unchanged absolute0.0002+relative0.00002 budget; exact state/session bytes and C metadata/results.','scope':'Gemma1 native dense physical-cache contexts; Gemma2 ISWA remains explicitly unsupported. Checked cancellation/input-error observations retain their original state separately if source and transactional Rust boundary differ.','models':len(models),'cases':len(cases),'large_pretrained':'separate serialized run with fresh memory headroom'}
+put(BASE/'contract.json',contract)
+put(BASE/'request-index.json',{'schema':1,'contract':contract,'source_pool':ident(FIX/'tiny-inputs.bin'),'source_model_index':ident(FIX/'tiny-models.json'),'models':models,'cases':cases})
+print(json.dumps({'models':len(models),'cases':len(cases),'contract':ident(BASE/'contract.json'),'index':ident(BASE/'request-index.json'),'scopes':{s:sum(x['scope']==s for x in cases) for s in sorted(set(x['scope'] for x in cases))}}))

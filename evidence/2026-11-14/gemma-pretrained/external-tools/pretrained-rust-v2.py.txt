@@ -1,0 +1,130 @@
+from pathlib import Path
+import ctypes,datetime,hashlib,json,os,re,subprocess,sys,time
+WIN=os.name=='nt'
+ROOT=Path(r'C:\Users\adyba\rust-llama-worktrees\models-evening-20261114') if WIN else Path('/mnt/c/Users/adyba/rust-llama-worktrees/models-evening-20261114')
+BASE=Path(__file__).resolve().parent
+REF=BASE.parents[1]
+PROFILE='msvc' if WIN else 'gnu'
+MODE=sys.argv[1];TAG=sys.argv[2]
+def now():return datetime.datetime.now(datetime.timezone.utc).isoformat()
+def ident(p):
+ h=hashlib.sha256()
+ with p.open('rb') as f:
+  while b:=f.read(1048576):h.update(b)
+ return {'bytes':p.stat().st_size,'sha256':h.hexdigest()}
+def put(p,d):p.write_text(json.dumps(d,indent=2)+'\n',encoding='utf8',newline='\n')
+def sources():
+ d={p.relative_to(ROOT).as_posix():ident(p) for p in (ROOT/'crates').rglob('*.rs')}
+ for n in ['Cargo.toml','Cargo.lock','rust-toolchain.toml']:d[n]=ident(ROOT/n)
+ return d
+env={**os.environ,'CARGO_BUILD_JOBS':'2','PYTHONDONTWRITEBYTECODE':'1'}
+if WIN:cargo=[r'C:\Users\adyba\.cargo\bin\cargo.exe','+1.99.1']
+else:
+ tc='/home/tdamre/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/bin'
+ cargo=[tc+'/cargo'];env['PATH']=tc+os.pathsep+env['PATH'];env['RUSTC']=tc+'/rustc'
+ env['CARGO_HOME']='/home/tdamre/rust-llama-hf-converter-cargo-home'
+ env['CARGO_TARGET_DIR']='/home/tdamre/rust-llama-gemma-evening-target'
+def memory():
+ if WIN:
+  class Mem(ctypes.Structure):
+   _fields_=[('length',ctypes.c_ulong),('load_percent',ctypes.c_ulong)]+[(n,ctypes.c_ulonglong) for n in ['total_phys','available_phys','total_commit','available_commit','total_virtual','available_virtual','extended']]
+  m=Mem();m.length=ctypes.sizeof(m);assert ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+  return {n:getattr(m,n) for n,t in m._fields_}
+ m=dict(x.split(':',1) for x in Path('/proc/meminfo').read_text().splitlines())
+ return {n:int(m[n].split()[0])*1024 for n in ['MemTotal','MemAvailable','Cached','SwapTotal','SwapFree']}
+def source_head():
+ if WIN:return subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
+ raw=(ROOT/'.git').read_text().strip()
+ assert raw.startswith('gitdir: ')
+ win=raw[len('gitdir: '):].replace(chr(92),'/')
+ gitdir=Path('/mnt/'+win[0].lower()+win[2:]) if len(win)>2 and win[1]==':' else ROOT/win
+ head=(gitdir/'HEAD').read_text().strip()
+ if not head.startswith('ref: '):return head
+ reference=head[len('ref: '):]
+ common=(gitdir/(gitdir/'commondir').read_text().strip()).resolve()
+ loose=common/reference
+ if loose.exists():return loose.read_text().strip()
+ for line in (common/'packed-refs').read_text().splitlines():
+  if line.endswith(' '+reference):return line.split()[0]
+ raise RuntimeError('worktree HEAD reference unavailable')
+BUILD=BASE/('pretrained-rust-build-'+PROFILE+'-'+TAG)
+if MODE=='build':
+ BUILD.mkdir(exist_ok=False)
+ args=cargo+['test','--offline','--locked','-p','llama-inference','--test','gemma','--release','--no-run','--message-format=json']
+ report={'schema':1,'profile':PROFILE,'status':'running','started_utc':now(),'source_identity':sources(),'argv':args,'git_head':source_head(),'driver':ident(Path(__file__))}
+ put(BUILD/'report.json',report);start=time.monotonic()
+ with (BUILD/'stdout.log').open('wb') as so,(BUILD/'stderr.log').open('wb') as se:
+  p=subprocess.run(args,cwd=ROOT,env=env,stdout=so,stderr=se,timeout=600)
+ report.update({'exit_code':p.returncode,'runtime_seconds':time.monotonic()-start,'stdout':ident(BUILD/'stdout.log'),'stderr':ident(BUILD/'stderr.log'),'status':'succeeded' if p.returncode==0 else 'failed'})
+ if p.returncode==0:
+  artifacts=[json.loads(line) for line in (BUILD/'stdout.log').read_text().splitlines() if line.startswith('{')]
+  binaries=[x['executable'] for x in artifacts if x.get('reason')=='compiler-artifact' and x.get('target',{}).get('name')=='gemma' and x.get('executable')]
+  assert len(binaries)==1,binaries
+  report['executable_path']=binaries[0];report['executable']=ident(Path(binaries[0]))
+  assert report['source_identity']==sources()
+ report['finished_utc']=now();put(BUILD/'report.json',report)
+ print(json.dumps({k:v for k,v in report.items() if k not in ['source_identity']}),flush=True)
+ raise SystemExit(p.returncode)
+assert MODE=='run',MODE
+family=sys.argv[3];assert family in ['gemma','gemma2']
+OUT=BASE/('pretrained-rust-'+PROFILE+'-'+TAG+'-'+family);OUT.mkdir(exist_ok=False)
+build=json.loads((BUILD/'report.json').read_text());assert build['status']=='succeeded'
+assert build['source_identity']==sources(),'Source changed after compiled binary'
+EXE=Path(build['executable_path']);assert ident(EXE)==build['executable']
+before=memory();available=before['available_phys' if WIN else 'MemAvailable']
+required=6*1024**3
+report={'schema':1,'status':'preflight','profile':PROFILE,'family':family,'started_utc':now(),'build_report':ident(BUILD/'report.json'),'source_identity':build['source_identity'],'executable_path':str(EXE),'executable':build['executable'],'driver':ident(Path(__file__)),'memory_before':before,'required_available_bytes':required,'initial_weight_budget':2*1024**3,'logical_decoded_weight_budget':16*1024**3}
+put(OUT/'report.json',report)
+if not WIN:
+ headroom_path=BASE/('host-headroom-'+TAG+'-'+family+'.json')
+ headroom=json.loads(headroom_path.read_text())
+ age=(datetime.datetime.now(datetime.timezone.utc)-datetime.datetime.fromisoformat(headroom['utc'])).total_seconds()
+ assert 0<=age<180,'Host preflight is stale'
+ assert headroom['available_phys']>=required and headroom['available_commit']>=4*1024**3,'Host headroom insufficient'
+ report['host_preflight']={'path':str(headroom_path),**ident(headroom_path),'record':headroom}
+if available<required or WIN and before['available_commit']<4*1024**3:
+ report['status']='insufficient_headroom';put(OUT/'report.json',report);raise SystemExit('Insufficient headroom; no test started')
+models={'gemma':('gemma-2b.Q4_K_M.gguf','LLAMA_TEST_GEMMA_MODEL','pretrained_gemma_2b_q4_k_m_matches_original_native_profile'),'gemma2':('gemma-2-2b-it-Q4_K_M.gguf','LLAMA_TEST_GEMMA2_MODEL','pretrained_gemma2_2b_it_q4_k_m_matches_original_native_profile')}
+name,variable,test=models[family];env[variable]=str(REF/'models'/name)
+args=[str(EXE),'--exact',test,'--ignored','--nocapture','--test-threads=1']
+if not WIN:args=['/usr/bin/time','-v','-o',str(OUT/'resource.txt')]+args
+report['argv']=args;report['model_path']=env[variable];report['status']='running';put(OUT/'report.json',report)
+class PMem(ctypes.Structure):
+ _fields_=[('cb',ctypes.c_ulong),('PageFaultCount',ctypes.c_ulong)]+[(n,ctypes.c_size_t) for n in ['PeakWorkingSetSize','WorkingSetSize','QuotaPeakPagedPoolUsage','QuotaPagedPoolUsage','QuotaPeakNonPagedPoolUsage','QuotaNonPagedPoolUsage','PagefileUsage','PeakPagefileUsage','PrivateUsage']]
+if WIN:
+ from ctypes import wintypes
+ K=ctypes.windll.kernel32;P=ctypes.windll.psapi
+ K.OpenProcess.argtypes=[wintypes.DWORD,wintypes.BOOL,wintypes.DWORD];K.OpenProcess.restype=wintypes.HANDLE
+ K.CloseHandle.argtypes=[wintypes.HANDLE];K.CloseHandle.restype=wintypes.BOOL
+ P.GetProcessMemoryInfo.argtypes=[wintypes.HANDLE,ctypes.POINTER(PMem),wintypes.DWORD];P.GetProcessMemoryInfo.restype=wintypes.BOOL
+print(json.dumps({'profile':PROFILE,'family':family,'started_utc':now(),'memory_before':before,'model':env[variable]}),flush=True)
+start=time.monotonic();peak={'peak_working_set_bytes':0,'peak_private_commit_bytes':0,'samples':0}
+try:
+ with (OUT/'stdout.log').open('wb') as so,(OUT/'stderr.log').open('wb') as se:
+  child=subprocess.Popen(args,cwd=ROOT,env=env,stdout=so,stderr=se)
+  report['pid']=child.pid;put(OUT/'report.json',report)
+  handle=K.OpenProcess(0x1000|0x0010,False,child.pid) if WIN else None
+  try:
+   while True:
+    if WIN and handle:
+     m=PMem();m.cb=ctypes.sizeof(m)
+     if P.GetProcessMemoryInfo(handle,ctypes.byref(m),m.cb):
+      peak['peak_working_set_bytes']=max(peak['peak_working_set_bytes'],m.PeakWorkingSetSize)
+      peak['peak_private_commit_bytes']=max(peak['peak_private_commit_bytes'],m.PeakPagefileUsage);peak['samples']+=1
+    try:code=child.wait(timeout=0.2);break
+    except subprocess.TimeoutExpired:
+     if time.monotonic()-start>1800:
+      child.kill();child.wait();raise RuntimeError('Owned pretrained test exceeded 1800 seconds')
+  finally:
+   if handle:K.CloseHandle(handle)
+ report.update({'exit_code':code,'runtime_seconds':time.monotonic()-start,'finished_utc':now(),'memory_after':memory(),'stdout':ident(OUT/'stdout.log'),'stderr':ident(OUT/'stderr.log'),'status':'succeeded' if code==0 else 'failed'})
+ if WIN:report['resource']=peak
+ else:
+  resource=(OUT/'resource.txt').read_text();match=re.search(r'Maximum resident set size \(kbytes\):\s*(\d+)',resource)
+  report['resource']={'file':ident(OUT/'resource.txt'),'peak_resident_bytes':int(match.group(1))*1024 if match else None}
+ assert build['source_identity']==sources(),'Source changed while test ran'
+ put(OUT/'report.json',report)
+ print(json.dumps({k:v for k,v in report.items() if k not in ['source_identity']}),flush=True)
+ raise SystemExit(code)
+except Exception as error:
+ report.update({'status':'failed','error':repr(error),'failed_utc':now()});put(OUT/'report.json',report);raise

@@ -1,0 +1,70 @@
+"""Bounded original/candidate C captures for Qwen ordinary and vector probes."""
+from pathlib import Path
+import argparse,datetime,hashlib,json,os,subprocess,time,sys
+BASE=Path(__file__).resolve().parent
+REF=BASE.parent.parent
+WIN=os.name=="nt";PROFILE="msvc" if WIN else "gnu"
+a=argparse.ArgumentParser();a.add_argument("kind",choices=["original","rust"]);a.add_argument("tag")
+a.add_argument("names",nargs="*");a.add_argument("--library");a.add_argument("--corpus",choices=["ordinary","vectors","metadata"],default="ordinary")
+args=a.parse_args()
+INPUT=BASE if args.corpus=="ordinary" else BASE/args.corpus
+INDEX=json.loads((INPUT/"request-index.json").read_text())
+MODELS=INPUT/"models" if args.corpus=="ordinary" else INPUT
+REQUESTS=INPUT/"requests" if args.corpus=="ordinary" else INPUT
+OUT=BASE/args.tag;OUT.mkdir(exist_ok=False)
+EXE=BASE/("build-msvc/Release/gemma-native-oracle.exe" if WIN else "build-gnu/gemma-native-oracle")
+if args.kind=="rust" and not args.library:raise ValueError("candidate --library is required")
+LIB=Path(args.library).resolve() if args.library else REF/("build/bin/Release/llama.dll" if WIN else "build-ggml-linux-llama/bin/libllama.so")
+def ident(p):
+ h=hashlib.sha256()
+ with p.open("rb") as f:
+  for b in iter(lambda:f.read(1048576),b""):h.update(b)
+ return {"bytes":p.stat().st_size,"sha256":h.hexdigest()}
+fixed=json.loads((BASE/"contract.json").read_text())
+for relative,expected in fixed["external_oracle"].items():assert ident(BASE/relative)==expected,relative
+if args.kind=="original":
+ expected={"msvc":"42689f712beaaa3fbcada31b10a05e62730e6ca3e5f7e46a9d741cc5c41f63f3","gnu":"9b1e5f5ab3fb33912903f035e0fbe018d18a2a78b20b56bce8100ba51b4b15b9"}[PROFILE]
+ assert ident(LIB)["sha256"]==expected,"original library drift"
+ for n,expected in fixed["source_files"].items():assert ident(REF/"llama.cpp-master"/n)==expected,n
+chosen=[c for c in INDEX["cases"] if not args.names or c["name"] in args.names]
+assert chosen and (not args.names or {c["name"] for c in chosen}==set(args.names))
+report={"schema":1,"profile":PROFILE,"kind":args.kind,"corpus":args.corpus,"status":"running","started_utc":datetime.datetime.now(datetime.timezone.utc).isoformat(),"driver":ident(Path(__file__)),"oracle":ident(EXE),"library":{"path":str(LIB),**ident(LIB)},"index":ident(INPUT/"request-index.json"),"cases":[]}
+def put():(OUT/"report.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf8",newline="\n")
+env=os.environ.copy();env["PATH"]=str(REF/"build/bin/Release")+os.pathsep+env.get("PATH","")
+if not WIN:
+ env["LD_LIBRARY_PATH"]=str(REF/"build-ggml-linux-llama/bin")+os.pathsep+env.get("LD_LIBRARY_PATH","")
+ import resource
+ resource.setrlimit(resource.RLIMIT_CORE,(0,0))
+put()
+for case in chosen:
+ model=INDEX["models"][case["model"]]
+ for item in model["files"]:assert ident(MODELS/item["file"])==item["identity"],"model shard identity drift"
+ assert ident(REQUESTS/case["request_file"])==case["request_identity"],"request identity drift"
+ command=[str(EXE),str(LIB),str(MODELS/model["file"]),str(REQUESTS/case["request_file"]),str(OUT/case["name"]),"plain"]
+ start=time.monotonic()
+ try:
+  p=subprocess.run(command,capture_output=True,env=env,cwd=BASE,timeout=90)
+  code=p.returncode;stdout=p.stdout;stderr=p.stderr
+ except subprocess.TimeoutExpired as e:
+  code="timeout";stdout=e.stdout or b"";stderr=e.stderr or b""
+ (OUT/(case["name"]+".stdout.log")).write_bytes(stdout)
+ (OUT/(case["name"]+".stderr.log")).write_bytes(stderr)
+ entry={"name":case["name"],"architecture":case["architecture"],"scope":case["scope"],"argv":command,"exit_code":code,"seconds":time.monotonic()-start,"stdout":ident(OUT/(case["name"]+".stdout.log")),"stderr":ident(OUT/(case["name"]+".stderr.log"))}
+ captured=OUT/case["name"]/"reference.json"
+ if captured.exists():
+  data=json.loads(captured.read_text());entry.update({"created":data["created"],"steps":len(data["steps"]),"capture":ident(captured)})
+ if case["scope"]=="unsupported-pooling-metadata" and args.kind=="rust":
+  entry["accepted_outcome"]=code==1 and b"model load" in stderr
+ elif case["scope"]=="unsupported-active-vector-storage":
+  entry["observed_source_abort"]=code in (3221226505,-6)
+  entry["accepted_outcome"]=(entry["observed_source_abort"] and not captured.exists()) if args.kind=="original" else code==1 and b"model load" in stderr
+ else:entry["accepted_outcome"]=code==0 and captured.exists()
+ entry["artifacts"]={p.relative_to(OUT/case["name"]).as_posix():ident(p) for p in sorted((OUT/case["name"]).rglob("*")) if p.is_file()} if (OUT/case["name"]).exists() else {}
+ report["cases"].append(entry);put()
+ print(json.dumps({"name":case["name"],"exit_code":code,"created":entry.get("created"),"steps":entry.get("steps"),"seconds":round(entry["seconds"],3),"accepted_outcome":entry["accepted_outcome"],"stderr_tail":stderr.decode(errors="replace")[-250:]}),flush=True)
+ assert ident(LIB)=={"bytes":report["library"]["bytes"],"sha256":report["library"]["sha256"]},"library changed during capture"
+ assert ident(INPUT/"request-index.json")==report["index"],"index changed during capture"
+ for item in model["files"]:assert ident(MODELS/item["file"])==item["identity"],"model shard changed during capture"
+ assert ident(REQUESTS/case["request_file"])==case["request_identity"],"request changed during capture"
+report.update({"status":"succeeded" if all(c["accepted_outcome"] for c in report["cases"]) else "failed","finished_utc":datetime.datetime.now(datetime.timezone.utc).isoformat(),"final_library":ident(LIB),"final_driver":ident(Path(__file__))});put()
+raise SystemExit(0 if report["status"]=="succeeded" else 1)

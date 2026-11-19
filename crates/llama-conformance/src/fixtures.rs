@@ -32,9 +32,10 @@ pub fn parse_manifest(text: &str) -> io::Result<Vec<FixtureEntry>> {
     let header = lines
         .next()
         .ok_or_else(|| invalid("empty fixture manifest"))?;
-    let sized = match header {
-        "path\tsha256\torigin\tsource_identity" => false,
-        "path\tbytes\tsha256\tpurpose" => true,
+    let (sized, column_count) = match header {
+        "path\tsha256\torigin\tsource_identity" => (false, 4),
+        "path\tbytes\tsha256\tpurpose" => (true, 4),
+        "path\tbytes\tsha256" => (true, 3),
         _ => {
             return Err(invalid(format!(
                 "unsupported fixture-manifest header: {header}"
@@ -45,7 +46,7 @@ pub fn parse_manifest(text: &str) -> io::Result<Vec<FixtureEntry>> {
     let mut paths = BTreeSet::new();
     for (line_number, line) in lines.enumerate() {
         let columns: Vec<_> = line.split('\t').collect();
-        if columns.len() != 4 || columns.iter().any(|value| value.is_empty()) {
+        if columns.len() != column_count || columns.iter().any(|value| value.is_empty()) {
             return Err(invalid(format!("invalid fixture row {}", line_number + 2)));
         }
         if !safe_name(columns[0]) || !paths.insert(columns[0]) {
@@ -78,7 +79,9 @@ pub fn parse_manifest(text: &str) -> io::Result<Vec<FixtureEntry>> {
             path: columns[0].into(),
             sha256: sha.into(),
             bytes,
-            provenance: if sized {
+            provenance: if column_count == 3 {
+                "integrity only; no provenance claim in this declaration".into()
+            } else if sized {
                 columns[3].into()
             } else {
                 format!("{}; source identity: {}", columns[2], columns[3])
@@ -99,7 +102,7 @@ pub fn is_fixture_data(path: &str) -> bool {
 }
 
 /// Verify all declared hashes and optional byte counts, reject missing files and
-/// omissions, and preserve both imported schemas without rewriting provenance.
+/// omissions, and preserve explicit imported schemas without inventing provenance.
 pub fn verify(files: &[SourceFile]) -> io::Result<FixtureReport> {
     let by_path: BTreeMap<_, _> = files
         .iter()
@@ -131,7 +134,8 @@ pub fn verify(files: &[SourceFile]) -> io::Result<FixtureReport> {
                 return Err(invalid(format!("fixture byte-count drift: {}", entry.path)));
             }
             report.entries += 1;
-            report.size_and_purpose_entries += usize::from(entry.bytes.is_some());
+            report.size_and_purpose_entries +=
+                usize::from(text.lines().next() == Some("path\tbytes\tsha256\tpurpose"));
             covered.insert(entry.path);
         }
     }
@@ -180,6 +184,42 @@ mod tests {
             let report = verify(&[data.clone(), manifest]).unwrap();
             assert_eq!(report.fixture_files, 1);
             assert_eq!(report.entries, 1);
+        }
+    }
+
+    #[test]
+    fn integrity_only_schema_checks_bytes_without_inventing_provenance() {
+        let data = file("fixtures/input.bin", b"sample");
+        let text = format!(
+            "path\tbytes\tsha256\nfixtures/input.bin\t6\t{}\n",
+            data.sha256
+        );
+        let entries = parse_manifest(&text).unwrap();
+        assert_eq!(entries[0].bytes, Some(6));
+        assert_eq!(
+            entries[0].provenance,
+            "integrity only; no provenance claim in this declaration"
+        );
+        let manifest = file("docs/example-fixture-manifest.tsv", text.as_bytes());
+        let report = verify(&[data.clone(), manifest.clone()]).unwrap();
+        assert_eq!(report.fixture_files, 1);
+        assert_eq!(report.entries, 1);
+        assert_eq!(report.size_and_purpose_entries, 0);
+        assert!(verify(&[file("fixtures/input.bin", b"tamper"), manifest]).is_err());
+        let wrong_size = file(
+            "docs/example-fixture-manifest.tsv",
+            text.replacen("\t6\t", "\t7\t", 1).as_bytes(),
+        );
+        assert!(verify(&[data, wrong_size]).is_err());
+        let row = format!("fixtures/input.bin\t6\t{}\n", sha256(b"sample"));
+        assert!(parse_manifest(&format!("path\tbytes\tsha256\n{row}{row}")).is_err());
+        for invalid_row in [
+            format!("../escape\t6\t{}\n", sha256(b"sample")),
+            format!("fixtures/input.bin\t-1\t{}\n", sha256(b"sample")),
+            format!("fixtures/input.bin\t6\t{}\textra\n", sha256(b"sample")),
+            "fixtures/input.bin\t6\tbad-hash\n".into(),
+        ] {
+            assert!(parse_manifest(&format!("path\tbytes\tsha256\n{invalid_row}")).is_err());
         }
     }
     #[test]

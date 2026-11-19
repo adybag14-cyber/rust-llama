@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "status": "failed",
+  "profile": "windows-msvc",
+  "tag": "integrated-v1-core",
+  "started_utc": "2026-11-14T18:02:19.753983+00:00",
+  "steps": [
+    {
+      "name": "fmt",
+      "argv": [
+        "cargo",
+        "fmt",
+        "--all",
+        "--",
+        "--check"
+      ],
+      "exit_code": 0,
+      "expected_exit_code": 0,
+      "elapsed_seconds": 2.005,
+      "stdout": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stderr": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "name": "debug-tests",
+      "argv": [
+        "cargo",
+        "test",
+        "--workspace",
+        "--all-targets",
+        "--offline",
+        "--locked"
+      ],
+      "exit_code": 101,
+      "expected_exit_code": 0,
+      "elapsed_seconds": 919.06,
+      "stdout": {
+        "bytes": 53829,
+        "sha256": "d4bb6b4f3aea6753e1514218f9e8c9fd5789a0c10ba2d6cd7c4434f814ce4136"
+      },
+      "stderr": {
+        "bytes": 8217,
+        "sha256": "2516241ba30017e5564766c99fc83a4f75f69747d8d48de65ac7d68bf59f6a74"
+      },
+      "tests": {
+        "passed": 503,
+        "failed": 1,
+        "ignored": 42,
+        "suites": 79
+      }
+    }
+  ],
+  "native_clients": {},
+  "execution_inputs": {
+    "files": 1786,
+    "bytes": 269922,
+    "sha256": "2fbc3ad72daaf71ec14cbe758a23d943c08966adf22c2d07d7349123e0804274",
+    "scope": "All Git-listed tracked/unignored files except evidence/, Markdown documentation, release/gates.tsv and the derived release/non-rust-allowlist.tsv. Includes all Rust source, Cargo/toolchain/configuration, dependency controls, fixtures and fixture manifests. Documentation and final package audit are sealed separately."
+  },
+  "requested_stages": [
+    "audit",
+    "clippy",
+    "debug-library",
+    "debug-tests",
+    "fixtures",
+    "fmt",
+    "release-build",
+    "release-gates",
+    "release-tests",
+    "verify-reference-copy",
+    "verify-source"
+  ],
+  "driver": {
+    "bytes": 25942,
+    "sha256": "9a4019f1cab521915e4c20291e4530ccd13277f2ae5eb48c7a6d0a6e9e2277f9"
+  },
+  "git_head": "09ecb71b5e4011cd2cd284fe0d1867fe6f0704ca",
+  "compiler": "rustc 1.99.1 (58cf8f9c3 2026-10-13)\nbinary: rustc\ncommit-hash: 58cf8f9c35b355199727627d07ae34a4e2846d67\ncommit-date: 2026-10-13\nhost: x86_64-pc-windows-msvc\nrelease: 1.99.1\nLLVM version: 23.1.1\n",
+  "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)\nrelease: 1.99.1\ncommit-hash: 5f94df4789f005f9a352888e8355ffc645b7ed0e\ncommit-date: 2026-08-27\nhost: x86_64-pc-windows-msvc\nlibgit2: 1.9.6 (sys:0.21.0 vendored)\nlibcurl: 8.21.0-DEV (sys:0.4.90+curl-8.21.0 vendored ssl:Schannel)\nos: Windows 10.0.26300 (Windows 11 Professional) [64-bit]\n",
+  "error": "RuntimeError('debug-tests failed 101')",
+  "finished_utc": "2026-11-14T18:17:43.944374+00:00"
+}

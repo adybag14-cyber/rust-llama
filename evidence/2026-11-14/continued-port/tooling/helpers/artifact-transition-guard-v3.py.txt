@@ -1,0 +1,126 @@
+"""Strict validation for the recorded post-runtime executable identity transition.
+
+Historical server rows describe earlier build outputs; they are retained as
+immutable receipt data. Current libraries and final server artifacts are always
+checked against their final identities. No source or product files are edited.
+"""
+from pathlib import Path
+import hashlib,json,re
+BEFORE_SEAL_ID={'bytes':43115,'sha256':'d3bf862dcf4c6f8d293ddd784c40c094759837189c50d4840d4aa8a3a2bb0c87'}
+HOSTS=['windows-msvc','linux-gnu']
+MODES=['debug','release']
+DRIVER_ID={'bytes':26151,'sha256':'0211933b7ffb56cc1f0f406ddc7502fa7834d5d94b53cc25ad33f2f8dd662672'}
+SUPERVISOR_ID={'bytes':19976,'sha256':'7e0217602e4ac8bf885bc1193106aecd7c04961e7f6d0f6b054cc58724bf6716'}
+FAILED_LAUNCHER_ID={'bytes':10862,'sha256':'b56861b3276a15b703aa28885a7ce61a6acd970fc4e8fbed84d046ad32cd9d13'}
+RUNTIME_GROUPS={'prepare-gpt2','prepare-gptneox','pretrained-bloom-converter','pretrained-inference','pretrained-cuda-server','pretrained-text-server-cpu','pretrained-text-server-cuda','pretrained-converter','pretrained-qwen2-converter','pretrained-qwen3-converter','pretrained-qwen-tokenizer','pretrained-gpt-converter','pretrained-starcoder-converter','pretrained-phi2-converter','pretrained-native-encoder','c-clients','new-c-clients','adapter-c-clients','encoder-c-clients','quantization-c-clients'}
+def basic(row):return {key:row[key] for key in ('bytes','sha256')}
+def ident(path):
+ path=Path(path);h=hashlib.sha256()
+ with path.open('rb') as stream:
+  while data:=stream.read(1048576):h.update(data)
+ return {'bytes':path.stat().st_size,'sha256':h.hexdigest()}
+def validate_artifact_rows(binding,record,before,after):
+ """Validate every old/new artifact relation without depending on live paths."""
+ pairs={(host,mode) for host in HOSTS for mode in MODES}
+ assert set(before['artifacts'])==set(after['artifacts'])==set(HOSTS)
+ for host in HOSTS:
+  assert set(before['artifacts'][host])==set(after['artifacts'][host])==set(MODES)
+  for mode in MODES:
+   assert set(before['artifacts'][host][mode])==set(after['artifacts'][host][mode])=={'library','server'}
+ for name in ['libraries','servers']:
+  rows=record[name]
+  assert len(rows)==4 and {(row['host'],row['mode']) for row in rows}==pairs,('artifact transition coverage',name)
+  for row in rows:
+   host,mode=row['host'],row['mode'];role='library' if name=='libraries' else 'server'
+   old=before['artifacts'][host][mode][role];new=after['artifacts'][host][mode][role]
+   path=binding.local(row['artifact_path']).resolve()
+   assert path==binding.local(old['path']).resolve()==binding.local(new['path']).resolve(),('artifact path changed',host,mode,role)
+   assert row['before']==basic(old) and row['after']==basic(new),('artifact transition identities differ',host,mode,role)
+   if role=='library':
+    assert old==new and row['before']==row['after'] and row['unchanged'] is True,('C library changed',host,mode)
+   else:
+    assert row['changed'] is (basic(old)!=basic(new)),('incorrect server changed flag',host,mode)
+    for key in ['before','at_recovery_admission','after_runtime','after']:
+     assert set(row[key])=={'bytes','sha256'} and isinstance(row[key]['bytes'],int) and row[key]['bytes']>0 and re.fullmatch('[0-9a-f]{64}',row[key]['sha256'])
+    if mode=='debug':
+     assert old==new and row['before']==row['at_recovery_admission']==row['after_runtime']==row['after'] and row['changed'] is False,('debug server changed',host)
+ return {(host,mode):before['artifacts'][host][mode]['server'] for host,mode in pairs}
+def validate_native(binding,guards,reference,host,index,after):
+ path=binding.local(reference['path']);guards.add(path,reference);native=json.loads(path.read_bytes())
+ assert native['schema']==1 and native['status']=='succeeded' and native['unchanged_execution_inputs'] is True
+ assert native['profile']==host and native['tag']=='integrated-v1-runtime'
+ assert len(native['requested_stages'])==20 and set(native['requested_stages'])==RUNTIME_GROUPS
+ assert basic(native['driver'])==DRIVER_ID and basic(native['process_supervisor'])==SUPERVISOR_ID
+ guards.add(binding.BASE/'validate-integrated-v4.py',DRIVER_ID)
+ guards.add(native['process_supervisor']['path'],SUPERVISOR_ID)
+ expanded=RUNTIME_GROUPS-{'c-clients','encoder-c-clients','quantization-c-clients'}
+ for mode in MODES:expanded.update({'chat-c-'+mode,'raw-name-c-'+mode,'encoder-c-'+mode,'encoder-vector-c-'+mode,'quantization-c-'+mode})
+ assert len(native['steps'])==27 and {row['name'] for row in native['steps']}==expanded
+ for row in native['steps']:
+  assert row['exit_code']==row['expected_exit_code']==0
+  for stream in ['stdout','stderr']:guards.add(path.parent/(row['name']+'.'+stream+'.log'),row[stream])
+ assert basic(native['execution_inputs'])==basic(index['profiles'][host]['execution_inputs'])
+ assert native['execution_inputs']['files']==index['profiles'][host]['execution_inputs']['files']==1786
+ guards.add(path.parent/'execution-inputs.json',index['profiles'][host]['execution_inputs'])
+ assert set(native['native_clients'])==set(MODES)
+ for mode,client in native['native_clients'].items():
+  assert basic(client['library'])==basic(after['artifacts'][host][mode]['library'])
+  assert client['exports']=={'implemented':249,'extensions':4,'missing':6}
+  assert client['chat']['cases']==35946 and client['metadata']['cases']==171
+  rows=client['metadata']['records'];assert len(rows)==len({row['name'] for row in rows})==171
+ return native
+def load_transition(binding,guards,path,expected_sha,index):
+ """Load the caller-pinned transition and bind both native profiles and artifacts."""
+ path=binding.local(path);assert re.fullmatch('[0-9a-f]{64}',expected_sha)
+ assert ident(path)['sha256']==expected_sha,'artifact transition caller pin differs'
+ reference=guards.add(path);record=json.loads(path.read_bytes())
+ assert record['schema']==1 and record['status']=='succeeded'
+ def read(row):
+  p=binding.local(row['path']);guards.add(p,row);return json.loads(p.read_bytes())
+ before=read(record['before_artifact_seal']);after=read(record['after_artifact_seal'])
+ assert basic(record['before_artifact_seal'])==BEFORE_SEAL_ID
+ assert before['schema']==after['schema']==1 and before['status']==after['status']=='succeeded'
+ assert basic(before['core_completion_index'])==basic(after['core_completion_index'])==basic(record['core_completion_index'])
+ assert read(record['core_completion_index'])==index
+ assert before['core']==after['core'],'artifact binding core provenance differs'
+ for host in HOSTS:
+  assert basic(record['execution_inputs'])==basic(index['profiles'][host]['execution_inputs'])
+  assert record['execution_inputs']['files']==index['profiles'][host]['execution_inputs']['files']==1786
+ guards.add(record['execution_inputs']['path'],record['execution_inputs'])
+ historical=validate_artifact_rows(binding,record,before,after)
+ # The current after seal contains final artifact paths only; historical rows are
+ # identity-only data in the transition and references to immutable old receipts.
+ guards.references(after);guards.references(record)
+ native_refs={'windows-msvc':record['retained_windows_native_report'],'linux-gnu':record['completed_gnu_native_report']}
+ native={host:validate_native(binding,guards,row,host,index,after) for host,row in native_refs.items()}
+ failed=read(record['failed_runtime_launch'])
+ assert failed['schema']==1 and failed['status']=='failed' and failed['tag']=='integrated-v1-runtime'
+ assert len(failed['stages'])==20 and set(failed['stages'])==RUNTIME_GROUPS
+ assert basic(failed['launcher'])==FAILED_LAUNCHER_ID
+ assert basic(failed['validation_driver'])==DRIVER_ID and basic(failed['process_supervisor'])==SUPERVISOR_ID
+ guards.add(failed['launcher']['path'],FAILED_LAUNCHER_ID)
+ assert basic(failed['core_completion_index'])==basic(record['core_completion_index'])
+ assert len(failed['steps'])==1 and failed['steps'][0]['host']=='windows-msvc' and failed['steps'][0]['exit_code']==0
+ assert basic(failed['steps'][0]['report'])==basic(native_refs['windows-msvc'])
+ for stream in ['stdout','stderr']:
+  captured=failed['steps'][0][stream];guards.add(captured['path'],captured)
+ assert 'guard changed' in failed.get('error','') and 'llama-server' in failed.get('error',''),'unexpected wrapper failure'
+ assert basic(failed['artifact_seal'])==BEFORE_SEAL_ID
+ assert native['windows-msvc']['status']=='succeeded'
+ return {'reference':reference,'record':record,'before':before,'after':after,'historical_servers':historical,'native_reports':native_refs}
+def historical_references(binding,guards,value,context,report):
+ """Keep exact historical server identities without reinterpreting their paths."""
+ expected={str(binding.local(row['path']).resolve()):basic(row) for row in context['historical_servers'].values()}
+ def visit(item):
+  if isinstance(item,dict):
+   if all(key in item for key in ('path','bytes','sha256')) and binding.absolute(item['path']):
+    key=str(binding.local(item['path']).resolve())
+    if key in expected:
+     assert basic(item)==expected[key],('unexpected historical server identity',key)
+     record={'artifact_path':key,'identity':expected[key],'before_artifact_seal':context['record']['before_artifact_seal'],'scope':'Historical Cargo build output; final live server identity is independently enforced by the after seal.'}
+     if record not in report.setdefault('historical_server_references',[]):report['historical_server_references'].append(record)
+    else:guards.add(item['path'],item)
+   for child in item.values():visit(child)
+  elif isinstance(item,list):
+   for child in item:visit(child)
+ visit(value)

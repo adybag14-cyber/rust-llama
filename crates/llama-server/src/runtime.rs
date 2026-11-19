@@ -5,11 +5,11 @@
 //! called by this module.
 use crate::provider::{
     EmbeddingInfo, FinishReason, GenerationRequest, GenerationSummary, InferenceProvider,
-    ModelInfo, Prompt, ProviderError, ProviderStatus, TokenSink,
+    ModelInfo, Prompt, ProviderError, ProviderStatus, RerankInfo, RerankInput, TokenSink,
 };
 use crate::stream::CancellationToken;
 use llama_behavior::json::Value;
-use llama_inference::{Error, GenerationOptions, LoadOptions, Model, Pooling};
+use llama_inference::{DecoderSession, Error, GenerationOptions, LoadOptions, Model, Pooling};
 use std::path::Path;
 
 /// Omitted seeds are deterministic until an explicit platform entropy contract
@@ -86,6 +86,10 @@ impl RuntimeProvider {
             .unwrap_or(Pooling::None))
     }
 
+    pub(crate) fn model(&self) -> &Model {
+        &self.model
+    }
+
     pub fn model_id(&self) -> &str {
         self.model.model_id()
     }
@@ -124,6 +128,62 @@ impl RuntimeProvider {
             ));
         }
         generation_options(request)
+    }
+}
+
+impl RuntimeProvider {
+    pub(crate) fn generate_with_decoder(
+        &self,
+        request: &GenerationRequest,
+        sink: &mut dyn TokenSink,
+        cancel: &CancellationToken,
+        session: Option<&mut dyn DecoderSession>,
+    ) -> Result<GenerationSummary, ProviderError> {
+        if cancel.is_cancelled() {
+            return Err(ProviderError::cancelled());
+        }
+        let options = self.options(request)?;
+        let prompt = self.prompt(request)?;
+        let mut sink_error = None;
+        let cancelled = || cancel.is_cancelled();
+        let mut emit = |text: &str| {
+            if cancel.is_cancelled() || sink_error.is_some() {
+                return false;
+            }
+            match sink.send(text) {
+                Ok(()) => true,
+                Err(error) => {
+                    sink_error = Some(error);
+                    false
+                }
+            }
+        };
+        let result = match session {
+            Some(session) => self
+                .model
+                .generate_with_session(&prompt, &options, &cancelled, &mut emit, session),
+            None => self
+                .model
+                .generate(&prompt, &options, &cancelled, &mut emit),
+        };
+        // A failed network sink has a more precise transport error than the
+        // inference callback's generic cancellation signal.
+        if let Some(error) = sink_error {
+            return Err(error);
+        }
+        if cancel.is_cancelled() {
+            return Err(ProviderError::cancelled());
+        }
+        let stats = result.map_err(map_error)?;
+        Ok(GenerationSummary {
+            finish_reason: match stats.finish_reason {
+                llama_inference::FinishReason::Eos => FinishReason::Stop,
+                llama_inference::FinishReason::StopSequence => FinishReason::StopSequence,
+                llama_inference::FinishReason::Length => FinishReason::Length,
+            },
+            prompt_tokens: stats.prompt_tokens as u64,
+            completion_tokens: stats.completion_tokens as u64,
+        })
     }
 }
 
@@ -222,7 +282,7 @@ fn generation_options(request: &GenerationRequest) -> Result<GenerationOptions, 
     })
 }
 
-fn map_error(error: Error) -> ProviderError {
+pub(crate) fn map_error(error: Error) -> ProviderError {
     match error {
         Error::Invalid(message) => ProviderError::invalid(message),
         Error::Unsupported(message) => ProviderError::unsupported(message),
@@ -247,7 +307,15 @@ impl InferenceProvider for RuntimeProvider {
     fn embedding_info(&self) -> Result<EmbeddingInfo, ProviderError> {
         let pooling = self.embedding_pooling()?;
         Ok(EmbeddingInfo {
-            dimensions: self.model.embedding_dimensions(),
+            dimensions: if pooling == Pooling::Rank {
+                self.model
+                    .bert_model()
+                    .map_err(map_error)?
+                    .classifier()
+                    .output_count
+            } else {
+                self.model.embedding_dimensions()
+            },
             vocabulary_size: self.model.vocabulary_size(),
             context_length: self.model.context_length(),
             pooled: pooling != Pooling::None,
@@ -275,6 +343,116 @@ impl InferenceProvider for RuntimeProvider {
         }
     }
 
+    fn rerank_info(&self) -> Result<RerankInfo, ProviderError> {
+        if self.embedding.is_none() || self.embedding_pooling()? != Pooling::Rank {
+            return Err(ProviderError::new(
+                501,
+                "not_supported_error",
+                "This server does not support reranking. Start it with `--reranking`",
+            ));
+        }
+        // Resolve deferred template admission before work is queued.
+        self.model.rerank_template_bytes().map_err(map_error)?;
+        Ok(RerankInfo {
+            vocabulary_size: self.model.vocabulary_size(),
+            context_length: self.model.context_length(),
+        })
+    }
+
+    fn rerank_tokens(
+        &self,
+        query: &str,
+        document: &str,
+        max_prompt_bytes: usize,
+    ) -> Result<RerankInput, ProviderError> {
+        self.rerank_info()?;
+        let tokenizer = self.model.tokenizer();
+        if let Some(template) = self.model.rerank_template_bytes().map_err(map_error)? {
+            let prompt = crate::rerank::expand_template(
+                template,
+                query.as_bytes(),
+                document.as_bytes(),
+                max_prompt_bytes,
+            )?;
+            let tokens = tokenizer
+                .tokenize_bytes(&prompt, false, true)
+                .map_err(|error| map_error(error.into()))?;
+            return Ok(RerankInput {
+                tokens,
+                prompt_bytes: prompt.len(),
+            });
+        }
+        let bytes = query.len().checked_add(document.len()).ok_or_else(|| {
+            ProviderError::new(413, "request_too_large", "Reranking prompt size overflow")
+        })?;
+        if bytes > max_prompt_bytes {
+            return Err(ProviderError::new(
+                413,
+                "request_too_large",
+                "Reranking prompt exceeds its byte limit",
+            ));
+        }
+        // The frozen pair path never parses special spellings supplied by the
+        // query/document. Its token flags are independent of default tokenizer
+        // family insertion (notably WordPiece always adding CLS/SEP).
+        let query = tokenizer
+            .tokenize(query, false, false)
+            .map_err(|error| map_error(error.into()))?;
+        let document = tokenizer
+            .tokenize(document, false, false)
+            .map_err(|error| map_error(error.into()))?;
+        let count = query
+            .len()
+            .checked_add(document.len())
+            .and_then(|n| n.checked_add(4))
+            .ok_or_else(|| ProviderError::invalid("Reranking token count overflow"))?;
+        let mut tokens = Vec::new();
+        tokens
+            .try_reserve_exact(count)
+            .map_err(|_| ProviderError::invalid("Reranking token allocation"))?;
+        let eos = if tokenizer.eos_id == -1 {
+            tokenizer.sep_id
+        } else {
+            tokenizer.eos_id
+        };
+        if tokenizer.add_bos {
+            tokens.push(tokenizer.bos_id);
+        }
+        tokens.extend(query);
+        if tokenizer.add_eos {
+            tokens.push(eos);
+        }
+        if tokenizer.add_sep {
+            tokens.push(tokenizer.sep_id);
+        }
+        tokens.extend(document);
+        if tokenizer.add_eos {
+            tokens.push(eos);
+        }
+        Ok(RerankInput {
+            tokens,
+            prompt_bytes: bytes,
+        })
+    }
+
+    fn rerank(&self, tokens: &[i32], cancel: &CancellationToken) -> Result<f32, ProviderError> {
+        self.rerank_info()?;
+        let result = self
+            .model
+            .embed_tokens(tokens, Pooling::Rank, &|| cancel.is_cancelled())
+            .map_err(map_error)?;
+        let score = result
+            .pooled
+            .and_then(|values| values.first().copied())
+            .ok_or_else(|| ProviderError::internal("Rank encoder returned no classifier score"))?;
+        if !score.is_finite() {
+            return Err(ProviderError::internal(
+                "Rank encoder returned a non-finite classifier score",
+            ));
+        }
+        Ok(score)
+    }
+
     fn validate_generation(&self, request: &GenerationRequest) -> Result<(), ProviderError> {
         self.options(request)?;
         let prompt = self.prompt(request)?;
@@ -298,44 +476,7 @@ impl InferenceProvider for RuntimeProvider {
         sink: &mut dyn TokenSink,
         cancel: &CancellationToken,
     ) -> Result<GenerationSummary, ProviderError> {
-        if cancel.is_cancelled() {
-            return Err(ProviderError::cancelled());
-        }
-        let options = self.options(request)?;
-        let prompt = self.prompt(request)?;
-        let mut sink_error = None;
-        let result =
-            self.model
-                .generate(&prompt, &options, &|| cancel.is_cancelled(), &mut |text| {
-                    if cancel.is_cancelled() || sink_error.is_some() {
-                        return false;
-                    }
-                    match sink.send(text) {
-                        Ok(()) => true,
-                        Err(error) => {
-                            sink_error = Some(error);
-                            false
-                        }
-                    }
-                });
-        // A failed network sink has a more precise transport error than the
-        // inference callback's generic cancellation signal.
-        if let Some(error) = sink_error {
-            return Err(error);
-        }
-        if cancel.is_cancelled() {
-            return Err(ProviderError::cancelled());
-        }
-        let stats = result.map_err(map_error)?;
-        Ok(GenerationSummary {
-            finish_reason: match stats.finish_reason {
-                llama_inference::FinishReason::Eos => FinishReason::Stop,
-                llama_inference::FinishReason::StopSequence => FinishReason::StopSequence,
-                llama_inference::FinishReason::Length => FinishReason::Length,
-            },
-            prompt_tokens: stats.prompt_tokens as u64,
-            completion_tokens: stats.completion_tokens as u64,
-        })
+        self.generate_with_decoder(request, sink, cancel, None)
     }
 
     fn apply_template(

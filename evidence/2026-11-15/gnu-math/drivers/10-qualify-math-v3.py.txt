@@ -1,0 +1,317 @@
+"""Format only owned GNU math files, bind all inputs and supervise qualification."""
+from pathlib import Path
+import argparse
+import datetime
+import hashlib
+import json
+import os
+import re
+import sys
+import time
+import traceback
+import types
+
+sys.dont_write_bytecode = True
+BASE = Path(r'C:\Users\adyba\rust-llama-reference\gnu-math-20261115')
+ROOT = Path(r'C:\Users\adyba\rust-llama-worktrees\gnu-math-20261115')
+INTEGRATION = BASE.parent / 'continue-night-20261114' / 'integration'
+HEAD = '74cc3335747f5780daa9b4fa9134422e2131a572'
+BRANCH = 'work/gnu-math-20261115'
+PLATFORM_SHA = 'acf7abcd99753fd76b3245b1832a99fc5475f626245130de1bc7389c8170a135'
+IMPORT_SHA = '10727ec2908e41e0e8a0d528737a6be399cf866065773c22c83b44f43f6e8763'
+EXPANDED_IMPORT_SHA = 'b10ff72606a98b11b7f8a929631985cb48f93e063d4fbfcc8962e94458165f02'
+SOURCE_V3 = {'crates/model-runtime/src/bert.rs': {'bytes': 14930, 'sha256': '08a7dfbc7105bc2ff099ee69d79361951db1a405cf09422b71084a3c6c02eb1a'}, 'crates/model-runtime/src/gemma.rs': {'bytes': 25051, 'sha256': 'e0ea2c4f9e23e221f57017b5b169c5b97f185864c484ca7a439f415b56c851c3'}, 'crates/model-runtime/src/math.rs': {'bytes': 40985, 'sha256': 'b4a4bfa612d0b12568169b04ae95d9c8ae9f978525f2e79b7196ef6645c68f45'}, 'crates/quant/src/cpu_math.rs': {'bytes': 9061, 'sha256': '442ca22686fd7d2812c7253f81eb85274932e8b925cc62d6b0aebae4be92581b'}, 'crates/quant/src/gnu_math.rs': {'bytes': 19709, 'sha256': 'de4d384fba9c2a7fc7de968b2ac7ebeb2a965624fe36a7849350173a2ee7560d'}, 'crates/quant/src/lib.rs': {'bytes': 14218, 'sha256': '95305f92744a771d0758bc681f4a46a6546cce2eee91af91e1ecfe487e01e58b'}, 'crates/tensor/src/cpu.rs': {'bytes': 18728, 'sha256': '2d977ab1975fddde2957e031944994152d3727dd9a9eb9a7256dba292598d88c'}, 'crates/tensor/src/cpu_extra.rs': {'bytes': 45247, 'sha256': '2dd7c7b64e460a4b36b262d886296b3f00bc6e7cfcfa1583ea1b4e6e589f6a81'}}
+INERT_WHITESPACE = {'fixtures/gnu-math-expanded/s_erff.c.txt': {'bytes': 7217, 'sha256': 'c5d4a1b83e1d79828ded0b9d7779f812749c4ef95b1cd5c40e7c92642ad11bd9'}, 'fixtures/gnu-math-expanded/selected-expf-disassembly.txt': {'bytes': 14796, 'sha256': 'd93db2b793ceff66e4edac1bf9eaba2f0e0fdd43062bde5587fcb9bc507b93a6'}}
+GIT = Path('C:/Program Files/Git/cmd/git.EXE')
+GIT_SHA = '3cbd024d9d11ef08bd6a0cb5a973613c50825b4952bc6006f3f4222f436091e5'
+
+def need(value, message):
+    if not value:
+        raise ValueError(message)
+
+def raw_identity(raw):
+    return {'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()}
+
+def module(path, name, expected):
+    for part in (path, *path.parents):
+        need(not part.is_symlink() and not part.is_junction(), 'linked controller dependency')
+    raw = path.read_bytes()
+    need(hashlib.sha256(raw).hexdigest() == expected, 'pinned controller dependency changed')
+    result = types.ModuleType(name)
+    result.__file__ = str(path)
+    sys.modules[name] = result
+    exec(compile(raw, str(path), 'exec', dont_inherit=True), result.__dict__)
+    return result
+
+def linux(path):
+    text = str(path).replace('\\', '/')
+    need(text.startswith('C:/'), 'explicit C-drive mapping required')
+    return '/mnt/c/' + text[3:]
+
+def windows(path):
+    text = str(path)
+    return Path('C:/' + text[7:]) if text.startswith('/mnt/c/') else Path(text)
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--tag', required=True)
+    ap.add_argument('--import-sha256', required=True)
+    args = ap.parse_args()
+    need(os.name == 'nt' and not sys.flags.optimize, 'native unoptimized Windows controller required')
+    need(re.fullmatch(r'[a-z0-9][a-z0-9_-]{0,49}', args.tag), 'safe fresh qualification tag required')
+    need(re.fullmatch(r'[a-f0-9]{64}', args.import_sha256), 'pinned fixture import receipt required')
+    driver = module(BASE / 'qualify-math-platform-v3.py', 'math_native_qualifier', PLATFORM_SHA)
+    importer = module(BASE / 'import-reference-v2.py', 'math_fixture_importer', IMPORT_SHA)
+    helper, common, parser, diagnosis = driver.dependencies()
+    pins = {**driver.PINS, BASE / 'qualify-math-platform-v3.py': PLATFORM_SHA,
+            BASE / 'import-reference-v2.py': IMPORT_SHA,
+            BASE / 'import-expanded-reference-v1.py': EXPANDED_IMPORT_SHA}
+    owned = set(importer.SOURCE_PINS)
+    out = BASE / args.tag
+    driver.no_links(out)
+    need(not out.exists(), 'fresh qualification output required')
+    out.mkdir()
+    report = {'schema': 1, 'status': 'running', 'tag': args.tag, 'root': str(ROOT), 'base': HEAD, 'branch': BRANCH,
+              'driver': driver.identity(Path(__file__).absolute()), 'steps': [], 'profiles': {},
+              'scope': 'Frozen GNU scalar arithmetic and explicit single-rounding FMA; existing other-platform math unchanged.',
+              'started_utc': datetime.datetime.now(datetime.timezone.utc).isoformat()}
+    started = time.monotonic()
+    def save():
+        helper.write_json(out / 'report.json', report)
+    def stage(name, argv, timeout=300, guest=None):
+        for path, digest in pins.items():
+            need(driver.identity(path)['sha256'] == digest, 'dependency changed')
+        memory = common.memory()
+        need(min(memory.values()) >= 4 * 1024 ** 3, '4 GiB controller headroom required')
+        record = helper.run_owned(name, argv, ROOT, out, timeout, guest=guest)
+        record['memory_before'] = memory
+        record['logs'] = {kind: {'path': str(out / (name + '.' + kind + '.log')),
+                                **driver.identity(out / (name + '.' + kind + '.log'))} for kind in ('stdout', 'stderr')}
+        record['completion'] = driver.identity(out / (name + '-completion.json'))
+        report['steps'].append(record)
+        save()
+        need(record['status'] == 'passed' and record['exit_code'] == 0 and record['cleanup_ok'] is True and
+             not record['timed_out'], 'owned stage failed: ' + name)
+        return (out / (name + '.stdout.log')).read_bytes()
+    def git(name, *argv):
+        return stage(name, [str(GIT), '--no-optional-locks', '-C', str(ROOT), *argv])
+    def names(name):
+        raw = git(name, 'ls-files', '--cached', '--others', '--exclude-standard', '-z')
+        return sorted(set(filter(None, raw.decode().split('\0'))))
+    def snapshot(paths):
+        selected = sorted(set(common.selected_paths(paths)) | owned | {'.gitattributes', 'AGENTS.md', 'docs/plan.md'})
+        result = {name: driver.identity(ROOT / common.safe_relative(name)) for name in selected}
+        need(owned.issubset(result), 'owned source omitted')
+        return result
+    def fixture_manifest(receipt, directory='fixtures/gnu-math', count=10):
+        target = ROOT / directory
+        actual = {p.name: driver.identity(p) for p in target.iterdir()}
+        need(actual == receipt['files'] and len(actual) == count, 'frozen fixture inventory changed')
+        lines = (target / 'fixture-manifest.tsv').read_text(encoding='utf8').splitlines()
+        need(lines[0] == 'path\tbytes\tsha256\tpurpose', 'fixture manifest header differs')
+        declared = {}
+        for line in lines[1:]:
+            fields = line.split('\t')
+            need(len(fields) == 4 and fields[0] not in declared and
+                 fields[0].startswith(directory + '/'), 'fixture row differs')
+            pin = {'bytes': int(fields[1]), 'sha256': fields[2]}
+            driver.check(ROOT / common.safe_relative(fields[0]), pin)
+            declared[fields[0].removeprefix(directory + '/')] = pin
+        need(set(declared) == set(actual) - {'fixture-manifest.tsv'}, 'fixture declaration coverage differs')
+        return actual
+    save()
+    try:
+        need(driver.identity(GIT)['sha256'] == GIT_SHA, 'pinned Git changed')
+        need(git('source-head', 'rev-parse', 'HEAD').decode().strip() == HEAD, 'isolated source base changed')
+        need(git('source-branch', 'branch', '--show-current').decode().strip() == BRANCH, 'wrong source branch')
+        need(not git('source-unmerged', 'ls-files', '-u'), 'unmerged source index')
+        receipt_path = BASE / 'fixture-import-v2.json'
+        receipt, import_sha = helper.read_pinned_json(receipt_path, args.import_sha256)
+        need(receipt['status'] == 'passed' and receipt['driver']['sha256'] == IMPORT_SHA and receipt['base'] == HEAD
+             and receipt['product_or_reference_executions'] == 0 and receipt['numeric_expectations_changed'] is False,
+             'wrong independent fixture import')
+        need(receipt['source_before'] == receipt['source_after'], 'source drift during original import')
+        for relative, pin in receipt['source_after'].items():
+            need(pin['sha256'] == importer.SOURCE_PINS[relative], 'original handed-off source pin differs')
+        expanded_path = BASE / 'expanded-fixture-import-v1.json'
+        expanded, expanded_sha = helper.read_pinned_json(expanded_path, driver.EXPANDED_IMPORT_RECEIPT['sha256'])
+        driver.check(expanded_path, driver.EXPANDED_IMPORT_RECEIPT)
+        need(expanded['status'] == 'passed' and expanded['driver']['sha256'] == EXPANDED_IMPORT_SHA and
+             expanded['base'] == HEAD and expanded['branch'] == BRANCH and expanded['source_before'] == expanded['source_after'] and
+             expanded['product_or_reference_executions'] == 0 and expanded['numeric_expectations_changed'] is False,
+             'expanded original import differs')
+        need(set(SOURCE_V3) == owned, 'expanded arithmetic ownership differs')
+        for relative, pin in SOURCE_V3.items():
+            driver.check(ROOT / relative, pin)
+        prior_source = expanded['source_after']['changed_files']
+        changed_since_original = sorted(name for name in owned if SOURCE_V3[name] != prior_source[name])
+        need(changed_since_original == ['crates/quant/src/cpu_math.rs', 'crates/quant/src/gnu_math.rs',
+             'crates/tensor/src/cpu.rs', 'crates/tensor/src/cpu_extra.rs'], 'expanded product delta scope differs')
+        report['source_transition'] = {'baseline': {name: prior_source[name] for name in sorted(owned)},
+             'prepared': SOURCE_V3, 'changed_paths': changed_since_original,
+             'preserved_failed_qualification': driver.HISTORY_PINS['qualification-v1/report.json']}
+        report['expanded_fixture_import'] = {'path': str(expanded_path), **driver.identity(expanded_path)}
+        report['expanded_fixtures'] = fixture_manifest(expanded, 'fixtures/gnu-math-expanded', 18)
+        prior_path = BASE / 'qualification-v2/report.json'
+        prior_pin = driver.HISTORY_PINS['qualification-v2/report.json']
+        prior, _ = helper.read_pinned_json(prior_path, prior_pin['sha256'])
+        driver.check(prior_path, prior_pin)
+        need(prior['status'] == 'failed' and prior['error'] == "ValueError('owned stage failed: strict-whitespace')"
+             and not prior['profiles'], 'preserved preparation failure differs')
+        need([step['name'] for step in prior['steps']] == ['source-head', 'source-branch', 'source-unmerged',
+             'all-input-paths-before-format', 'changed-input-paths', 'untracked-input-paths', 'format-owned-source',
+             'strict-format', 'all-input-paths-after-format', 'stage-owned-source-and-fixtures', 'strict-whitespace'],
+             'prior preparation stage census differs')
+        need(all(step['cleanup_ok'] and not step['timed_out'] and step['exit_code'] == (2 if step['name'] == 'strict-whitespace' else 0)
+             for step in prior['steps']), 'prior preparation cleanup/status differs')
+        need(set(prior['format']['paths']) == set(prior['format']['before']) == set(prior['format']['after']) and
+             all(SOURCE_V3[name] == pin for name, pin in prior['format']['after'].items()), 'authorized prior formatter identity differs')
+        need(prior['steps'][-1]['logs']['stdout']['sha256'] == driver.HISTORY_PINS['qualification-v2/strict-whitespace.stdout.log']['sha256'],
+             'prior original-provenance whitespace observation differs')
+        report['preserved_preparation_failure'] = prior_pin
+        report['inert_provenance_whitespace'] = INERT_WHITESPACE
+
+        report['fixture_import'] = {'path': str(receipt_path), **driver.identity(receipt_path)}
+        report['fixtures'] = fixture_manifest(receipt)
+        report['original_before'] = driver.original_files(diagnosis, 'msvc')
+        report['pure_harness_checks'] = driver.self_tests(parser)
+        all_names = names('all-input-paths-before-format')
+        changes = set(filter(None, git('changed-input-paths', 'diff', '--name-only', 'HEAD', '-z').decode().split('\0')))
+        changes |= set(filter(None, git('untracked-input-paths', 'ls-files', '--others', '--exclude-standard', '-z').decode().split('\0')))
+        allowed = owned | {'fixtures/gnu-math/' + name for name in receipt['files']} | {'fixtures/gnu-math-expanded/' + name for name in expanded['files']}
+        need(changes == allowed, 'exact owned arithmetic and frozen fixture changes required')
+        before_format = snapshot(all_names)
+        helper.write_json(out / 'before-format-inputs.json', before_format)
+        tool = Path(r'C:\Users\adyba\.rustup\toolchains\1.99.1-x86_64-pc-windows-msvc\bin')
+        formatter, cargo, rustc = (tool / name for name in ('rustfmt.exe', 'cargo.exe', 'rustc.exe'))
+        report['preparation_tools'] = {str(path): driver.identity(path) for path in (GIT, formatter, cargo, rustc)}
+        os.environ['PATH'] = str(tool) + os.pathsep + os.environ['PATH']
+        os.environ['RUSTC'] = str(rustc)
+        stage('format-owned-source', [str(formatter), '--edition', '2024', '--config', 'skip_children=true', *[str(ROOT / name) for name in sorted(owned)]], 300)
+        stage('strict-format', [str(cargo), 'fmt', '--all', '--', '--check'], 300)
+        after_names = names('all-input-paths-after-format')
+        source = snapshot(after_names)
+        need(source.keys() == before_format.keys(), 'format changed input inventory')
+        formatted = sorted(name for name in source if source[name] != before_format[name])
+        need(set(formatted).issubset(owned), 'format modified an unowned source')
+        report['format'] = {'paths': formatted, 'before': {n: before_format[n] for n in formatted}, 'after': {n: source[n] for n in formatted}}
+        git('stage-owned-source-and-fixtures', 'add', '--', *sorted(allowed))
+        for relative, pin in INERT_WHITESPACE.items():
+            driver.check(ROOT / relative, pin)
+            need(source[relative] == pin, 'inert original changed before whitespace check')
+        git('strict-whitespace', '-c', 'core.whitespace=cr-at-eol', 'diff', '--check', 'HEAD', '--', '.',
+            *[':(exclude)' + name for name in sorted(INERT_WHITESPACE)])
+        status = git('source-status-before', 'status', '--porcelain=v1', '-z', '--untracked-files=all')
+        patch = git('source-patch', 'diff', '--binary', '--full-index', 'HEAD')
+        report['accepted_source'] = {'files': len(source), 'bytes': sum(p['bytes'] for p in source.values()),
+                                     'status': raw_identity(status), 'patch': raw_identity(patch), 'owned_paths': sorted(allowed)}
+        input_path = out / 'execution-inputs.json'
+        helper.write_json(input_path, source)
+        report['execution_inputs'] = {'path': str(input_path), **driver.identity(input_path)}
+        profiles = {
+            'msvc': {'root': str(ROOT), 'target': str(BASE / ('target-' + args.tag + '-msvc')), 'output': str(out / 'msvc')},
+            'gnu': {'root': linux(ROOT), 'target': '/home/tdamre/rust-llama-gnu-math-' + args.tag + '-target', 'output': linux(out / 'gnu')},
+        }
+        binding = {'schema': 1, 'kind': 'gnu-math-qualification', 'base': HEAD, 'branch': BRANCH,
+                   'driver_pins': {str(path): pin for path, pin in pins.items()},
+                   'execution_inputs': source, 'profiles': profiles, 'fixture_import': report['fixture_import'],
+                   'expanded_fixture_import': report['expanded_fixture_import'], 'source_transition': report['source_transition']}
+        binding['driver_pins'][str(Path(__file__).absolute())] = report['driver']['sha256']
+        binding_path = out / 'binding.json'
+        helper.write_json(binding_path, binding)
+        binding_pin = driver.identity(binding_path)
+        report['binding'] = {'path': str(binding_path), **binding_pin}
+        save()
+        for profile in ('msvc', 'gnu'):
+            chosen = profiles[profile]
+            guest = None if profile == 'msvc' else {'controller': linux(INTEGRATION / 'launch-final-matrix-v1.py'), 'cwd': linux(ROOT), 'output': linux(out)}
+            argv = [sys.executable if profile == 'msvc' else '/usr/bin/python3', '-B',
+                    str(BASE / 'qualify-math-platform-v3.py') if profile == 'msvc' else linux(BASE / 'qualify-math-platform-v3.py'),
+                    '--profile', profile, '--root', chosen['root'], '--target', chosen['target'], '--output', chosen['output'],
+                    '--binding', str(binding_path) if profile == 'msvc' else linux(binding_path), '--binding-sha256', binding_pin['sha256']]
+            stage('qualify-' + profile, argv, 10800, guest)
+            profile_path = out / profile / 'report.json'
+            qualified, _ = helper.read_pinned_json(profile_path)
+            need(qualified['status'] == 'passed' and qualified['profile'] == profile and qualified['revision'] == HEAD
+                 and qualified['binding_sha256'] == binding_pin['sha256'] and qualified['driver']['sha256'] == PLATFORM_SHA
+                 and qualified['source_unchanged'] and qualified['originals_unchanged'] and qualified['test_binaries_unchanged']
+                 and qualified['no_preload_or_shim'], 'native qualification did not bind all required evidence')
+            need(qualified['ignored_declarations'] == driver.verify_ignored(ROOT, source), 'native prerequisite declaration differs')
+            logs, seen = {}, []
+            for step in qualified['steps']:
+                need(step['name'] not in logs and step['status'] == 'passed' and step['exit_code'] == 0 and
+                     step['cleanup_ok'] is True and not step['timed_out'], 'native stage incomplete or duplicate')
+                pair = []
+                for kind in ('stdout', 'stderr'):
+                    path = windows(step[kind]['path'])
+                    need(path.is_relative_to(out / profile / 'stages'), 'native log escaped private output')
+                    driver.check(path, step[kind])
+                    pair.append(path.read_text(encoding='utf8', errors='strict'))
+                logs[step['name']] = pair
+                seen.append(step['name'])
+            expected = ['cargo-version', 'rustc-version', 'fmt-check']
+            binary_keys, total_passed = set(), 0
+            for mode in ('debug', 'release'):
+                configured = driver.specs(profile, mode)
+                expected.extend(mode + '-build-' + package for package in ('llama-quant', 'llama-model-runtime', 'llama-tensor', 'llama-inference'))
+                captures = {'native': {}, 'glibc243': {}}
+                for name, spec in configured.items():
+                    key = mode + '/' + name
+                    binary_keys.add(key)
+                    expected.extend(mode + infix + name for infix in ('-all-list-', '-ignored-list-', '-selected-list-'))
+                    current = driver.census(parser, logs[mode + '-all-list-' + name][0], logs[mode + '-ignored-list-' + name][0],
+                                            logs[mode + '-selected-list-' + name][0], spec)
+                    need(current == qualified['compiled_test_census'][key], 'native complete compiled census differs')
+                    for provider in ('native', 'glibc243') if profile == 'gnu' else ('native',):
+                        if provider == 'glibc243':
+                            expected.append(mode + '-glibc243-linked-' + name)
+                        test_name = mode + '-' + provider + '-test-' + name
+                        expected.append(test_name)
+                        pair = logs[test_name]
+                        step = next(item for item in qualified['steps'] if item['name'] == test_name)
+                        counts = parser.require_census_suite(pair[0], current, pair[1])
+                        need(counts == step['test_counts'] and step['test_names'] == current['active_names'], 'native suite differs from full logs')
+                        need(step['test_binary']['sha256'] == qualified['test_binaries'][key]['sha256'], 'executed binary differs')
+                        total_passed += counts['passed']
+                        captures[provider][name] = pair
+                for provider in ('native', 'glibc243') if profile == 'gnu' else ('native',):
+                    need(driver.metrics(parser, captures[provider], profile, mode) == qualified['metrics'][mode + '/' + provider], 'native numerical metrics differ')
+            expected.append('focused-clippy')
+            need(seen == expected and set(qualified['test_binaries']) == set(qualified['compiled_test_census']) == binary_keys,
+                 'complete native build/list/test/lint schedule differs')
+            need(total_passed == qualified['passed_tests'], 'aggregate native test count differs')
+            if profile == 'msvc':
+                for pin in qualified['test_binaries'].values():
+                    driver.check(pin['path'], pin)
+            report['profiles'][profile] = {'report': {'path': str(profile_path), **driver.identity(profile_path)},
+                'passed_tests': total_passed, 'test_binary_count': len(binary_keys), 'metrics': qualified['metrics']}
+            save()
+        need(snapshot(names('source-file-list-after')) == source, 'source bytes or inventory changed during qualification')
+        need(git('source-status-after', 'status', '--porcelain=v1', '-z', '--untracked-files=all') == status, 'source index/status drift')
+        need(git('source-head-after', 'rev-parse', 'HEAD').decode().strip() == HEAD and
+             git('source-branch-after', 'branch', '--show-current').decode().strip() == BRANCH, 'source revision drift')
+        need(fixture_manifest(receipt) == report['fixtures'], 'frozen fixture drift')
+        need(fixture_manifest(expanded, 'fixtures/gnu-math-expanded', 18) == report['expanded_fixtures'], 'expanded fixture drift')
+        need(driver.identity(expanded_path)['sha256'] == expanded_sha, 'expanded import receipt changed')
+        report['original_after'] = driver.original_files(diagnosis, 'msvc')
+        need(report['original_before'] == report['original_after'], 'independent originals changed')
+        driver.check(input_path, report['execution_inputs'])
+        driver.check(binding_path, binding_pin)
+        need(driver.identity(receipt_path)['sha256'] == import_sha, 'original import receipt changed')
+        for path, digest in binding['driver_pins'].items():
+            need(driver.identity(path)['sha256'] == digest, 'controller/helper source changed')
+        for path, pin in report['preparation_tools'].items():
+            driver.check(path, pin)
+        report.update(status='passed', qualified_source_unchanged=True, independent_references_unchanged=True,
+                      source_revision_unchanged=True, numeric_expectations_changed=False,
+                      passed_tests=sum(p['passed_tests'] for p in report['profiles'].values()))
+    except BaseException as error:
+        report.update(status='failed', error=repr(error), traceback=traceback.format_exc())
+        print(report['traceback'], file=sys.stderr, flush=True)
+    report.update(elapsed_seconds=round(time.monotonic() - started, 3), finished_utc=datetime.datetime.now(datetime.timezone.utc).isoformat())
+    save()
+    print(json.dumps({key: report.get(key) for key in ('status', 'tag', 'passed_tests', 'error', 'elapsed_seconds')}), flush=True)
+    return 0 if report['status'] == 'passed' else 1
+
+if __name__ == '__main__':
+    raise SystemExit(main())

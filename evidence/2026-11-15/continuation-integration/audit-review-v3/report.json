@@ -1,0 +1,87 @@
+{
+  "status": "passed",
+  "revision": "9c30f466d09b82204e9d877d98b2734b4995761f",
+  "source_files": 487,
+  "source_unchanged": true,
+  "steps": [
+    {
+      "name": "format",
+      "argv": [
+        "C:\\Users\\adyba\\.cargo\\bin\\cargo.exe",
+        "fmt",
+        "--all",
+        "--",
+        "--check"
+      ],
+      "exit_code": 0,
+      "seconds": 2.076
+    },
+    {
+      "name": "package-units",
+      "argv": [
+        "C:\\Users\\adyba\\.cargo\\bin\\cargo.exe",
+        "test",
+        "-p",
+        "llama-conformance",
+        "--lib",
+        "--offline",
+        "--locked",
+        "--",
+        "--nocapture"
+      ],
+      "exit_code": 0,
+      "seconds": 1.607
+    },
+    {
+      "name": "clippy",
+      "argv": [
+        "C:\\Users\\adyba\\.cargo\\bin\\cargo.exe",
+        "clippy",
+        "-p",
+        "llama-conformance",
+        "--all-targets",
+        "--offline",
+        "--locked",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "exit_code": 0,
+      "seconds": 0.587
+    },
+    {
+      "name": "xtask-release",
+      "argv": [
+        "C:\\Users\\adyba\\.cargo\\bin\\cargo.exe",
+        "build",
+        "--release",
+        "-p",
+        "xtask",
+        "--offline",
+        "--locked"
+      ],
+      "exit_code": 0,
+      "seconds": 10.072
+    },
+    {
+      "name": "audit",
+      "argv": [
+        "C:\\Users\\adyba\\rust-llama-worktrees\\integration-night-20261114\\target-tokenize\\release\\xtask.exe",
+        "audit"
+      ],
+      "exit_code": 0,
+      "seconds": 12.231
+    },
+    {
+      "name": "fixtures",
+      "argv": [
+        "C:\\Users\\adyba\\rust-llama-worktrees\\integration-night-20261114\\target-tokenize\\release\\xtask.exe",
+        "fixtures"
+      ],
+      "exit_code": 0,
+      "seconds": 11.942
+    }
+  ],
+  "driver_sha256": "ad7c9cff37ddf9d8dcaefe5735d5c501325abee297bfad49ced609cf7f8a4e34",
+  "scope": "Focused exact-byte evidence and explicit integrity-manifest audit repair, unit/strict lint checks, complete source/dependency audit and fixture integrity. No model or whole-port completion claim."
+}

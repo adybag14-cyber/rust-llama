@@ -1,0 +1,331 @@
+"""Replay the qualified frozen-header GGUF caller against merged Rust libraries.
+
+Adapted from the unchanged gguf-metadata-20261115/replay-metadata-libraries.py.
+The original corpus, caller, original reports and captures remain outside this
+integration directory and are pinned before and after every replay.
+"""
+from pathlib import Path
+import argparse
+import datetime
+import hashlib
+import importlib.util
+import json
+import os
+import re
+import struct
+import subprocess
+import sys
+import time
+import traceback
+
+WINDOWS = os.name == 'nt'
+PROFILE = 'msvc' if WINDOWS else 'gnu'
+PREFIX = Path('C:/Users/adyba') if WINDOWS else Path('/mnt/c/Users/adyba')
+BASE = PREFIX / 'rust-llama-reference/gguf-metadata-20261115'
+FROZEN = PREFIX / 'Downloads/llama.cpp-master (4)/llama.cpp-master'
+CONTROLLER = Path(__file__).resolve().with_name('launch-final-matrix-v1.py')
+_spec = importlib.util.spec_from_file_location('metadata_acceptance_controller', CONTROLLER)
+control = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(control)
+
+MISSING_LLAMA = {'llama_model_init_from_user', 'llama_opt_init', 'llama_opt_epoch'}
+DIAGNOSTICS = {'llama_rust_abi_layout', 'llama_rust_clear_error', 'llama_rust_last_error', 'llama_rust_sampler_abi_layout'}
+POOL = {'ggml_numa_init', 'ggml_is_numa', 'ggml_threadpool_free', 'ggml_threadpool_new', 'ggml_threadpool_params_default', 'ggml_threadpool_params_init', 'ggml_threadpool_params_match', 'ggml_threadpool_pause', 'ggml_threadpool_resume'}
+GGUF_EXPORTS = {
+    'gguf_find_key', 'gguf_free', 'gguf_get_alignment', 'gguf_get_arr_data', 'gguf_get_arr_n',
+    'gguf_get_arr_str', 'gguf_get_arr_type', 'gguf_get_data_offset', 'gguf_get_key', 'gguf_get_kv_type',
+    'gguf_get_meta_data', 'gguf_get_meta_size', 'gguf_get_n_kv', 'gguf_get_val_bool', 'gguf_get_val_data',
+    'gguf_get_val_f32', 'gguf_get_val_f64', 'gguf_get_val_i16', 'gguf_get_val_i32', 'gguf_get_val_i64',
+    'gguf_get_val_i8', 'gguf_get_val_str', 'gguf_get_val_u16', 'gguf_get_val_u32', 'gguf_get_val_u64',
+    'gguf_get_val_u8', 'gguf_get_version', 'gguf_init_empty', 'gguf_remove_key', 'gguf_set_arr_data',
+    'gguf_set_arr_str', 'gguf_set_kv', 'gguf_set_val_bool', 'gguf_set_val_f32', 'gguf_set_val_f64',
+    'gguf_set_val_i16', 'gguf_set_val_i32', 'gguf_set_val_i64', 'gguf_set_val_i8', 'gguf_set_val_str',
+    'gguf_set_val_u16', 'gguf_set_val_u32', 'gguf_set_val_u64', 'gguf_set_val_u8', 'gguf_type_name',
+}
+MISSING_GGUF = {
+    'gguf_init_from_file_ptr', 'gguf_init_from_file', 'gguf_init_from_buffer', 'gguf_init_from_callback',
+    'gguf_get_n_tensors', 'gguf_find_tensor', 'gguf_get_tensor_offset', 'gguf_get_tensor_name',
+    'gguf_get_tensor_ne', 'gguf_get_tensor_type', 'gguf_get_tensor_size', 'gguf_add_tensor',
+    'gguf_set_tensor_type', 'gguf_set_tensor_data', 'gguf_write_to_file_ptr', 'gguf_write_to_file',
+}
+QUALIFIED_DRIVER_SHA = 'b4831112bafb609d7ed1972a9d733c9f6113b3e8dd2e99e57f99b11da32bc64c'
+REQUESTS_SHA = 'f742f3b375b227f126bca9295d67e92f96d4dc75ac46c0daf0b2390151ae26ae'
+REFERENCE_SHA = 'fb64f382383b2494ffb18bc276d907fc3598037a04eede44fccb453701026dee'
+ORIGINAL_REPORT_SHAS = {
+    'msvc': 'b6846675e9f0c9af52258f80c58458ce6bc53961c0ffad92eb452850b46a7326',
+    'gnu': 'b8be9810b1627d058a72d5ba5fa5d1e2b563ffabc5d42d0454d3fa1195a7d7af',
+}
+EXPECTED_COUNTS = {'requests': 110, 'records': 26, 'snapshots': 16, 'helpers': 45, 'type_probes': 16}
+
+
+def identity(path):
+    path = Path(path)
+    digest = hashlib.sha256()
+    count = 0
+    with path.open('rb') as source:
+        for block in iter(lambda: source.read(1024 * 1024), b''):
+            digest.update(block)
+            count += len(block)
+    return {'path': str(path), 'bytes': count, 'sha256': digest.hexdigest()}
+
+
+def native_path(name):
+    """Translate only the pinned C-drive artifact paths, without probing WSL UNC."""
+    normalized = name.replace('\\', '/')
+    for prefix in ('C:/Users/adyba/', '/mnt/c/Users/adyba/'):
+        if normalized.startswith(prefix):
+            relative = normalized[len(prefix):]
+            assert '..' not in Path(relative).parts
+            return PREFIX / relative
+    raise AssertionError(('unexpected original artifact path', name))
+
+
+def corpus_counts(requests, capture):
+    """Derive all observations from the complete request stream in caller order."""
+    rows, observations = [], []
+    contexts = set()
+    widths = {'free_null': 2, 'new': 2, 'dump': 3, 'set': 5, 'array': 6,
+              'strings': 5, 'copy': 3, 'find': 3, 'remove': 3, 'free': 2}
+    for line in requests.decode('ascii').split('\n'):
+        if line.endswith('\r'):
+            line = line[:-1]
+        if not line or line.startswith('#'):
+            continue
+        fields = line.split('\t')
+        op = fields[0]
+        assert op in widths and len(fields) == widths[op], fields
+        context = int(fields[1])
+        rows.append(fields)
+        if op == 'new':
+            assert context not in contexts
+            contexts.add(context)
+        elif op != 'free_null':
+            assert context in contexts, fields
+        if op == 'copy':
+            assert int(fields[2]) in contexts
+        if op == 'free':
+            contexts.remove(context)
+        if op == 'dump':
+            observations.append(('snapshot', fields[2]))
+        elif op in ('find', 'remove'):
+            key = bytes.fromhex(fields[2]).split(b'\0', 1)[0].hex()
+            observations.append((op, context, key))
+    assert not contexts
+    records = capture['records']
+    assert isinstance(records, list) and len(records) == len(observations)
+    measured = []
+    snapshots = 0
+    for record in records:
+        if 'label' in record:
+            assert 'operation' not in record and record['guard'] is True
+            assert record['n_kv'] == len(record['entries'])
+            assert len(bytes.fromhex(record['meta'])) == record['meta_size']
+            measured.append(('snapshot', record['label']))
+            snapshots += 1
+        else:
+            assert set(record) == {'operation', 'context', 'key', 'result'}
+            measured.append((record['operation'], record['context'], record['key']))
+    assert measured == observations, 'reference observation sequence does not cover the complete request stream'
+    assert capture['requests'] == len(rows)
+    assert capture['types'] == [None, 'u8', 'i8', 'u16', 'i16', 'u32', 'i32', 'f32',
+                                'bool', 'str', 'arr', 'u64', 'i64', 'f64', None, None]
+    counts = {'requests': len(rows), 'records': len(records), 'snapshots': snapshots,
+              'helpers': capture['helpers'], 'type_probes': len(capture['types'])}
+    assert counts == EXPECTED_COUNTS, counts
+    return counts
+
+
+def bind_originals():
+    """Pin both qualified profiles and the artifacts named by their exact reports."""
+    pins = {}
+    def bind(path, expected_sha=None, expected_record=None):
+        current = identity(path)
+        if expected_sha is not None:
+            assert current['sha256'] == expected_sha, current
+        if expected_record is not None:
+            assert path == native_path(expected_record['path'])
+            assert (current['bytes'], current['sha256']) == (expected_record['bytes'], expected_record['sha256'])
+        previous = pins.setdefault(str(path), current['sha256'])
+        assert previous == current['sha256']
+        return current
+
+    qualified = bind(BASE / 'replay-metadata-libraries.py', QUALIFIED_DRIVER_SHA)
+    requests = bind(BASE / 'requests.tsv', REQUESTS_SHA)
+    bind(FROZEN / 'include/llama.h')
+    sources = [BASE / 'oracle/gguf-metadata-oracle.cpp', BASE / 'oracle/CMakeLists.txt',
+               BASE / 'requests.tsv', FROZEN / 'ggml/include/gguf.h',
+               FROZEN / 'ggml/include/ggml.h', FROZEN / 'ggml/src/gguf.cpp']
+    profiles = {}
+    for profile in ('msvc', 'gnu'):
+        report_path = BASE / ('original-' + profile + '-v1/report.json')
+        original, _ = control.read_pinned_json(report_path, ORIGINAL_REPORT_SHAS[profile])
+        report_identity = bind(report_path, ORIGINAL_REPORT_SHAS[profile])
+        assert original['profile'] == profile and original['status'] == 'passed'
+        assert original['sources_unchanged'] and original['library_unchanged']
+        assert len(original['sources']) == len(sources)
+        source_identities = [bind(path, expected_record=row) for path, row in zip(sources, original['sources'])]
+        reference_path = BASE / ('original-' + profile + '-v1/reference.json')
+        capture, _ = control.read_pinned_json(reference_path, REFERENCE_SHA)
+        reference = bind(reference_path, REFERENCE_SHA, original['capture'])
+        counts = corpus_counts((BASE / 'requests.tsv').read_bytes(), capture)
+        assert all(original[key] == counts[key] for key in ('requests', 'records', 'snapshots', 'helpers'))
+        caller = BASE / ('build-msvc/Release/gguf-metadata-oracle.exe' if profile == 'msvc' else 'build-gnu/gguf-metadata-oracle')
+        profiles[profile] = {
+            'report': report_identity, 'reference': reference, 'counts': counts,
+            'caller': bind(caller, expected_record=original['caller']),
+            'original_library': bind(native_path(original['library']['path']), expected_record=original['library']),
+            'cmake_cache': bind(native_path(original['cmake_cache']['path']), expected_record=original['cmake_cache']),
+            'sources': source_identities,
+        }
+    control.verify_pins(pins)
+    assert profiles['msvc']['counts'] == profiles['gnu']['counts']
+    return {'qualified_driver': qualified, 'requests': requests, 'profiles': profiles,
+            'counts': profiles['msvc']['counts']}, pins
+
+
+def header_symbols(path, macro, prefix):
+    source = re.sub(r'/\*.*?\*/|//[^\n]*', '', path.read_text(encoding='utf-8'), flags=re.S)
+    return set(re.findall(macro + r'[^;]*?\b(' + prefix + r'[A-Za-z0-9_]+)\s*\(', source, re.S))
+
+
+def expected_exports():
+    llama = header_symbols(FROZEN / 'include/llama.h', 'LLAMA_API', 'llama_')
+    gguf = header_symbols(FROZEN / 'ggml/include/gguf.h', 'GGML_API', 'gguf_')
+    assert len(llama) == 255 and MISSING_LLAMA <= llama
+    assert len(gguf) == 61 and len(GGUF_EXPORTS) == 45 and len(MISSING_GGUF) == 16
+    assert gguf == GGUF_EXPORTS | MISSING_GGUF and GGUF_EXPORTS.isdisjoint(MISSING_GGUF)
+    exports = (llama - MISSING_LLAMA) | DIAGNOSTICS | POOL | GGUF_EXPORTS
+    assert len(llama - MISSING_LLAMA) == 252 and len(DIAGNOSTICS) == 4 and len(POOL) == 9
+    assert len(exports) == 310
+    return exports, llama, gguf
+
+
+def pe_exports(path):
+    data = path.read_bytes()
+    def u16(offset): return struct.unpack_from('<H', data, offset)[0]
+    def u32(offset): return struct.unpack_from('<I', data, offset)[0]
+    pe = u32(0x3c)
+    assert data[pe:pe + 4] == b'PE\0\0'
+    optional = pe + 24
+    assert u16(optional) == 0x20b
+    sections = optional + u16(pe + 20)
+    def offset(rva):
+        for index in range(u16(pe + 6)):
+            section = sections + 40 * index
+            start = u32(section + 12)
+            if start <= rva < start + max(u32(section + 8), u32(section + 16)):
+                return u32(section + 20) + rva - start
+        raise ValueError(f'unmapped PE RVA {rva}')
+    exports = offset(u32(optional + 112))
+    names = offset(u32(exports + 32))
+    result = set()
+    for index in range(u32(exports + 24)):
+        start = offset(u32(names + 4 * index))
+        result.add(data[start:data.index(b'\0', start)].decode('ascii'))
+    return result
+
+
+def run_stage(name, argv, repository, output, timeout=20):
+    if WINDOWS:
+        stage = control.run_owned(name, argv, repository, output, timeout)
+    else:
+        # The Windows controller enters this script as its private GNU group
+        # leader. Descendants inherit that group and its authoritative deadline.
+        assert os.environ.get('RUST_LLAMA_ACCEPTANCE_GROUP') and os.getpgrp() == os.getpid()
+        started = time.monotonic()
+        stage = {'name': name, 'argv': argv, 'status': 'failed', 'exit_code': None,
+                 'timed_out': False, 'cleanup_deferred_to_guest_supervisor': False}
+        with (output / (name + '.stdout.log')).open('wb') as stdout, (output / (name + '.stderr.log')).open('wb') as stderr:
+            child = subprocess.Popen(argv, cwd=repository, stdout=stdout, stderr=stderr)
+            try:
+                stage['exit_code'] = child.wait(timeout=timeout)
+                stage['status'] = 'passed' if child.returncode == 0 else 'failed'
+            except subprocess.TimeoutExpired:
+                stage.update(timed_out=True, cleanup_deferred_to_guest_supervisor=True)
+        stage['seconds'] = time.monotonic() - started
+        control.write_json(output / (name + '-completion.json'), stage)
+    assert stage['status'] == 'passed', stage
+    return stage
+
+
+def main(argv):
+    assert __debug__
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--repository', type=Path, required=True)
+    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--revision', required=True)
+    parser.add_argument('libraries', type=Path, nargs=2)
+    args = parser.parse_args(argv)
+    args.output.mkdir(parents=True, exist_ok=False)
+    report = {'profile': PROFILE, 'revision': args.revision, 'status': 'failed', 'passed': False,
+              'utc': datetime.datetime.now(datetime.timezone.utc).isoformat(), 'libraries': []}
+    receipt = args.output / 'report.json'
+    pins = {str(Path(__file__).resolve()): control.sha(__file__), str(CONTROLLER): control.sha(CONTROLLER)}
+    try:
+        binding, original_pins = bind_originals()
+        pins.update(original_pins)
+        report.update(reference_binding=binding, counts=binding['counts'], driver_sha256=control.sha(__file__))
+        original = binding['profiles'][PROFILE]
+        expected = Path(original['reference']['path']).read_bytes()
+        requests = Path(binding['requests']['path']).read_bytes()
+        fixture = args.repository / 'fixtures/ffi/gguf-metadata'
+        assert (fixture / 'reference.json').read_bytes() == expected
+        assert (fixture / 'requests.tsv').read_bytes() == requests
+        fixtures = [identity(fixture / name) for name in ('requests.tsv', 'reference.json', 'provenance.json')]
+        pins.update({row['path']: row['sha256'] for row in fixtures})
+        report['fixtures'] = fixtures
+        exports_expected, llama, gguf = expected_exports()
+        libraries = [library.resolve(strict=True) for library in args.libraries]
+        assert [library.parent.name for library in libraries] == ['debug', 'release']
+        assert len(set(libraries)) == 2
+        control.write_json(receipt, report)
+        for index, library in enumerate(libraries):
+            before = identity(library)
+            pins[str(library)] = before['sha256']
+            tag = f'{index}-{library.parent.name}'
+            entry = {'library': before, 'passed': False}
+            report['libraries'].append(entry)
+            control.write_json(receipt, report)
+            if WINDOWS:
+                exports = pe_exports(library)
+            else:
+                run_stage(tag + '-nm', ['/usr/bin/nm', '-D', '--defined-only', str(library)], args.repository, args.output)
+                symbols = (args.output / (tag + '-nm.stdout.log')).read_text(encoding='utf8')
+                exports = {line.split()[-1].split('@')[0] for line in symbols.splitlines() if line.split()}
+            entry.update(exports=sorted(exports), llama_count=len(exports & llama), gguf_count=len(exports & gguf),
+                         missing_llama=sorted(llama - exports), missing_gguf=sorted(gguf - exports))
+            assert exports == exports_expected, {'missing': sorted(exports_expected - exports), 'extra': sorted(exports - exports_expected)}
+            output = args.output / (tag + '.json')
+            command = [original['caller']['path'], str(library), binding['requests']['path'], str(output)]
+            entry['step'] = run_stage(tag, command, args.repository, args.output)
+            actual = output.read_bytes()
+            entry.update(capture=identity(output), complete_bytes_equal=actual == expected)
+            control.write_json(receipt, report)
+            assert actual == expected, f'native GGUF replay differs: {library}'
+            entry['counts'] = corpus_counts(requests, json.loads(actual))
+            assert identity(library) == before
+            entry.update(passed=True, library_unchanged=True)
+            for name in ([tag, tag + '-nm'] if not WINDOWS else [tag]):
+                for suffix in ('.stdout.log', '.stderr.log', '-completion.json'):
+                    path = args.output / (name + suffix)
+                    pins[str(path)] = control.sha(path)
+            pins[str(output)] = entry['capture']['sha256']
+            control.write_json(receipt, report)
+            print(json.dumps({'profile': PROFILE, 'library': str(library), 'counts': entry['counts'], 'exports': len(exports)}), flush=True)
+        control.verify_pins(pins)
+        totals = {key: sum(entry['counts'][key] for entry in report['libraries'])
+                  for key in ('requests', 'records', 'snapshots')}
+        report.update(status='passed', passed=True, inputs_unchanged=True, libraries_unchanged=True,
+                      totals=totals, pinned_files=pins,
+                      scope='Unchanged independent frozen-header GGUF caller and complete original capture bytes; 45 metadata helpers. File loading, tensors and optimization remain outside this replay.')
+    except BaseException as error:
+        report.update(error=repr(error), traceback=traceback.format_exc(), pinned_files=pins)
+    control.write_json(receipt, report)
+    print(json.dumps({'profile': PROFILE, 'status': report['status'], 'report': str(receipt)}), flush=True)
+    return 0 if report['passed'] else 1
+
+
+if __name__ == '__main__':
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf8', errors='backslashreplace')
+    raise SystemExit(main(sys.argv[1:]))

@@ -1,0 +1,81 @@
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <fenv.h>
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <xmmintrin.h>
+
+/* External original-provider measurement; no Rust implementation is called. */
+static void json_string(const char *s) {
+    putchar('"');
+    for (const unsigned char *p = (const unsigned char *)s; *p; ++p) {
+        if (*p == '"' || *p == '\\') putchar('\\');
+        if (*p < 32) printf("\\u%04x", *p); else putchar(*p);
+    }
+    putchar('"');
+}
+
+static uint32_t bits(float x) {
+    uint32_t word;
+    memcpy(&word, &x, sizeof(word));
+    return word;
+}
+
+int main(int argc, char **argv) {
+    if (argc != 3 || sizeof(float) != 4 || fesetround(FE_TONEAREST) != 0) return 2;
+    const uint32_t endian = 1;
+    if (*(const unsigned char *)&endian != 1) return 3;
+    _mm_setcsr(_mm_getcsr() & ~((1u << 15) | (1u << 6)));
+    if (fegetround() != FE_TONEAREST || (_mm_getcsr() & 0xe040u)) return 4;
+    FILE *in = fopen(argv[1], "rb");
+    FILE *out = fopen(argv[2], "wb");
+    if (!in || !out) return 5;
+    float (*volatile erf_call)(float) = erff;
+    float (*volatile exp_call)(float) = expf;
+    float (*volatile log1p_call)(float) = log1pf;
+    Dl_info providers[3];
+    if (!dladdr((void *)erf_call, &providers[0]) || !providers[0].dli_fname ||
+        !dladdr((void *)exp_call, &providers[1]) || !providers[1].dli_fname ||
+        !dladdr((void *)log1p_call, &providers[2]) || !providers[2].dli_fname) return 6;
+    uint32_t words[8];
+    const uint32_t scale_word = 0x3f3504f3;
+    float scale;
+    memcpy(&scale, &scale_word, sizeof(scale));
+    size_t count = 0, got;
+    while ((got = fread(words, 1, sizeof(uint32_t), in)) != 0) {
+        if (got != sizeof(uint32_t)) return 7;
+        float x;
+        memcpy(&x, words, sizeof(x));
+        const float e = erf_call(x);
+        const float ex = exp_call(x);
+        const float lp = log1p_call(x);
+        const float composition = log1p_call(ex);
+        const float softplus = x > 20.0f ? x : composition;
+        const float scaled = x * scale;
+        const float scaled_erf = erf_call(scaled);
+        words[1] = bits(e);
+        words[2] = bits(ex);
+        words[3] = bits(lp);
+        words[4] = bits(composition);
+        words[5] = bits(softplus);
+        words[6] = bits(scaled);
+        words[7] = bits(scaled_erf);
+        if (fwrite(words, sizeof(words), 1, out) != 1) return 8;
+        ++count;
+    }
+    if (ferror(in) || fclose(in) != 0 || fflush(out) != 0 || fclose(out) != 0) return 9;
+    if (fegetround() != FE_TONEAREST || (_mm_getcsr() & 0xe040u)) return 10;
+    printf("{\"rows\":%zu,\"record_bytes\":32,\"rounding\":\"nearest-even\","
+           "\"flush_to_zero\":false,\"denormals_are_zero\":false,\"scale_bits\":1060439283,"
+           "\"providers\":{\"erff\":", count);
+    json_string(providers[0].dli_fname);
+    printf(",\"expf\":"); json_string(providers[1].dli_fname);
+    printf(",\"log1pf\":"); json_string(providers[2].dli_fname);
+    printf("},\"function_offsets\":{\"erff\":%llu,\"expf\":%llu,\"log1pf\":%llu}}\n",
+           (unsigned long long)((uintptr_t)erf_call - (uintptr_t)providers[0].dli_fbase),
+           (unsigned long long)((uintptr_t)exp_call - (uintptr_t)providers[1].dli_fbase),
+           (unsigned long long)((uintptr_t)log1p_call - (uintptr_t)providers[2].dli_fbase));
+    return ferror(stdout) ? 11 : 0;
+}

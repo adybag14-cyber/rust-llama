@@ -1,0 +1,348 @@
+"""Run both native pretrained profiles sequentially against a passed root matrix."""
+from __future__ import annotations
+
+import argparse
+import json
+import pathlib
+import re
+import shutil
+import sys
+import time
+import traceback
+
+sys.dont_write_bytecode = True
+BASE = pathlib.Path(__file__).resolve().parent
+ROOT = pathlib.Path(r"C:\Users\adyba\rust-llama-worktrees\integration-night-20261114")
+REFERENCE = pathlib.Path(r"C:\Users\adyba\rust-llama-reference")
+GIB = 1024 ** 3
+
+
+def load_module(path, name):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(name, str(path))
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def validate_tag(tag):
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}", tag):
+        raise ValueError("tag must be a fresh simple ASCII directory name")
+    return tag
+
+
+def validate_profile(report, profile, revision, source, manifest_sha, binding_sha, specs, matrix_profile_sha):
+    if any(report.get(key) != value for key, value in {
+        "status": "passed", "profile": profile, "revision": revision,
+        "binding_sha256": binding_sha, "input_manifest_sha256": manifest_sha,
+        "matrix_profile_report_sha256": matrix_profile_sha,
+        "selected_input_count": len(source), "passed_tests": 5,
+        "converted_files": 6, "converted_bytes": 6868976032,
+        "source_unchanged": True, "input_files_unchanged": True,
+        "test_binaries_unchanged": True, "matrix_artifacts_unchanged": True,
+    }.items()):
+        raise ValueError("native pretrained report is not bound to the expected merged execution")
+    tests = [step for step in report["steps"] if "test_counts" in step]
+    if {step["name"] for step in tests} != {
+        "mpt-convert", "bert-convert", "bert-embeddings", "mpt-f16", "mpt-q8"
+    } or len(tests) != 5:
+        raise ValueError("native report omitted a required pretrained test")
+    if any(step.get("status") != "passed" or step.get("exit_code") != 0 or step.get("timed_out")
+           or step.get("cleanup_ok") is not True for step in report["steps"]):
+        raise ValueError("native report contains unsuccessful owned execution")
+    if any(step["test_counts"]["passed"] != 1
+           or step["test_counts"]["ignored"] != 0
+           or step["test_counts"]["failed"] != 0 for step in tests):
+        raise ValueError("pretrained test count is not five explicitly executed tests")
+    if set(report["test_binaries"]) != {"mpt_pretrained", "bert_pretrained", "mpt"}:
+        raise ValueError("native report omitted exact test binary bindings")
+    for executable in report["test_binaries"].values():
+        if executable["source_sha256"] != source[executable["source_path"]]:
+            raise ValueError("test binary build is bound to a different source input")
+    for step in tests:
+        _, target, source_path, test_name = specs[step["name"]]
+        executable = report["test_binaries"][target]
+        if (step["test_counts"].get("exact_test") != test_name
+                or executable["source_path"] != source_path
+                or step.get("test_binary") != {
+                    key: executable[key] for key in ("path", "bytes", "sha256")}):
+            raise ValueError("test receipt is not bound to its exact selected executable and test name")
+    if report["input_before"] != report["input_after"]:
+        raise ValueError("original checkpoint input identities changed")
+    if set(report["converted_outputs"]) != {"mpt", "bert"}:
+        raise ValueError("missing converted output identities")
+    if any(len(files) != 3 for files in report["converted_outputs"].values()):
+        raise ValueError("missing a complete converted file")
+    if sum(entry["bytes"] for files in report["converted_outputs"].values()
+           for entry in files) != 6868976032:
+        raise ValueError("complete converted bytes differ")
+    if report["metrics"].get("bert") != {
+        "bitwise_equal_f32": 13056, "token_vectors": 25,
+        "pooled_vectors": 9, "prompts": 3, "maximum_absolute": 0,
+    }:
+        raise ValueError("BGE embedding coverage differs")
+    for name in ("mpt-f16", "mpt-q8"):
+        if report["metrics"].get(name) != {
+            "rows": 60, "floats": 1849152, "bitwise_equal": 1849152,
+            "greedy_ids": 12, "maximum_absolute": 0, "maximum_budget_fraction": 0,
+        }:
+            raise ValueError("MPT native numerical coverage differs")
+
+
+def self_test():
+    for good in ("final-v1", "pretrained_20261115", "x"):
+        assert validate_tag(good) == good
+    for bad in ("", "../escape", "/abs", "bad tag", "x.y", "é"):
+        try:
+            validate_tag(bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("unsafe tag accepted")
+    common = load_module(BASE / "pretrained-platform-v2.py", "_pretrained_selftest")
+    common.run_self_tests()
+    source = {item[2]: "a" * 64 for item in common.TESTS.values()}
+    digest = "b" * 64
+    binaries = {item[1]: {"source_path": item[2], "source_sha256": source[item[2]],
+                         "path": item[1], "bytes": 1, "sha256": digest}
+                for item in common.TESTS.values()}
+    steps = []
+    for name, item in common.TESTS.items():
+        steps.append({"name": name, "status": "passed", "exit_code": 0,
+                      "timed_out": False, "cleanup_ok": True,
+                      "test_counts": {"passed": 1, "failed": 0, "ignored": 0, "exact_test": item[3]},
+                      "test_binary": {key: binaries[item[1]][key] for key in ("path", "bytes", "sha256")}})
+    sample = {
+        "status": "passed", "profile": "msvc", "revision": "revision",
+        "binding_sha256": digest, "input_manifest_sha256": digest,
+        "matrix_profile_report_sha256": digest,
+        "selected_input_count": len(source), "passed_tests": 5,
+        "converted_files": 6, "converted_bytes": 6868976032,
+        "source_unchanged": True, "input_files_unchanged": True,
+        "test_binaries_unchanged": True, "matrix_artifacts_unchanged": True,
+        "steps": steps, "test_binaries": binaries,
+        "input_before": {"same": 1}, "input_after": {"same": 1},
+        "converted_outputs": {
+            "mpt": [{"bytes": n} for n in (2641861344, 1413399264, 2641861344)],
+            "bert": [{"bytes": n} for n in (67582848, 36688384, 67582848)]},
+        "metrics": {
+            "bert": {"bitwise_equal_f32": 13056, "token_vectors": 25,
+                     "pooled_vectors": 9, "prompts": 3, "maximum_absolute": 0},
+            **{name: {"rows": 60, "floats": 1849152, "bitwise_equal": 1849152,
+                      "greedy_ids": 12, "maximum_absolute": 0, "maximum_budget_fraction": 0}
+               for name in ("mpt-f16", "mpt-q8")},
+        },
+    }
+    check = lambda value: validate_profile(value, "msvc", "revision", source, digest,
+                                          digest, common.TESTS, digest)
+    check(sample)
+    mutations = [
+        lambda value: value.update(profile="gnu"),
+        lambda value: value.update(input_manifest_sha256="0" * 64),
+        lambda value: value.update(matrix_profile_report_sha256="0" * 64),
+        lambda value: value["steps"].pop(),
+        lambda value: value["steps"][0].update(status="failed"),
+        lambda value: value["steps"][0].update(timed_out=True),
+        lambda value: value["steps"][0].update(cleanup_ok=False),
+        lambda value: value["steps"][0]["test_counts"].update(exact_test="wrong"),
+        lambda value: value["steps"][0]["test_binary"].update(sha256="0" * 64),
+        lambda value: value["input_after"].update(same=2),
+        lambda value: value["metrics"]["mpt-f16"].update(greedy_ids=0),
+        lambda value: value["converted_outputs"]["bert"].pop(),
+    ]
+    for mutate in mutations:
+        broken = json.loads(json.dumps(sample))
+        mutate(broken)
+        try:
+            check(broken)
+        except (ValueError, KeyError):
+            pass
+        else:
+            raise AssertionError("mismatched native receipt accepted")
+    print(json.dumps({"status": "passed", "controller_tag_checks": 9,
+                      "controller_binding_checks": 1 + len(mutations)}))
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--matrix-tag")
+    parser.add_argument("--tag")
+    parser.add_argument("--self-test", action="store_true")
+    args = parser.parse_args()
+    if args.self_test:
+        self_test()
+        return 0
+    if not args.matrix_tag or not args.tag:
+        parser.error("--matrix-tag and a fresh --tag are required")
+    validate_tag(args.matrix_tag)
+    validate_tag(args.tag)
+    if args.matrix_tag == args.tag:
+        raise ValueError("matrix and replay tags must differ")
+    if sys.platform != "win32":
+        raise ValueError("the replay controller must run on the Windows Devbox host")
+    helper = load_module(BASE / "launch-final-matrix-v1.py", "_pretrained_controller_owned")
+    native = load_module(BASE / "replay-native-v1.py", "_pretrained_matrix_binding")
+    common = load_module(BASE / "pretrained-platform-v2.py", "_pretrained_platform_shared")
+    matrix = BASE / args.matrix_tag
+    out = BASE / args.tag
+    if out.exists():
+        raise FileExistsError("choose a fresh replay tag; existing artifacts are preserved")
+    matrix_report, revision, source, matrix_profiles, matrix_pins = native.bind_matrix(matrix)
+    common.verify_source(ROOT, source)
+    if set(matrix_profiles) != {"msvc", "gnu"}:
+        raise ValueError("passed native matrix must contain both profiles")
+    pins = dict(matrix_pins)
+    for path in (pathlib.Path(__file__).resolve(), BASE / "pretrained-platform-v2.py",
+                 BASE / "launch-final-matrix-v1.py", BASE / "replay-native-v1.py"):
+        digest = helper.sha(path)
+        if str(path) in pins and pins[str(path)] != digest:
+            raise ValueError("matrix driver changed before replay: " + str(path))
+        pins[str(path)] = digest
+    helper.verify_pins(pins)
+    if min(common.memory().values()) < 7 * GIB:
+        raise ValueError("pretrained replay needs at least 7 GiB host physical/commit headroom")
+    if shutil.disk_usage(BASE).free < 16 * GIB:
+        raise ValueError("two fresh native conversion outputs need at least 16 GiB free disk")
+    out.mkdir(exist_ok=False)
+    gnu = lambda path: common.native_path(path, "gnu")
+    mpt_hf = REFERENCE / "mpt-convert-night-20261114/official-hf/titulm-mpt-1b-v1.0"
+    bert_hf = REFERENCE / "continue-20261114c/bert-convert/public-bge-checkpoint"
+    paths = {
+        "msvc": {"root": str(ROOT), "target": str(ROOT / "target-tokenize"),
+                 "matrix": str(matrix), "mpt_hf": str(mpt_hf), "bert_hf": str(bert_hf)},
+        "gnu": {"root": gnu(ROOT), "target": "/home/tdamre/rust-llama-tokenize-night-target",
+                "matrix": gnu(matrix), "mpt_hf": gnu(mpt_hf), "bert_hf": gnu(bert_hf)},
+    }
+    binding = {
+        "schema": 1, "kind": "merged-pretrained-replay", "revision": revision,
+        "matrix_tag": args.matrix_tag, "replay_tag": args.tag,
+        "matrix_report_sha256": helper.sha(matrix / "report.json"),
+        "input_manifest_sha256": matrix_report["input_manifest_sha256"],
+        "profile_reports": matrix_report["profile_reports"],
+        "profiles": paths, "pins": pins,
+        "scope": "Serial native release pretrained acceptance: MPT three complete converted files; BERT three complete converted files and exact embeddings from its fresh F16 output; MPT exact F16/Q8 inference on that profile's fresh conversion outputs.",
+    }
+    helper.write_json(out / "binding.json", binding)
+    binding_sha = helper.sha(out / "binding.json")
+    report = {
+        "schema": 1, "status": "running", "revision": revision,
+        "matrix_tag": args.matrix_tag, "replay_tag": args.tag,
+        "binding_sha256": binding_sha, "matrix_report_sha256": binding["matrix_report_sha256"],
+        "input_manifest_sha256": binding["input_manifest_sha256"],
+        "source_files": len(source), "steps": [], "profiles": {},
+        "resource_policy": "Profiles and model tests execute sequentially; one Cargo worker and one Rust test thread; 7 GiB headroom before MPT runtime; private owned process cleanup from the final matrix helper.",
+    }
+    helper.write_json(out / "report.json", report)
+    started = time.monotonic()
+    try:
+        def require_owned(name, command, guest=None, timeout=180):
+            result = helper.run_owned(name, command, ROOT, out, timeout, guest=guest)
+            for stream in ("stdout", "stderr"):
+                path = out / (name + "." + stream + ".log")
+                result[stream] = {"path": str(path), **common.file_identity(path)}
+            report["steps"].append(result)
+            helper.write_json(out / "report.json", report)
+            if result.get("status") != "passed" or result.get("exit_code") != 0 or result.get("timed_out") or result.get("cleanup_ok") is not True:
+                raise RuntimeError("owned replay step failed: " + name)
+            return result
+
+        guest = {"controller": gnu(BASE / "launch-final-matrix-v1.py"),
+                 "cwd": gnu(ROOT), "output": gnu(out)}
+
+        def verify_matrix_binaries(label):
+            helper.verify_artifacts("msvc", matrix_profiles["msvc"])
+            require_owned("gnu-artifacts-" + label, [
+                "/usr/bin/python3", guest["controller"], "--verify-artifacts",
+                "--report", gnu(matrix / "gnu/report.json"),
+                "--sha256", matrix_report["profile_reports"]["gnu"]["sha256"],
+            ], guest=guest, timeout=180)
+
+        def verify_checkout(label):
+            require_owned("git-head-" + label, ["git", "rev-parse", "HEAD"], timeout=120)
+            observed_head = (out / ("git-head-" + label + ".stdout.log")).read_text(encoding="utf8").strip()
+            if observed_head != revision:
+                raise ValueError("merged checkout HEAD differs from matrix")
+            require_owned("git-status-" + label, ["git", "status", "--porcelain=v1", "-z"], timeout=120)
+            if (out / ("git-status-" + label + ".stdout.log")).read_bytes():
+                raise ValueError("merged checkout must remain clean for pretrained acceptance")
+            require_owned("git-files-" + label, ["git", "ls-files", "-z"], timeout=120)
+            names = (out / ("git-files-" + label + ".stdout.log")).read_bytes().decode("utf8").split("\0")
+            actual = common.selected_paths(names)
+            if actual != sorted(source):
+                raise ValueError("current selected input inventory differs from matrix")
+            common.verify_source(ROOT, source)
+            report["checkout_" + label] = {"head": observed_head, "clean": True,
+                                          "selected_files": len(actual), "all_selected_bytes_match": True}
+
+        verify_checkout("before")
+        verify_matrix_binaries("before")
+        for profile in ("msvc", "gnu"):
+            values = paths[profile]
+            argv = [sys.executable if profile == "msvc" else "/usr/bin/python3",
+                    str(BASE / "pretrained-platform-v2.py") if profile == "msvc"
+                    else gnu(BASE / "pretrained-platform-v2.py"),
+                    "--profile", profile, "--root", values["root"],
+                    "--target", values["target"],
+                    "--output", str(out / profile) if profile == "msvc" else gnu(out / profile),
+                    "--matrix", values["matrix"],
+                    "--binding", str(out / "binding.json") if profile == "msvc" else gnu(out / "binding.json"),
+                    "--binding-sha256", binding_sha,
+                    "--mpt-hf", values["mpt_hf"], "--bert-hf", values["bert_hf"]]
+            require_owned(profile + "-pretrained", argv,
+                          guest=guest if profile == "gnu" else None, timeout=8400)
+            native_report, digest = helper.read_pinned_json(out / profile / "report.json")
+            validate_profile(native_report, profile, revision, source,
+                             binding["input_manifest_sha256"], binding_sha, common.TESTS,
+                             matrix_report["profile_reports"][profile]["sha256"])
+            pins[str(out / profile / "report.json")] = digest
+            report["profiles"][profile] = {
+                "path": profile + "/report.json", "sha256": digest,
+                "bytes": (out / profile / "report.json").stat().st_size,
+                "passed_tests": 5, "converted_files": 6, "converted_bytes": 6868976032,
+                "metrics": native_report["metrics"],
+                "test_binaries": native_report["test_binaries"],
+                "original_inputs_unchanged": True,
+            }
+            helper.write_json(out / "report.json", report)
+        verify_matrix_binaries("after")
+        current_matrix, current_revision, current_source, current_profiles, current_pins = native.bind_matrix(matrix)
+        if (current_matrix != matrix_report or current_revision != revision
+                or current_source != source or current_profiles != matrix_profiles
+                or current_pins != matrix_pins):
+            raise ValueError("matrix binding changed during pretrained acceptance")
+        verify_checkout("after")
+        helper.verify_pins(pins)
+        if helper.sha(out / "binding.json") != binding_sha:
+            raise ValueError("replay binding changed")
+        report["log_and_receipt_artifacts"] = {
+            path.relative_to(out).as_posix(): common.file_identity(path)
+            for path in sorted(out.rglob("*"))
+            if path.is_file() and path != out / "report.json"
+            and path.suffix in (".json", ".log")
+        }
+        report.update(
+            status="passed", elapsed_seconds=round(time.monotonic() - started, 3),
+            passed_tests=10, converted_files=12, converted_bytes=13737952064,
+            original_inputs_unchanged=True, selected_inputs_unchanged=True,
+            head_unchanged=True, matrix_artifacts_unchanged=True,
+            test_binaries_bound_before_after=True,
+            total_mpt_f32_comparisons=7396608, total_mpt_bitwise_equal=7396608,
+            total_mpt_greedy_ids=48, total_mpt_rows=240, total_bert_bitwise_equal_f32=26112,
+        )
+        helper.write_json(out / "report.json", report)
+        print(json.dumps({key: report[key] for key in
+                          ("status", "revision", "passed_tests", "converted_files",
+                           "converted_bytes", "total_mpt_f32_comparisons",
+                           "total_bert_bitwise_equal_f32", "elapsed_seconds")}), flush=True)
+        return 0
+    except BaseException as error:
+        report.update(status="failed", error=repr(error), traceback=traceback.format_exc(),
+                      elapsed_seconds=round(time.monotonic() - started, 3))
+        helper.write_json(out / "report.json", report)
+        print(report["traceback"], file=sys.stderr, flush=True)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
