@@ -160,6 +160,10 @@ impl MemoryShape {
                 layers: model.layer_count(),
                 width: model.config().kv_width()?,
             },
+            Model::Serial(model) => Self::Attention {
+                layers: model.layer_count(),
+                width: model.config().kv_width()?,
+            },
             Model::Qwen2(model) => Self::Attention {
                 layers: model.layer_count(),
                 width: model.config().kv_width()?,
@@ -169,6 +173,10 @@ impl MemoryShape {
                 width: model.config().kv_width()?,
             },
             Model::Qwen3Moe(model) => Self::Attention {
+                layers: model.layer_count(),
+                width: model.config().kv_width()?,
+            },
+            Model::Qwen2Moe(model) => Self::Attention {
                 layers: model.layer_count(),
                 width: model.config().kv_width()?,
             },

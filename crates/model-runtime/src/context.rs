@@ -249,6 +249,15 @@ impl Context {
                 state.position = position;
                 Ok(())
             }
+            (Model::Serial(model), SequenceMemory::Attention(layers)) => {
+                let length = owned::multiply(position, model.config().kv_width()?)?;
+                for layer in layers {
+                    layer.keys.truncate(length);
+                    layer.values.truncate(length);
+                }
+                state.position = position;
+                Ok(())
+            }
             (Model::Qwen2(model), SequenceMemory::Attention(layers)) => {
                 let length = owned::multiply(position, model.config().kv_width()?)?;
                 for layer in layers {
@@ -268,6 +277,15 @@ impl Context {
                 Ok(())
             }
             (Model::Qwen3Moe(model), SequenceMemory::Attention(layers)) => {
+                let length = owned::multiply(position, model.config().kv_width()?)?;
+                for layer in layers {
+                    layer.keys.truncate(length);
+                    layer.values.truncate(length);
+                }
+                state.position = position;
+                Ok(())
+            }
+            (Model::Qwen2Moe(model), SequenceMemory::Attention(layers)) => {
                 let length = owned::multiply(position, model.config().kv_width()?)?;
                 for layer in layers {
                     layer.keys.truncate(length);
@@ -548,6 +566,9 @@ impl Context {
                     (Model::Olmo2(model), SequenceMemory::Attention(cache)) => {
                         model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
                     }
+                    (Model::Serial(model), SequenceMemory::Attention(cache)) => {
+                        model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
+                    }
                     (Model::Qwen2(model), SequenceMemory::Attention(cache)) => {
                         model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
                     }
@@ -555,6 +576,9 @@ impl Context {
                         model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
                     }
                     (Model::Qwen3Moe(model), SequenceMemory::Attention(cache)) => {
+                        model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
+                    }
+                    (Model::Qwen2Moe(model), SequenceMemory::Attention(cache)) => {
                         model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
                     }
                     (Model::Gemma(model), SequenceMemory::Attention(cache)) => {

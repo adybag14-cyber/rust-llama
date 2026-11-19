@@ -1,6 +1,6 @@
 # Current port status
 
-Updated 15 November 2026. The user objective remains a complete native Rust port of the frozen ZIP. **The full port is not complete.** This document records actual executable scope and the work still required. No overall completion percentage is assigned.
+Updated 19 November 2026. The user objective remains a complete native Rust port of the frozen ZIP. **The full port is not complete.** This document records actual executable scope and the work still required. No overall completion percentage is assigned.
 
 ## Source and product boundary
 
@@ -10,7 +10,68 @@ The product's maintained implementation is Rust. Frozen C/C++ reference builds, 
 
 The merged workspace has local path dependencies plus five exactly reviewed Rust registry packages for converter YAML parsing. Locked dependency acquisition precedes offline gates; the audit verifies the actual archives, extracted source, versions, features and licenses. Optional OS/driver/vendor interfaces remain named external boundaries. They do not import the original llama.cpp implementation. See `release/dependency-inventory.tsv`.
 
-## Current continuation - user-model initialization, GGUF storage and MPT contexts
+## Current bounded checkpoint - 19 November 2026
+
+The CPU registry now admits **29 bounded execution routes**, up from 19. The
+ten additions are Qwen2-MoE, CodeShell, Orion, InternLM2, MiniCPM, Xverse, Exaone, Granite, Arcee and SmolLM3;
+MiniCPM and Granite here are dense slices. Their current qualification is
+strict CPU execution against tiny synthetic originals on the measured
+Windows MSVC and Linux GNU profiles. It does not establish pretrained
+acceptance or extend their NativeContext, C ABI or device admission.
+
+The [serial corpus](../fixtures/inference/serial/README.md) contains 119 common
+models for the nine serial families, with separate complete-vocabulary and
+public RopeExt captures on each host. Each profile has 974,848 logit words,
+6,900 helper words and 1,904 greedy IDs. The
+[Qwen2-MoE corpus](../fixtures/inference/qwen2moe/README.md) contains 21 common
+models and separate captures with 168 expert traces, 172,032 logit words and
+336 greedy IDs per profile. The original full-model budget remains
+`2e-4 + 2e-5 * abs(reference)`, with exact greedy IDs. Serial helper words and
+finite Qwen2-MoE expert-stage words/selected IDs match the corresponding host
+exactly. Gate-dependent Qwen2-MoE NaNs retain classification, including the
+zero-input cases, without a payload/sign comparison. All retained records and
+both Qwen2-MoE cache schedules are consumed.
+
+The [runtime/CPU qualification evidence](../evidence/2026-11-19/runtime-cpu/README.md)
+binds the actual source, original fixtures, full streams, process closures and
+library identities:
+
+| Measured selection | Windows MSVC | Linux GNU |
+| --- | --- | --- |
+| Focused runtime/CPU tests | 70 passed: 45 runtime and 25 CPU | 70 passed: 45 runtime and 25 CPU |
+| Shared regression selection | 83 passed; one existing pretrained Qwen2 prerequisite ignored | 83 passed; one existing pretrained Qwen2 prerequisite ignored |
+| Unfiltered FFI suite | 602 passed; two historical external-model prerequisites ignored | 601 passed; two historical external-model prerequisites ignored |
+| Before-activation strict Clippy and fresh FFI build | Passed | Passed |
+| After-activation targeted tests | 31 passed: 29 runtime integration, one serial family identity and one Qwen2-MoE boundary test | 31 passed: the same selections |
+| After-activation strict Clippy and fresh FFI build | Passed | Passed |
+
+These selections overlap; their sum is not a unique-test count. The two FFI
+ignores retain the external pretrained BERT encoder and Gemma context
+prerequisites. The later 31-test cohorts verify the activated registry and
+retained boundaries; they are not additional full-model original captures.
+
+The selected source and both measured debug libraries now have the same
+**817 named exports**: 255 frozen llama functions, four diagnostic extensions,
+497 GGML names and 61 GGUF names. The source intersects 812 of 1,027 frozen
+header names and 813 of 953 original-provider names. The five additions over
+the preceding 812-name census are `ggml_backend_tensor_set_async`,
+`ggml_backend_tensor_get_async`, `ggml_backend_tensor_set_2d_async`,
+`ggml_backend_tensor_get_2d_async` and `ggml_backend_tensor_copy_async`.
+Their bounded CPU fallback tests do not establish general asynchronous
+device/backend semantics. This census measures named sets only; it adds no
+public ABI-call replay, ordinal-only/forwarder/duplicate-table coverage,
+release qualification or full-port completion claim. The
+[current target matrix](target-and-runtime-matrix.md) preserves the earlier
+quantization/rerank evidence and its separate source identity.
+
+All twenty mandatory full-port gates remain open. The new runtime routes
+retain their declared loader, metadata, resource, adapter and unsupported
+operation boundaries. Pretrained models for the ten additions, full native
+physical-context and C ABI integration, other devices/targets and complete
+model, backend, converter, browser/client and release coverage remain
+separate requirements.
+
+## Historical continuation - 15 November 2026 - user-model initialization, GGUF storage and MPT contexts
 
 The admitted dense Llama user-model factory now owns stable Rust tensor
 descriptors and caller-initialized storage. It observes retained weight writes
@@ -23,9 +84,9 @@ portable archives are in [user-model evidence](../evidence/2026-11-15/c-user-mod
 [the contract](../crates/ffi/USER_MODEL.md) records dense Llama, dtype,
 resource and live-pointer boundaries.
 
-The current combined inventory is 327 exports: **253 of 255 frozen llama
+The combined inventory at that 15 November checkpoint was 327 exports: **253 of 255 frozen llama
 functions**, four diagnostic extensions, nine GGML CPU helpers and 61 GGUF
-helpers. `llama_opt_init` and `llama_opt_epoch` remain unexported.
+helpers. At that checkpoint, `llama_opt_init` and `llama_opt_epoch` were unexported.
 **All twenty mandatory full-port gates remain open.**
 
 The separate [GGUF tensor/storage component](../crates/ffi/GGUF_TENSOR_STORAGE.md)
@@ -53,7 +114,7 @@ noncausal and GPU execution remain separate requirements. CPU flash ON/AUTO
 is covered by the native component within its stated cache and model limits. See
 [MPT native contexts](mpt-native-context.md).
 
-## Earlier continuation - MPT, GGUF I/O, Qwen saving, Mamba conversion and GNU math
+## Earlier 15 November continuation - MPT, GGUF I/O, Qwen saving, Mamba conversion and GNU math
 
 The integration preserves the completed newer Devbox work through abf824e4,
 the standalone tokenizer, the native NUMA delta, the later GGUF metadata
@@ -923,7 +984,12 @@ The earlier general HF converter checkpoint admitted five dense families: Llama,
 
 See [extended attention](../crates/tensor/ATTENTION_EXT.md), [optimizers](../crates/tensor/OPTIMIZERS.md), [custom callbacks](../crates/tensor/CUSTOM.md), [C adapters](../crates/ffi/ADAPTERS.md), [conversion](../crates/convert/README.md), [tensor support](../crates/tensor/CPU_SUPPORT.md), and [C export coverage](../crates/ffi/COVERAGE.md). Full integrated validation is recorded separately from these component captures.
 
-## Track-by-track scope
+## Historical track-by-track scope - 15 November 2026
+
+This table preserves the 15 November track checkpoint and its 327-export
+inventory. The bounded 19 November runtime/CPU and named-export updates are
+recorded above; the table's earlier counts and then-open requirements are
+historical, not an assertion that later source additions are absent.
 
 | Track | Current implementation and evidence | Requirements still open |
 | --- | --- | --- |

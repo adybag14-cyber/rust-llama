@@ -29,6 +29,9 @@ impl AdapterSet {
             if let Model::Llama(llama) = model {
                 llama.validate_lora_target_scales(&adapter.target, weight)?;
             }
+            if let Model::Serial(serial) = model {
+                serial.validate_lora_target(&adapter.target)?;
+            }
             if !adapter.alpha.is_finite() || !adapter.scale.is_finite() {
                 return Err(Error::InvalidAdapter("LoRA scales must be finite".into()));
             }

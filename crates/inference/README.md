@@ -2,7 +2,17 @@
 
 This crate connects checked GGUF loading, native tokenizers and the Rust model runtime. It has no dependency on an original llama/ggml binary and does not invoke a reference executable.
 
-## Executable model scope
+## Selected executable model contracts
+
+The registry admits **29 bounded CPU routes**. This table selects 15 contracts;
+it is not the complete registry. The 14 routes not listed in the table are
+Gemma, Gemma2, OLMo, OLMo2, Qwen2-MoE, CodeShell, Orion, InternLM2, MiniCPM,
+Xverse, Exaone, Granite, Arcee and SmolLM3. MiniCPM and Granite here are their
+admitted dense slices. The ten latest routes have the paired synthetic
+qualification recorded below and in the
+[19 November runtime/CPU evidence](../../evidence/2026-11-19/runtime-cpu/README.md).
+Their pretrained models, NativeContext/C ABI execution and device backends
+remain outside that qualification.
 
 | GGUF architecture | Tokenizer | Current high-level execution |
 | --- | --- | --- |
@@ -22,7 +32,7 @@ This crate connects checked GGUF loading, native tokenizers and the Rust model r
 | `bert` | BERT WordPiece | Dense bidirectional encoding, complete token embeddings and none/mean/first/last pooling. |
 | `mamba` | Native tokenizer metadata; SPM and BPE independently exercised | Mamba-1 causal convolution and selective recurrence, tied or separate output weights, optional unweighted dt/B/C RMS normalization. |
 
-Mamba-1 loading validates source tensor names and dimensions before constructing its owned recurrent state. Convolution and SSM A tensors require the source CPU kernel's F32 storage. The frozen loader does not load optional dt/B/C normalization weight tensors; its metadata flag selects unweighted normalization. Other architectures, unsupported tensor arrangements and unimplemented options return explicit errors. The full upstream architecture and runtime contract remains open.
+Mamba-1 loading validates source tensor names and dimensions before constructing its owned recurrent state. Convolution and SSM A tensors require the source CPU kernel's F32 storage. The frozen loader does not load optional dt/B/C normalization weight tensors; its metadata flag selects unweighted normalization. Architectures outside the admitted routes, unsupported tensor arrangements and unimplemented options return explicit errors. The full upstream architecture and runtime contract remains open.
 
 All 29 weight types supported by the frozen scalar CPU dot contract are accepted by the matrix loader. This establishes the available matrix arithmetic, not quality validation for every combination of architecture and quantization. The pretrained corpus exercises F32 and Q4_0 Llama, BPE/Q4_K_M SmolLM2, Q4_K_M Qwen2, Q8_0 Qwen3, F16 GPT-2/GPT-NeoX, F16/Q8_0 BLOOM, F16/Q8_0 Tiny StarCoder, Q4_K_M StarCoder2-3B, F16/Q8_0 Phi-2, Q4_K_M Phi-3 mini, F16 Mamba-1 and F16 BERT. These are CPU arithmetic capabilities; the separate CUDA runtime admits only its documented four matrix formats.
 
@@ -95,7 +105,29 @@ The embedding JSON contains model identity, input token IDs, dimensions, pooling
 
 The frozen source archive is `2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122`. Reference C/C++ builds and pretrained weights remain outside the product repository. Expected values in `fixtures/inference` were captured from that original executable before comparison with Rust.
 
-The checks against each matching original profile record:
+The 19 November bounded additions use common synthetic models with separate
+original captures for each retained host. The
+[serial corpus](../../fixtures/inference/serial/README.md) replays 119 models
+across CodeShell, Orion, InternLM2, MiniCPM, Xverse, Exaone, Granite, Arcee and
+SmolLM3. Per profile it contains 974,848 complete-logit words, 6,900 public
+RopeExt helper words and 1,904 greedy IDs. The
+[Qwen2-MoE corpus](../../fixtures/inference/qwen2moe/README.md) replays 21 models,
+168 expert traces, 172,032 complete-logit words and 336 greedy IDs, consuming
+both eight-token schedules and exact EOF.
+
+Both full-model corpora retain the declared
+`2e-4 + 2e-5 * abs(reference)` comparison budget and exact greedy IDs.
+Serial helper words and finite Qwen2-MoE expert-stage words/selected IDs
+match the corresponding host exactly. Gate-dependent Qwen2-MoE NaNs,
+including the retained zero-input cases, preserve classification without
+comparing payload or sign. These candidate replays passed on the measured
+MSVC and GNU profiles; they do not establish pretrained acceptance,
+NativeContext/C ABI expansion or device execution. The linked fixture
+provenance remains the original capture record, while the
+[current qualification receipts](../../evidence/2026-11-19/runtime-cpu/README.md)
+bind the later Rust replay and registry activation.
+
+The earlier checks against each matching original profile record:
 
 - Six F32 Llama prompts: 62,976 compared logits and 96 greedy token IDs, bit-identical after preserving source accumulation and attention-row layout.
 - Q4_0 Llama: 640,000 unique logits and 16 greedy token IDs, bit-identical with original packed activation arithmetic.

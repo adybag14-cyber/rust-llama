@@ -1,0 +1,127 @@
+{
+  "schema": 1,
+  "job_request": {
+    "task_id": "rust-llama-resume-20261118-1345",
+    "operation_id": "registry-post-msvc-v1",
+    "program": "python",
+    "args": [
+      "-I",
+      "-B",
+      "-c",
+      "import hashlib,runpy,sys\nfrom pathlib import Path\np=Path(sys.argv[1]);expected=sys.argv.pop();raw=p.read_bytes()\nif hashlib.sha256(raw).hexdigest()!=expected: raise RuntimeError('reviewed root controller changed')\nsys.argv=sys.argv[1:]\nrunpy.run_path(str(p),run_name='__main__')",
+      "C:/Users/adyba/rust-llama-reference/resume-20261118-1345/REGISTRY-BUILD-ENVIRONMENT-WRAPPER-V1.py",
+      "C:/Users/adyba/rust-llama-reference/resume-20261118-1345/REGISTRY-POST-MSVC-LAUNCH-V1.json",
+      "b02c7d6ddf3cb5cc6efde259daa14ea82474f5ac29cf29791357a896005860e0",
+      "08ec5e7ef7b32d456fa650c6805e77ee8edfbaf351a0cb85cccc8a71423dacc3"
+    ],
+    "working_dir": "C:/Users/adyba/rust-llama-worktrees/resume-integration-20261115",
+    "timeout_seconds": 3600,
+    "resource_class": "heavy",
+    "label": "MSVC registry29 qualification31 tests strict Clippy final FFI build with actual environment"
+  },
+  "job_status": {
+    "id": "job-op-15b838c365f0aa10c044f5a685a71fe0dc324d8db454be13017bbc895ad07e49",
+    "status": "succeeded",
+    "mode": "program",
+    "createdAtUtc": "2026-11-19T00:22:05.968Z",
+    "startedAtUtc": "2026-11-19T00:22:06.033Z",
+    "completedAtUtc": "2026-11-19T00:23:46.595Z",
+    "runnerPid": 60556,
+    "exitCode": 0,
+    "readOnly": false,
+    "resourceClass": "heavy",
+    "runtimeMode": "host",
+    "queuedAtUtc": "2026-11-19T00:22:06.013Z",
+    "runnerProcessInstance": "134395213259902408",
+    "queueWaitMs": 6,
+    "executionSlot": 4,
+    "executionSlots": [
+      4,
+      3
+    ],
+    "executionPool": "execution",
+    "executionWeight": 2,
+    "childPid": 67096,
+    "logs": {
+      "stdout": {
+        "maxBytes": 33554432,
+        "rotations": 2,
+        "rotationsPerformed": 0,
+        "totalBytes": 1934,
+        "currentBytes": 1934,
+        "truncated": false,
+        "failed": false,
+        "error": null
+      },
+      "stderr": {
+        "maxBytes": 33554432,
+        "rotations": 2,
+        "rotationsPerformed": 0,
+        "totalBytes": 0,
+        "currentBytes": 0,
+        "truncated": false,
+        "failed": false,
+        "error": null
+      },
+      "truncated": false
+    },
+    "runnerAlive": false,
+    "jobDir": "C:\\Users\\adyba\\docker-chatgpt-devbox\\run\\jobs\\job-op-15b838c365f0aa10c044f5a685a71fe0dc324d8db454be13017bbc895ad07e49"
+  },
+  "logs": {
+    "id": "job-op-15b838c365f0aa10c044f5a685a71fe0dc324d8db454be13017bbc895ad07e49",
+    "status": "succeeded",
+    "stdout": "{\"stage\": \"registry-runtime-integration\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 15.927, \"peak_bytes\": 2711113728, \"error\": null}\r\n{\"stage\": \"serial-family-identity-after-admission\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 16.628, \"peak_bytes\": 2720813056, \"error\": null}\r\n{\"stage\": \"qwen2moe-native-boundary-after-admission\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 13.581, \"peak_bytes\": 2711146496, \"error\": null}\r\n{\"stage\": \"registry-dependent-all-targets-clippy\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 21.592, \"peak_bytes\": 2711166976, \"error\": null}\r\n{\"stage\": \"registry-current-ffi-library\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 19.663, \"peak_bytes\": 2711179264, \"error\": null}\r\n{\"status\": \"passed\", \"completed_stages\": 5, \"report\": \"C:\\\\Users\\\\adyba\\\\rust-llama-reference\\\\resume-20261118\\\\msvc\\\\resume1345-registry-post-msvc-v1-report.json\", \"sha256\": \"d58e373dbf74e6514bacc4b4675001bddcc3b12462e478a748b8181deaa23e34\", \"source_unchanged\": true}\r\n{\"wrapper_status\": \"passed\", \"profile\": \"msvc\", \"environment\": {\"path\": \"C:\\\\Users\\\\adyba\\\\rust-llama-reference\\\\resume-20261118-1345\\\\REGISTRY-POST-MSVC-ENVIRONMENT-V1.json\", \"bytes\": 5126, \"sha256\": \"1f7272e6f2b71a10727a8232af9e392a709693122a4772fa34c2a989e0cdcee4\"}, \"after\": {\"path\": \"C:\\\\Users\\\\adyba\\\\rust-llama-reference\\\\resume-20261118-1345\\\\REGISTRY-POST-MSVC-ENVIRONMENT-AFTER-V1.json\", \"bytes\": 1432, \"sha256\": \"e626d60a7891eec9a54e2b38263b41bfd40e7cab0de8e16dbe510ce7383521cf\"}, \"owner_report\": {\"path\": \"C:\\\\Users\\\\adyba\\\\rust-llama-reference\\\\resume-20261118\\\\msvc\\\\resume1345-registry-post-msvc-v1-report.json\", \"bytes\": 28338, \"sha256\": \"d58e373dbf74e6514bacc4b4675001bddcc3b12462e478a748b8181deaa23e34\"}, \"artifact\": {\"path\": \"C:\\\\Users\\\\adyba\\\\rust-llama-reference\\\\resume-20261118\\\\msvc\\\\target\\\\debug\\\\llama_ffi.dll\", \"bytes\": 11487232, \"sha256\": \"a5c65147f082d251b047f0e1ef28885aeae507ef6fe8d1c69dbeca79a58bb41e\"}}\r\n",
+    "stderr": "",
+    "maxChars": 10000,
+    "logs": {
+      "stdout": {
+        "totalBytes": 1934,
+        "segments": [
+          {
+            "index": 0,
+            "bytes": 1934
+          }
+        ],
+        "rotated": false
+      },
+      "stderr": {
+        "totalBytes": 0,
+        "segments": [
+          {
+            "index": 0,
+            "bytes": 0
+          }
+        ],
+        "rotated": false
+      },
+      "maxBytesPerSegment": 33554432,
+      "rotations": 2,
+      "truncated": false
+    }
+  },
+  "summary": {
+    "wrapper_status": "passed",
+    "profile": "msvc",
+    "environment": {
+      "path": "C:\\Users\\adyba\\rust-llama-reference\\resume-20261118-1345\\REGISTRY-POST-MSVC-ENVIRONMENT-V1.json",
+      "bytes": 5126,
+      "sha256": "1f7272e6f2b71a10727a8232af9e392a709693122a4772fa34c2a989e0cdcee4"
+    },
+    "after": {
+      "path": "C:\\Users\\adyba\\rust-llama-reference\\resume-20261118-1345\\REGISTRY-POST-MSVC-ENVIRONMENT-AFTER-V1.json",
+      "bytes": 1432,
+      "sha256": "e626d60a7891eec9a54e2b38263b41bfd40e7cab0de8e16dbe510ce7383521cf"
+    },
+    "owner_report": {
+      "path": "C:\\Users\\adyba\\rust-llama-reference\\resume-20261118\\msvc\\resume1345-registry-post-msvc-v1-report.json",
+      "bytes": 28338,
+      "sha256": "d58e373dbf74e6514bacc4b4675001bddcc3b12462e478a748b8181deaa23e34"
+    },
+    "artifact": {
+      "path": "C:\\Users\\adyba\\rust-llama-reference\\resume-20261118\\msvc\\target\\debug\\llama_ffi.dll",
+      "bytes": 11487232,
+      "sha256": "a5c65147f082d251b047f0e1ef28885aeae507ef6fe8d1c69dbeca79a58bb41e"
+    }
+  }
+}

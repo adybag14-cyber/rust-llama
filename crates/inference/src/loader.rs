@@ -336,6 +336,9 @@ pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> 
     if architecture == "bert" {
         return crate::bert_loader::load(g, path, options);
     }
+    if architecture == "qwen2moe" {
+        return crate::qwen2moe_loader::load(g, path, options);
+    }
     if architecture == "qwen3moe" {
         return crate::qwen3moe_loader::load(g, path, options);
     }
@@ -353,6 +356,9 @@ pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> 
     }
     if architecture == "mamba" {
         return crate::mamba_loader::load(g, path, options);
+    }
+    if crate::serial_loader::family_for_name(architecture).is_some() {
+        return crate::serial_loader::load(g, path, options);
     }
     if architecture != "llama" {
         return Err(unsupported(format!(

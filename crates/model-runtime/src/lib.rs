@@ -27,9 +27,11 @@ pub mod phi;
 pub mod phi2;
 pub mod phi3;
 pub mod qwen2;
+pub mod qwen2moe;
 pub mod qwen3;
 pub mod qwen3moe;
 pub mod registry;
+pub mod serial;
 pub mod starcoder;
 pub mod starcoder2;
 mod state;
@@ -58,8 +60,13 @@ pub use phi::{PhiConfig, PhiQkv, PhiRope};
 pub use phi2::{Phi2Layer, Phi2Model, Phi2Weights};
 pub use phi3::{Phi3Layer, Phi3Model, Phi3Weights};
 pub use qwen2::{Qwen2Config, Qwen2Layer, Qwen2Model, Qwen2Qkv, Qwen2Weights};
+pub use qwen2moe::{Qwen2MoeConfig, Qwen2MoeLayer, Qwen2MoeModel, Qwen2MoeTrace, Qwen2MoeWeights};
 pub use qwen3::{Qwen3Config, Qwen3Layer, Qwen3Model, Qwen3Qkv, Qwen3Weights};
 pub use qwen3moe::{Qwen3MoeConfig, Qwen3MoeLayer, Qwen3MoeModel, Qwen3MoeTrace, Qwen3MoeWeights};
+pub use serial::{
+    SerialConfig, SerialFamily, SerialFfn, SerialLayer, SerialModel, SerialNorm, SerialRope,
+    SerialScales, SerialVocabulary, SerialWeights,
+};
 pub use starcoder::{StarcoderConfig, StarcoderLayer, StarcoderModel, StarcoderWeights};
 pub use starcoder2::{
     Starcoder2Config, Starcoder2Layer, Starcoder2Model, Starcoder2Qkv, Starcoder2Weights,
@@ -124,7 +131,9 @@ pub enum Model {
     Mamba(MambaModel),
     Olmo(OlmoModel),
     Olmo2(Olmo2Model),
+    Serial(SerialModel),
     Qwen2(Qwen2Model),
+    Qwen2Moe(Qwen2MoeModel),
     Qwen3(Qwen3Model),
     Qwen3Moe(Qwen3MoeModel),
     Gemma(GemmaModel),
@@ -145,7 +154,9 @@ impl Model {
             Self::Mamba(_) => &registry::ARCHITECTURES[60],
             Self::Olmo(_) => &registry::ARCHITECTURES[70],
             Self::Olmo2(_) => &registry::ARCHITECTURES[71],
+            Self::Serial(m) => &registry::ARCHITECTURES[m.family().architecture_index()],
             Self::Qwen2(_) => &registry::ARCHITECTURES[24],
+            Self::Qwen2Moe(_) => &registry::ARCHITECTURES[25],
             Self::Qwen3(_) => &registry::ARCHITECTURES[28],
             Self::Qwen3Moe(_) => &registry::ARCHITECTURES[29],
             Self::Gemma(m) => {
@@ -172,9 +183,11 @@ impl Model {
             Self::Mamba(m) => m.config().width,
             Self::Olmo(m) => m.config().width,
             Self::Olmo2(m) => m.config().width,
+            Self::Serial(m) => m.config().width,
             Self::Qwen2(m) => m.config().width,
             Self::Qwen3(m) => m.config().width,
             Self::Qwen3Moe(m) => m.config().attention.width,
+            Self::Qwen2Moe(m) => m.config().attention.width,
             Self::Gemma(m) => m.config().width,
             Self::Gpt2(m) => m.config().width,
             Self::Starcoder(m) => m.config().width,
@@ -193,9 +206,11 @@ impl Model {
             Self::Mamba(m) => m.config().vocabulary,
             Self::Olmo(m) => m.config().vocabulary,
             Self::Olmo2(m) => m.config().vocabulary,
+            Self::Serial(m) => m.config().vocabulary,
             Self::Qwen2(m) => m.config().vocabulary,
             Self::Qwen3(m) => m.config().vocabulary,
             Self::Qwen3Moe(m) => m.config().attention.vocabulary,
+            Self::Qwen2Moe(m) => m.config().attention.vocabulary,
             Self::Gemma(m) => m.config().vocabulary,
             Self::Gpt2(m) => m.config().vocabulary,
             Self::Starcoder(m) => m.config().vocabulary,
@@ -214,9 +229,11 @@ impl Model {
             Self::Mamba(m) => m.config().max_context,
             Self::Olmo(m) => m.config().max_context,
             Self::Olmo2(m) => m.config().max_context,
+            Self::Serial(m) => m.config().max_context,
             Self::Qwen2(m) => m.config().max_context,
             Self::Qwen3(m) => m.config().max_context,
             Self::Qwen3Moe(m) => m.config().attention.max_context,
+            Self::Qwen2Moe(m) => m.config().attention.max_context,
             Self::Gemma(m) => m.config().max_context,
             Self::Gpt2(m) => m.config().max_context,
             Self::Starcoder(m) => m.config().max_context,
@@ -235,9 +252,11 @@ impl Model {
             Self::Mamba(m) => m.layer_count(),
             Self::Olmo(m) => m.layer_count(),
             Self::Olmo2(m) => m.layer_count(),
+            Self::Serial(m) => m.layer_count(),
             Self::Qwen2(m) => m.layer_count(),
             Self::Qwen3(m) => m.layer_count(),
             Self::Qwen3Moe(m) => m.layer_count(),
+            Self::Qwen2Moe(m) => m.layer_count(),
             Self::Gemma(m) => m.layer_count(),
             Self::Gpt2(m) => m.layer_count(),
             Self::Starcoder(m) => m.layer_count(),
@@ -256,9 +275,11 @@ impl Model {
             Self::Mamba(m) => m.fingerprint(),
             Self::Olmo(m) => m.fingerprint(),
             Self::Olmo2(m) => m.fingerprint(),
+            Self::Serial(m) => m.fingerprint(),
             Self::Qwen2(m) => m.fingerprint(),
             Self::Qwen3(m) => m.fingerprint(),
             Self::Qwen3Moe(m) => m.fingerprint(),
+            Self::Qwen2Moe(m) => m.fingerprint(),
             Self::Gemma(m) => m.fingerprint(),
             Self::Gpt2(m) => m.fingerprint(),
             Self::Starcoder(m) => m.fingerprint(),
@@ -277,9 +298,11 @@ impl Model {
             Self::Mamba(m) => m.weight(name),
             Self::Olmo(m) => m.weight(name),
             Self::Olmo2(m) => m.weight(name),
+            Self::Serial(m) => m.weight(name),
             Self::Qwen2(m) => m.weight(name),
             Self::Qwen3(m) => m.weight(name),
             Self::Qwen3Moe(m) => m.weight(name),
+            Self::Qwen2Moe(m) => m.weight(name),
             Self::Gemma(m) => m.weight(name),
             Self::Gpt2(m) => m.weight(name),
             Self::Starcoder(m) => m.weight(name),
@@ -298,9 +321,11 @@ impl Model {
             Self::Mamba(m) => m.embedding(token),
             Self::Olmo(m) => m.embedding(token),
             Self::Olmo2(m) => m.embedding(token),
+            Self::Serial(m) => m.embedding(token),
             Self::Qwen2(m) => m.embedding(token),
             Self::Qwen3(m) => m.embedding(token),
             Self::Qwen3Moe(m) => m.embedding(token),
+            Self::Qwen2Moe(m) => m.embedding(token),
             Self::Gemma(m) => m.embedding(token),
             Self::Gpt2(m) => m.embedding(token),
             Self::Starcoder(m) => m.embedding(token),

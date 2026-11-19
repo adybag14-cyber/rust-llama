@@ -1092,6 +1092,189 @@ ffi!(
     }
 );
 
+/// CPU has no asynchronous transfer hooks in the frozen backend. Its async
+/// scalar entry points validate allocation and bounds even for zero bytes,
+/// synchronize the CPU (a no-op), then perform the ordinary blocking transfer.
+/// # Safety
+/// The backend and descriptors are live library handles. The foreign pointer
+/// contract and transfer_cpu_row's disjoint-copy requirements apply.
+unsafe fn transfer_cpu_async_row(
+    backend: *mut GgmlBackend,
+    tensor: *const GgmlTensor,
+    data: *mut c_void,
+    offset: usize,
+    bytes: usize,
+    direction: CpuTransfer,
+) -> Result<()> {
+    unsafe { reference(backend)? };
+    let descriptor = unsafe { reference(tensor)? };
+    if descriptor.data.is_null() {
+        return Err("CPU async transfer tensor has no allocated payload".into());
+    }
+    let span = tensor_nbytes(descriptor)?;
+    if offset.checked_add(bytes).is_none_or(|end| end > span) {
+        return Err("CPU async transfer exceeds its tensor byte span".into());
+    }
+    // CPU synchronization has no hook; no queued work or backend state exists.
+    // Keep the fallible private path so a failed inner transfer is propagated.
+    unsafe { transfer_cpu_row(tensor, data, offset, bytes, direction) }
+}
+
+/// CPU's null 2D hooks enter the scalar async fallback once per row. Unlike
+/// the synchronous 2D API, zero copies validate data but do not select a buffer;
+/// zero bytes with nonzero copies still validate every scalar row's bounds.
+/// # Safety
+/// transfer_cpu_async_row's requirements apply to every row. Ordered payload
+/// dependencies may cross rows; descriptor storage never overlaps writes.
+unsafe fn transfer_cpu_async_rows(
+    backend: *mut GgmlBackend,
+    tensor: *const GgmlTensor,
+    data: *mut c_void,
+    rows: CpuTransferRows,
+    direction: CpuTransfer,
+) -> Result<()> {
+    unsafe { reference(backend)? };
+    if unsafe { reference(tensor)? }.data.is_null() {
+        return Err("CPU async transfer tensor has no allocated payload".into());
+    }
+    if rows.copies > crate::MAX_FOREIGN_ELEMENTS {
+        return Err("CPU async transfer row count exceeds supported limit".into());
+    }
+    for row in 0..rows.copies {
+        let offset = row
+            .checked_mul(rows.tensor_stride)
+            .and_then(|stride| rows.offset.checked_add(stride))
+            .ok_or("CPU async transfer tensor row offset overflow")?;
+        let data_offset = row
+            .checked_mul(rows.data_stride)
+            .ok_or("CPU async transfer data row offset overflow")?;
+        let address = transfer_data_address(data, data_offset, rows.bytes)?;
+        unsafe { transfer_cpu_async_row(backend, tensor, address, offset, rows.bytes, direction)? };
+    }
+    Ok(())
+}
+
+ffi!(
+    ggml_backend_tensor_set_async(
+        backend: *mut GgmlBackend,
+        tensor: *mut GgmlTensor,
+        data: *const c_void,
+        offset: usize,
+        bytes: usize,
+    ) -> (),
+    (),
+    {
+        unsafe {
+            transfer_cpu_async_row(
+                backend,
+                tensor,
+                data.cast_mut(),
+                offset,
+                bytes,
+                CpuTransfer::Set,
+            )
+        }
+    }
+);
+ffi!(
+    ggml_backend_tensor_get_async(
+        backend: *mut GgmlBackend,
+        tensor: *const GgmlTensor,
+        data: *mut c_void,
+        offset: usize,
+        bytes: usize,
+    ) -> (),
+    (),
+    { unsafe { transfer_cpu_async_row(backend, tensor, data, offset, bytes, CpuTransfer::Get) } }
+);
+ffi!(
+    ggml_backend_tensor_set_2d_async(
+        backend: *mut GgmlBackend,
+        tensor: *mut GgmlTensor,
+        data: *const c_void,
+        offset: usize,
+        bytes: usize,
+        copies: usize,
+        tensor_stride: usize,
+        data_stride: usize,
+    ) -> (),
+    (),
+    {
+        unsafe {
+            transfer_cpu_async_rows(
+                backend,
+                tensor,
+                data.cast_mut(),
+                CpuTransferRows {
+                    offset,
+                    bytes,
+                    copies,
+                    tensor_stride,
+                    data_stride,
+                },
+                CpuTransfer::Set,
+            )
+        }
+    }
+);
+ffi!(
+    ggml_backend_tensor_get_2d_async(
+        backend: *mut GgmlBackend,
+        tensor: *const GgmlTensor,
+        data: *mut c_void,
+        offset: usize,
+        bytes: usize,
+        copies: usize,
+        tensor_stride: usize,
+        data_stride: usize,
+    ) -> (),
+    (),
+    {
+        unsafe {
+            transfer_cpu_async_rows(
+                backend,
+                tensor,
+                data,
+                CpuTransferRows {
+                    offset,
+                    bytes,
+                    copies,
+                    tensor_stride,
+                    data_stride,
+                },
+                CpuTransfer::Get,
+            )
+        }
+    }
+);
+ffi!(
+    ggml_backend_tensor_copy_async(
+        source_backend: *mut GgmlBackend,
+        destination_backend: *mut GgmlBackend,
+        source: *const GgmlTensor,
+        destination: *mut GgmlTensor,
+    ) -> (),
+    (),
+    {
+        check_copy_layout(unsafe { reference(source)? }, unsafe {
+            reference(destination)?
+        })?;
+        // Frozen self-copy returns before validating either backend or buffer.
+        if ptr::eq(source, destination.cast_const()) {
+            return Ok(());
+        }
+        unsafe { reference(destination_backend)? };
+        // Neither CPU has queued work. Both synchronize calls still require a
+        // live backend, including a zero-byte nonidentity copy.
+        unsafe { reference(source_backend)? };
+        unsafe { copy_cpu_tensor(source, destination) }
+    }
+);
+
+#[cfg(test)]
+#[path = "ggml_backend_async_tests.rs"]
+mod async_transfer_tests;
+
 #[cfg(test)]
 mod scheduler_lifetime_tests {
     use super::*;

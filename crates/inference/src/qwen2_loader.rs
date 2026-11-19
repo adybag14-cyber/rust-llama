@@ -24,7 +24,7 @@ fn require_f32_if_present(g: &GgufSet, name: &str) -> Result<()> {
     Ok(())
 }
 
-fn validate_active_vector_storage(g: &GgufSet, layers: usize) -> Result<()> {
+pub(super) fn validate_active_vector_storage(g: &GgufSet, layers: usize) -> Result<()> {
     require_f32_if_present(g, "output_norm.weight")?;
     require_f32_if_present(g, "output.bias")?;
     for index in 0..layers {
@@ -46,6 +46,51 @@ fn validate_active_vector_storage(g: &GgufSet, layers: usize) -> Result<()> {
         }
     }
     Ok(())
+}
+
+pub(super) fn load_qkv(
+    g: &mut GgufSet,
+    used: &mut BTreeSet<String>,
+    config: &Qwen2Config,
+    index: usize,
+) -> Result<Qwen2Qkv> {
+    let key = |name: &str| format!("blk.{index}.{name}");
+    let kv_width = config.kv_width()?;
+    Ok(if g.tensor(&key("attn_qkv.weight")).is_some() {
+        let projection = matrix(
+            g,
+            used,
+            &key("attn_qkv.weight"),
+            config.qkv_width()?,
+            config.width,
+        )?;
+        let fused_bias = bias(g, used, &key("attn_qkv.bias"), config.qkv_width()?)?;
+        let (query_bias, key_bias, value_bias) = if fused_bias.is_none() {
+            (
+                bias(g, used, &key("attn_q.bias"), config.width)?,
+                bias(g, used, &key("attn_k.bias"), kv_width)?,
+                bias(g, used, &key("attn_v.bias"), kv_width)?,
+            )
+        } else {
+            (None, None, None)
+        };
+        Qwen2Qkv::Fused {
+            projection,
+            bias: fused_bias,
+            query_bias,
+            key_bias,
+            value_bias,
+        }
+    } else {
+        Qwen2Qkv::Separate {
+            query: matrix(g, used, &key("attn_q.weight"), config.width, config.width)?,
+            key: matrix(g, used, &key("attn_k.weight"), kv_width, config.width)?,
+            value: matrix(g, used, &key("attn_v.weight"), kv_width, config.width)?,
+            query_bias: bias(g, used, &key("attn_q.bias"), config.width)?,
+            key_bias: bias(g, used, &key("attn_k.bias"), kv_width)?,
+            value_bias: bias(g, used, &key("attn_v.bias"), kv_width)?,
+        }
+    })
 }
 
 pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result<Model> {
@@ -80,7 +125,6 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
     };
     config.validate()?;
     let head_dim = config.head_dim()?;
-    let kv_width = config.kv_width()?;
     for key in [
         "qwen2.rope.dimension_count",
         "qwen2.attention.key_length",
@@ -134,64 +178,7 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
     let mut weights = Vec::with_capacity(layers);
     for index in 0..layers {
         let key = |name: &str| format!("blk.{index}.{name}");
-        let qkv = if g.tensor(&key("attn_qkv.weight")).is_some() {
-            let projection = matrix(
-                &mut g,
-                &mut used,
-                &key("attn_qkv.weight"),
-                config.qkv_width()?,
-                config.width,
-            )?;
-            let fused_bias = bias(
-                &mut g,
-                &mut used,
-                &key("attn_qkv.bias"),
-                config.qkv_width()?,
-            )?;
-            let (query_bias, key_bias, value_bias) = if fused_bias.is_none() {
-                (
-                    bias(&mut g, &mut used, &key("attn_q.bias"), config.width)?,
-                    bias(&mut g, &mut used, &key("attn_k.bias"), kv_width)?,
-                    bias(&mut g, &mut used, &key("attn_v.bias"), kv_width)?,
-                )
-            } else {
-                (None, None, None)
-            };
-            Qwen2Qkv::Fused {
-                projection,
-                bias: fused_bias,
-                query_bias,
-                key_bias,
-                value_bias,
-            }
-        } else {
-            Qwen2Qkv::Separate {
-                query: matrix(
-                    &mut g,
-                    &mut used,
-                    &key("attn_q.weight"),
-                    config.width,
-                    config.width,
-                )?,
-                key: matrix(
-                    &mut g,
-                    &mut used,
-                    &key("attn_k.weight"),
-                    kv_width,
-                    config.width,
-                )?,
-                value: matrix(
-                    &mut g,
-                    &mut used,
-                    &key("attn_v.weight"),
-                    kv_width,
-                    config.width,
-                )?,
-                query_bias: bias(&mut g, &mut used, &key("attn_q.bias"), config.width)?,
-                key_bias: bias(&mut g, &mut used, &key("attn_k.bias"), kv_width)?,
-                value_bias: bias(&mut g, &mut used, &key("attn_v.bias"), kv_width)?,
-            }
-        };
+        let qkv = load_qkv(&mut g, &mut used, &config, index)?;
         weights.push(Qwen2Layer {
             attention_norm: vector(&mut g, &mut used, &key("attn_norm.weight"), config.width)?,
             qkv,

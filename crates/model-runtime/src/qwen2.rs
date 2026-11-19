@@ -76,7 +76,7 @@ pub enum Qwen2Qkv {
     },
 }
 impl Qwen2Qkv {
-    fn validate(&self, c: &Qwen2Config) -> Result<()> {
+    pub(crate) fn validate(&self, c: &Qwen2Config) -> Result<()> {
         let kv = c.kv_width()?;
         let (q_bias, k_bias, v_bias) = match self {
             Self::Separate {
@@ -116,7 +116,7 @@ impl Qwen2Qkv {
         math::optional_bias(v_bias, kv, "Qwen2 value bias")?;
         Ok(())
     }
-    fn project(
+    pub(crate) fn project(
         &self,
         c: &Qwen2Config,
         index: usize,
@@ -174,7 +174,7 @@ impl Qwen2Qkv {
         }
         Ok((q, k, v))
     }
-    fn weight(&self, name: &str) -> Option<&Matrix> {
+    pub(crate) fn weight(&self, name: &str) -> Option<&Matrix> {
         match (self, name) {
             (Self::Separate { query, .. }, "attn_q.weight") => Some(query),
             (Self::Separate { key, .. }, "attn_k.weight") => Some(key),
@@ -182,6 +182,47 @@ impl Qwen2Qkv {
             (Self::Fused { projection, .. }, "attn_qkv.weight") => Some(projection),
             _ => None,
         }
+    }
+    pub(crate) fn try_fingerprint(&self, hash: &mut Fingerprint) -> Result<()> {
+        let (biases, matrices) = match self {
+            Self::Separate {
+                query,
+                key,
+                value,
+                query_bias,
+                key_bias,
+                value_bias,
+            } => {
+                hash.bytes(b"separate");
+                (
+                    vec![query_bias, key_bias, value_bias],
+                    vec![query, key, value],
+                )
+            }
+            Self::Fused {
+                projection,
+                bias,
+                query_bias,
+                key_bias,
+                value_bias,
+            } => {
+                hash.bytes(b"fused");
+                (
+                    vec![bias, query_bias, key_bias, value_bias],
+                    vec![projection],
+                )
+            }
+        };
+        for matrix in matrices {
+            hash.try_matrix(matrix)?;
+        }
+        for bias in biases {
+            hash.usize(usize::from(bias.is_some()));
+            if let Some(bias) = bias {
+                hash.floats(bias);
+            }
+        }
+        Ok(())
     }
     fn fingerprint(&self, hash: &mut Fingerprint) {
         let (biases, matrices) = match self {

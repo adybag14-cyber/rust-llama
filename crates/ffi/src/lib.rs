@@ -10,6 +10,7 @@
 //! Handles must originate from this library; owning handles are freed exactly
 //! once, and borrowed model/vocabulary/output pointers must not be freed.
 //! For `ggml_backend_tensor_set_2d`, `ggml_backend_tensor_get_2d`,
+//! `ggml_backend_tensor_set_2d_async`, `ggml_backend_tensor_get_2d_async`,
 //! `ggml_backend_tensor_set_n`, `ggml_backend_tensor_get_n` and
 //! `ggml_backend_tensor_copy_n` only, source-defined ordered payload dependencies
 //! may cross rows/entries. Each individual nonzero memcpy read/write pair must

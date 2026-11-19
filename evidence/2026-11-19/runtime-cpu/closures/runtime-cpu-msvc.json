@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "kind": "actual-runtime-cpu-v3-job-closure",
+  "job_request": {
+    "task_id": "rust-llama-resume-20261118-1345",
+    "operation_id": "runtime-cpu-focused-msvc-v3",
+    "program": "python",
+    "args": [
+      "-I",
+      "-B",
+      "-c",
+      "import hashlib,json,os,runpy,sys,types\nfrom pathlib import Path\nhelper,specpath,helper_sha,spec_sha=sys.argv[1:]\ndef check(path,sha,expected_bytes=None):\n p=Path(path);raw=p.read_bytes()\n if hashlib.sha256(raw).hexdigest()!=sha or (expected_bytes is not None and len(raw)!=expected_bytes): raise RuntimeError('pinned input changed: '+str(p))\n return raw\ncheck(helper,helper_sha)\nspec=json.loads(check(specpath,spec_sha))\nsource=spec['selected_source'];selected=json.loads(check(source['path'],source['sha256'],source['bytes']))\nraw=check(spec['runner'],'5a55d75bb60ba2f1492c02a6d244ad5a07b1da3a976bda201c01a438c1cf3734',16658)\nrunner=types.ModuleType('fresh_selected_source_guard');runner.__file__=spec['runner'];exec(compile(raw,spec['runner'],'exec'),runner.__dict__)\nos.environ['PATH']=spec['environment']['PATH']\nif runner.source_snapshot(Path(spec['args']['root']))!=selected: raise RuntimeError('actual source differs from admitted formatted source')\nsys.argv=[helper,json.dumps(spec)]\nrunpy.run_path(helper,run_name='__main__')",
+      "C:/Users/adyba/rust-llama-reference/resume-20261118-1345/owned_replay_cohort_v1.py",
+      "C:/Users/adyba/rust-llama-reference/resume-20261118-1345/RUNTIME-CPU-FOCUSED-MSVC-V3.json",
+      "e4d8a3d2643502f8f1bc33e54dabfa2c243855f3fca8bb5b9e83b20e1d400db1",
+      "125de36acb787718b0411cb1fb3d9784fafaa6fb8b1b3ed24d4afa9518d0316a"
+    ],
+    "working_dir": "C:/Users/adyba/rust-llama-worktrees/resume-integration-20261115",
+    "timeout_seconds": 7200,
+    "resource_class": "heavy",
+    "label": "MSVC corrected-source strict Clippy runtime70 shared83 FFI tests and build"
+  },
+  "job_status": {
+    "id": "job-op-c2ab0ed65f4fe6dfcd812a3bc6be1cbcaf5a37d1528c5ad7ccbbc139ec861751",
+    "status": "succeeded",
+    "mode": "program",
+    "createdAtUtc": "2026-11-18T23:58:47.781Z",
+    "startedAtUtc": "2026-11-18T23:58:47.870Z",
+    "completedAtUtc": "2026-11-19T00:07:52.715Z",
+    "runnerPid": 60964,
+    "exitCode": 0,
+    "readOnly": false,
+    "resourceClass": "heavy",
+    "runtimeMode": "host",
+    "queuedAtUtc": "2026-11-18T23:58:47.842Z",
+    "runnerProcessInstance": "134395199278072715",
+    "queueWaitMs": 11,
+    "executionSlot": 4,
+    "executionSlots": [
+      4,
+      3
+    ],
+    "executionPool": "execution",
+    "executionWeight": 2,
+    "childPid": 8000,
+    "logs": {
+      "stdout": {
+        "maxBytes": 33554432,
+        "rotations": 2,
+        "rotationsPerformed": 0,
+        "totalBytes": 2283,
+        "currentBytes": 2283,
+        "truncated": false,
+        "failed": false,
+        "error": null
+      },
+      "stderr": {
+        "maxBytes": 33554432,
+        "rotations": 2,
+        "rotationsPerformed": 0,
+        "totalBytes": 0,
+        "currentBytes": 0,
+        "truncated": false,
+        "failed": false,
+        "error": null
+      },
+      "truncated": false
+    },
+    "runnerAlive": false,
+    "jobDir": "C:\\Users\\adyba\\docker-chatgpt-devbox\\run\\jobs\\job-op-c2ab0ed65f4fe6dfcd812a3bc6be1cbcaf5a37d1528c5ad7ccbbc139ec861751"
+  },
+  "logs": {
+    "id": "job-op-c2ab0ed65f4fe6dfcd812a3bc6be1cbcaf5a37d1528c5ad7ccbbc139ec861751",
+    "status": "succeeded",
+    "stdout": "{\"stage\": \"changed-crates-all-targets-clippy\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 22.838, \"peak_bytes\": 2706612224, \"error\": null}\r\n{\"stage\": \"runtime-serial_runtime\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 26.16, \"peak_bytes\": 2717700096, \"error\": null}\r\n{\"stage\": \"runtime-qwen2moe_runtime\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 24.062, \"peak_bytes\": 2707337216, \"error\": null}\r\n{\"stage\": \"runtime-serial_loader_unit\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 21.259, \"peak_bytes\": 2709725184, \"error\": null}\r\n{\"stage\": \"runtime-serial_loader_integration\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 23.328, \"peak_bytes\": 2708373504, \"error\": null}\r\n{\"stage\": \"runtime-serial_original\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 26.079, \"peak_bytes\": 2707046400, \"error\": null}\r\n{\"stage\": \"runtime-qwen2moe_loader\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 20.448, \"peak_bytes\": 2707152896, \"error\": null}\r\n{\"stage\": \"runtime-qwen2moe_original\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 23.386, \"peak_bytes\": 2707259392, \"error\": null}\r\n{\"stage\": \"cpu-async25\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 40.953, \"peak_bytes\": 2919882752, \"error\": null}\r\n{\"stage\": \"shared-runtime_shared\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 21.985, \"peak_bytes\": 2707652608, \"error\": null}\r\n{\"stage\": \"shared-inference_shared\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 32.097, \"peak_bytes\": 2712399872, \"error\": null}\r\n{\"stage\": \"shared-dense_qwen2_original\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 22.161, \"peak_bytes\": 2784595968, \"error\": null}\r\n{\"stage\": \"shared-named_templates\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 4.661, \"peak_bytes\": 2707972096, \"error\": null}\r\n{\"stage\": \"ffi-lib-all\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 189.908, \"peak_bytes\": 2733367296, \"error\": null}\r\n{\"stage\": \"ffi-lib-fresh-build\", \"status\": \"passed\", \"exit_code\": 0, \"seconds\": 29.77, \"peak_bytes\": 2710609920, \"error\": null}\r\n{\"status\": \"passed\", \"completed_stages\": 15, \"report\": \"C:\\\\Users\\\\adyba\\\\rust-llama-reference\\\\resume-20261118\\\\msvc\\\\resume1345-runtime-cpu-focused-msvc-v3-report.json\", \"sha256\": \"568628d5f8172e26b47b2bfdc6ad32be5d7537f3d05a11d80ee9a6a0936c3d1b\", \"source_unchanged\": true}\r\n",
+    "stderr": "",
+    "maxChars": 6500,
+    "logs": {
+      "stdout": {
+        "totalBytes": 2283,
+        "segments": [
+          {
+            "index": 0,
+            "bytes": 2283
+          }
+        ],
+        "rotated": false
+      },
+      "stderr": {
+        "totalBytes": 0,
+        "segments": [
+          {
+            "index": 0,
+            "bytes": 0
+          }
+        ],
+        "rotated": false
+      },
+      "maxBytesPerSegment": 33554432,
+      "rotations": 2,
+      "truncated": false
+    }
+  }
+}

@@ -8,6 +8,16 @@ pub enum ExecutionSlice {
     OlmoDenseF32,
     Olmo2DenseF32,
     Qwen2DenseF32,
+    Qwen2MoeF32,
+    CodeShellDenseF32,
+    OrionDenseF32,
+    InternLM2DenseF32,
+    MiniCPMDenseF32,
+    XverseDenseF32,
+    ExaoneDenseF32,
+    GraniteDenseF32,
+    ArceeDenseF32,
+    SmolLM3DenseF32,
     Qwen3DenseF32,
     Qwen3MoeF32,
     Gpt2DenseF32,
@@ -244,7 +254,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "qwen2moe",
         source_factory: Some("llama_model_qwen2moe"),
         source_files: &["src/models/qwen2moe.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::Qwen2MoeF32),
     },
     Architecture {
         id: 26,
@@ -412,7 +422,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "codeshell",
         source_factory: Some("llama_model_codeshell"),
         source_files: &["src/models/codeshell.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::CodeShellDenseF32),
     },
     Architecture {
         id: 47,
@@ -420,7 +430,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "orion",
         source_factory: Some("llama_model_orion"),
         source_files: &["src/models/orion.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::OrionDenseF32),
     },
     Architecture {
         id: 48,
@@ -428,7 +438,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "internlm2",
         source_factory: Some("llama_model_internlm2"),
         source_files: &["src/models/internlm2.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::InternLM2DenseF32),
     },
     Architecture {
         id: 49,
@@ -436,7 +446,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "minicpm",
         source_factory: Some("llama_model_minicpm"),
         source_files: &["src/models/minicpm.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::MiniCPMDenseF32),
     },
     Architecture {
         id: 50,
@@ -564,7 +574,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "xverse",
         source_factory: Some("llama_model_xverse"),
         source_files: &["src/models/xverse.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::XverseDenseF32),
     },
     Architecture {
         id: 66,
@@ -824,7 +834,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "exaone",
         source_factory: Some("llama_model_exaone"),
         source_files: &["src/models/exaone.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::ExaoneDenseF32),
     },
     Architecture {
         id: 98,
@@ -880,7 +890,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "granite",
         source_factory: Some("llama_model_granite"),
         source_files: &["src/models/granite.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::GraniteDenseF32),
     },
     Architecture {
         id: 105,
@@ -984,7 +994,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "arcee",
         source_factory: Some("llama_model_arcee"),
         source_files: &["src/models/arcee.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::ArceeDenseF32),
     },
     Architecture {
         id: 118,
@@ -1064,7 +1074,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "smollm3",
         source_factory: Some("llama_model_smollm3"),
         source_files: &["src/models/smollm3.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::SmolLM3DenseF32),
     },
     Architecture {
         id: 128,
