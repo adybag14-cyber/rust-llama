@@ -189,6 +189,9 @@ impl RopeScaling {
 pub(crate) struct Angles(pub(crate) Vec<(f32, f32)>);
 
 impl RopePlan {
+    pub(crate) fn factors(&self) -> &[f32] {
+        &self.factors
+    }
     pub(crate) fn train_scale(&self) -> f32 {
         self.train_scale
     }

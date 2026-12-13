@@ -144,6 +144,10 @@ slots and nondefault output capacity fields. SWA preferences have no effect for 
 All boolean and enum inputs are validated. [Attached CPU sampling](BACKEND_SAMPLING.md)
 supports Rust chain prefixes, not foreign backend hooks or GPU sampling.
 
+Loaded dense Llama models can be [saved back to GGUF](MODEL_SAVE.md).
+The C saver writes the pinned upstream profile; the Rust API also supports
+the earlier frozen projection. No source file handle is required to save.
+
 Model loading rejects device lists, tensor buffer overrides, tensor splitting,
 metadata overrides, positive GPU layer counts, mmap/mlock/direct I/O, forced
 lazy loading, no-host/no-allocation requests and MTP. CPU capability queries

@@ -53,6 +53,12 @@ pub(super) struct Bpe {
     ranks: HashMap<(Vec<u8>, Vec<u8>), usize>,
 }
 impl Bpe {
+    pub(super) fn merge_ranks(&self) -> impl Iterator<Item = (usize, &[u8], &[u8])> {
+        self.ranks
+            .iter()
+            .map(|((a, b), &rank)| (rank, a.as_slice(), b.as_slice()))
+    }
+
     pub(super) fn from_metadata(metadata: &BTreeMap<String, Value>, model: &str) -> Result<Self> {
         let pre = if model == "gemma4" {
             "gemma4"

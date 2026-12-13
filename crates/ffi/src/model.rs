@@ -22,6 +22,7 @@ pub(crate) struct ModelData {
     pub load_started: i64,
     pub load_elapsed: i64,
     pub model: Option<Model>,
+    pub save_profile: Option<crate::model_save::Profile>,
     pub architecture: String,
     pub vocab: VocabHandle,
     pub train_context: i32,
@@ -473,6 +474,11 @@ pub(crate) unsafe fn load_set(
         .map(|tensor| tensor.name.clone())
         .collect();
     let architecture = architecture.to_owned();
+    let save_profile = if !vocab_only && architecture == "llama" {
+        crate::model_save::Profile::capture(&files)
+    } else {
+        None
+    };
     let model = if vocab_only {
         None
     } else {
@@ -509,6 +515,7 @@ pub(crate) unsafe fn load_set(
         load_started,
         load_elapsed: monotonic_time_us().saturating_sub(load_started),
         rope_train_scale,
+        save_profile,
         model,
         architecture,
         vocab: VocabHandle {

@@ -41,18 +41,20 @@ pub use quantization::{
     LlamaModelQuantizeParams, LlamaModelTensorOverride,
 };
 mod model_metadata;
+mod model_save;
 mod native_metadata_policy;
 mod sampler;
 mod sampler_grammar;
 mod sampler_vocab;
 mod split_path;
-mod system;
 mod state;
+mod system;
 mod vocab;
 pub use abi::*;
 pub use adapter::AdapterHandle;
 pub use context::ContextHandle;
 pub use model::{ModelHandle, VocabHandle};
+pub use model_save::SaveDialect;
 
 use std::cell::RefCell;
 use std::ffi::{CStr, CString, c_char};

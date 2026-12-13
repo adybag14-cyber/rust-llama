@@ -107,6 +107,11 @@ impl Matrix {
                 .transpose()?,
         })
     }
+    /// Copied little-endian source storage, when activation arithmetic needs
+    /// the packed matrix. Dense F32 weights are available through values().
+    pub fn packed_bytes(&self) -> Option<&[u8]> {
+        self.packed.as_ref().map(|(_, bytes)| bytes.as_slice())
+    }
     pub fn storage_dtype(&self) -> llama_quant::DType {
         self.packed
             .as_ref()

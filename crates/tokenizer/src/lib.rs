@@ -778,6 +778,12 @@ impl Tokenizer {
     pub fn suppressed_tokens(&self) -> &[i32] {
         &self.suppressed_tokens
     }
+    /// Borrow the effective byte pairs without copying the original GGUF.
+    /// Duplicate merges retain their first rank; iteration order is unspecified
+    /// and ranks need not be contiguous. Non-BPE families yield no pairs.
+    pub fn bpe_merge_ranks(&self) -> impl Iterator<Item = (usize, &[u8], &[u8])> {
+        self.bpe.iter().flat_map(bpe::Bpe::merge_ranks)
+    }
     pub fn token_type_count(&self) -> u32 {
         self.token_type_count
     }

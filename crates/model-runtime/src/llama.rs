@@ -185,6 +185,10 @@ impl LlamaModel {
         result.fingerprint = result.calculate_fingerprint();
         Ok(result)
     }
+    /// Optional per-pair divisors in the original rotary tensor order.
+    pub fn rope_factors(&self) -> &[f32] {
+        self.rope.factors()
+    }
     pub fn rope_frequency_scale_train(&self) -> f32 {
         self.rope.train_scale()
     }

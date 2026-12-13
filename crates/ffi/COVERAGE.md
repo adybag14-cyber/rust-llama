@@ -2,8 +2,8 @@
 
 The frozen header declares 255 llama C functions, and the original DLL contains
 those 255 unmangled symbols. Its 39 additional mangled C++ exports are outside
-this public C-header inventory. The Rust library implements **248**, leaves
-**7 unexported**, and adds **4 diagnostic/layout extensions** and
+this public C-header inventory. The Rust library implements **249**, leaves
+**6 unexported**, and adds **4 diagnostic/layout extensions** and
 **2 post-freeze upstream functions**. This is symbol
 coverage; accepted configurations and behavioral limits remain in README.md,
 SAMPLERS.md, STATE.md, EXECUTION.md, SPLITS.md, ENUMS.md, METADATA.md, CHAT.md, BATCH_EXT.md, PERFORMANCE.md, ADAPTERS.md and ENCODER.md.
@@ -86,6 +86,8 @@ The separate native C++ symbol surface is not claimed here.
 See [BACKEND_SAMPLING.md](BACKEND_SAMPLING.md) for the eight sequence-attached CPU sampling functions.
 
 The accept-all optimizer parameter predicate is independent of optimizer setup or training. `llama_print_system_info` reports compile-time ISA flags for the Rust CPU implementation. It never advertises unlinked C-only LLAMAFILE, REPACK or OpenMP support; a portable baseline build can return just `CPU : `.
+
+See [MODEL_SAVE.md](MODEL_SAVE.md) for the loaded dense-Llama save path, its two versioned layouts and complete file comparisons.
 
 ## Implemented frozen exports
 
@@ -201,6 +203,7 @@ The accept-all optimizer parameter predicate is independent of optimizer setup o
 | `llama_model_quantize_default_params` |
 | `llama_model_rope_freq_scale_train` |
 | `llama_model_rope_type` |
+| `llama_model_save_to_file` |
 | `llama_model_size` |
 | `llama_n_batch` |
 | `llama_n_ctx` |
@@ -367,7 +370,6 @@ handles. See [retained string arrays](METADATA.md#post-freeze-tts-string-arrays)
 | `llama_attach_threadpool` |
 | `llama_detach_threadpool` |
 | `llama_model_init_from_user` |
-| `llama_model_save_to_file` |
 | `llama_numa_init` |
 | `llama_opt_epoch` |
 | `llama_opt_init` |
