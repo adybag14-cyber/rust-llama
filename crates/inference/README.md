@@ -6,17 +6,22 @@ This crate connects checked GGUF loading, native tokenizers and the Rust model r
 
 | GGUF architecture | Tokenizer | Current high-level execution |
 | --- | --- | --- |
-| `llama` | Llama SentencePiece or native BPE | Dense autoregressive generation and complete per-token logits, standard adjacent-pair RoPE without scaling, F32 KV state. |
-| `qwen2` | Native BPE | Dense generation and complete logits, half-pair NeoX RoPE without scaling, separate or fused Q/K/V with source bias rules, F32 KV state. |
-| `qwen3` | Native BPE | Dense generation with independent full head width, learned per-head Q/K RMS, full-head NeoX RoPE without scaling, separate or fused Q/K/V and F32 KV state. |
-| `bert` | BERT WordPiece | Dense bidirectional encoding, complete token embeddings and none/mean/first/last pooling. |
+| `llama` | Llama SentencePiece or native BPE | Dense autoregressive generation and complete per-token logits, adjacent-pair RoPE including [bounded scaling](../../docs/ROPE_SCALING.md), F32 KV state. |
+| `qwen2` | Native BPE | Dense generation and complete logits, half-pair NeoX RoPE with supported scaling modes, separate or fused Q/K/V with source bias rules, F32 KV state. |
+| `qwen3` | Native BPE | Dense generation with independent full head width, learned per-head Q/K RMS, full-head NeoX RoPE with supported scaling modes, separate or fused Q/K/V and F32 KV state. |
+| `llama` (Mixtral), `qwen2moe`, `qwen3moe` | Native SPM or BPE per checkpoint | [Routed experts](../../docs/MOE_CPU.md), including a shared Qwen2 branch where present. |
+| `gemma`, `gemma2`, `gemma3` | Native tokenizer metadata | [Text decoders](../../docs/GEMMA_CPU.md), including interleaved local/global layers where specified. |
+| `gpt2`, `gptneox`, `bloom` | Native BPE | Generation and complete logits with learned positions, partial rotary or ALiBi respectively. |
+| `domynedge` | Native BPE | [Dual-width attention](../../docs/DOMYN_EDGE.md) and parallel feed-forward branches in the newer upstream registry. |
+| `phi2`, `phi3`, `starcoder2`, `stablelm`, `internlm2`, `qwen`, `exaone`, `plamo`, `smollm3`, `olmo`, `olmo2`, `baichuan` | Native tokenizer metadata | [Additional dense decoders](../../docs/TRANSFORMER_CPU.md) with per-family normalization, positional and residual rules. |
+| `bert` | BERT WordPiece | Dense bidirectional encoding, [fused or separate projections](../../docs/BERT_CONVERT.md), complete token embeddings and none/mean/first/last pooling. |
 | `mamba` | Native tokenizer metadata; SPM and BPE independently exercised | Mamba-1 causal convolution and selective recurrence, tied or separate output weights, optional unweighted dt/B/C RMS normalization. |
 
 Mamba-1 loading validates source tensor names and dimensions before constructing its owned recurrent state. Convolution and SSM A tensors require the source CPU kernel's F32 storage. The frozen loader does not load optional dt/B/C normalization weight tensors; its metadata flag selects unweighted normalization. Other architectures, unsupported tensor arrangements and unimplemented options return explicit errors. The full upstream architecture and runtime contract remains open.
 
 All 29 weight types supported by the frozen scalar CPU dot contract are accepted by the matrix loader. This establishes the available matrix arithmetic, not quality validation for every combination of architecture and quantization. The pretrained corpus exercises F32 and Q4_0 Llama, BPE/Q4_K_M SmolLM2, Q4_K_M Qwen2, Q8_0 Qwen3, F16 Mamba-1 and F16 BERT.
 
-Qwen3 validates independent query/KV widths, per-head Q/K RMS vectors and fused-bias precedence before execution. Active norms and biases require F32 storage in the original CPU graph; ignored partial fused-bias groups retain their original behavior. Its ordinary tests cover automatic and explicit shard sets, state identity and transaction rollback. [Detailed Qwen3 contracts](../../docs/QWEN3_IMPLEMENTATION.md) keep MoE/VL/Next, scaled/partial RoPE, dimension arrays, rerankers and C NativeContext execution explicitly open.
+Qwen3 validates independent query/KV widths, per-head Q/K RMS vectors and fused-bias precedence before execution. Active norms and biases require F32 storage in the original CPU graph; ignored partial fused-bias groups retain their original behavior. Its ordinary tests cover automatic and explicit shard sets, state identity and transaction rollback. The [earlier Qwen3 contract](../../docs/QWEN3_IMPLEMENTATION.md) predates the routed, scaling and [native context](../../docs/NATIVE_DECODERS.md) updates above. This does not extend to VL/Next, arbitrary dimension arrays or rerankers.
 
 ## Loading and memory
 
@@ -44,6 +49,10 @@ The strict `llama_model_runtime::Context` separately defaults to a 1 GiB `max_st
 `logits_for_tokens` returns every vocabulary logit after each supplied token. It is intended for consumers that require raw logits and for independent conformance comparisons.
 
 `runtime_model()` returns `Result<Arc<llama_model_runtime::Model>>`. It rejects an embedding-only executor. Call `supports_generation()` when selecting a task; successful GGUF loading alone does not imply generation capability.
+
+## Causal embeddings
+
+All loaded text generators, including Mamba-1, can return raw token vectors or pool them by first, last or mean. A causal embedding at position `i` cannot see later tokens. See [causal pooling](../../docs/CAUSAL_EMBEDDINGS.md) for defaults, limits and CLI, server and C API coverage.
 
 ## Dense BERT embeddings
 
