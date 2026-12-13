@@ -2,8 +2,8 @@
 
 The frozen header declares 255 llama C functions, and the original DLL contains
 those 255 unmangled symbols. Its 39 additional mangled C++ exports are outside
-this public C-header inventory. The Rust library implements **238**, leaves
-**17 unexported**, and adds **4 diagnostic/layout extensions** and
+this public C-header inventory. The Rust library implements **246**, leaves
+**9 unexported**, and adds **4 diagnostic/layout extensions** and
 **2 post-freeze upstream functions**. This is symbol
 coverage; accepted configurations and behavioral limits remain in README.md,
 SAMPLERS.md, STATE.md, EXECUTION.md, SPLITS.md, ENUMS.md, METADATA.md, CHAT.md, BATCH_EXT.md, PERFORMANCE.md, ADAPTERS.md and ENCODER.md.
@@ -83,6 +83,8 @@ and state behavior; its PE/ELF evidence remains unchanged in
 and sampler-ffi inventories are also preserved as historical checkpoints.
 The separate native C++ symbol surface is not claimed here.
 
+See [BACKEND_SAMPLING.md](BACKEND_SAMPLING.md) for the eight sequence-attached CPU sampling functions.
+
 ## Implemented frozen exports
 
 | Symbol |
@@ -134,6 +136,13 @@ The separate native C++ symbol surface is not claimed here.
 | `llama_get_logits_ith` |
 | `llama_get_memory` |
 | `llama_get_model` |
+| `llama_get_sampled_candidates_count_ith` |
+| `llama_get_sampled_candidates_ith` |
+| `llama_get_sampled_logits_count_ith` |
+| `llama_get_sampled_logits_ith` |
+| `llama_get_sampled_probs_count_ith` |
+| `llama_get_sampled_probs_ith` |
+| `llama_get_sampled_token_ith` |
 | `llama_get_state_size` |
 | `llama_init_from_model` |
 | `llama_load_mode_from_str` |
@@ -256,6 +265,7 @@ The separate native C++ symbol surface is not claimed here.
 | `llama_set_causal_attn` |
 | `llama_set_embeddings` |
 | `llama_set_n_threads` |
+| `llama_set_sampler` |
 | `llama_set_state_data` |
 | `llama_set_warmup` |
 | `llama_split_path` |
@@ -352,13 +362,6 @@ handles. See [retained string arrays](METADATA.md#post-freeze-tts-string-arrays)
 |---|
 | `llama_attach_threadpool` |
 | `llama_detach_threadpool` |
-| `llama_get_sampled_candidates_count_ith` |
-| `llama_get_sampled_candidates_ith` |
-| `llama_get_sampled_logits_count_ith` |
-| `llama_get_sampled_logits_ith` |
-| `llama_get_sampled_probs_count_ith` |
-| `llama_get_sampled_probs_ith` |
-| `llama_get_sampled_token_ith` |
 | `llama_model_init_from_user` |
 | `llama_model_save_to_file` |
 | `llama_numa_init` |
@@ -366,4 +369,3 @@ handles. See [retained string arrays](METADATA.md#post-freeze-tts-string-arrays)
 | `llama_opt_init` |
 | `llama_opt_param_filter_all` |
 | `llama_print_system_info` |
-| `llama_set_sampler` |

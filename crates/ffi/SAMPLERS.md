@@ -3,8 +3,8 @@
 The C sampler implementation executes the workspace's Rust behavior samplers.
 The original llama/ggml DLLs are only external test oracles. The CPU sampler
 surface implements 36 frozen public C functions, including all 20 ordinary CPU
-sampler constructors, and one Rust layout inspection function. Backend-attached
-sampling remains unavailable. Three additional sampler-chain performance functions
+sampler constructors, and one Rust layout inspection function. See [attached CPU sampling](BACKEND_SAMPLING.md) for
+eight additional functions. Three additional sampler-chain performance functions
 and the global logger are documented in PERFORMANCE.md.
 
 ## Implemented surface
@@ -28,8 +28,8 @@ The public llama_token_data, llama_token_data_array, llama_logit_bias,
 llama_sampler_chain_params, llama_sampler, and twelve-slot llama_sampler_i
 layouts match the frozen header. The additional inspection extension is
 size_t llama_rust_sampler_abi_layout(size_t index); its 36 entries are listed in
-ABI_LAYOUT.md. Built-in backend callback slots are NULL because this layer does
-not expose ggml graph sampling. A custom interface can provide its own callbacks;
+ABI_LAYOUT.md. Built-in backend callback slots are NULL. Sequence attachment uses
+the Rust tensor graph directly, not a foreign ggml graph. A custom interface can provide its own callbacks;
 CPU wrappers dispatch only the corresponding CPU slots.
 
 ## Candidate behavior

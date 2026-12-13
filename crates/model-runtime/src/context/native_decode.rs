@@ -119,6 +119,7 @@ pub(super) fn execute(
     batch: &[NativeBatchToken],
     mut cancelled: impl FnMut() -> bool,
     work_limit: usize,
+    check: impl FnOnce(&[TokenOutput]) -> Result<()>,
 ) -> Result<Vec<TokenOutput>> {
     let limit = work_limit.min(MAX_NATIVE_WORK_BYTES);
     let owned = owned_work(context, batch)?;
@@ -161,6 +162,7 @@ pub(super) fn execute(
     // Native output IDs are remapped to the original caller order after its
     // sequence-oriented execution order; negative C indices use that same order.
     outputs.sort_unstable_by_key(|row| row.batch_index);
+    check(&outputs)?;
     staged.last_execution = statistics;
     staged.scheduler = std::mem::take(&mut context.scheduler);
     *context = staged;
@@ -692,6 +694,37 @@ mod tests {
         assert!(context.set_threads(2, 257).is_err());
         assert_eq!(context.execution_options(), config);
     }
+    #[test]
+    fn failed_output_consumer_does_not_commit_decoder_state() {
+        let mut context = flash_context(1, 1);
+        let before = context.save_native_state(None, 0).unwrap();
+        let prior = context.execution_stats();
+        let mut request = batch(2, 0);
+        for token in &mut request {
+            token.output = OutputSelection::Logits;
+        }
+        let mut visited = false;
+        let result = context.decode_batch_with_output_check(
+            &request,
+            || false,
+            |rows| {
+                visited = true;
+                assert_eq!(rows.len(), 2);
+                assert!(rows.iter().all(|r| r.logits.is_some()));
+                assert!(rows.windows(2).all(|w| w[0].batch_index < w[1].batch_index));
+                Err(Error::Unsupported("consumer refused logits".into()))
+            },
+        );
+        assert!(visited);
+        assert_eq!(
+            result,
+            Err(Error::Unsupported("consumer refused logits".into()))
+        );
+        assert_eq!(context.save_native_state(None, 0).unwrap(), before);
+        assert_eq!(context.execution_stats(), prior);
+        assert!(context.decode_batch_with_cancel(&request, || false).is_ok());
+    }
+
     #[test]
     fn worker_stack_budget_and_cancelled_decode_do_not_commit() {
         let mut context = flash_context(64, 64);

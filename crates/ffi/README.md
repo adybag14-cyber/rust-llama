@@ -139,9 +139,10 @@ STATE.md documents the raw cache and session contracts.
 
 Llama decoder context creation rejects KV types other than F32/F16, nondefault context types,
 custom RoPE/YaRN, pooling, noncausal attention, nonflash multiple-worker execution, evaluator
-callbacks, backend samplers, shared/MTP contexts, MoE caches, recurrent-state
+callbacks, shared/MTP contexts, MoE caches, recurrent-state
 slots and nondefault output capacity fields. SWA preferences have no effect for the supported non-SWA model.
-All boolean and enum inputs are validated.
+All boolean and enum inputs are validated. [Attached CPU sampling](BACKEND_SAMPLING.md)
+supports Rust chain prefixes, not foreign backend hooks or GPU sampling.
 
 Model loading rejects device lists, tensor buffer overrides, tensor splitting,
 metadata overrides, positive GPU layer counts, mmap/mlock/direct I/O, forced

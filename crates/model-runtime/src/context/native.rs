@@ -877,8 +877,34 @@ impl NativeContext {
     fn decode_batch_with_work_limit(
         &mut self,
         batch: &[NativeBatchToken],
+        cancelled: impl FnMut() -> bool,
+        work_limit: usize,
+    ) -> Result<Vec<TokenOutput>> {
+        self.decode_checked(batch, cancelled, work_limit, |_| Ok(()))
+    }
+
+    /// Include a fallible output consumer in the KV transaction. It runs once,
+    /// in caller order, after final cancellation but before state publication.
+    pub fn decode_batch_with_output_check(
+        &mut self,
+        batch: &[NativeBatchToken],
+        cancelled: impl FnMut() -> bool,
+        check: impl FnOnce(&[TokenOutput]) -> Result<()>,
+    ) -> Result<Vec<TokenOutput>> {
+        self.decode_checked(batch, cancelled, MAX_NATIVE_WORK_BYTES, check)
+    }
+
+    /// Binding or replacing an attached output graph changes the execution plan.
+    pub fn invalidate_execution_graph(&mut self) {
+        self.scheduler.invalidate();
+    }
+
+    fn decode_checked(
+        &mut self,
+        batch: &[NativeBatchToken],
         mut cancelled: impl FnMut() -> bool,
         work_limit: usize,
+        check: impl FnOnce(&[TokenOutput]) -> Result<()>,
     ) -> Result<Vec<TokenOutput>> {
         if batch.is_empty() || batch.len() > self.options.maximum_batch_tokens {
             return Err(Error::InvalidConfig(
@@ -949,7 +975,7 @@ impl NativeContext {
         if cancelled() {
             return Err(Error::Cancelled);
         }
-        native_decode::execute(self, batch, cancelled, work_limit)
+        native_decode::execute(self, batch, cancelled, work_limit, check)
     }
     pub fn native_state_size(&self, sequence: Option<i32>, flags: u32) -> Result<usize> {
         native_state::encoded_size(self, sequence, flags)
