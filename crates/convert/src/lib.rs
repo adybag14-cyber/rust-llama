@@ -1,4 +1,4 @@
-//! Bounded native conversion of dense Hugging Face Llama, Qwen, Gemma, GPT-2, GPT-NeoX and BLOOM checkpoints.
+//! Bounded native conversion of Hugging Face Llama, Mixtral, Qwen, Gemma, GPT-2, GPT-NeoX and BLOOM checkpoints.
 //! The frozen Python converter remains an external comparison oracle only.
 #![deny(unsafe_code)]
 

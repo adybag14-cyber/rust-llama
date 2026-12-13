@@ -453,12 +453,13 @@ pub(crate) fn write(
         root.get("model")
             .ok_or(Error::Invalid("tokenizer model is absent"))?,
     )?;
-    let gpt_family = matches!(
-        config.family,
-        crate::config::Architecture::Gpt2
-            | crate::config::Architecture::GptNeoX
-            | crate::config::Architecture::Bloom
-    );
+    let gpt_family = config.family.is_qwen_moe()
+        || matches!(
+            config.family,
+            crate::config::Architecture::Gpt2
+                | crate::config::Architecture::GptNeoX
+                | crate::config::Architecture::Bloom
+        );
     // These source subclasses directly use the GPT2 vocabulary routine,
     // whose native Tokenizers deserializer admits legacy untagged BPE.
     // Keep the existing mandatory-type boundary for other source paths.

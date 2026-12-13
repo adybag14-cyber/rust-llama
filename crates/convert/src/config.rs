@@ -13,6 +13,8 @@ pub(crate) enum Architecture {
     Llama,
     Qwen2,
     Qwen3,
+    Qwen2Moe,
+    Qwen3Moe,
     Gemma,
     Gemma2,
     Gemma3,
@@ -21,6 +23,9 @@ pub(crate) enum Architecture {
     Bloom,
 }
 impl Architecture {
+    pub fn is_qwen_moe(self) -> bool {
+        matches!(self, Self::Qwen2Moe | Self::Qwen3Moe)
+    }
     pub fn is_gemma(self) -> bool {
         matches!(self, Self::Gemma | Self::Gemma2 | Self::Gemma3)
     }
@@ -29,6 +34,8 @@ impl Architecture {
             Self::Llama => "llama",
             Self::Qwen2 => "qwen2",
             Self::Qwen3 => "qwen3",
+            Self::Qwen2Moe => "qwen2moe",
+            Self::Qwen3Moe => "qwen3moe",
             Self::Gemma => "gemma",
             Self::Gemma2 => "gemma2",
             Self::Gemma3 => "gemma3",
@@ -40,8 +47,8 @@ impl Architecture {
     pub fn tensor_names(self) -> &'static [crate::frozen::TensorName] {
         match self {
             Self::Llama => crate::frozen::TENSOR_NAMES,
-            Self::Qwen2 => crate::qwen_tables::QWEN2_TENSOR_NAMES,
-            Self::Qwen3 => crate::qwen_tables::QWEN3_TENSOR_NAMES,
+            Self::Qwen2 | Self::Qwen2Moe => crate::qwen_tables::QWEN2_TENSOR_NAMES,
+            Self::Qwen3 | Self::Qwen3Moe => crate::qwen_tables::QWEN3_TENSOR_NAMES,
             Self::Gemma => crate::gemma::GEMMA,
             Self::Gemma2 => crate::gemma::GEMMA2,
             Self::Gemma3 => crate::gemma::GEMMA3,
@@ -93,6 +100,9 @@ impl Config {
                     | "gemma2"
                     | "gemma3"
                     | "gemma3_text"
+                    | "mixtral"
+                    | "qwen2_moe"
+                    | "qwen3_moe"
             ) && AUTO_CONFIG_PATTERNS.contains(&name)
         }) {
             return Err(Error::Unsupported(
@@ -189,7 +199,11 @@ impl Config {
         }
         let architecture = architecture.ok_or(Error::Invalid("missing model architecture"))?;
         let family = match architecture {
-            "LlamaForCausalLM" | "LLaMAForCausalLM" | "LlamaModel" => Architecture::Llama,
+            "LlamaForCausalLM" | "LLaMAForCausalLM" | "LlamaModel" | "MixtralForCausalLM" => {
+                Architecture::Llama
+            }
+            "Qwen2MoeForCausalLM" => Architecture::Qwen2Moe,
+            "Qwen3MoeForCausalLM" => Architecture::Qwen3Moe,
             "Qwen2ForCausalLM" | "Qwen2Model" => Architecture::Qwen2,
             "Qwen3ForCausalLM" | "Qwen3Model" => Architecture::Qwen3,
             "GemmaForCausalLM" => Architecture::Gemma,
@@ -216,6 +230,11 @@ impl Config {
             "num_experts",
             "n_routed_experts",
         ] {
+            if (key == "num_local_experts" && config.architecture == "MixtralForCausalLM")
+                || (key == "num_experts" && config.family.is_qwen_moe())
+            {
+                continue;
+            }
             if config.get(key)?.is_some_and(truth) {
                 return Err(Error::Unsupported(
                     "prequantized, speculative, recurrent or expert conversion",
@@ -428,6 +447,18 @@ impl Config {
                 out.put(&key, value)?;
             } else {
                 out.put(&name, value)?;
+            }
+        }
+        if self.family.is_qwen_moe() {
+            out.json_uint(
+                &format!("{}.expert_feed_forward_length", self.family.name()),
+                self.required(&["moe_intermediate_size"])?,
+            )?;
+            if let Some(v) = present(self.get("shared_expert_intermediate_size")?) {
+                out.json_uint(
+                    &format!("{}.expert_shared_feed_forward_length", self.family.name()),
+                    v,
+                )?;
             }
         }
         if self.family == Architecture::Gemma3 {

@@ -105,6 +105,7 @@ impl Conversion {
             options.model_name.as_deref(),
             options.metadata_override.as_deref(),
             parameters,
+            plan.routed_size(parameters)?,
             &mut budget,
             &limits,
             profile,

@@ -506,7 +506,7 @@ fn write_values(out: &mut Metadata, key: &str, values: &Values<'_>) -> Result<()
     }
     Ok(())
 }
-fn size_label(params: u64) -> String {
+pub(crate) fn size_label(params: u64) -> String {
     let (scale, suffix) = if params > 1_000_000_000_000 {
         (1e-12, "T")
     } else if params > 1_000_000_000 {
@@ -539,6 +539,7 @@ pub(crate) fn write(
     model_name: Option<&str>,
     override_path: Option<&str>,
     params: u64,
+    routed_size: Option<String>,
     budget: &mut JsonBudget,
     limits: &Limits,
     profile: SourceProfile,
@@ -698,7 +699,10 @@ pub(crate) fn write(
     }
     fields.fill("name", Some(string(folder_name)?))?;
     if params > 0 {
-        fields.fill("size_label", Some(size_label(params)))?;
+        fields.fill(
+            "size_label",
+            Some(routed_size.unwrap_or_else(|| size_label(params))),
+        )?;
     }
     for (field, _, integer) in SAMPLING {
         if let Some(value) = fields.get(field) {
@@ -851,6 +855,7 @@ mod tests {
                         optional(get(case, "model_name")),
                         optional(get(case, "override_path")),
                         crate::util::unsigned(get(case, "total_params"))?,
+                        None,
                         &mut budget,
                         &limits,
                         profile,

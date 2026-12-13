@@ -60,3 +60,58 @@ A separate Windows release CLI smoke used the synthetic models, prompt `ab`,
 temperature zero and a five-token cap. `llama-mixtral` hit EOS on its first
 completion; `qwen2moe-q8` produced `aakkb` and `qwen3moe-fused` produced
 `ldldl`. Those strings check the CLI path, not language quality.
+
+## Safetensors to GGUF
+
+`llama-convert` and `convert-hf-to-gguf` now support the explicit
+`MixtralForCausalLM`, `Qwen2MoeForCausalLM` and `Qwen3MoeForCausalLM`
+text layouts below, in addition to the prior dense path. The GGUF
+architecture for Mixtral stays `llama`. The upstream reference is
+ggml-org/llama.cpp `4a32c88fe947583bd873da67a441138944e690a8`,
+especially `conversion/{llama,qwen}.py` and the size-class computation in
+`gguf-py/gguf/gguf_writer.py`. Original frozen-project inputs are untouched.
+
+* Mixtral: separate `block_sparse_moe.experts.{id}.w{1,2,3}.weight`
+  matrices become gate, down and up stacks. Preserve the Llama Q/K
+  permutation. The probe uses the local SentencePiece path.
+* Qwen: accept separate `mlp.experts.{id}.{down,gate,up}_proj.weight`
+  matrices, or packed `mlp.experts.down_proj` and
+  `mlp.experts.gate_up_proj` with optional `.weight` suffix. A packed
+  `[E,2F,D]` input is split **within each expert**. Bounded seeks read only
+  the required stripes from the original retained range. Qwen2-MoE also
+  checks the shared FFN and gate. The probes use a local BPE vocabulary with
+  explicit tokenizer class and a separate output projection for Qwen2-MoE.
+* Expert ids are sorted numerically, not as strings. Incomplete projections,
+  duplicate indices/aliases, mixed packing, inconsistent dimensions, zero
+  top-k and out-of-range indices fail. Dimensions and layer counts are
+  checked before sizing; no allocation uses an unverified product of
+  declared experts and layers. Full input and per-output limits still
+  apply. The displayed size label counts shared parameters plus one
+  expert per block; the conversion report counts every parameter.
+* The admitted route requires all layers to be routed, with a common
+  expert count and explicit geometry. It does not implement mixed sparse
+  and dense layers, arbitrary aliases, quantized source layouts, automatic
+  inference of missing HF defaults, auxiliary heads, or generic MoE
+  architectures. A successful conversion does not guarantee inference
+  support for every output encoding or tokenizer.
+
+```console
+cargo test --release --offline --locked -p llama-convert --test moe
+convert-hf-to-gguf MoeProbe --model-name MoeProbe --outtype f32 --outfile probe.gguf
+rust-llama generate -m probe.gguf -p ab -n 5 -c 64
+```
+
+The [36 reference outputs](../fixtures/inference/moe-convert/reference.tsv)
+are byte counts and SHA-256s including the full files, not regenerated from
+Rust during testing. Use the `source(folder, case)` test helper with a folder
+named `MoeProbe` to reproduce each of the six two-layer, 12-expert sources
+(the IDs include 10 and 11 to discriminate lexical sorting). For Qwen,
+reuse the already pinned GPT-2 conversion fixture vocabulary only; this
+is not a pretrained Qwen tokenizer claim. Follow the external
+[Gemma capture protocol](GEMMA_CPU.md#safetensors-to-gguf), substituting
+`MoeProbe` for `GemmaProbe` and using all six output modes for each
+source. The 36 complete files matched on x86-64 Windows and Linux.
+The Windows native CLI additionally produced the exact F32 bytes for
+`mixtral-half`, `qwen2moe-packed` and `qwen3moe-half`; all three ran a
+five-token generation from `ab`. Random weights are not a language-quality
+benchmark.

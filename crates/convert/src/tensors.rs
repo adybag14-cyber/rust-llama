@@ -8,6 +8,7 @@ use llama_checkpoint::{Checkpoint, DType as SourceType, TypedLayout};
 use llama_quant::DType;
 use std::borrow::Cow;
 use std::io::Read;
+mod experts;
 
 #[derive(Debug)]
 struct Contribution {
@@ -16,7 +17,7 @@ struct Contribution {
     tensor: usize,
     order: usize,
 }
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct Component {
     file: usize,
     tensor: usize,
@@ -24,6 +25,7 @@ pub(crate) struct Component {
     stored_bytes: usize,
     input_bytes: usize,
     shift_norm: bool,
+    stripe: Option<experts::Stripe>,
     pub shape: Vec<u64>,
     heads: Option<usize>,
     transform: crate::gpt::Transform,
@@ -102,6 +104,7 @@ impl Plan {
                 }
             }
         }
+        let mut experts = experts::Experts::new(config, output_type, limits)?;
         let mut tensors = Vec::new();
         reserve(&mut tensors, values.len(), "output tensor descriptors")?;
         for value in values.drain(..) {
@@ -139,17 +142,6 @@ impl Plan {
             } else {
                 string(&value.name)?
             };
-            let mapped = map_name(&raw_name, config.layers, config.family.tensor_names())?.ok_or(
-                Error::Invalid("source tensor has no mapping for the frozen architecture"),
-            )?;
-            if mapped.kind.contains("EXP")
-                || raw_name.ends_with(".lora_a")
-                || raw_name.ends_with(".lora_b")
-            {
-                return Err(Error::Unsupported(
-                    "expert or adapter tensor transformation",
-                ));
-            }
             let heads = if config.family != Architecture::Llama {
                 None
             } else if raw_name.ends_with("q_proj.weight") || raw_name.ends_with("q_proj.bias") {
@@ -194,11 +186,31 @@ impl Plan {
                 source: layout.dtype,
                 stored_bytes,
                 input_bytes,
+                stripe: None,
                 shift_norm: config.family.is_gemma() && raw_name.ends_with("norm.weight"),
                 shape,
                 heads,
                 transform,
             };
+            let component = if let Some(experts) = &mut experts {
+                let Some(component) = experts.consume(&raw_name, component, &mut tensors)? else {
+                    continue;
+                };
+                component
+            } else {
+                component
+            };
+            let mapped = map_name(&raw_name, config.layers, config.family.tensor_names())?.ok_or(
+                Error::Invalid("source tensor has no mapping for the frozen architecture"),
+            )?;
+            if mapped.kind.contains("EXP")
+                || raw_name.ends_with(".lora_a")
+                || raw_name.ends_with(".lora_b")
+            {
+                return Err(Error::Unsupported(
+                    "expert or adapter tensor transformation",
+                ));
+            }
             if options.fuse_qkv
                 && let Some((layer, slot, bias)) = qkv_slot(&mapped.name)
             {
@@ -240,6 +252,9 @@ impl Plan {
                 output_type,
                 limits,
             )?);
+        }
+        if let Some(experts) = experts {
+            experts.finish()?;
         }
         if fusion
             .iter()
@@ -659,7 +674,11 @@ impl Tensor {
                 return Err(Error::Invalid("typed source range changed"));
             }
             let mut raw = budget.buffer(part.input_bytes)?;
-            reader.read_exact(&mut raw)?;
+            if let Some(stripe) = part.stripe {
+                stripe.read(&mut reader, &mut raw)?;
+            } else {
+                reader.read_exact(&mut raw)?;
+            }
             let (kind, prepared_bytes) = codec::prepared_len(part.source, raw.len(), false)?;
             let mut prepared = budget.buffer(prepared_bytes)?;
             codec::prepare_into_with_profile(part.source, &raw, false, profile, &mut prepared)?;

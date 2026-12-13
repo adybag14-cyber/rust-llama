@@ -4,6 +4,8 @@ Updated 13 December 2026. The user objective remains a complete native Rust port
 
 ## December CPU additions
 
+[Gemma](GEMMA_CPU.md#safetensors-to-gguf) and [Mixtral/Qwen-MoE](MOE_CPU.md#safetensors-to-gguf) Safetensors conversion now has 78 new whole-file fingerprints against the current pin on Windows and Linux. These are synthetic two-layer probes, not pretrained checkpoints.
+
 [Routed FFNs](MOE_CPU.md) add Qwen2-MoE, Qwen3-MoE and Mixtral-style Llama to the checked Rust text path: 13 registry entries have executable slices. All expert weights remain resident. No new C-ABI, pretrained or GPU MoE parity is assumed.
 
 [Model-provided RoPE](ROPE_SCALING.md) now covers linear, YaRN and Llama pair divisors, including native scaled KV shifts. The two current scalar references and the newly admitted frozen Qwen3 case are distinct checks.
