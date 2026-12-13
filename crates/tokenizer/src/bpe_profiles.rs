@@ -3,6 +3,7 @@
 pub(super) enum Pre {
     Afmoe,
     Bailingmoe,
+    Bilge,
     Bloom,
     Chameleon,
     Chatglm4,
@@ -45,6 +46,7 @@ pub(super) enum Pre {
     Olmo,
     Poro,
     Qwen2,
+    Raon,
     Qwen35,
     Refact,
     SarvamMoe,
@@ -258,6 +260,20 @@ impl Config {
                 config.pre = Pre::Gpt4o;
                 config.clean_spaces = false;
             }
+            "inkling2" => {
+                config.pre = Pre::Gpt4o;
+                config.bos_null = true;
+                config.clean_spaces = false;
+                config.ignore_merges = true;
+            }
+            "bilge" => {
+                config.pre = Pre::Bilge;
+                config.clean_spaces = false;
+            }
+            "raon" => {
+                config.pre = Pre::Raon;
+                config.clean_spaces = false;
+            }
             "granite-embed-multi-97m" => {
                 config.pre = Pre::GraniteEmbMulti;
                 config.clean_spaces = false;
@@ -359,6 +375,10 @@ impl Pre {
                 r###"\p{N}{1,3}"###,
                 r###"[一-龥぀-ゟ゠-ヿ]+"###,
                 r###"[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]*[\p{Ll}\p{Lm}\p{Lo}\p{M}]+(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])?|[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]+[\p{Ll}\p{Lm}\p{Lo}\p{M}]*(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])?| ?[\p{P}\p{S}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+"###,
+            ], true),
+            Self::Raon => (&[unicode_regex::RAON], true),
+            Self::Bilge => (&[
+                r###"[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}{1,3}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+"###,
             ], true),
             Self::Llama3 => (&[
                 r###"(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}{1,3}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+"###,

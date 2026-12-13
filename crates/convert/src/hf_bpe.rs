@@ -665,8 +665,14 @@ fn probe_name(family: crate::config::Architecture, hash: &str) -> Option<&'stati
     }
     // 261cd49c: MiniMind-3 uses GPT-2 byte framing, not the default
     // Qwen3 profile. Match the exact upstream probe, never the model name.
-    if hash == "a39372c92460bbbac950b7bc25ddc61768b9aa10ae4bd07d3336ef66f6b9fd41" {
-        return Some("gpt-2");
+    match hash {
+        "a39372c92460bbbac950b7bc25ddc61768b9aa10ae4bd07d3336ef66f6b9fd41" => return Some("gpt-2"),
+        "5635e1c8d621dff7b4825f41f2f97b6ceb39bcf2d5c541db28577080d6efd5e5" => {
+            return Some("inkling2");
+        }
+        "ffdae2f611dc6903980be2fbb108467cb97376d7d03cd332bb7e2602f87fa1f1" => return Some("raon"),
+        "01afdd8ef5978ceb978175f65f846c9773537eeb4ae45ab9c5242bd8bf2224a6" => return Some("bilge"),
+        _ => {}
     }
     crate::hf_probe::HASHES
         .iter()
