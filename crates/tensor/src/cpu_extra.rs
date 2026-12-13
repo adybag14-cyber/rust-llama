@@ -36,6 +36,7 @@ pub(crate) fn evaluate(op: &Op, src: &[&Tensor], cancel: &AtomicBool) -> Option<
             | Tri { .. }
             | Fill { .. }
             | SiluBack
+            | SigmoidBack
             | RmsNormBack { .. }
             | SoftmaxBack { .. }
             | GetRowsBack { .. }
@@ -50,6 +51,26 @@ pub(crate) fn evaluate(op: &Op, src: &[&Tensor], cancel: &AtomicBool) -> Option<
         return None;
     }
     Some(run(op, src, cancel))
+}
+// ggml_is_contiguous_1 permits row padding but not column strides or
+// independent plane/batch padding. Singleton axes have no active stride.
+fn sigmoid_layout(desc: &TensorDesc) -> Result<()> {
+    let n = desc.ne;
+    if n[0] != 1 && desc.nb[0] != desc.dtype.type_size() {
+        return Err(TensorError::Layout(
+            "SIGMOID_BACK requires contiguous row elements",
+        ));
+    }
+    let mut stride = desc.nb[1].checked_mul(n[1]).ok_or(TensorError::Overflow)?;
+    for (&extent, &actual) in n[2..].iter().zip(&desc.nb[2..]) {
+        if extent != 1 && actual != stride {
+            return Err(TensorError::Layout(
+                "SIGMOID_BACK requires rows with a constant stride",
+            ));
+        }
+        stride = stride.checked_mul(extent).ok_or(TensorError::Overflow)?;
+    }
+    Ok(())
 }
 fn count(shape: [usize; 4]) -> Result<usize> {
     TensorDesc::contiguous(DType::F32, shape)?.elements()
@@ -323,12 +344,20 @@ fn run(op: &Op, src: &[&Tensor], cancel: &AtomicBool) -> Result<Tensor> {
             }
             typed_float(a.dtype(), n, &out)
         }
-        SiluBack => {
+        SiluBack | SigmoidBack => {
             same_shape(a, src[1])?;
+            let sigmoid = matches!(op, SigmoidBack);
+            if sigmoid {
+                for t in [a, src[1]] {
+                    sigmoid_layout(t.desc())?;
+                }
+            }
             if a.dtype() != src[1].dtype() || !matches!(a.dtype(), DType::F32 | DType::F16) {
-                return Err(TensorError::Unsupported(
-                    "SILU_BACK requires matching F32 or F16 tensors",
-                ));
+                return Err(TensorError::Unsupported(if sigmoid {
+                    "SIGMOID_BACK requires matching F32 or F16 tensors"
+                } else {
+                    "SILU_BACK requires matching F32 or F16 tensors"
+                }));
             }
             let gradient = a.to_f32()?;
             let input = src[1].to_f32()?;
@@ -339,7 +368,13 @@ fn run(op: &Op, src: &[&Tensor], cancel: &AtomicBool) -> Result<Tensor> {
                 }
                 let x = input[i];
                 let s = 1.0 / (1.0 + (-x).exp());
-                *o = gradient[i] * s * (1.0 + x * (1.0 - s));
+                *o = gradient[i]
+                    * s
+                    * if sigmoid {
+                        1.0 - s
+                    } else {
+                        1.0 + x * (1.0 - s)
+                    };
             }
             typed_float(a.dtype(), n, &out)
         }

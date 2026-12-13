@@ -4,6 +4,8 @@ Updated 13 December 2026. The user objective remains a complete native Rust port
 
 ## December CPU additions
 
+[Upstream comparison](UPSTREAM_20261213.md): the original 102 operation IDs remain stable; an explicit mapping covers the pin’s 101 IDs. Both new CPU operations (SIGMOID_BACK and SLEEP) are implemented with independent graph checks. The comparison is not an ABI or backend parity statement.
+
 The [Gemma decoder checkpoint](GEMMA_CPU.md) adds three text generation families to the strict Rust context (11 executable registry entries total). Both the frozen ZIP and the current official upstream comparison are recorded separately. No additional provider, hardware, conversion or full-release gate is inferred from a graph-level test. Dated November counts below describe the earlier checkpoint.
 
 ## Source and product boundary

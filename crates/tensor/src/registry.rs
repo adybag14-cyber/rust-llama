@@ -1,4 +1,14 @@
-//! Exact frozen registry IDs. Membership does not imply execution support.
+//! Preserve the frozen wire IDs while admitting separately versioned
+//! operations. Registry membership does not imply execution support.
+/// Wire dialect for external numeric operation IDs. The same raw integer
+/// can denote different kernels after an upstream major-version update.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum OpDialect {
+    FrozenZip,
+    /// ggml-org/llama.cpp 4a32c88fe947583bd873da67a441138944e690a8.
+    Upstream4a32c88f,
+}
+
 #[allow(non_camel_case_types)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u32)]
@@ -105,9 +115,14 @@ pub enum OpCode {
     OPT_STEP_ADAMW = 99,
     OPT_STEP_SGD = 100,
     GLU = 101,
+    // Rust-only tags. Use wire_id with an explicit dialect for serialization.
+    SLEEP = 0x8000_0000,
+    SIGMOID_BACK = 0x8000_0001,
 }
 
 impl OpCode {
+    /// The original ZIP registry. Newer operators are deliberately not
+    /// appended to this list or assigned existing legacy numbers.
     pub const ALL: [Self; 102] = [
         Self::NONE,
         Self::DUP,
@@ -212,11 +227,48 @@ impl OpCode {
         Self::OPT_STEP_SGD,
         Self::GLU,
     ];
+    /// Internal discriminant. Frozen operations retain their historical
+    /// numbers. Additional operations use non-wire tags above the high bit.
     pub const fn id(self) -> u32 {
         self as u32
     }
+    /// Decode a legacy frozen ZIP ID, never an upstream ordinal.
     pub fn from_id(id: u32) -> Option<Self> {
         Self::ALL.into_iter().find(|op| op.id() == id)
+    }
+    /// Convert to an external ID without accidentally mapping a removed op
+    /// to its new occupant. The pin removes ADD1 and both DIAG_MASK variants.
+    pub const fn wire_id(self, dialect: OpDialect) -> Option<u32> {
+        match dialect {
+            OpDialect::FrozenZip => match self {
+                Self::SLEEP | Self::SIGMOID_BACK => None,
+                _ => Some(self.id()),
+            },
+            OpDialect::Upstream4a32c88f => match self {
+                Self::ADD1 | Self::DIAG_MASK_INF | Self::DIAG_MASK_ZERO => None,
+                Self::SLEEP => Some(99),
+                Self::SIGMOID_BACK => Some(100),
+                _ => match self.id() {
+                    0..=3 => Some(self.id()),
+                    5..=43 => Some(self.id() - 1),
+                    46..=101 => Some(self.id() - 3),
+                    _ => None,
+                },
+            },
+        }
+    }
+    pub fn from_wire_id(dialect: OpDialect, id: u32) -> Option<Self> {
+        match dialect {
+            OpDialect::FrozenZip => Self::from_id(id),
+            OpDialect::Upstream4a32c88f => match id {
+                0..=3 => Self::from_id(id),
+                4..=42 => Self::from_id(id + 1),
+                43..=98 => Self::from_id(id + 3),
+                99 => Some(Self::SLEEP),
+                100 => Some(Self::SIGMOID_BACK),
+                _ => None,
+            },
+        }
     }
 }
 

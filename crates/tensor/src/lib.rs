@@ -28,7 +28,7 @@ pub use graph::{
     SortOrder, Triangle,
 };
 pub use llama_quant::DType;
-pub use registry::{GluOp, OpCode, UnaryOp};
+pub use registry::{GluOp, OpCode, OpDialect, UnaryOp};
 use std::sync::Arc;
 
 #[derive(Debug, Clone, PartialEq)]

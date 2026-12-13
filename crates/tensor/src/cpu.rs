@@ -102,6 +102,23 @@ pub(crate) fn evaluate(op: &Op, src: &[&Tensor], cancel: &AtomicBool) -> Result<
     let a = src[0];
     let n = a.shape();
     match op {
+        Sleep { microseconds } => {
+            use std::time::{Duration, Instant};
+            let micros = u64::try_from(*microseconds)
+                .map_err(|_| TensorError::Parameters("sleep duration must be nonnegative"))?;
+            let duration = Duration::from_micros(micros);
+            let start = Instant::now();
+            // A timed barrier does not require spinning a CPU core. Preserve
+            // the minimum delay and the original view, and stay cancellable.
+            loop {
+                check_cancel(cancel)?;
+                let left = duration.saturating_sub(start.elapsed());
+                if left.is_zero() {
+                    return Ok(a.clone());
+                }
+                std::thread::sleep(left.min(Duration::from_millis(1)));
+            }
+        }
         Dup | Contiguous => return a.contiguous(),
         Reshape { shape } => return a.reshape(*shape),
         Permute { axes } => return a.permute(*axes),

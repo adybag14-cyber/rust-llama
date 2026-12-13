@@ -345,6 +345,12 @@ pub enum Op {
     },
     /// Inputs are output gradient, then the original forward input.
     SiluBack,
+    /// Current GGML order: upstream gradient, then *pre-sigmoid* input.
+    SigmoidBack,
+    /// Timed identity view. A negative duration is rejected, not wrapped.
+    Sleep {
+        microseconds: i32,
+    },
     RmsNormBack {
         epsilon: f32,
     },
@@ -521,6 +527,8 @@ impl Op {
             Tri { .. } => OpCode::TRI,
             Fill { .. } => OpCode::FILL,
             SiluBack => OpCode::SILU_BACK,
+            SigmoidBack => OpCode::SIGMOID_BACK,
+            Sleep { .. } => OpCode::SLEEP,
             RmsNormBack { .. } => OpCode::RMS_NORM_BACK,
             SoftmaxBack { .. } => OpCode::SOFT_MAX_BACK,
             GetRowsBack { .. } => OpCode::GET_ROWS_BACK,
@@ -623,6 +631,7 @@ impl Op {
             Self::CountEqual
             | Self::OutProd
             | Self::SiluBack
+            | Self::SigmoidBack
             | Self::RmsNormBack { .. }
             | Self::SoftmaxBack { .. }
             | Self::GetRowsBack { .. }

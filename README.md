@@ -6,6 +6,8 @@ A native Rust implementation of the functionality in the supplied `llama.cpp-mas
 
 [Gemma 1, 2 and 3 text generation](docs/GEMMA_CPU.md) is also wired through the native Rust GGUF loader, runtime and CLI. These paths have small independent CPU comparisons, not a pretrained-model qualification.
 
+[Official upstream comparison and CPU op updates](docs/UPSTREAM_20261213.md) pin the 13 December reference separately from the ZIP. Use the explicit operation dialect when translating between the two registries.
+
 The authoritative source input is the 41,458,461-byte ZIP with SHA-256:
 
 ```text
