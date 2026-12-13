@@ -53,7 +53,9 @@ fn source(folder: &Path, case: &str) {
         if name.ends_with(".A_log") && !half {
             let logs = [0f32, -2., 1., 0.5, 2., -1., -3., 0.];
             for (word, x) in file[offset..offset + n]
-                .chunks_exact_mut(4)
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
                 .zip(logs.iter().cycle())
             {
                 word.copy_from_slice(&x.to_le_bytes());
