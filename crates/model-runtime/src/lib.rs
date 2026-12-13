@@ -15,6 +15,7 @@ pub mod context;
 pub mod dense;
 pub mod domyn_edge;
 pub mod fixtures;
+pub mod transformer;
 pub use domyn_edge::{DomynEdgeConfig, DomynEdgeLayer, DomynEdgeModel, DomynEdgeWeights};
 pub mod gemma;
 pub mod gpt2;
@@ -110,6 +111,7 @@ pub enum Model {
     Qwen2(Qwen2Model),
     Qwen3(Qwen3Model),
     Moe(Box<MoeModel>),
+    Transformer(Box<transformer::Transformer>),
     DomynEdge(Box<DomynEdgeModel>),
     Gemma(GemmaModel),
     Gpt2(Gpt2Model),
@@ -124,6 +126,7 @@ impl Model {
             Self::Qwen2(_) => &registry::ARCHITECTURES[24],
             Self::Qwen3(_) => &registry::ARCHITECTURES[28],
             Self::Moe(m) => m.kind().architecture(),
+            Self::Transformer(m) => m.architecture(),
             Self::DomynEdge(_) => &registry::EXTENSIONS[14],
             Self::Gemma(m) => m.variant().architecture(),
             Self::Gpt2(_) => &registry::ARCHITECTURES[7],
@@ -138,6 +141,7 @@ impl Model {
             Self::Qwen2(m) => m.config().width,
             Self::Qwen3(m) => m.config().width,
             Self::Moe(m) => m.config().width,
+            Self::Transformer(m) => m.config().width,
             Self::DomynEdge(m) => m.config().width,
             Self::Gemma(m) => m.config().width,
             Self::Gpt2(m) => m.config().width,
@@ -152,6 +156,7 @@ impl Model {
             Self::Qwen2(m) => m.config().vocabulary,
             Self::Qwen3(m) => m.config().vocabulary,
             Self::Moe(m) => m.config().vocabulary,
+            Self::Transformer(m) => m.config().vocabulary,
             Self::DomynEdge(m) => m.config().vocabulary,
             Self::Gemma(m) => m.config().vocabulary,
             Self::Gpt2(m) => m.config().vocabulary,
@@ -166,6 +171,7 @@ impl Model {
             Self::Qwen2(m) => m.config().max_context,
             Self::Qwen3(m) => m.config().max_context,
             Self::Moe(m) => m.config().max_context,
+            Self::Transformer(m) => m.config().max_context,
             Self::DomynEdge(m) => m.config().max_context,
             Self::Gemma(m) => m.config().max_context,
             Self::Gpt2(m) => m.config().max_context,
@@ -180,6 +186,7 @@ impl Model {
             Self::Qwen2(m) => m.layer_count(),
             Self::Qwen3(m) => m.layer_count(),
             Self::Moe(m) => m.layer_count(),
+            Self::Transformer(m) => m.layer_count(),
             Self::DomynEdge(m) => m.layer_count(),
             Self::Gemma(m) => m.layer_count(),
             Self::Gpt2(m) => m.layer_count(),
@@ -194,6 +201,7 @@ impl Model {
             Self::Qwen2(m) => m.fingerprint(),
             Self::Qwen3(m) => m.fingerprint(),
             Self::Moe(m) => m.fingerprint(),
+            Self::Transformer(m) => m.fingerprint(),
             Self::DomynEdge(m) => m.fingerprint(),
             Self::Gemma(m) => m.fingerprint(),
             Self::Gpt2(m) => m.fingerprint(),
@@ -208,6 +216,7 @@ impl Model {
             Self::Qwen2(m) => m.weight(name),
             Self::Qwen3(m) => m.weight(name),
             Self::Moe(m) => m.weight(name),
+            Self::Transformer(m) => m.weight(name),
             Self::DomynEdge(m) => m.weight(name),
             Self::Gemma(m) => m.weight(name),
             Self::Gpt2(m) => m.weight(name),
@@ -222,6 +231,7 @@ impl Model {
             Self::Qwen2(m) => m.embedding(token),
             Self::Qwen3(m) => m.embedding(token),
             Self::Moe(m) => m.embedding(token),
+            Self::Transformer(m) => m.embedding(token),
             Self::DomynEdge(m) => m.embedding(token),
             Self::Gemma(m) => m.embedding(token),
             Self::Gpt2(m) => m.embedding(token),

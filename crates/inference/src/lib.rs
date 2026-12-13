@@ -16,6 +16,7 @@ mod moe_loader;
 mod qwen2_loader;
 mod qwen3_loader;
 mod stream;
+mod transformer_loader;
 use llama_behavior::{
     chat,
     sampling::{Chain, Config},

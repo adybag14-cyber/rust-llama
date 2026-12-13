@@ -16,7 +16,7 @@ use std::{
     sync::Arc,
 };
 
-fn pattern(value: Option<&Value>, layers: usize, default: usize) -> Result<Vec<bool>> {
+pub(super) fn pattern(value: Option<&Value>, layers: usize, default: usize) -> Result<Vec<bool>> {
     let period = match value {
         Some(Value::Array {
             element_type: 7,

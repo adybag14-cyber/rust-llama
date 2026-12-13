@@ -423,6 +423,9 @@ impl Context {
                         &self.adapters,
                         &mut cancelled,
                     )?,
+                    (Model::Transformer(model), SequenceMemory::Attention(cache)) => {
+                        model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
+                    }
                     (Model::DomynEdge(model), SequenceMemory::Attention(cache)) => {
                         model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
                     }

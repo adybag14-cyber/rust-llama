@@ -54,6 +54,7 @@ pub(super) fn rope_scaling(
         Some(Value::String(kind)) => match kind.as_str() {
             "none" => RopeMode::None,
             "linear" => RopeMode::Linear,
+            "longrope" if architecture == "phi3" => RopeMode::Linear,
             "yarn" => RopeMode::Yarn,
             _ => {
                 return Err(unsupported(format!(
@@ -265,6 +266,12 @@ pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> 
     {
         return crate::moe_loader::load(g, path, options);
     }
+    if let Some(kind) = llama_model_runtime::transformer::Family::ALL
+        .into_iter()
+        .find(|x| x.name() == architecture)
+    {
+        return crate::transformer_loader::load(g, path, options, kind);
+    }
     if architecture == "domynedge" {
         return crate::domyn_edge_loader::load(g, path, options);
     }
@@ -294,7 +301,7 @@ pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> 
     }
     if architecture != "llama" {
         return Err(unsupported(format!(
-            "model architecture {architecture}; this loader currently executes llama (dense or MoE), qwen2moe, qwen3moe, domynedge, gemma, gemma2, gemma3, qwen2, qwen3, gpt2, gptneox, bloom, bert and mamba"
+            "model architecture {architecture}; see the runtime architecture registry for supported execution slices"
         )));
     }
     if let Some(t) = m.get("general.type").and_then(Value::as_str)

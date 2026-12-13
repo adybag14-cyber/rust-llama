@@ -252,6 +252,17 @@ pub(crate) fn layer_norm(
     if input.is_empty() || input.len() != weight.len() || input.len() != bias.len() {
         return Err(Error::Shape("invalid layer normalization row".into()));
     }
+    let mut centered = layer_norm_bare(input, epsilon)?;
+    for ((value, weight), bias) in centered.iter_mut().zip(weight).zip(bias) {
+        *value = *value * weight + bias;
+    }
+    finite(&centered, "layer normalization output")?;
+    Ok(centered)
+}
+pub(crate) fn layer_norm_bare(input: &[f32], epsilon: f32) -> Result<Vec<f32>> {
+    if input.is_empty() {
+        return Err(Error::Shape("empty layer normalization row".into()));
+    }
     let mean = input.iter().map(|x| *x as f64).sum::<f64>() as f32 / input.len() as f32;
     let mut centered = Vec::new();
     centered
@@ -265,8 +276,8 @@ pub(crate) fn layer_norm(
     if !scale.is_finite() || scale <= 0.0 {
         return Err(Error::NonFinite("layer normalization scale".into()));
     }
-    for ((value, weight), bias) in centered.iter_mut().zip(weight).zip(bias) {
-        *value = *value * scale * weight + bias;
+    for value in &mut centered {
+        *value *= scale;
     }
     finite(&centered, "layer normalization output")?;
     Ok(centered)

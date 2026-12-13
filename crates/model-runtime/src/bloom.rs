@@ -328,7 +328,7 @@ impl BloomModel {
 /// Source nonflash QK -> separate F32 scale -> F32 slope*mask addition ->
 /// native-profile softmax over the full padded row -> F32 products / F64 sum.
 /// The fixed bias is an architecture constant in bloom.cpp, not a GGUF override.
-fn alibi_attention(
+pub(crate) fn alibi_attention(
     query: &[f32],
     keys: &[f32],
     values: &[f32],

@@ -58,6 +58,8 @@ pub(crate) struct RopePlan {
 #[derive(Clone, Copy)]
 pub(crate) enum LayerScale {
     Global,
+    /// Non-unit legacy OLMo YaRN attn_factor already includes model gain.
+    Olmo2,
     /// Gemma 2 uses the training scale even for a NONE global override.
     Training,
     /// Gemma 3 SWA defaults to unity regardless of the global factor.
@@ -129,7 +131,7 @@ impl RopeScaling {
             train_scale
         };
         let scale = match layer {
-            LayerScale::Global => global,
+            LayerScale::Global | LayerScale::Olmo2 => global,
             LayerScale::Training => train_scale,
             LayerScale::Unity => 1.0,
         };
@@ -155,7 +157,11 @@ impl RopeScaling {
                 low.floor().max(0.0),
                 high.ceil().min((dimensions - 1) as f32),
             ];
-            magnitude = if global.recip() <= 1.0 {
+            magnitude = if global.recip() <= 1.0
+                || (matches!(layer, LayerScale::Olmo2)
+                    && self.mode == RopeMode::Yarn
+                    && self.attention_factor != 1.)
+            {
                 1.0
             } else {
                 gain(global)
