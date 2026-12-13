@@ -46,6 +46,7 @@ mod sampler;
 mod sampler_grammar;
 mod sampler_vocab;
 mod split_path;
+mod system;
 mod state;
 mod vocab;
 pub use abi::*;

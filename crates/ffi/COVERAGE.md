@@ -2,8 +2,8 @@
 
 The frozen header declares 255 llama C functions, and the original DLL contains
 those 255 unmangled symbols. Its 39 additional mangled C++ exports are outside
-this public C-header inventory. The Rust library implements **246**, leaves
-**9 unexported**, and adds **4 diagnostic/layout extensions** and
+this public C-header inventory. The Rust library implements **248**, leaves
+**7 unexported**, and adds **4 diagnostic/layout extensions** and
 **2 post-freeze upstream functions**. This is symbol
 coverage; accepted configurations and behavioral limits remain in README.md,
 SAMPLERS.md, STATE.md, EXECUTION.md, SPLITS.md, ENUMS.md, METADATA.md, CHAT.md, BATCH_EXT.md, PERFORMANCE.md, ADAPTERS.md and ENCODER.md.
@@ -84,6 +84,8 @@ and sampler-ffi inventories are also preserved as historical checkpoints.
 The separate native C++ symbol surface is not claimed here.
 
 See [BACKEND_SAMPLING.md](BACKEND_SAMPLING.md) for the eight sequence-attached CPU sampling functions.
+
+The accept-all optimizer parameter predicate is independent of optimizer setup or training. `llama_print_system_info` reports compile-time ISA flags for the Rust CPU implementation. It never advertises unlinked C-only LLAMAFILE, REPACK or OpenMP support; a portable baseline build can return just `CPU : `.
 
 ## Implemented frozen exports
 
@@ -214,6 +216,7 @@ See [BACKEND_SAMPLING.md](BACKEND_SAMPLING.md) for the eight sequence-attached C
 | `llama_n_ubatch` |
 | `llama_n_vocab` |
 | `llama_new_context_with_model` |
+| `llama_opt_param_filter_all` |
 | `llama_perf_context` |
 | `llama_perf_context_print` |
 | `llama_perf_context_reset` |
@@ -221,6 +224,7 @@ See [BACKEND_SAMPLING.md](BACKEND_SAMPLING.md) for the eight sequence-attached C
 | `llama_perf_sampler_print` |
 | `llama_perf_sampler_reset` |
 | `llama_pooling_type` |
+| `llama_print_system_info` |
 | `llama_process` |
 | `llama_sampler_accept` |
 | `llama_sampler_apply` |
@@ -367,5 +371,3 @@ handles. See [retained string arrays](METADATA.md#post-freeze-tts-string-arrays)
 | `llama_numa_init` |
 | `llama_opt_epoch` |
 | `llama_opt_init` |
-| `llama_opt_param_filter_all` |
-| `llama_print_system_info` |
