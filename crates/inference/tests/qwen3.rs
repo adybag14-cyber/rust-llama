@@ -200,7 +200,7 @@ fn compare_row(row: &[f32], data: &[u8], offset: usize, label: &str, metrics: &m
 }
 fn check_model(model: &Model, reference: &Value, data: &[u8], label: &str, metrics: &mut Metrics) {
     assert!(model.supports_generation());
-    assert!(!model.supports_embeddings());
+    assert!(model.supports_embeddings());
     assert_eq!(model.runtime_model().unwrap().architecture().name, "qwen3");
     assert_eq!(model.vocabulary_size(), number(field(reference, "n_vocab")));
     for case in array(field(reference, "cases")) {
@@ -439,9 +439,20 @@ fn native_qwen3_weight_and_context_boundaries_are_checked_before_execution() {
         Err(Error::Invalid(_))
     ));
     assert!(matches!(
-        model.embed("Hello", None, &|| false),
-        Err(Error::Unsupported(_))
+        model.embed_tokens(&[1, 2, 3], llama_inference::Pooling::None, &|| false),
+        Err(Error::Invalid(_))
     ));
+    let embeddings = model
+        .embed_tokens(&[1, 2], llama_inference::Pooling::None, &|| false)
+        .unwrap();
+    assert_eq!(embeddings.tokens.len(), 2);
+    assert!(
+        embeddings
+            .tokens
+            .iter()
+            .all(|row| row.len() == model.embedding_dimensions())
+    );
+    assert!(embeddings.pooled.is_none());
 }
 
 #[test]
@@ -586,7 +597,7 @@ fn qwen3_typed_metadata_and_unsupported_arrays_are_explicit() {
         );
     }
     for (key, value) in [
-        ("qwen3.pooling_type", Metadata::U32(1)),
+        ("qwen3.pooling_type", Metadata::U32(4)),
         ("qwen3.attention.sliding_window", Metadata::U32(4)),
         ("qwen3.expert_count", Metadata::U32(4)),
         (

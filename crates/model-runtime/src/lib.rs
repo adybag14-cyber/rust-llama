@@ -15,6 +15,7 @@ pub mod context;
 pub mod dense;
 pub mod domyn_edge;
 pub mod fixtures;
+mod pooling;
 pub mod transformer;
 pub use domyn_edge::{DomynEdgeConfig, DomynEdgeLayer, DomynEdgeModel, DomynEdgeWeights};
 pub mod gemma;
@@ -36,7 +37,7 @@ pub use bloom::{BloomConfig, BloomLayer, BloomModel, BloomWeights};
 pub use context::{
     BatchToken, Context, ContextCheckpoint, ContextOptions, Input, NativeBatchToken, NativeContext,
     NativeContextOptions, NativeExecutionOptions, NativeExecutionStats, NativeGraphStats,
-    NativeKvType, NativeProfile, NativeState, OutputSelection, TokenOutput,
+    NativeKvType, NativePooledOutputs, NativeProfile, NativeState, OutputSelection, TokenOutput,
 };
 pub use dense::{DenseConfig, DenseQkv};
 pub use fixtures::{SmokeReport, smoke_demo};

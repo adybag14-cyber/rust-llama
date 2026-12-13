@@ -185,8 +185,12 @@ impl Model {
     pub fn supports_generation(&self) -> bool {
         matches!(self.runtime, Executor::Decoder(_))
     }
+    /// Every admitted executor emits final normalized hidden states. This
+    /// does not mean a decoder was trained as a semantic embedding model.
     pub fn supports_embeddings(&self) -> bool {
-        matches!(self.runtime, Executor::Bert(_))
+        match self.runtime {
+            Executor::Bert(_) | Executor::Decoder(_) => true,
+        }
     }
     pub fn embedding_dimensions(&self) -> usize {
         match &self.runtime {
@@ -208,22 +212,80 @@ impl Model {
         if cancel() {
             return Err(Error::Cancelled);
         }
-        let Executor::Bert(model) = &self.runtime else {
-            return Err(Error::Unsupported(
-                "embedding API currently requires a dense BERT model".into(),
-            ));
-        };
         if tokens.len() > self.context_length() {
             return Err(Error::Invalid(
                 "token sequence exceeds model context".into(),
             ));
         }
+        if let Executor::Decoder(_) = &self.runtime {
+            return self.causal_embeddings(tokens, pooling, cancel);
+        }
+        let model = self.bert_model()?;
         let ids: Vec<u32> = tokens
             .iter()
             .map(|&id| u32::try_from(id).map_err(|_| Error::Invalid("negative token ID".into())))
             .collect::<Result<_>>()?;
         let positions: Vec<usize> = (0..ids.len()).collect();
         Ok(model.encode_positions_with_cancel(&ids, &positions, pooling, cancel)?)
+    }
+    fn causal_embeddings(
+        &self,
+        tokens: &[i32],
+        pooling: Pooling,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<Encoded> {
+        if tokens.is_empty()
+            || tokens
+                .iter()
+                .any(|&id| id < 0 || id as usize >= self.vocabulary_size())
+        {
+            return Err(Error::Invalid(
+                "expected nonempty, in-vocabulary decoder tokens".into(),
+            ));
+        }
+        if pooling == Pooling::Rank {
+            return Err(Error::Unsupported(
+                "decoder classification requires a ranking head".into(),
+            ));
+        }
+        // This is the complete response, not just the context's KV storage.
+        if tokens
+            .len()
+            .checked_mul(self.embedding_dimensions())
+            .is_none_or(|elements| elements > 64 * 1024 * 1024)
+        {
+            return Err(Error::Unsupported(
+                "decoder embedding output exceeds 256 MiB".into(),
+            ));
+        }
+        let mut context = self.context()?;
+        let mut vectors = Vec::new();
+        vectors
+            .try_reserve_exact(tokens.len())
+            .map_err(|_| Error::Unsupported("decoder embedding allocation failed".into()))?;
+        // Preserve one causal history while bounding the temporary rows.
+        for chunk in tokens.chunks(512) {
+            let batch: Vec<_> = chunk
+                .iter()
+                .enumerate()
+                .map(|(offset, &id)| BatchToken {
+                    sequence: 0,
+                    position: vectors.len() + offset,
+                    input: Input::Token(id as u32),
+                    output: OutputSelection::Embedding,
+                })
+                .collect();
+            for row in context.decode_batch_with_cancel(&batch, cancel)? {
+                vectors.push(
+                    row.embedding
+                        .ok_or_else(|| Error::Internal("missing decoder embedding".into()))?,
+                );
+            }
+        }
+        if cancel() {
+            return Err(Error::Cancelled);
+        }
+        Ok(Encoded::from_causal_tokens(vectors, pooling)?)
     }
     pub fn embed(
         &self,

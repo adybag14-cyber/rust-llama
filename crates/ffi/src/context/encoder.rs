@@ -37,7 +37,7 @@ pub(super) fn pooling_id(pooling: Pooling) -> i32 {
         Pooling::Rank => 4,
     }
 }
-fn pooling(value: i32) -> Result<Pooling> {
+pub(super) fn pooling(value: i32) -> Result<Pooling> {
     match value {
         0 => Ok(Pooling::None),
         1 => Ok(Pooling::Mean),
@@ -421,7 +421,10 @@ ffi!(
                 .sequences
                 .get_mut(&sequence)
                 .map_or(ptr::null_mut(), |values| values.as_mut_ptr()),
-            ContextRuntime::Decoder(_) => ptr::null_mut(),
+            ContextRuntime::Decoder(_) => context
+                .decoder_sequences
+                .get_mut(&sequence)
+                .map_or(ptr::null_mut(), |values| values.as_mut_ptr()),
         })
     }
 );

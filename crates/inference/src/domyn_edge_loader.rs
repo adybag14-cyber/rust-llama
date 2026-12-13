@@ -22,7 +22,7 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
             "Domyn Edge layers must be in 1..=512".into(),
         ));
     }
-    for name in ["expert_count", "expert_used_count", "pooling_type"] {
+    for name in ["expert_count", "expert_used_count"] {
         if read(name, Some(0))? != 0 {
             return Err(unsupported(format!("nonzero {}", key(name))));
         }

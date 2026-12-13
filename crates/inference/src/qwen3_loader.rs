@@ -78,9 +78,6 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
     }
     require_causal(metadata, "qwen3", true)?;
     let scaling = rope_scaling(metadata, "qwen3")?;
-    if uint(metadata, "qwen3.pooling_type", Some(0))? != 0 {
-        return Err(unsupported("Qwen3 pooled embedding or reranker execution"));
-    }
     for tensor in g.tensors() {
         if tensor.name.starts_with("cls.")
             || tensor.name.starts_with("dense_2.")

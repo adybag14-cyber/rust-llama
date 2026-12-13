@@ -95,7 +95,7 @@ fn reject_invalid_metadata_shapes_active_dtypes_and_unconsumed_tensors() {
         ("gemma3", "attention.causal", Value::Bool(false)),
         ("gemma3", "block_count", Value::U32(513)),
         ("gemma3", "expert_count", Value::U32(2)),
-        ("gemma3", "pooling_type", Value::U32(2)),
+        ("gemma3", "pooling_type", Value::U32(4)),
         (
             "gemma3",
             "attention.layer_norm_rms_epsilon",
@@ -172,4 +172,98 @@ fn memory_admission_and_prompt_generation() {
                 .is_err()
         );
     }
+}
+
+#[test]
+fn causal_embedding_defaults_overrides_and_cancel() {
+    use llama_inference::{Error, Pooling};
+    for (tag, mode) in [
+        (0, Pooling::None),
+        (1, Pooling::Mean),
+        (2, Pooling::First),
+        (3, Pooling::Last),
+    ] {
+        let mut source = Tiny::gemma("gemma3");
+        source
+            .metadata
+            .insert("gemma3.pooling_type".into(), Value::U32(tag));
+        let model = source.model();
+        assert_eq!(model.default_embedding_pooling(), Some(mode));
+        let rows = model.embed("ab", None, &|| false).unwrap();
+        let ordinary = model.embed("ab", Some(Pooling::None), &|| false).unwrap();
+        assert_eq!(rows.tokens, ordinary.tokens);
+        assert_eq!(rows.pooled.is_some(), mode != Pooling::None);
+        if mode == Pooling::First {
+            assert_eq!(rows.pooled.as_ref(), rows.tokens.first());
+        }
+        if mode == Pooling::Last {
+            assert_eq!(rows.pooled.as_ref(), rows.tokens.last());
+        }
+        assert!(matches!(
+            model.embed_tokens(&[1], Pooling::Rank, &|| false),
+            Err(Error::Unsupported(_))
+        ));
+        for tokens in [&[][..], &[-1], &[16]] {
+            assert!(matches!(
+                model.embed_tokens(tokens, mode, &|| false),
+                Err(Error::Invalid(_))
+            ));
+        }
+        let calls = std::cell::Cell::new(0);
+        assert!(matches!(
+            model.embed_tokens(&[1, 4, 5], mode, &|| {
+                calls.set(calls.get() + 1);
+                calls.get() > 2
+            }),
+            Err(Error::Cancelled)
+        ));
+        assert_eq!(
+            model.embed("ab", None, &|| false).unwrap().tokens,
+            rows.tokens
+        );
+    }
+}
+
+#[test]
+fn pooling_failure_does_not_commit_the_native_cache() {
+    use llama_model_runtime::{
+        Error, NativeBatchToken, NativeContext, NativeContextOptions, OutputSelection, Pooling,
+    };
+    let model = Tiny::gemma("gemma").model();
+    let mut ctx = NativeContext::new(
+        model.runtime_model().unwrap(),
+        NativeContextOptions {
+            maximum_sequences: 2,
+            context_tokens: 512,
+            microbatch_tokens: 3,
+            maximum_batch_tokens: 32,
+            unified: true,
+        },
+    )
+    .unwrap();
+    let mut batch: Vec<_> = tiny::batch()
+        .into_iter()
+        .map(NativeBatchToken::from)
+        .collect();
+    let expected = ctx.save_native_state(None, 0).unwrap();
+    assert!(
+        ctx.decode_batch_with_pooling(&batch, Pooling::Last, || false, |_| Ok(()))
+            .is_err()
+    );
+    ctx.set_embeddings(true);
+    assert!(
+        ctx.decode_batch_with_pooling(&batch, Pooling::First, || false, |_| Err(Error::Cancelled))
+            .is_err()
+    );
+    batch[1].output = OutputSelection::Logits;
+    assert!(
+        ctx.decode_batch_with_pooling(&batch, Pooling::Mean, || false, |_| Ok(()))
+            .is_err()
+    );
+    batch[1].output = OutputSelection::Both;
+    assert_eq!(ctx.save_native_state(None, 0).unwrap(), expected);
+    let result = ctx
+        .decode_batch_with_pooling(&batch, Pooling::First, || false, |_| Ok(()))
+        .unwrap();
+    assert_eq!(result.sequences.get(&0), result.rows[6].embedding.as_ref());
 }

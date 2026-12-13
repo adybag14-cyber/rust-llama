@@ -1,7 +1,7 @@
 use crate::*;
 use llama_model_runtime::{
     Error, Input, NativeBatchToken, NativeContext, NativeContextOptions, NativeExecutionOptions,
-    NativeKvType, OutputSelection,
+    NativeKvType, OutputSelection, Pooling,
 };
 use std::collections::BTreeMap;
 use std::ffi::c_void;
@@ -28,6 +28,8 @@ pub struct ContextHandle {
     n_ubatch: u32,
     n_seq_max: u32,
     embeddings_enabled: bool,
+    decoder_pooling: Pooling,
+    decoder_sequences: BTreeMap<i32, Vec<f32>>,
     abort: AbortCallback,
     abort_data: *mut c_void,
     logits: Vec<f32>,
@@ -66,11 +68,11 @@ unsafe fn create(
     if p.ctx_type != 0
         || !(p.rope_scaling_type == -1
             || (p.rope_scaling_type == 0 && data.rope_train_scale == 1.0))
-        || !(if is_encoder { -1..=4 } else { -1..=0 }).contains(&p.pooling_type)
+        || !(if is_encoder { -1..=4 } else { -1..=3 }).contains(&p.pooling_type)
         || !(if is_encoder { -1..=1 } else { -1..=0 }).contains(&p.attention_type)
         || ![-1, 0, 1].contains(&p.flash_attn_type)
     {
-        return Err("only default decoder, model-provided RoPE, no pooling, causal attention and defined AUTO/DISABLED/ENABLED flash modes are supported".into());
+        return Err("only default decoder, model-provided RoPE, no decoder classifier, causal attention and defined AUTO/DISABLED/ENABLED flash modes are supported".into());
     }
     if !(p.rope_freq_base == 0.0 || p.rope_freq_base == data.rope_base)
         || !(p.rope_freq_scale == 0.0 || p.rope_freq_scale == data.rope_train_scale)
@@ -137,6 +139,13 @@ unsafe fn create(
     // Frozen ordinary CPU support accepts FLASH_ATTN_EXT and assigns the probe
     // to the same CPU as the model layer. AUTO therefore resolves to
     // enabled for these admitted CPU decoders with F32 or F16 cache.
+    let decoder_pooling = if is_encoder {
+        Pooling::None
+    } else if p.pooling_type == -1 {
+        loaded.default_embedding_pooling().unwrap_or(Pooling::None)
+    } else {
+        encoder::pooling(p.pooling_type)?
+    };
     let (runtime, n_ctx, n_ctx_seq) = if is_encoder {
         let model = loaded.bert_model().map_err(|e| e.to_string())?;
         let pooling = if p.pooling_type < 0 {
@@ -232,6 +241,8 @@ unsafe fn create(
         n_ubatch,
         n_seq_max: p.n_seq_max,
         embeddings_enabled: p.embeddings != 0,
+        decoder_pooling,
+        decoder_sequences: BTreeMap::new(),
         abort: p.abort_callback,
         abort_data: p.abort_callback_data,
         logits: Vec::new(),
@@ -315,7 +326,7 @@ ffi!(
     {
         let context = unsafe { reference(context)? };
         Ok(match &context.runtime {
-            ContextRuntime::Decoder(_) => 0,
+            ContextRuntime::Decoder(_) => encoder::pooling_id(context.decoder_pooling),
             ContextRuntime::Encoder(encoder) => encoder.pooling_id,
         })
     }
@@ -530,8 +541,14 @@ pub(crate) fn execute_native_batch(
     let ContextRuntime::Decoder(decoder) = &mut c.runtime else {
         return Err("cannot decode on an encoder context".into());
     };
-    let outputs = decoder.decode_batch_with_output_check(
+    let pooling = if c.embeddings_enabled {
+        c.decoder_pooling
+    } else {
+        Pooling::None
+    };
+    let outputs = decoder.decode_batch_with_pooling(
         runtime_batch,
+        pooling,
         || abort.is_some_and(|callback| unsafe { callback(abort_data) }),
         |outputs| {
             c.sampling
@@ -554,18 +571,21 @@ pub(crate) fn execute_native_batch(
     let mut embeddings = Vec::new();
     let mut output_ids = vec![None; n];
     let mut output_count = 0;
-    for output in outputs {
+    for output in outputs.rows {
         if let Some(row) = output.logits {
             output_ids[output.batch_index] = Some(output_count);
             output_count += 1;
             logits.extend(row);
-            if let Some(row) = output.embedding {
+            if pooling == Pooling::None
+                && let Some(row) = output.embedding
+            {
                 embeddings.extend(row);
             }
         }
     }
     c.logits = logits;
     c.embeddings = embeddings;
+    c.decoder_sequences = outputs.sequences;
     c.output_ids = output_ids;
     c.output_count = output_count;
     c.perf.queue(n, started);

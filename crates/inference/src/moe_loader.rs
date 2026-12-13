@@ -93,7 +93,6 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
     }
     require_causal(m, arch, true)?;
     for suffix in [
-        "pooling_type",
         "attention.sliding_window",
         "expert_group_count",
         "expert_group_used_count",

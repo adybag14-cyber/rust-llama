@@ -766,7 +766,7 @@ fn tiny_mamba_native_default_rms_and_untied_output() {
         assert_eq!(model.context_length(), 32);
         assert_eq!(model.embedding_dimensions(), 4);
         assert!(model.supports_generation());
-        assert!(!model.supports_embeddings());
+        assert!(model.supports_embeddings());
         let reference = json::parse(fixture.metadata).unwrap();
         assert_eq!(
             compare_packed_decoder(&model, &reference, fixture.logits, 2e-6, 2e-6),
@@ -1489,7 +1489,7 @@ fn tiny_qwen2_separate_fused_partial_bias_and_output_graphs() {
         assert_eq!(model.context_length(), 32);
         assert_eq!(model.embedding_dimensions(), fixture.width);
         assert!(model.supports_generation());
-        assert!(!model.supports_embeddings());
+        assert!(model.supports_embeddings());
         let reference = json::parse(fixture.metadata).unwrap();
         assert_eq!(
             compare_packed_decoder(&model, &reference, fixture.logits, 2e-6, 2e-6),

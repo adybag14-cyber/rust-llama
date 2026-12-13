@@ -253,8 +253,35 @@ fn validate_options(options: &LoadOptions) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result<Model> {
+pub(crate) fn load_files(g: GgufSet, path: &Path, options: &LoadOptions) -> Result<Model> {
+    use crate::Pooling;
     validate_options(options)?;
+    let metadata = g.metadata();
+    let architecture = metadata
+        .get("general.architecture")
+        .and_then(Value::as_str)
+        .ok_or_else(|| Error::Invalid("missing general.architecture".into()))?;
+    let decoder_pooling = if architecture == "bert" {
+        None // The encoder has a separate classifier and default policy.
+    } else {
+        let key = format!("{architecture}.pooling_type");
+        match uint(metadata, &key, Some(u32::MAX as usize))? {
+            n if n == u32::MAX as usize => None,
+            0 => Some(Pooling::None),
+            1 => Some(Pooling::Mean),
+            2 => Some(Pooling::First),
+            3 => Some(Pooling::Last),
+            _ => return Err(unsupported(format!("unsupported decoder {key}"))),
+        }
+    };
+    let mut model = load_executor(g, path, options)?;
+    if model.supports_generation() {
+        model.embedding_pooling = decoder_pooling;
+    }
+    Ok(model)
+}
+
+fn load_executor(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result<Model> {
     let m = g.metadata();
     let architecture = m
         .get("general.architecture")

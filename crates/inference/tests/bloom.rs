@@ -192,7 +192,7 @@ fn compare_row(row: &[f32], data: &[u8], offset: usize, label: &str, metrics: &m
 }
 fn check_model(model: &Model, reference: &Value, data: &[u8], label: &str, metrics: &mut Metrics) {
     assert!(model.supports_generation());
-    assert!(!model.supports_embeddings());
+    assert!(model.supports_embeddings());
     assert_eq!(model.runtime_model().unwrap().architecture().name, "bloom");
     assert_eq!(model.vocabulary_size(), number(field(reference, "n_vocab")));
     for case in array(field(reference, "cases")) {
@@ -592,9 +592,20 @@ fn bloom_weight_budget_context_and_token_boundaries() {
         ));
     }
     assert!(matches!(
-        model.embed("hello", None, &|| false),
-        Err(Error::Unsupported(_))
+        model.embed_tokens(&[1, 2, 3], llama_inference::Pooling::None, &|| false),
+        Err(Error::Invalid(_))
     ));
+    let embeddings = model
+        .embed_tokens(&[1, 2], llama_inference::Pooling::None, &|| false)
+        .unwrap();
+    assert_eq!(embeddings.tokens.len(), 2);
+    assert!(
+        embeddings
+            .tokens
+            .iter()
+            .all(|row| row.len() == model.embedding_dimensions())
+    );
+    assert!(embeddings.pooled.is_none());
     let whole = Model::load_with_options(
         &path,
         &LoadOptions {
@@ -707,7 +718,7 @@ fn bloom_typed_metadata_and_unsupported_domains_are_explicit() {
         ("bloom.attention.key_length", Metadata::U32(8)),
         ("bloom.attention.value_length", Metadata::U32(8)),
         ("bloom.attention.sliding_window", Metadata::U32(8)),
-        ("bloom.pooling_type", Metadata::U32(1)),
+        ("bloom.pooling_type", Metadata::U32(4)),
         ("bloom.nextn_predict_layers", Metadata::U32(1)),
         ("general.type", Metadata::String("adapter".into())),
         ("prism.hadamard.version", Metadata::U32(1)),

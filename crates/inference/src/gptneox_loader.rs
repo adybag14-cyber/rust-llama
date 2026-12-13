@@ -74,7 +74,6 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
         "gptneox.attention.sliding_window",
         "gptneox.expert_count",
         "gptneox.expert_used_count",
-        "gptneox.pooling_type",
     ] {
         if uint(metadata, key, Some(0))? != 0 {
             return Err(unsupported(format!("nonzero {key}")));

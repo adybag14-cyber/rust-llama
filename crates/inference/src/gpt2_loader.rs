@@ -49,7 +49,6 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
         "gpt2.attention.sliding_window",
         "gpt2.expert_count",
         "gpt2.expert_used_count",
-        "gpt2.pooling_type",
     ] {
         if uint(metadata, key, Some(0))? != 0 {
             return Err(unsupported(format!("nonzero {key}")));

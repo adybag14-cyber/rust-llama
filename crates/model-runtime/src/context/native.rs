@@ -16,6 +16,9 @@ pub use native_kv::NativeKvType;
 use native_kv::{KvBuffer, StoredKvLayer};
 #[path = "native_batch.rs"]
 mod native_batch;
+#[path = "native_pooling.rs"]
+mod native_pooling;
+pub use native_pooling::NativePooledOutputs;
 #[path = "native_decode.rs"]
 mod native_decode;
 #[path = "native_graph.rs"]

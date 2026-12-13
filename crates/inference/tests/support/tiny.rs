@@ -176,6 +176,7 @@ pub fn compare(cases: &[&str], factory: fn(&str) -> Tiny, capture: &str) {
         )
         .unwrap();
         let rows = ctx.decode_batch(&batch()).unwrap();
+        compare_pooling(&model, &rows, case);
         compare_native(runtime, &rows, case);
         let digest = sha256(&tiny.bytes());
         let mut seen = [[false; 2]; IDS.len()];
@@ -389,4 +390,107 @@ fn compare_native_profiles(
             );
         }
     }
+}
+
+/// The complete-sequence API and the native C microbatch view deliberately
+/// differ when the same sequence spans several physical graph executions.
+fn compare_pooling(model: &Model, expected_rows: &[llama_model_runtime::TokenOutput], case: &str) {
+    use llama_model_runtime::{
+        NativeBatchToken, NativeContext, NativeContextOptions, NativeExecutionOptions,
+        NativeKvType, NativeProfile, Pooling,
+    };
+    let fields: Vec<_> =
+        include_str!("../../../../fixtures/inference/native-decoders/causal-pooling.tsv")
+            .lines()
+            .find(|line| line.split_once('\t').is_some_and(|(name, _)| name == case))
+            .unwrap()
+            .split('\t')
+            .collect();
+    let offset = if cfg!(all(target_os = "linux", target_env = "gnu")) {
+        3
+    } else {
+        1
+    };
+    let mut bytes = Vec::new();
+    let ids = IDS.map(|id| id as i32);
+    assert!(model.supports_embeddings());
+    let modes = [Pooling::Mean, Pooling::First, Pooling::Last];
+    for pooling in modes {
+        let encoded = model.embed_tokens(&ids, pooling, &|| false).unwrap();
+        assert_eq!(encoded.tokens.len(), expected_rows.len());
+        for (got, expected) in encoded.tokens.iter().zip(expected_rows) {
+            assert_eq!(got, expected.embedding.as_ref().unwrap(), "{case}");
+        }
+        bytes.extend(
+            encoded
+                .pooled
+                .unwrap()
+                .iter()
+                .flat_map(|value| value.to_le_bytes()),
+        );
+    }
+    assert_eq!(sha256(&bytes), fields[offset], "{case} complete pooling");
+    bytes.clear();
+    // Tuple order is fixed by the upstream C API capture.
+    for (sequences, unified, shared, microbatch_tokens) in [
+        (1, false, false, 8),
+        (1, false, false, 3),
+        (2, false, false, 8),
+        (2, false, false, 4),
+        (2, true, false, 8),
+        (2, true, false, 4),
+        (2, true, true, 8),
+        (2, true, true, 4),
+    ] {
+        let tokens: Vec<_> = batch()
+            .into_iter()
+            .enumerate()
+            .map(|(i, t)| {
+                let mut row = NativeBatchToken::from(t);
+                if shared && i < 2 {
+                    row.sequences = vec![0, 1];
+                } else if sequences > 1 {
+                    row.sequences = vec![(i % 2) as i32];
+                    row.position = (i / 2) as i32 + i32::from(shared);
+                }
+                row
+            })
+            .collect();
+        for mode in modes {
+            let mut ctx = NativeContext::new_with_profile(
+                model.runtime_model().unwrap(),
+                NativeContextOptions {
+                    context_tokens: 512,
+                    maximum_sequences: sequences,
+                    microbatch_tokens,
+                    maximum_batch_tokens: 512,
+                    unified,
+                },
+                NativeKvType::F32,
+                NativeKvType::F32,
+                NativeExecutionOptions {
+                    embeddings: true,
+                    ..Default::default()
+                },
+                NativeProfile::Upstream4a32c88f,
+            )
+            .unwrap();
+            let decoded = ctx
+                .decode_batch_with_pooling(&tokens, mode, || false, |_| Ok(()))
+                .unwrap();
+            assert_eq!(decoded.sequences.len(), sequences);
+            for id in 0..sequences as i32 {
+                bytes.extend(
+                    decoded.sequences[&id]
+                        .iter()
+                        .flat_map(|value| value.to_le_bytes()),
+                );
+            }
+        }
+    }
+    assert_eq!(
+        sha256(&bytes),
+        fields[offset + 1],
+        "{case} microbatch pooling"
+    );
 }

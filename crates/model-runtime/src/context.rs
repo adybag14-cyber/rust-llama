@@ -488,5 +488,6 @@ mod allocation_tests;
 mod native;
 pub use native::{
     NativeBatchToken, NativeContext, NativeContextOptions, NativeExecutionOptions,
-    NativeExecutionStats, NativeGraphStats, NativeKvType, NativeProfile, NativeState,
+    NativeExecutionStats, NativeGraphStats, NativeKvType, NativePooledOutputs, NativeProfile,
+    NativeState,
 };
