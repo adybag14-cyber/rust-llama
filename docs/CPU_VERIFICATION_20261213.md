@@ -5,6 +5,10 @@ targets were x86-64 Windows MSVC and x86-64 GNU/Linux, using Rust 1.99.1.
 No accelerator was used. Counts below are per host unless marked
 otherwise, not sums across debug/release, position, cache or OS repeats.
 
+[GNU math profiles](GNU_MATH_PROFILES.md) records the separate newer
+provider replay and the remaining glibc 2.43 limitations. Exact GNU
+counts below refer to the original glibc 2.35 comparison host.
+
 ## Source and ABI boundaries
 
 The base is [f6d238c](https://github.com/adybag14-cyber/rust-llama/commit/f6d238cb8a8f462f9a93eeb6eb1086978b021758).
@@ -14,10 +18,12 @@ a superset. The draft has additional CUDA, GGML and C API work, including
 source definitions for the six llama functions still missing here.
 No draft code is implicitly included in the counts below.
 
-Of the 205 changed paths against the base, 73 also changed in the draft
-and have different blobs. This is a path intersection, **not** 73 proven
-merge conflicts. Recheck with the two `git diff --name-only` lists against
-the base. Review the 22 shared FFI paths and 14 shared runtime paths
+At checkpoint `7371736`, 73 of 205 changed paths also changed in the draft
+and have different blobs. Of these, 13 were add/add cases and an isolated
+three-way text comparison of the other 60 found 200 overlapping regions
+in 49 paths; 11 had no textual overlap. This is not a merge or proof of
+semantic compatibility. Recheck with the two `git diff --name-only` lists
+against the base and `git merge-file -p` using current/base/draft blobs. Review the 22 shared FFI paths and 14 shared runtime paths
 together, keeping the old and new struct layouts distinct. The 12 shared
 converter paths include independently added BERT, Gemma and Mamba modules;
 compare whole-file oracles rather than selecting one directory wholesale.
@@ -149,15 +155,16 @@ cargo run --release --offline --locked -p xtask -- release-check
 ```
 
 The final command must still exit nonzero: 26 validated ledger rows do
-not cancel the 20 open ones. `xtask fixtures` covers 1,086 files through
+not cancel the 20 open ones. `xtask fixtures` covers 1,089 files through
 32 integrity manifests. A matching file digest is not a numeric test.
 The model comparisons above require the respective explicit environment
 variables and `--ignored`; the ordinary workspace command never implicitly
 downloads a model.
 
-Before adding the opt-in BGE CLI test, the integrated GNU release run
-passed 806 tests (39 ignored, none filtered); the MSVC debug run passed
-798 (39 ignored, four filtered). The subsequent BGE CLI test passed
+At `7371736`, the integrated GNU debug and release runs each passed
+806 tests (40 ignored, none filtered); MSVC release passed 798 (40
+ignored, four filtered). The MSVC debug run before adding the opt-in
+BGE CLI test passed 798 with 39 ignored. The BGE CLI test also passed
 separately on both targets. These are local runs, not a claim about
 the outcome of hosted CI. Formatting and strict Clippy also passed.
 

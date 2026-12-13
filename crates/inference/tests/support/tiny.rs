@@ -150,6 +150,29 @@ pub fn generator(tensors: &mut Vec<Tensor>, half_weights: bool) -> impl FnMut(St
         });
     }
 }
+#[path = "../../../platform-loader/tests/support/gnu_math.rs"]
+mod gnu_math;
+
+/// Only five cases differ. The six fields after the name are the four
+/// cache layouts, then whole-batch and microbatch pooling respectively.
+fn newer_gnu_capture(case: &str) -> Option<[&'static str; 6]> {
+    if !gnu_math::newer_gnu_math() {
+        return None;
+    }
+    include_str!("../../../../fixtures/inference/native-decoders/gnu-243-native.tsv")
+        .lines()
+        .skip(1)
+        .filter_map(|row| row.split_once('\t'))
+        .find(|(name, _)| *name == case)
+        .map(|(_, columns)| {
+            columns
+                .split('\t')
+                .collect::<Vec<_>>()
+                .try_into()
+                .expect("six GNU reference hashes")
+        })
+}
+
 pub fn compare(cases: &[&str], factory: fn(&str) -> Tiny, capture: &str) {
     assert_eq!(capture.lines().count(), 1 + cases.len() * IDS.len() * 2);
     let mut total = 0;
@@ -180,7 +203,12 @@ pub fn compare(cases: &[&str], factory: fn(&str) -> Tiny, capture: &str) {
         compare_native(runtime, &rows, case);
         let digest = sha256(&tiny.bytes());
         let mut seen = [[false; 2]; IDS.len()];
-        for row in capture.lines().skip(1) {
+        let selected = if newer_gnu_capture(case).is_some() {
+            include_str!("../../../../fixtures/inference/native-decoders/gnu-243-rows.tsv")
+        } else {
+            capture
+        };
+        for row in selected.lines().skip(1) {
             let fields: Vec<_> = row.split('\t').collect();
             assert_eq!(fields.len(), 5);
             if fields[0] != case {
@@ -328,7 +356,10 @@ fn compare_native_profiles(
                 .map(|(_, row)| row)
         })
         .unwrap();
-    let expected: Vec<_> = fields.split('\t').collect();
+    let expected: Vec<_> = match newer_gnu_capture(case) {
+        Some(hashes) => hashes[..4].to_vec(),
+        None => fields.split('\t').collect(),
+    };
     let layouts = [
         (Upstream4a32c88f, F16, false),
         (Upstream4a32c88f, F16, true),
@@ -411,6 +442,10 @@ fn compare_pooling(model: &Model, expected_rows: &[llama_model_runtime::TokenOut
     } else {
         1
     };
+    let (complete, microbatches) = match newer_gnu_capture(case) {
+        Some(hashes) => (hashes[4], hashes[5]),
+        None => (fields[offset], fields[offset + 1]),
+    };
     let mut bytes = Vec::new();
     let ids = IDS.map(|id| id as i32);
     assert!(model.supports_embeddings());
@@ -429,7 +464,7 @@ fn compare_pooling(model: &Model, expected_rows: &[llama_model_runtime::TokenOut
                 .flat_map(|value| value.to_le_bytes()),
         );
     }
-    assert_eq!(sha256(&bytes), fields[offset], "{case} complete pooling");
+    assert_eq!(sha256(&bytes), complete, "{case} complete pooling");
     bytes.clear();
     // Tuple order is fixed by the upstream C API capture.
     for (sequences, unified, shared, microbatch_tokens) in [
@@ -488,9 +523,5 @@ fn compare_pooling(model: &Model, expected_rows: &[llama_model_runtime::TokenOut
             }
         }
     }
-    assert_eq!(
-        sha256(&bytes),
-        fields[offset + 1],
-        "{case} microbatch pooling"
-    );
+    assert_eq!(sha256(&bytes), microbatches, "{case} microbatch pooling");
 }
