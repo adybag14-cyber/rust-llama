@@ -686,6 +686,91 @@ mod tests {
             .map(|p| u8::from_str_radix(std::str::from_utf8(p).unwrap(), 16).unwrap())
             .collect()
     }
+    fn encode(out: &Metadata) -> Result<Vec<u8>> {
+        let items = out
+            .0
+            .iter()
+            .map(|(k, v)| (k.as_bytes(), v))
+            .collect::<Vec<_>>();
+        let limits = llama_gguf::Limits::default();
+        let layout = llama_gguf::write_raw_header(&mut std::io::sink(), &items, &[], &limits)?;
+        let mut bytes = Vec::new();
+        bytes
+            .try_reserve_exact(layout.data_offset as usize)
+            .map_err(|_| Error::Limit("test header allocation"))?;
+        llama_gguf::write_raw_header(&mut bytes, &items, &[], &limits)?;
+        bytes.truncate(layout.encoded_header_bytes as usize);
+        Ok(bytes)
+    }
+
+    // The independent writer iterates Path.glob without sorting. The GGUF
+    // keys follow the directory order, not the separately hashed names array.
+    const CHAT_ZA: &[u8] = include_bytes!("../tests/fixtures/special/chat-additional-za.bin");
+
+    fn chat_reference(folder: &std::path::Path, frozen: Vec<u8>) -> Vec<u8> {
+        // Observe the input BEFORE conversion. Never choose by inspecting its output.
+        let names: Vec<_> = std::fs::read_dir(folder.join("additional_chat_templates"))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .filter(|n| n.ends_with(".jinja"))
+            .collect();
+        match names
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .as_slice()
+        {
+            ["a.jinja", "z.jinja"] => frozen,
+            ["z.jinja", "a.jinja"] => CHAT_ZA.to_vec(),
+            _ => panic!("unexpected chat fixture filenames: {names:?}"),
+        }
+    }
+
+    #[test]
+    fn both_chat_template_orders_match_independent_headers() {
+        for profile in [
+            SourceProfile::WindowsTorch211Numpy246,
+            SourceProfile::LinuxTorch211Numpy226,
+        ] {
+            for (names, digest) in [
+                (
+                    ["a", "z"],
+                    "a1282d36674e3145838541404b21a202096fad080d0318d7f6731c50263362fc",
+                ),
+                (
+                    ["z", "a"],
+                    "a8f8188689a69625ff449358dea0518ad53fa36b73a2d755bed455ecb28cab27",
+                ),
+            ] {
+                let mut budget = JsonBudget::new(llama_checkpoint::Limits::default());
+                let mut choices = vec![
+                    chat_choice("default", json_string("default").unwrap(), &mut budget).unwrap(),
+                ];
+                for n in names {
+                    choices.push(
+                        chat_choice(n, json_string(&n.to_uppercase()).unwrap(), &mut budget)
+                            .unwrap(),
+                    );
+                }
+                let mut out = Metadata::default();
+                out.string("general.architecture", "llama").unwrap();
+                out.boolean("tokenizer.ggml.add_bos_token", true).unwrap();
+                out.boolean("tokenizer.ggml.add_eos_token", false).unwrap();
+                chat(&mut out, &Json::Array(choices), profile).unwrap();
+                out.boolean("tokenizer.ggml.clean_spaces", false).unwrap();
+                let bytes = encode(&out).unwrap();
+                assert_eq!(
+                    llama_conformance::digest::sha256(&bytes),
+                    digest,
+                    "{profile:?} {names:?}"
+                );
+                if names == ["z", "a"] {
+                    assert_eq!(bytes, CHAT_ZA);
+                }
+            }
+        }
+    }
+
     #[test]
     fn original_special_vocab_ordered_header_bytes() {
         for (profile, data) in [
@@ -714,6 +799,8 @@ mod tests {
                     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
                     std::fs::write(path, raw(get(file, "hex"))).unwrap();
                 }
+                let expected = (name == "chat-additional")
+                    .then(|| chat_reference(&folder, raw(get(case, "header_hex"))));
                 let result = (|| -> Result<Vec<u8>> {
                     let mut source =
                         SourceDirectory::open(&folder, llama_checkpoint::SourceLimits::default())?;
@@ -752,28 +839,15 @@ mod tests {
                             profile,
                         },
                     )?;
-                    let items = out
-                        .0
-                        .iter()
-                        .map(|(k, v)| (k.as_bytes(), v))
-                        .collect::<Vec<_>>();
-                    let limits = llama_gguf::Limits::default();
-                    let layout =
-                        llama_gguf::write_raw_header(&mut std::io::sink(), &items, &[], &limits)?;
-                    let mut bytes = Vec::new();
-                    bytes
-                        .try_reserve_exact(layout.data_offset as usize)
-                        .map_err(|_| Error::Limit("test header allocation"))?;
-                    llama_gguf::write_raw_header(&mut bytes, &items, &[], &limits)?;
-                    bytes.truncate(layout.encoded_header_bytes as usize);
-                    Ok(bytes)
+                    encode(&out)
                 })();
                 std::fs::remove_dir_all(&folder).unwrap();
                 if get(case, "ok") == &Json::Bool(false) {
                     assert!(result.is_err(), "{profile:?}/{name}");
                 } else {
                     let actual = result.unwrap_or_else(|e| panic!("{profile:?}/{name}: {e}"));
-                    assert_eq!(actual, raw(get(case, "header_hex")), "{profile:?}/{name}");
+                    let expected = expected.unwrap_or_else(|| raw(get(case, "header_hex")));
+                    assert_eq!(actual, expected, "{profile:?}/{name}");
                     accepted += 1;
                 }
             }

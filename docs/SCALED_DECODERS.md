@@ -160,3 +160,39 @@ Both hosts passed formatting, strict workspace Clippy, the default
 source/dependency audit, 1,094 fixture declarations across 32 manifests,
 and the upstream delta check. Hosted CI is a separate check; neither
 these local results nor a green workflow closes the release gates.
+
+## Directory-order control added after 5c363b4
+
+The local table above describes [5c363b4](https://github.com/adybag14-cyber/rust-llama/commit/5c363b45623b74952727e843e61155d9884bc5ab).
+Its two deterministic source ZIPs were identical (1,289,179,613 bytes,
+SHA-256 `24245971962b6656192c5a07f4b0358316205c420886821a479fab945fab39e9`).
+A clean unpack reproduced all 15,504 Git blobs and passed both transformer
+targets offline. The [hosted Ubuntu job](https://github.com/adybag14-cyber/rust-llama/actions/runs/49173542572/job/151269687692)
+then exposed a filesystem dependency in a pre-existing converter test.
+
+The pinned [SpecialVocab](https://github.com/ggml-org/llama.cpp/blob/5e2a182d83913362371493031fe8f3a0c3aa1d82/gguf-py/gguf/vocab.py#L355-L369)
+uses unsorted `Path.glob("*.jinja")`. Changing the Rust writer to sort
+would break parity on reverse-order directories. Instead the test checks
+the input directory order **before** conversion. Only the two known
+orders are accepted. They select independent byte-exact oracles, never
+a fallback after an output mismatch. A separate test always exercises
+both orders under both hash profiles, including the names array.
+
+To reproduce, use the unmodified files in the `chat-additional` case of
+[the frozen fixture](../crates/convert/tests/fixtures/special/windows-reference.json)
+with CPython 3.14.2 and `PYTHONHASHSEED=0`. Supply the two possible orders
+of the same two matching paths to the pinned Python glob call, leaving
+all other reads and all writer logic untouched. Construct `SpecialVocab`
+with the recorded options, call `add_to_gguf` on `GGUFWriter(..., "llama")`,
+then write only the header and KV data. Both outputs are 399 bytes:
+
+* A then Z: `a1282d36674e3145838541404b21a202096fad080d0318d7f6731c50263362fc`,
+  equal to the original reference in both frozen fixtures.
+* Z then A: `a8f8188689a69625ff449358dea0518ad53fa36b73a2d755bed455ecb28cab27`,
+  equal to the [new capture](../crates/convert/tests/fixtures/special/chat-additional-za.bin)
+  and independently equal to all 399 bytes reported by the failed job.
+
+This is a test-only correction. On both hosts `cargo test --offline --locked
+-p llama-convert --lib` with and without `--release` passed 39 tests,
+4 ignored and none filtered per invocation. Strict Clippy, formatting,
+source and dependency checks and all 1,095 fixture declarations passed.
