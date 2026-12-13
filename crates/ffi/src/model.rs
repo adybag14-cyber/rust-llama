@@ -153,7 +153,7 @@ fn guess_ftype(files: &GgufSet) -> i32 {
     };
     ty | 1024
 }
-fn validate_params(p: &LlamaModelParams) -> Result<bool> {
+pub(crate) fn validate_params(p: &LlamaModelParams) -> Result<bool> {
     for value in [
         p.vocab_only,
         p.check_tensors,
@@ -185,7 +185,7 @@ fn validate_params(p: &LlamaModelParams) -> Result<bool> {
     }
     Ok(p.vocab_only != 0)
 }
-unsafe fn progress(p: &LlamaModelParams, amount: f32) -> Result<()> {
+pub(crate) unsafe fn progress(p: &LlamaModelParams, amount: f32) -> Result<()> {
     if let Some(callback) = p.progress_callback {
         // SAFETY: foreign caller supplies a valid, non-reentrant callback and userdata.
         if !unsafe { callback(amount, p.progress_callback_user_data) } {
@@ -257,7 +257,7 @@ unsafe fn load_splits(
     let files = GgufSet::open_splits(&owned).map_err(|e| e.to_string())?;
     unsafe { load_set(files, p, vocab_only, load_started) }
 }
-unsafe fn load_set(
+pub(crate) unsafe fn load_set(
     files: GgufSet,
     p: LlamaModelParams,
     vocab_only: bool,

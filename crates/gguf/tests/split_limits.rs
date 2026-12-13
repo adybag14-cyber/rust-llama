@@ -307,3 +307,46 @@ fn split_checks_retained_handles_after_path_preflight() {
     assert_eq!(fs::read(source).unwrap(), original);
     assert_eq!(fs::read(destination).unwrap(), original);
 }
+
+#[test]
+fn embedded_file_alignment_header_budget_and_tensor_boundaries() {
+    use llama_gguf::GgufSet;
+    let dir = Work::new();
+    let source = dir.0.join("source.gguf");
+    let bytes = input(&source);
+    let original = GgufSet::open(&source).unwrap();
+    let header = original.shard_info(0).unwrap().data_offset;
+    for offset in [0, 1, 13, 32, 65, 65539] {
+        let path = dir.0.join(format!("{offset}.bin"));
+        let mut container = vec![0xa5; offset];
+        container.extend_from_slice(&bytes);
+        container.extend_from_slice(b"trailing-data");
+        fs::write(&path, &container).unwrap();
+        let mut limits = ShardLimits::default();
+        limits.gguf.max_metadata_bytes = header;
+        let read = |start, limits| GgufSet::from_file_at(File::open(&path).unwrap(), start, limits);
+        let mut set = read(offset as u64, limits.clone()).unwrap();
+        let info = set.shard_info(0).unwrap();
+        assert_eq!(info.data_offset, header + offset as u64);
+        assert_eq!(info.header_usage.bytes, header);
+        assert_eq!(info.file_len, container.len() as u64);
+        assert!(info.path.as_os_str().is_empty());
+        assert_eq!(set.read_tensor("b").unwrap(), (33..96).collect::<Vec<u8>>());
+        assert_eq!(set.read_tensor("a").unwrap(), (0..33).collect::<Vec<u8>>());
+        assert!(read(u64::MAX, limits.clone()).is_err());
+        assert!(read(offset as u64 + 1, limits.clone()).is_err());
+        limits.gguf.max_metadata_bytes = header - 1;
+        assert!(read(offset as u64, limits).is_err());
+        drop(set);
+        fs::write(&path, &container[..offset + header as usize + 64 + 62]).unwrap();
+        assert!(read(offset as u64, ShardLimits::default()).is_err());
+    }
+}
+#[test]
+fn embedded_file_cannot_resolve_split_siblings() {
+    let dir = Work::new();
+    let paths = two_shards(&dir);
+    let file = File::open(&paths[0]).unwrap();
+    assert!(llama_gguf::GgufSet::from_file_at(file, 0, ShardLimits::default()).is_err());
+    assert!(llama_gguf::GgufSet::open(&paths[0]).is_ok());
+}

@@ -238,7 +238,7 @@ preserve the source's first-nonzero duplicate and pointer-map iteration rules.
 The independent original MSVC/GNU corpus verifies 44 load cases and 107 execution
 scenarios, including F32/F16/BF16 adapters, token and direct-embedding inputs,
 scale changes, removal, retained partial control-vector updates and overlapping
-adapters. The FILE* loader remains absent.
+adapters. [FILE_STREAMS.md](FILE_STREAMS.md) describes embedded model and adapter loading from a borrowed FILE*.
 
 ## Memory, lifetime and error contract
 

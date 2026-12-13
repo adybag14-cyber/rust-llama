@@ -2,8 +2,8 @@
 
 The frozen header declares 255 llama C functions, and the original DLL contains
 those 255 unmangled symbols. Its 39 additional mangled C++ exports are outside
-this public C-header inventory. The Rust library implements **236**, leaves
-**19 unexported**, and adds **4 diagnostic/layout extensions** and
+this public C-header inventory. The Rust library implements **238**, leaves
+**17 unexported**, and adds **4 diagnostic/layout extensions** and
 **2 post-freeze upstream functions**. This is symbol
 coverage; accepted configurations and behavioral limits remain in README.md,
 SAMPLERS.md, STATE.md, EXECUTION.md, SPLITS.md, ENUMS.md, METADATA.md, CHAT.md, BATCH_EXT.md, PERFORMANCE.md, ADAPTERS.md and ENCODER.md.
@@ -30,7 +30,7 @@ The adapter checkpoint adds ten real LoRA/control-vector functions. Owned GGUF
 weights, scalar metadata, invocation-token storage, native ordered composition
 and retained partial control vectors are independently checked on MSVC/GNU.
 ADAPTERS.md records source behavior, numerical fixtures and resource/lifetime
-boundaries. The FILE* adapter loader remains absent.
+boundaries. The [file stream checkpoint](FILE_STREAMS.md) additionally implements both FILE* loaders on 64-bit GNU/Linux and MSVC/Windows.
 
 The sampler-performance checkpoint adds real per-chain CPU time/counts and
 three perf functions, plus two global logger functions. PERFORMANCE.md records
@@ -91,6 +91,7 @@ The separate native C++ symbol surface is not claimed here.
 | `llama_adapter_get_alora_n_invocation_tokens` |
 | `llama_adapter_lora_free` |
 | `llama_adapter_lora_init` |
+| `llama_adapter_lora_init_from_file_ptr` |
 | `llama_adapter_meta_count` |
 | `llama_adapter_meta_key_by_index` |
 | `llama_adapter_meta_val_str` |
@@ -167,6 +168,7 @@ The separate native C++ symbol surface is not claimed here.
 | `llama_model_is_hybrid` |
 | `llama_model_is_recurrent` |
 | `llama_model_load_from_file` |
+| `llama_model_load_from_file_ptr` |
 | `llama_model_load_from_splits` |
 | `llama_model_meta_count` |
 | `llama_model_meta_key_by_index` |
@@ -348,7 +350,6 @@ handles. See [retained string arrays](METADATA.md#post-freeze-tts-string-arrays)
 
 | Symbol |
 |---|
-| `llama_adapter_lora_init_from_file_ptr` |
 | `llama_attach_threadpool` |
 | `llama_detach_threadpool` |
 | `llama_get_sampled_candidates_count_ith` |
@@ -359,7 +360,6 @@ handles. See [retained string arrays](METADATA.md#post-freeze-tts-string-arrays)
 | `llama_get_sampled_probs_ith` |
 | `llama_get_sampled_token_ith` |
 | `llama_model_init_from_user` |
-| `llama_model_load_from_file_ptr` |
 | `llama_model_save_to_file` |
 | `llama_numa_init` |
 | `llama_opt_epoch` |

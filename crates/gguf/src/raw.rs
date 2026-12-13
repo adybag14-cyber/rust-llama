@@ -83,12 +83,26 @@ impl<R: Read + Seek> RawGguf<R> {
         Self::read_with_payload_validation(reader, limits, false)
     }
     pub(crate) fn read_with_payload_validation(
-        mut reader: R,
+        reader: R,
         limits: Limits,
         validate_payload: bool,
     ) -> Result<Self> {
-        let file_len = reader.seek(SeekFrom::End(0))?;
-        reader.seek(SeekFrom::Start(0))?;
+        Self::read_at(reader, 0, limits, validate_payload)
+    }
+
+    /// Parse an embedded GGUF. Header accounting and alignment are relative
+    /// to its magic, but subsequent absolute seeks address the owning file.
+    pub(crate) fn read_at(
+        mut reader: R,
+        base: u64,
+        limits: Limits,
+        validate_payload: bool,
+    ) -> Result<Self> {
+        let physical_len = reader.seek(SeekFrom::End(0))?;
+        let file_len = physical_len
+            .checked_sub(base)
+            .ok_or_else(|| invalid("GGUF start exceeds physical file length"))?;
+        reader.seek(SeekFrom::Start(base))?;
         let mut magic = [0; 4];
         reader.read_exact(&mut magic)?;
         if &magic != b"GGUF" {
@@ -109,7 +123,8 @@ impl<R: Read + Seek> RawGguf<R> {
         // bounded, fallibly allocated buffer; payload reads use the same R.
         let mut header_reader = HeaderReader::new(
             &mut reader,
-            8,
+            base.checked_add(8)
+                .ok_or_else(|| invalid("GGUF header position overflow"))?,
             file_len.saturating_sub(8),
             limits.max_metadata_bytes.saturating_sub(8),
         )?;
@@ -272,8 +287,10 @@ impl<R: Read + Seek> RawGguf<R> {
             metadata,
             metadata_order,
             tensors,
-            data_offset,
-            file_len,
+            data_offset: base
+                .checked_add(data_offset)
+                .ok_or_else(|| invalid("GGUF embedded data offset overflow"))?,
+            file_len: physical_len,
             limits,
             header_usage,
         })

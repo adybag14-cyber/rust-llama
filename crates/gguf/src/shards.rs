@@ -83,7 +83,17 @@ impl GgufSet {
     }
 
     pub fn open_with_limits(path: impl AsRef<Path>, limits: ShardLimits) -> Result<Self> {
-        Self::load(path.as_ref(), None, limits)
+        Self::load(path.as_ref(), None, limits, None)
+    }
+
+    /// Validate a single embedded GGUF from a caller-supplied open file,
+    /// starting at the absolute byte offset of its magic. No pathname is used
+    /// or derived: the shard path is empty, and declared siblings are rejected.
+    /// Tensor reads address the same file. The physical file length includes
+    /// any prefix and suffix; alignment and the header budget do not.
+    pub fn from_file_at(file: File, offset: u64, mut limits: ShardLimits) -> Result<Self> {
+        limits.max_shards = limits.max_shards.min(1);
+        Self::load(Path::new(""), None, limits, Some((file, offset)))
     }
 
     /// Open an explicitly ordered list. As in the frozen C API, an empty list
@@ -100,18 +110,22 @@ impl GgufSet {
             .first()
             .ok_or_else(|| invalid("list of GGUF splits is empty"))?;
         let resolve = |index: usize| paths.get(index).map(AsRef::as_ref);
-        Self::load(first.as_ref(), Some((paths.len(), &resolve)), limits)
+        Self::load(first.as_ref(), Some((paths.len(), &resolve)), limits, None)
     }
 
     fn load<'a>(
         first_path: &Path,
         explicit: Option<ExplicitSplits<'a, '_>>,
         limits: ShardLimits,
+        opened: Option<(File, u64)>,
     ) -> Result<Self> {
         if limits.max_shards == 0 {
             return Err(Error::Limit("maximum GGUF shard count is zero".into()));
         }
-        let first = RawGguf::open_with_limits(first_path, limits.gguf.clone())?;
+        let first = match opened {
+            Some((file, offset)) => RawGguf::read_at(file, offset, limits.gguf.clone(), true)?,
+            None => RawGguf::open_with_limits(first_path, limits.gguf.clone())?,
+        };
         let (metadata, metadata_storage_bytes) =
             model_metadata::project(&first, limits.max_metadata_storage_bytes)?;
         let declared_count = u16_key(&first, "split.count", Some(0))?;

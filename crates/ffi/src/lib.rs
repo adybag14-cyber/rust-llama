@@ -11,7 +11,9 @@
 //! once, and borrowed model/vocabulary/output pointers must not be freed.
 //! Context operations require exclusive access (including getters while decoding).
 //! Callbacks must not unwind, free/reenter their active handle, or retain transient
-//! pointers. The library catches Rust panics, but cannot validate arbitrary foreign
+//! pointers. FILE* inputs must be live, exclusively borrowed, seekable, binary
+//! regular-file streams of the same platform C runtime for the entire call.
+//! The library catches Rust panics, but cannot validate arbitrary foreign
 //! allocations or recover from allocator aborts and access violations.
 #![deny(unsafe_op_in_unsafe_fn)]
 
@@ -22,6 +24,14 @@ mod batch_ext;
 mod chat;
 mod context;
 mod enum_names;
+#[cfg(all(
+    target_pointer_width = "64",
+    any(
+        all(target_os = "windows", target_env = "msvc"),
+        all(target_os = "linux", target_env = "gnu")
+    )
+))]
+mod file_stream;
 mod logging;
 mod memory;
 mod model;
