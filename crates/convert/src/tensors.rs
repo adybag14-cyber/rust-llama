@@ -21,7 +21,9 @@ pub(crate) struct Component {
     file: usize,
     tensor: usize,
     source: SourceType,
+    stored_bytes: usize,
     input_bytes: usize,
+    shift_norm: bool,
     pub shape: Vec<u64>,
     heads: Option<usize>,
     transform: crate::gpt::Transform,
@@ -177,12 +179,22 @@ impl Plan {
                 return Err(Error::Limit("source tensor bytes"));
             }
             let mut shape = layout.shape;
+            let stored_bytes = input_bytes;
+            let input_bytes = if config.family == Architecture::Gemma3
+                && raw_name.ends_with("embed_tokens.weight")
+            {
+                crate::gemma::embedding_bytes(config, &mut shape, input_bytes)?
+            } else {
+                input_bytes
+            };
             let transform = crate::gpt::Transform::plan(config, &raw_name, &mut shape)?;
             let component = Component {
                 file: value.file,
                 tensor: value.tensor,
                 source: layout.dtype,
+                stored_bytes,
                 input_bytes,
+                shift_norm: config.family.is_gemma() && raw_name.ends_with("norm.weight"),
                 shape,
                 heads,
                 transform,
@@ -354,6 +366,9 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
 fn filter_name(raw: &[u8], family: Architecture, max: usize) -> Result<Option<String>> {
     if raw.len() > max {
         return Err(Error::Limit("source tensor name"));
+    }
+    if matches!(family, Architecture::Gemma | Architecture::Gemma2) && raw == b"lm_head.weight" {
+        return Ok(None);
     }
     // Only the frozen Llama subclass strips this wrapper, before TextModel's
     // multimodal filter. Qwen, GPT and BLOOM inherit the base name unchanged.
@@ -640,7 +655,7 @@ impl Tensor {
                 .file(part.file)
                 .ok_or(Error::Invalid("file owner"))?;
             let mut reader = file.reader(part.tensor)?;
-            if reader.len() != part.input_bytes as u64 {
+            if reader.len() != part.stored_bytes as u64 {
                 return Err(Error::Invalid("typed source range changed"));
             }
             let mut raw = budget.buffer(part.input_bytes)?;
@@ -649,6 +664,9 @@ impl Tensor {
             let mut prepared = budget.buffer(prepared_bytes)?;
             codec::prepare_into_with_profile(part.source, &raw, false, profile, &mut prepared)?;
             drop(raw);
+            if part.shift_norm {
+                crate::gemma::shift_norm(&mut prepared, kind)?;
+            }
             if !part.transform.is_identity() {
                 let mut transformed = budget.buffer(prepared.len())?;
                 part.transform

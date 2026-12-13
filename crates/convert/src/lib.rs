@@ -1,4 +1,4 @@
-//! Bounded native conversion of dense Hugging Face Llama, Qwen, GPT-2, GPT-NeoX and BLOOM checkpoints.
+//! Bounded native conversion of dense Hugging Face Llama, Qwen, Gemma, GPT-2, GPT-NeoX and BLOOM checkpoints.
 //! The frozen Python converter remains an external comparison oracle only.
 #![deny(unsafe_code)]
 
@@ -8,6 +8,7 @@ mod bloom_tables;
 pub mod codec;
 mod config;
 mod frozen;
+mod gemma;
 mod gpt;
 mod gpt_tables;
 mod hf_backend;

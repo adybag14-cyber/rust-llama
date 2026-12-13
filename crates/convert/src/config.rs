@@ -13,16 +13,25 @@ pub(crate) enum Architecture {
     Llama,
     Qwen2,
     Qwen3,
+    Gemma,
+    Gemma2,
+    Gemma3,
     Gpt2,
     GptNeoX,
     Bloom,
 }
 impl Architecture {
+    pub fn is_gemma(self) -> bool {
+        matches!(self, Self::Gemma | Self::Gemma2 | Self::Gemma3)
+    }
     pub fn name(self) -> &'static str {
         match self {
             Self::Llama => "llama",
             Self::Qwen2 => "qwen2",
             Self::Qwen3 => "qwen3",
+            Self::Gemma => "gemma",
+            Self::Gemma2 => "gemma2",
+            Self::Gemma3 => "gemma3",
             Self::Gpt2 => "gpt2",
             Self::GptNeoX => "gptneox",
             Self::Bloom => "bloom",
@@ -33,6 +42,9 @@ impl Architecture {
             Self::Llama => crate::frozen::TENSOR_NAMES,
             Self::Qwen2 => crate::qwen_tables::QWEN2_TENSOR_NAMES,
             Self::Qwen3 => crate::qwen_tables::QWEN3_TENSOR_NAMES,
+            Self::Gemma => crate::gemma::GEMMA,
+            Self::Gemma2 => crate::gemma::GEMMA2,
+            Self::Gemma3 => crate::gemma::GEMMA3,
             Self::Gpt2 => crate::gpt_tables::GPT2_TENSOR_NAMES,
             Self::GptNeoX => crate::gpt_tables::GPTNEOX_TENSOR_NAMES,
             Self::Bloom => crate::bloom_tables::BLOOM_TENSOR_NAMES,
@@ -71,7 +83,16 @@ impl Config {
         if selected.is_some_and(|name| {
             !matches!(
                 name,
-                "llama" | "qwen2" | "qwen3" | "gpt2" | "gpt_neox" | "bloom"
+                "llama"
+                    | "qwen2"
+                    | "qwen3"
+                    | "gpt2"
+                    | "gpt_neox"
+                    | "bloom"
+                    | "gemma"
+                    | "gemma2"
+                    | "gemma3"
+                    | "gemma3_text"
             ) && AUTO_CONFIG_PATTERNS.contains(&name)
         }) {
             return Err(Error::Unsupported(
@@ -171,6 +192,9 @@ impl Config {
             "LlamaForCausalLM" | "LLaMAForCausalLM" | "LlamaModel" => Architecture::Llama,
             "Qwen2ForCausalLM" | "Qwen2Model" => Architecture::Qwen2,
             "Qwen3ForCausalLM" | "Qwen3Model" => Architecture::Qwen3,
+            "GemmaForCausalLM" => Architecture::Gemma,
+            "Gemma2ForCausalLM" => Architecture::Gemma2,
+            "Gemma3ForCausalLM" => Architecture::Gemma3,
             "GPT2LMHeadModel" => Architecture::Gpt2,
             "GPTNeoXForCausalLM" => Architecture::GptNeoX,
             "BloomForCausalLM" | "BloomModel" => Architecture::Bloom,
@@ -383,6 +407,9 @@ impl Config {
         })
     }
     pub fn metadata(&self, out: &mut Metadata, output: OutputType) -> Result<()> {
+        if matches!(self.family, Architecture::Gemma | Architecture::Gemma2) {
+            return crate::gemma::metadata(self, out, output);
+        }
         if self.family == Architecture::Bloom {
             return crate::bloom::metadata(self, out, output);
         }
@@ -402,6 +429,9 @@ impl Config {
             } else {
                 out.put(&name, value)?;
             }
+        }
+        if self.family == Architecture::Gemma3 {
+            crate::gemma::metadata(self, out, output)?;
         }
         Ok(())
     }

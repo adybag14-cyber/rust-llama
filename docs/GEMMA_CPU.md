@@ -72,3 +72,44 @@ path, not language quality.
 
 These are small CPU graph tests. They do not establish pretrained-model,
 all-precision, conversion, all-accelerator or end-to-end application parity.
+
+## Safetensors to GGUF
+
+The native `convert-hf-to-gguf` CLI and `llama_convert::Conversion` also
+handle the explicit text-only `GemmaForCausalLM`, `Gemma2ForCausalLM` and
+`Gemma3ForCausalLM` profiles with a local SentencePiece `tokenizer.model`.
+This is a separate current-source extension, not a change to the frozen
+archive or its historical score. The writer keeps the original ordering,
+architecture-specific attention fields, EOT handling and prefix policy.
+It skips the redundant LM head on the first two families, adds one to RMS
+weights in working precision **before** promoting the stored norm to F32,
+and slices Gemma 3 padded embedding rows without loading the skipped suffix.
+The original input range, including any discarded rows, remains checked
+against the input budget. Short embeddings and unsupported Gemma 3 attention
+softcaps fail instead of being repaired speculatively.
+
+```console
+cargo test --offline --locked -p llama-convert --test gemma
+convert-hf-to-gguf GemmaProbe --model-name GemmaProbe --outtype f32 --outfile example.gguf
+rust-llama generate -m example.gguf -p ab -n 5 -c 64
+```
+
+Reproduce the [whole-file fingerprints](../fixtures/inference/gemma-convert/reference.tsv)
+by saving the `source` helper inputs under `GemmaProbe` in the Rust
+integration test for each family, with variants `float`, `half`, or
+`extra` (Gemma 3 F32, three trailing padding rows). Each uses a generated
+128-token vocabulary and deterministic two-layer checkpoint built without
+reading the expected results. Run the external `convert_hf_to_gguf.py`
+from ggml-org/llama.cpp `4a32c88fe947583bd873da67a441138944e690a8`
+in place of the native converter above. The six modes per source are F32,
+F16, BF16, `q8_0`, F32 `--fuse-qkv`, and F32 `--vocab-only`. Record the
+file size and SHA-256 including the full header, payloads and padding,
+not just the tensor count. The offline reference used Python 3.14,
+Transformers 5.5.0, Torch 2.10.0, SentencePiece 0.2.1, NumPy 2.4.1,
+tokenizers 0.22.2, safetensors 0.8.0rc0 and huggingface-hub 1.33.0.
+It is not a runtime, test or build dependency. No pretrained assets are
+required. All 42 reference files matched on both Windows and Linux. A separate
+normal CLI smoke test converted `gemma-float`, `gemma2-half` and
+`gemma3-extra` to byte-identical F32 and generated five tokens from
+each. Architectures with unstated HF defaults, Gemma 3 without SentencePiece,
+Gemma 3n, multimodal processing and full pretrained checks are not certified.

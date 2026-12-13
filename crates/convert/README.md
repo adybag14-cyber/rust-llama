@@ -1,6 +1,6 @@
 # Native dense HF to GGUF conversion
 
-`llama-convert` converts local Hugging Face dense Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX and BLOOM Safetensors checkpoints into the frozen converter's GGUF bytes. The library owns and bounds its inputs, plans the output before publication, and streams one output tensor at a time. The `convert-hf-to-gguf` binary exposes this implemented path.
+`llama-convert` converts local Hugging Face dense Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX and BLOOM Safetensors checkpoints into the frozen converter's GGUF bytes. Text-only Gemma 1/2/3 with SentencePiece and explicit model geometry are also supported against the [pinned current converter](../../docs/GEMMA_CPU.md#safetensors-to-gguf). The library owns and bounds its inputs, plans the output before publication, and streams one output tensor at a time. The `convert-hf-to-gguf` binary exposes this implemented path.
 
 The authority is the user-provided llama.cpp archive with SHA-256
 `2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122`.

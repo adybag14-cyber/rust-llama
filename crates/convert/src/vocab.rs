@@ -269,6 +269,11 @@ pub(crate) fn write(
     } else {
         source.read_optional("tokenizer.model")?
     };
+    if config.family.is_gemma() && spm.is_none() {
+        return Err(Error::Unsupported(
+            "Gemma requires a SentencePiece tokenizer.model",
+        ));
+    }
     let (bound, load_merges) = if let Some(raw) = spm {
         (
             Some(sentencepiece_vocab(
@@ -294,6 +299,26 @@ pub(crate) fn write(
             profile,
         },
     )?;
+    if config.family == Architecture::Gemma {
+        special::write(
+            source,
+            config.root(),
+            files.tokenizer.as_ref(),
+            files.config.as_ref(),
+            budget,
+            out,
+            special::SpecialOptions {
+                bound: None,
+                load_merges: false,
+                types: &["eot"],
+                defaults: &[("eot", 107)],
+                profile,
+            },
+        )?;
+    }
+    if config.family.is_gemma() {
+        out.boolean("tokenizer.ggml.add_space_prefix", false)?;
+    }
     if config.family == Architecture::Llama
         && let Some(value) = config.get("vocab_size")?
     {
