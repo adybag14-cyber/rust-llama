@@ -31,14 +31,14 @@ pub enum GemmaVariant {
     },
 }
 impl GemmaVariant {
-    fn window(&self) -> Option<&SlidingWindow> {
+    pub(crate) fn window(&self) -> Option<&SlidingWindow> {
         match self {
             Self::Gemma => None,
             Self::Gemma2 { window, .. } => Some(window),
             Self::Gemma3 { window, .. } => window.as_ref(),
         }
     }
-    fn caps(&self) -> (Option<f32>, Option<f32>) {
+    pub(crate) fn caps(&self) -> (Option<f32>, Option<f32>) {
         match self {
             Self::Gemma => (None, None),
             Self::Gemma2 {
@@ -145,7 +145,7 @@ pub struct GemmaModel {
     weights: GemmaWeights,
     query_scale: f32,
     pub(crate) rope: crate::rope::RopePlan,
-    local_rope: Option<Box<crate::rope::RopePlan>>,
+    pub(crate) local_rope: Option<Box<crate::rope::RopePlan>>,
     fingerprint: u64,
 }
 impl GemmaModel {
@@ -275,14 +275,8 @@ impl GemmaModel {
         cancel: &mut impl FnMut() -> bool,
     ) -> Result<(Vec<f32>, Vec<f32>)> {
         let c = &self.config;
-        if from_token || !matches!(self.variant, GemmaVariant::Gemma3 { .. }) {
-            let scale = (c.width as f32).sqrt();
-            for x in &mut hidden {
-                *x *= scale;
-            }
-            math::finite(&hidden, "Gemma scaled input")?;
-        }
-        let (attention_cap, final_cap) = self.variant.caps();
+        self.prepare_input(&mut hidden, from_token)?;
+        let (attention_cap, _) = self.variant.caps();
         let layout = math::AttentionLayout::contiguous_padded(
             position
                 .checked_add(1)
@@ -307,7 +301,7 @@ impl GemmaModel {
             .as_ref()
             .map(|plan| plan.at(position as f32))
             .transpose()?;
-        for (index, (layer, kv)) in self.weights.layers.iter().zip(cache).enumerate() {
+        for (index, kv) in cache.iter_mut().enumerate() {
             if cancel() {
                 return Err(Error::Cancelled);
             }
@@ -316,19 +310,11 @@ impl GemmaModel {
                 .as_ref()
                 .filter(|_| window.is_some())
                 .unwrap_or(&angles);
-            let normalized = math::rms_norm(&hidden, &layer.attention_norm, c.rms_epsilon)?;
-            let (mut q, mut k, v) = layer.qkv.project(c, index, &normalized, adapters)?;
-            if let Some((query, key)) = &layer.query_key_norm {
-                normalize_heads(&mut q, query, c.head_dim, c.rms_epsilon)?;
-                normalize_heads(&mut k, key, c.head_dim, c.rms_epsilon)?;
-            }
-            angles.neox(&mut q, c.head_dim);
-            angles.neox(&mut k, c.head_dim);
-            // Pre-scale Q before the dot product (and before soft-capping),
-            // rather than scaling the completed logits inside softmax.
-            for value in &mut q {
-                *value *= self.query_scale;
-            }
+            let crate::llama::LayerProjection {
+                query: q,
+                key: k,
+                value: v,
+            } = self.project_layer(index, &hidden, angles, adapters)?;
             kv.keys.extend(k);
             kv.values.extend(v);
             let attention = math::attention_with_policy(
@@ -346,29 +332,89 @@ impl GemmaModel {
                     kv_stride: None,
                 },
             )?;
-            let project = |name: &str, weight: &Matrix, input: &[f32]| {
-                adapters.multiply(&format!("blk.{index}.{name}.weight"), weight, input)
-            };
-            let mut projected = project("attn_output", &layer.attention_output, &attention)?;
-            if let Some((post, _)) = &layer.post_norm {
-                projected = math::rms_norm(&projected, post, c.rms_epsilon)?;
-            }
-            math::add(&mut hidden, &projected);
-            let normalized = math::rms_norm(&hidden, &layer.feed_forward_norm, c.rms_epsilon)?;
-            let mut gate = project("ffn_gate", &layer.gate, &normalized)?;
-            let up = project("ffn_up", &layer.up, &normalized)?;
-            for (gate, up) in gate.iter_mut().zip(up) {
-                *gate = math::gelu(*gate) * up;
-            }
-            let mut ffn = project("ffn_down", &layer.down, &gate)?;
-            if let Some((_, post)) = &layer.post_norm {
-                ffn = math::rms_norm(&ffn, post, c.rms_epsilon)?;
-            }
-            math::add(&mut hidden, &ffn);
-            adapters.control(index, &mut hidden);
-            math::finite(&hidden, "Gemma layer output")?;
+            hidden = self.finish_layer(index, hidden, &attention, adapters)?;
         }
-        let embedding = math::rms_norm(&hidden, &self.weights.output_norm, c.rms_epsilon)?;
+        self.finish_hidden(&hidden, adapters)
+    }
+    pub(crate) fn prepare_input(&self, hidden: &mut [f32], from_token: bool) -> Result<()> {
+        let c = self.config();
+        if from_token || !matches!(self.variant, GemmaVariant::Gemma3 { .. }) {
+            let scale = (c.width as f32).sqrt();
+            for x in hidden.iter_mut() {
+                *x *= scale;
+            }
+            math::finite(hidden, "Gemma scaled input")?;
+        }
+        Ok(())
+    }
+    pub(crate) fn project_layer(
+        &self,
+        index: usize,
+        hidden: &[f32],
+        angles: &crate::rope::Angles,
+        adapters: &AdapterSet,
+    ) -> Result<crate::llama::LayerProjection> {
+        let c = self.config();
+        let layer = &self.weights.layers[index];
+        let normalized = math::rms_norm(hidden, &layer.attention_norm, c.rms_epsilon)?;
+        let (mut q, mut k, v) = layer.qkv.project(c, index, &normalized, adapters)?;
+        if let Some((query, key)) = &layer.query_key_norm {
+            normalize_heads(&mut q, query, c.head_dim, c.rms_epsilon)?;
+            normalize_heads(&mut k, key, c.head_dim, c.rms_epsilon)?;
+        }
+        angles.neox(&mut q, c.head_dim);
+        angles.neox(&mut k, c.head_dim);
+        // Pre-scale Q before the dot product (and before soft-capping),
+        // rather than scaling the completed logits inside softmax.
+        for value in &mut q {
+            *value *= self.query_scale;
+        }
+        Ok(crate::llama::LayerProjection {
+            query: q,
+            key: k,
+            value: v,
+        })
+    }
+    pub(crate) fn finish_layer(
+        &self,
+        index: usize,
+        mut hidden: Vec<f32>,
+        attention: &[f32],
+        adapters: &AdapterSet,
+    ) -> Result<Vec<f32>> {
+        let c = self.config();
+        let layer = &self.weights.layers[index];
+        let project = |name: &str, weight: &Matrix, input: &[f32]| {
+            adapters.multiply(&format!("blk.{index}.{name}.weight"), weight, input)
+        };
+        let mut projected = project("attn_output", &layer.attention_output, attention)?;
+        if let Some((post, _)) = &layer.post_norm {
+            projected = math::rms_norm(&projected, post, c.rms_epsilon)?;
+        }
+        math::add(&mut hidden, &projected);
+        let normalized = math::rms_norm(&hidden, &layer.feed_forward_norm, c.rms_epsilon)?;
+        let mut gate = project("ffn_gate", &layer.gate, &normalized)?;
+        let up = project("ffn_up", &layer.up, &normalized)?;
+        for (gate, up) in gate.iter_mut().zip(up) {
+            *gate = math::gelu(*gate) * up;
+        }
+        let mut ffn = project("ffn_down", &layer.down, &gate)?;
+        if let Some((_, post)) = &layer.post_norm {
+            ffn = math::rms_norm(&ffn, post, c.rms_epsilon)?;
+        }
+        math::add(&mut hidden, &ffn);
+        adapters.control(index, &mut hidden);
+        math::finite(&hidden, "Gemma layer output")?;
+        Ok(hidden)
+    }
+    pub(crate) fn finish_hidden(
+        &self,
+        hidden: &[f32],
+        adapters: &AdapterSet,
+    ) -> Result<(Vec<f32>, Vec<f32>)> {
+        let c = self.config();
+        let (_, final_cap) = self.variant.caps();
+        let embedding = math::rms_norm(hidden, &self.weights.output_norm, c.rms_epsilon)?;
         let output = self
             .weights
             .output

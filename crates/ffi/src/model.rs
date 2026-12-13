@@ -31,6 +31,7 @@ pub(crate) struct ModelData {
     pub heads: i32,
     pub kv_heads: i32,
     pub rope_base: f32,
+    pub sliding_window: i32,
     pub rope_train_scale: f32,
     pub causal_attention: bool,
     pub classifier_labels: Vec<Vec<u8>>,
@@ -60,6 +61,69 @@ fn nul_bytes(value: &str) -> Vec<u8> {
     let mut out = value.as_bytes().to_vec();
     out.push(0);
     out
+}
+// Model names mirror each source factory's size class. These are labels,
+// not measured parameter counts (llama_model_n_params reports the latter).
+fn size_label(arch: &str, layers: i32, width: i32, heads: i32, ff: Option<u64>) -> &'static str {
+    match (arch, layers) {
+        ("bert", 3) => "17M",
+        ("bert", 6) => "22M",
+        ("bert", 12) if width == 384 => "33M",
+        ("bert", 12) if width == 768 => "109M",
+        ("bert", 24) => "335M",
+        ("gpt2", 12) => "0.1B",
+        ("gpt2", 24) => "0.4B",
+        ("gpt2", 36) => "0.8B",
+        ("gpt2", 48) => "1.5B",
+        ("bloom", 30) if width == 2560 => "3B",
+        ("bloom", 30) if width == 4096 => "7B",
+        ("gptneox", _) => match (layers, ff) {
+            (6, Some(512)) => "14M",
+            (6, Some(2048)) => "70M",
+            (12, Some(3072)) => "160M",
+            (16, Some(8192)) => "1B",
+            (24, Some(4096)) => "410M",
+            (24, Some(8192)) => "1.4B",
+            (32, Some(10240)) => "2.8B",
+            (32, Some(16384)) => "6.9B",
+            (36, Some(20480)) => "12B",
+            (44, Some(24576)) => "20B",
+            _ => "?B",
+        },
+        ("qwen2", 24) if width == 1024 => "0.5B",
+        ("qwen2", 28) if width == 1536 => "1.5B",
+        ("qwen2", 40) if heads == 20 => "4B",
+        ("qwen2moe", 24) => "A2.7B",
+        ("qwen2moe", 28) => "57B.A14B",
+        ("qwen3", 28) if width == 1024 => "0.6B",
+        ("qwen3", 28) => "1.7B",
+        ("qwen3", 36) if width == 2560 => "4B",
+        ("qwen3", 36) => "8B",
+        ("qwen3moe", 48) => "30B.A3B",
+        ("qwen3moe", 94) => "235B.A22B",
+        ("gemma3", 18) => "270M",
+        ("bloom" | "phi2" | "phi3" | "stablelm" | "qwen2", 24)
+        | ("gemma3", 26)
+        | ("olmo", 22)
+        | ("olmo2", 16) => "1B",
+        ("gemma", 18) | ("gemma2", 26) => "2B",
+        ("phi2" | "phi3" | "stablelm", 32) | ("qwen2" | "smollm3", 36) | ("starcoder2", 30) => "3B",
+        ("gemma3", 34) | ("domynedge", 36) => "4B",
+        ("baichuan" | "qwen" | "qwen2" | "internlm2" | "olmo" | "olmo2" | "starcoder2", 32)
+        | ("qwen2" | "gemma", 28) => "7B",
+        ("gemma3" | "exaone", 32) => "8B",
+        ("gemma2", 42) => "9B",
+        ("gemma3", 48) | ("stablelm", 40) => "12B",
+        ("baichuan" | "qwen" | "qwen2" | "olmo2" | "plamo", 40) => "13B",
+        ("qwen2", 48) | ("qwen3" | "phi3", 40) => "14B",
+        ("starcoder2", 40) => "15B",
+        ("starcoder2", 52) | ("internlm2", 48) => "20B",
+        ("gemma2", 46) | ("gemma3", 62) => "27B",
+        ("olmo2" | "qwen2" | "qwen3", 64) => "32B",
+        ("starcoder2", 88) => "34B",
+        ("qwen2" | "olmo", 80) => "70B",
+        _ => "?B",
+    }
 }
 fn file_type_name(ftype: i32) -> String {
     let name = match ftype & !1024 {
@@ -275,40 +339,38 @@ pub(crate) unsafe fn load_set(
     };
     // These architectures share the implemented tokenizer families. Their
     // vocabulary-only source path does not load tensor hyperparameters.
-    if ![
-        "llama",
-        "bert",
-        "gpt2",
-        "gptneox",
-        "mpt",
-        "falcon",
-        "command-r",
-        "refact",
-        "starcoder2",
-        "qwen2",
-        "gemma",
-        "gemma2",
-        "gemma3",
-        "gemma4",
-        "domynedge",
-        "qwen2moe",
-        "qwen3",
-        "qwen3moe",
-        "nomic-bert-moe",
-        "baichuan",
-        "phi3",
-    ]
-    .contains(&architecture)
-    {
-        return Err(format!(
-            "unsupported C ABI model architecture: {architecture}"
-        ));
-    }
-    if !vocab_only && !["llama", "bert"].contains(&architecture) {
-        return Err(
-            "this C ABI currently executes Llama and BERT; this architecture supports vocabulary-only loading"
-                .into(),
-        );
+    use llama_model_runtime::registry::{ExecutionSlice::*, by_name};
+    let executable = matches!(
+        by_name(architecture).and_then(|arch| arch.executable_slice),
+        Some(
+            Qwen2DenseF32
+                | Qwen3DenseF32
+                | Qwen2MoeF32
+                | Qwen3MoeF32
+                | DomynEdgeF32
+                | TransformerF32
+                | GemmaDenseF32
+                | Gemma2DenseF32
+                | Gemma3DenseF32
+                | Gpt2DenseF32
+                | BloomDenseF32
+                | GptNeoXDenseF32
+                | LlamaDenseF32
+                | BertDenseF32
+        )
+    );
+    if !executable {
+        if !matches!(
+            architecture,
+            "mpt" | "falcon" | "command-r" | "refact" | "gemma4" | "nomic-bert-moe"
+        ) {
+            return Err(format!(
+                "unsupported C ABI model architecture: {architecture}"
+            ));
+        }
+        if !vocab_only {
+            return Err(format!("{architecture} supports vocabulary-only loading"));
+        }
     }
     let tokenizer = Tokenizer::from_metadata(m).map_err(|e| e.to_string())?;
     // NONE has a nominal vocabulary count but no token data in the frozen API.
@@ -372,7 +434,7 @@ pub(crate) unsafe fn load_set(
         integer(m, &format!("{architecture}.attention.head_count_kv"), heads)?
     };
     let rope_base = m
-        .get("llama.rope.freq_base")
+        .get(&format!("{architecture}.rope.freq_base"))
         .and_then(Value::as_f64)
         .unwrap_or(10000.0) as f32;
     if [train_context, width, layers, heads, kv_heads]
@@ -437,17 +499,13 @@ pub(crate) unsafe fn load_set(
     } else {
         integer(m, "general.file_type", guess_ftype(&files))?
     };
-    let family = if architecture == "bert" {
-        match (layers, width) {
-            (3, _) => "17M",
-            (6, _) => "22M",
-            (12, 384) => "33M",
-            (12, 768) => "109M",
-            (24, _) => "335M",
+    let family = match architecture {
+        "llama" if m.get("llama.expert_count").and_then(Value::as_u64) == Some(8) => match layers {
+            32 => "8x7B",
+            56 => "8x22B",
             _ => "?B",
-        }
-    } else {
-        match layers {
+        },
+        "llama" => match layers {
             16 | 22 => "1B",
             26 | 28 => "3B",
             30 => "256M",
@@ -460,7 +518,15 @@ pub(crate) unsafe fn load_set(
             80 if heads == kv_heads => "65B",
             80 => "70B",
             _ => "?B",
-        }
+        },
+        _ => size_label(
+            architecture,
+            layers,
+            width,
+            heads,
+            m.get(&format!("{architecture}.feed_forward_length"))
+                .and_then(Value::as_u64),
+        ),
     };
     let description = if vocab_only {
         String::new()
@@ -500,21 +566,21 @@ pub(crate) unsafe fn load_set(
     unsafe {
         progress(&p, 1.0)?;
     }
-    let rope_train_scale = match &model {
-        None => 0.0,
-        Some(loaded) if architecture == "llama" => {
+    let (rope_train_scale, sliding_window) = match &model {
+        None => (0.0, 0),
+        Some(_) if architecture == "bert" => (1.0, 0),
+        Some(loaded) => {
             let decoder = loaded.runtime_model().map_err(|error| error.to_string())?;
-            let llama_model_runtime::Model::Llama(llama) = decoder.as_ref() else {
-                return Err("C execution requires dense Llama, not routed experts".into());
-            };
-            llama.rope_frequency_scale_train()
+            let window = i32::try_from(decoder.sliding_window().unwrap_or(0))
+                .map_err(|_| "sliding window exceeds C range")?;
+            (decoder.rope_frequency_scale_train(), window)
         }
-        Some(_) => 1.0,
     };
     let data = Arc::new(ModelData {
         load_started,
         load_elapsed: monotonic_time_us().saturating_sub(load_started),
         rope_train_scale,
+        sliding_window,
         save_profile,
         model,
         architecture,
@@ -632,10 +698,7 @@ ffi!(
     }
 );
 ffi!(llama_model_n_swa(model: *const ModelHandle) -> i32, 0, {
-    unsafe {
-        reference(model)?;
-    }
-    Ok(0)
+    Ok(unsafe { reference(model)? }.data.sliding_window)
 });
 ffi!(
     llama_model_rope_type(model: *const ModelHandle) -> i32,
@@ -645,11 +708,12 @@ ffi!(
         // apply when the source loader stops after vocabulary-only loading.
         Ok(
             match unsafe { reference(model)? }.data.architecture.as_str() {
-                "gpt2" | "mpt" | "refact" => -1,
-                "llama" | "command-r" | "baichuan" => 0,
+                "gpt2" | "mpt" | "refact" | "bloom" => -1,
+                "llama" | "command-r" | "baichuan" | "internlm2" | "smollm3" | "olmo" => 0,
                 "bert" | "gptneox" | "falcon" | "starcoder2" | "qwen2" | "gemma4" | "gemma"
                 | "gemma2" | "gemma3" | "domynedge" | "qwen2moe" | "qwen3" | "qwen3moe"
-                | "nomic-bert-moe" | "phi3" => 2,
+                | "nomic-bert-moe" | "phi3" | "phi2" | "qwen" | "stablelm" | "exaone" | "plamo"
+                | "olmo2" => 2,
                 _ => return Err("unsupported model RoPE classification".into()),
             },
         )

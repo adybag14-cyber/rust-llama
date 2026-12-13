@@ -130,8 +130,9 @@ impl Reader {
             down: self.linear(&name("ffn_down"), c.width, c.feed_forward, biased)?,
         })
     }
-    fn factors(&mut self, rot: usize, long: bool) -> Result<Vec<f32>> {
+    fn factors(&mut self, rot: usize, long: bool) -> Result<(Vec<f32>, Option<Vec<f32>>)> {
         let mut selected = Vec::new();
+        let mut alternate = None;
         for (name, use_it) in [
             ("rope_factors_long.weight", long),
             ("rope_factors_short.weight", !long),
@@ -150,10 +151,15 @@ impl Reader {
                 }
                 if use_it {
                     selected = data;
+                } else {
+                    alternate = Some(data);
                 }
             }
         }
-        Ok(selected)
+        if self.kind == Phi3 && !selected.is_empty() && alternate.is_none() {
+            alternate = Some(Vec::new());
+        }
+        Ok((selected, alternate))
     }
 }
 
@@ -254,10 +260,9 @@ pub(super) fn load(g: GgufSet, path: &Path, options: &LoadOptions, kind: Family)
         used: BTreeSet::new(),
         kind,
     };
-    let factors = r.factors(
-        rot,
-        context_limit > scaling.original_context.unwrap_or(context_limit),
-    )?;
+    let threshold = scaling.original_context.unwrap_or(config.max_context);
+    let long = context_limit > threshold;
+    let (factors, alternate) = r.factors(rot, long)?;
     let token_embedding = matrix(
         &mut r.g,
         &mut r.used,
@@ -277,7 +282,7 @@ pub(super) fn load(g: GgufSet, path: &Path, options: &LoadOptions, kind: Family)
     if let Some(t) = r.g.tensors().iter().find(|t| !r.used.contains(&t.name)) {
         return Err(unsupported(format!("unconsumed {arch} tensor {}", t.name)));
     }
-    let model = Transformer::new(
+    let model = Transformer::new_with_alternate(
         config,
         policy,
         Weights {
@@ -288,6 +293,7 @@ pub(super) fn load(g: GgufSet, path: &Path, options: &LoadOptions, kind: Family)
         },
         scaling,
         factors,
+        alternate.map(|other| (threshold, !long, other)),
     )?;
     Ok(Model {
         runtime: Executor::Decoder(Arc::new(llama_model_runtime::Model::Transformer(Box::new(

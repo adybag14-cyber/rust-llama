@@ -3,9 +3,10 @@
 The frozen header declares 255 llama C functions, and the original DLL contains
 those 255 unmangled symbols. Its 39 additional mangled C++ exports are outside
 this public C-header inventory. The Rust library implements **249**, leaves
-**6 unexported**, and adds **4 diagnostic/layout extensions** and
+**6 unexported**, and adds **4 diagnostic/layout extensions**, **2 opt-in versioned context entry points** and
 **2 post-freeze upstream functions**. This is symbol
-coverage; accepted configurations and behavioral limits remain in README.md,
+coverage; see the [versioned context contract](../../docs/NATIVE_DECODERS.md)
+for the two new entry points. Accepted configurations and behavioral limits remain in README.md,
 SAMPLERS.md, STATE.md, EXECUTION.md, SPLITS.md, ENUMS.md, METADATA.md, CHAT.md, BATCH_EXT.md, PERFORMANCE.md, ADAPTERS.md and ENCODER.md.
 
 The quantization checkpoint adds `llama_model_quantize_default_params` and
@@ -48,7 +49,7 @@ It adds twelve public builders and llama_process
 for the existing admitted dense Llama decode contexts. BATCH_EXT.md records
 source builder side effects, owned embedding storage, mixed input, output rules
 and the independently captured Windows/GNU corpus. The subsequent encoder checkpoint is scoped separately in ENCODER.md;
-BERT extended-batch processing and other native context architectures remain open.
+BERT extended-batch processing remains separate; later native decoder additions are described above.
 
 The model-metadata/chat extension adds five scalar metadata exports and two
 byte-oriented chat exports. Their independent fixtures and native client checks
@@ -358,6 +359,8 @@ handles. See [retained string arrays](METADATA.md#post-freeze-tts-string-arrays)
 
 | Symbol |
 |---|
+| `llama_rust_4a32c88f_context_default_params` |
+| `llama_rust_4a32c88f_init_from_model` |
 | `llama_rust_abi_layout` |
 | `llama_rust_clear_error` |
 | `llama_rust_last_error` |

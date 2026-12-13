@@ -421,8 +421,19 @@ pub struct Output {
     pub requirements: MemoryRequirements,
 }
 
+/// Scalar F16 value accumulation changed in upstream ggml-cpu. This
+/// selection does not change Q/K conversion, cache precision, or tiled V.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Accumulation {
+    /// The archive rounds the online numerator to F16 after each scale / MAD.
+    #[default]
+    Frozen,
+    /// ggml-org/llama.cpp 4a32c88f accumulates unpacked F16 values into F32.
+    Upstream4a32c88f,
+}
 #[derive(Clone, Copy, Debug)]
 pub struct Plan<'a> {
+    accumulation: Accumulation,
     inputs: Inputs<'a>,
     kv_rows: Option<KvRows<'a>>,
     params: Params,
@@ -564,6 +575,7 @@ impl<'a> Plan<'a> {
             ));
         }
         Ok(Self {
+            accumulation: Accumulation::default(),
             inputs,
             kv_rows,
             params,
@@ -582,6 +594,16 @@ impl<'a> Plan<'a> {
             slope0,
             slope1,
         })
+    }
+    #[must_use]
+    pub fn with_accumulation(mut self, accumulation: Accumulation) -> Self {
+        self.accumulation = accumulation;
+        self
+    }
+    fn half_accumulator(&self) -> bool {
+        self.branch != Branch::Tiled
+            && self.inputs.v.dtype == DType::F16
+            && self.accumulation == Accumulation::Frozen
     }
     pub const fn branch(&self) -> Branch {
         self.branch
@@ -640,7 +662,7 @@ impl<'a> Plan<'a> {
         } else {
             output_bytes
         };
-        let half = if self.branch != Branch::Tiled && self.inputs.v.dtype == DType::F16 {
+        let half = if self.half_accumulator() {
             mul(self.dv, 2)?
         } else {
             0
@@ -774,13 +796,7 @@ impl<'a> Plan<'a> {
                 worker,
                 result: zeros(mul(rows, stride)?)?,
                 accumulator: zeros(self.dv)?,
-                half: zeros(
-                    if self.branch != Branch::Tiled && self.inputs.v.dtype == DType::F16 {
-                        self.dv
-                    } else {
-                        0
-                    },
-                )?,
+                half: zeros(if self.half_accumulator() { self.dv } else { 0 })?,
                 packed_v: zeros(if self.branch == Branch::Tiled {
                     mul(KV_TILE, self.dv)?
                 } else {
@@ -1058,7 +1074,7 @@ impl<'a> Plan<'a> {
         let (query, head, batch) = self.coordinates(row);
         let slope = self.slope(head);
         let v_head = head / (self.heads / self.inputs.v.shape[2]);
-        let half = self.inputs.v.dtype == DType::F16;
+        let half = self.half_accumulator();
         let kv_batch = self.kv_batch(batch);
         // Native scratch captures distinguish the compiler's partial-writing
         // specialization from its normalized GNU one-chunk specialization.

@@ -6,6 +6,7 @@
 use super::native_batch::{Microbatch, Planner};
 use super::native_graph::{Attention, Scheduler, Shape};
 use super::native_kv::KvBuffer;
+use super::native_model;
 use super::native_row_map::{self, RowMap};
 use super::{
     Cell, MAX_NATIVE_WORK_BYTES, NativeBatchToken, NativeContext, NativeExecutionStats,
@@ -34,9 +35,9 @@ fn zeros<T: Default + Clone>(count: usize) -> Result<Vec<T>> {
 /// This bounds simultaneous owned buffers independently of how many early
 /// microbatches have executed. Full physical cache capacity bounds later rows.
 fn owned_work(context: &NativeContext, batch: &[NativeBatchToken]) -> Result<usize> {
-    let Model::Llama(model) = context.model.as_ref() else {
-        return Err(invalid("native layer executor requires Llama"));
-    };
+    let model = &context.model;
+    let shape = native_model::geometry(model)?;
+    let query_width = shape.query_width;
     let options = &context.options;
     let chunk = Planner::maximum_chunk_tokens(
         batch.len(),
@@ -49,7 +50,7 @@ fn owned_work(context: &NativeContext, batch: &[NativeBatchToken]) -> Result<usi
     } else {
         chunk.min(context.streams.len())
     };
-    let width = model.config().width;
+    let width = model.width();
     let mut bytes = Planner::heap_bytes(
         batch.len(),
         options.microbatch_tokens,
@@ -63,7 +64,7 @@ fn owned_work(context: &NativeContext, batch: &[NativeBatchToken]) -> Result<usi
     // One stored slot index per query and a temporary find_slots result.
     bytes = add(bytes, mul(chunk, 2 * size_of::<usize>())?)?;
     // The hidden matrix and the complete current-layer query matrix coexist.
-    bytes = add(bytes, mul(mul(chunk, width)?, 8)?)?;
+    bytes = add(bytes, mul(mul(chunk, add(width, query_width)?)?, 4)?)?;
     if context.execution.flash_attention {
         if options.unified {
             // Every logical Q slice owns its full I32 physical-index map.
@@ -87,17 +88,18 @@ fn owned_work(context: &NativeContext, batch: &[NativeBatchToken]) -> Result<usi
         // The shared flash executor accounts its output, staged results, worker
         // scratch, descriptors and requested worker stacks separately at call time.
     } else {
-        bytes = add(bytes, mul(mul(chunk, width)?, 4)?)?; // all attention rows
+        bytes = add(bytes, mul(mul(chunk, query_width)?, 4)?)?; // all attention rows
         bytes = add(bytes, mul(context.capacity, 4)?)?; // one physical score row
-        bytes = add(bytes, mul(model.config().head_dim()?, 8)?)?; // F64 PV sum
+        bytes = add(bytes, mul(shape.head_dim, 8)?)?; // F64 PV sum
     }
     // LoRA rank is independent of model width and may exceed its projections.
     bytes = add(bytes, context.adapters.scratch_bytes()?)?;
     // Per-token projection/normalization/FFN and final vocabulary temporaries.
     // These do not scale with the number of live hidden/query rows above.
-    bytes = add(bytes, mul(width, 128)?)?;
-    bytes = add(bytes, mul(model.config().feed_forward, 32)?)?;
-    bytes = add(bytes, mul(model.config().vocabulary, 16)?)?;
+    bytes = add(bytes, mul(width.max(query_width), 128)?)?;
+    bytes = add(bytes, mul(shape.feed_forward, 32)?)?;
+    bytes = add(bytes, mul(shape.experts, 64)?)?;
+    bytes = add(bytes, mul(model.vocabulary(), 16)?)?;
     let mut output_floats = 0usize;
     for item in batch {
         let count = match item.output {
@@ -239,13 +241,13 @@ impl NativeContext {
         } else {
             None
         };
-        let Model::Llama(model) = self.model.as_ref() else {
-            return Err(invalid("native layer executor requires Llama"));
-        };
-        let width = model.config().width;
+        let model = &self.model;
+        let width = model.width();
+        let query_width = native_model::geometry(model)?.query_width;
         scheduler.prepare(
             Shape {
                 width,
+                query_width,
                 layers: model.layer_count(),
                 row_len,
                 first_stream: chunk.first_stream,
@@ -267,10 +269,18 @@ impl NativeContext {
         // Every lane gets new data before any reader, even on dispatch after
         // a cancelled transaction or restoration of a different KV state.
         for (row, &original) in scheduler.rows.iter().zip(&chunk.indices) {
-            let input = match &batch[original].input {
+            let mut input = match &batch[original].input {
                 Input::Token(token) => self.adapters.embedding(*token, model.embedding(*token)?)?,
                 Input::Embedding(values) => copy_values(values)?,
             };
+            match model.as_ref() {
+                Model::Gemma(g) => {
+                    g.prepare_input(&mut input, matches!(batch[original].input, Input::Token(_)))?
+                }
+                Model::Gpt2(g) => g.prepare_input(&mut input, batch[original].position as usize)?,
+                Model::Bloom(m) => input = m.prepare_input(&input)?,
+                _ => (),
+            }
             hidden[row.span.clone()].copy_from_slice(&input);
         }
         for op in &scheduler.layers {
@@ -278,6 +288,9 @@ impl NativeContext {
                 return Err(Error::Cancelled);
             }
             let layer = op.index;
+            let spec = native_model::layer(model, layer, self.capacity)?;
+            let q_width = spec.query_width();
+            let queries = &mut queries[..mul(chunk.indices.len(), q_width)?];
             // Publish the entire current layer, including future/duplicate
             // positions. Causal masking controls visibility, not write order.
             for (row, (&original, &slot)) in
@@ -286,13 +299,24 @@ impl NativeContext {
                 if cancelled() {
                     return Err(Error::Cancelled);
                 }
-                let projected = model.project_layer(
+                let within = row.span.start / width;
+                let span = within * q_width..(within + 1) * q_width;
+                let projected = native_model::project(
+                    model,
                     layer,
                     &hidden[row.span.clone()],
-                    &model.rope.at(batch[original].position as f32)?,
+                    batch[original].position,
+                    self.capacity,
+                    self.profile,
                     &self.adapters,
                 )?;
-                queries[row.span.clone()].copy_from_slice(&projected.query);
+                if projected.query.len() != q_width
+                    || projected.key.len() != spec.kv_width()
+                    || projected.value.len() != spec.kv_width()
+                {
+                    return Err(invalid("native layer projection shape"));
+                }
+                queries[span].copy_from_slice(&projected.query);
                 let stored = &mut self.streams[row.stream].layers[layer];
                 stored.keys.write_f32(slot * self.width, &projected.key);
                 stored.values.write_f32(slot * self.width, &projected.value);
@@ -314,11 +338,15 @@ impl NativeContext {
                 if cancelled() {
                     return Err(Error::Cancelled);
                 }
-                let result = model.finish_layer(
+                let within = row.span.start / width;
+                let span = within * q_width..(within + 1) * q_width;
+                let result = native_model::finish(
+                    model,
                     layer,
                     copy_values(&hidden[row.span.clone()])?,
-                    &attention[row.span.clone()],
+                    &attention[span],
                     &self.adapters,
+                    cancelled,
                 )?;
                 hidden[row.span.clone()].copy_from_slice(&result);
             }
@@ -331,7 +359,7 @@ impl NativeContext {
                 return Err(Error::Cancelled);
             }
             let (embedding, logits) =
-                model.finish_hidden(&hidden[row.span.clone()], &self.adapters)?;
+                native_model::output(model, &hidden[row.span.clone()], &self.adapters)?;
             outputs.push(TokenOutput {
                 batch_index: original,
                 sequence: item.sequences[0],
@@ -356,14 +384,9 @@ impl NativeContext {
         row_len: usize,
         queries: &[f32],
     ) -> Result<Vec<f32>> {
-        let Model::Llama(model) = self.model.as_ref() else {
-            return Err(invalid("native attention model mismatch"));
-        };
-        let config = model.config();
-        let head_dim = config.head_dim()?;
-        let scale = config
-            .attention_scale
-            .unwrap_or_else(|| (head_dim as f32).sqrt().recip());
+        let config = native_model::layer(&self.model, layer, self.capacity)?;
+        let head_dim = config.head_dim;
+        let scale = config.scale;
         let mut result = zeros::<f32>(queries.len())?;
         let mut scores = zeros::<f32>(row_len)?;
         let mut sum = zeros::<f64>(head_dim)?;
@@ -373,7 +396,8 @@ impl NativeContext {
             let cache = &stream.layers[layer];
             for head in 0..config.heads {
                 let kv_head = head / (config.heads / config.kv_heads);
-                let offset = within * config.width + head * head_dim;
+                let slope = config.mask_slope(head);
+                let offset = within * config.query_width() + head * head_dim;
                 let query = &queries[offset..offset + head_dim];
                 for (column, score) in scores.iter_mut().enumerate() {
                     let cache_offset = column * self.width + kv_head * head_dim;
@@ -386,13 +410,19 @@ impl NativeContext {
                         && cell.position <= item.position
                         && cell.sequences.contains(&item.sequences[0])
                     {
-                        0.0
+                        config
+                            .distance(item.position, cell.position)
+                            .unwrap_or(f32::NEG_INFINITY)
                     } else {
                         f32::NEG_INFINITY
                     };
                     // Source applies mask after the complete physical KQ
                     // multiplication, preserving masked exceptional operands.
-                    *score = (dot as f32) * scale + mask;
+                    let dot = dot as f32;
+                    let dot = config
+                        .cap
+                        .map_or(dot, |limit| (dot * limit.recip()).tanh() * limit);
+                    *score = dot * scale + slope * mask;
                 }
                 math::softmax(&mut scores)?;
                 sum.fill(0.0);
@@ -428,11 +458,8 @@ impl NativeContext {
         use llama_quant::flash_attention::{
             Inputs, KvRows, Limits, Params, Plan, Selection, View4,
         };
-        let Model::Llama(model) = self.model.as_ref() else {
-            return Err(invalid("native flash model mismatch"));
-        };
-        let config = model.config();
-        let head_dim = config.head_dim()?;
+        let config = native_model::layer(&self.model, layer, self.capacity)?;
+        let head_dim = config.head_dim;
         let elements = mul(mul(row_len, self.width)?, chunk.streams)?;
         let mut keys = zeros::<u16>(elements)?;
         let mut values = zeros::<u16>(elements)?;
@@ -480,13 +507,15 @@ impl NativeContext {
                     && cell.position <= token.position
                     && cell.sequences.contains(&token.sequences[0])
                 {
-                    0
+                    config
+                        .distance(token.position, cell.position)
+                        .map_or(0xfc00, llama_quant::f32_to_f16)
                 } else {
                     0xfc00
                 };
             }
         }
-        let q_stride = mul(config.width, 4)?;
+        let q_stride = mul(config.query_width(), 4)?;
         let kv_stride = mul(self.width, 2)?;
         let q = View4::from_f32(
             queries,
@@ -534,9 +563,9 @@ impl NativeContext {
             sinks: None,
         };
         let params = Params {
-            scale: config
-                .attention_scale
-                .unwrap_or_else(|| (head_dim as f32).sqrt().recip()),
+            scale: config.scale,
+            max_bias: if config.alibi { 8. } else { 0. },
+            logit_softcap: config.cap.unwrap_or(0.),
             workers,
             ..Params::default()
         };
@@ -549,6 +578,7 @@ impl NativeContext {
         }
         .map_err(|error| invalid(error.to_string()))?;
         let output = plan
+            .with_accumulation(self.profile.accumulation())
             .execute(
                 Selection::All,
                 Limits {

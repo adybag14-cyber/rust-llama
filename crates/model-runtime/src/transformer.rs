@@ -67,7 +67,7 @@ impl Family {
     pub fn single_norm(self) -> bool {
         matches!(self, Phi2 | Plamo)
     }
-    fn adjacent(self) -> bool {
+    pub(crate) fn adjacent(self) -> bool {
         matches!(self, InternLm2 | SmolLm3 | Olmo | Baichuan)
     }
 }
@@ -245,10 +245,13 @@ pub struct Weights {
 #[derive(Clone, Debug)]
 pub struct Transformer {
     config: DenseConfig,
-    policy: Policy,
+    pub(crate) policy: Policy,
     weights: Weights,
-    rope: RopePlan,
-    local: Option<RopePlan>,
+    pub(crate) rope: RopePlan,
+    pub(crate) local: Option<RopePlan>,
+    // The strict executor chooses at model load. Native contexts may use a
+    // different padded per-sequence length while sharing immutable weights.
+    alternate: Option<(usize, bool, RopePlan)>,
     fingerprint: u64,
 }
 
@@ -259,6 +262,18 @@ impl Transformer {
         weights: Weights,
         scaling: RopeScaling,
         factors: Vec<f32>,
+    ) -> Result<Self> {
+        Self::new_with_alternate(config, policy, weights, scaling, factors, None)
+    }
+    /// Additional Phi-3 LongRoPE divisors: (original sequence length,
+    /// alternate is the long plan, alternate per-pair frequencies).
+    pub fn new_with_alternate(
+        config: DenseConfig,
+        policy: Policy,
+        weights: Weights,
+        scaling: RopeScaling,
+        factors: Vec<f32>,
+        alternate: Option<(usize, bool, Vec<f32>)>,
     ) -> Result<Self> {
         config.validate()?;
         let c = &config;
@@ -318,7 +333,20 @@ impl Transformer {
         } else {
             None
         };
+        let alternate = if let Some((threshold, long, other)) = alternate {
+            if kind != Phi3 || threshold == 0 {
+                return Err(Error::InvalidConfig("invalid LongRoPE alternate".into()));
+            }
+            Some((
+                threshold,
+                long,
+                scaling.plan(rot, c.rope_base, c.max_context, LayerScale::Global, other)?,
+            ))
+        } else {
+            None
+        };
         let mut result = Self {
+            alternate,
             config,
             policy,
             weights,
@@ -328,6 +356,22 @@ impl Transformer {
         };
         result.fingerprint = result.hash();
         Ok(result)
+    }
+    pub(crate) fn native_rope(&self, capacity: usize) -> &RopePlan {
+        if let Some((threshold, long, plan)) = &self.alternate
+            && (capacity > *threshold) == *long
+        {
+            plan
+        } else {
+            &self.rope
+        }
+    }
+    pub(crate) fn rotates(&self, index: usize) -> bool {
+        match self.policy.family {
+            SmolLm3 => !(index + 1).is_multiple_of(4),
+            Baichuan => self.layer_count() == 32,
+            _ => true,
+        }
     }
     pub fn architecture(&self) -> &'static registry::Architecture {
         registry::by_name(self.policy.family.name()).expect("registered transformer family")
@@ -402,6 +446,12 @@ impl Transformer {
             self.policy.clamp_qkv.unwrap_or_default(),
         ]);
         self.rope.fingerprint(&mut h);
+        if let Some((threshold, long, plan)) = &self.alternate {
+            h.bytes(b"phi3-alternate");
+            h.usize(*threshold);
+            h.usize(usize::from(*long));
+            plan.fingerprint(&mut h);
+        }
         if let Some(s) = &self.policy.sliding {
             h.usize(s.size);
             h.floats(&[s.rope_base]);
@@ -455,7 +505,6 @@ impl Transformer {
         cancel: &mut impl FnMut() -> bool,
     ) -> Result<(Vec<f32>, Vec<f32>)> {
         let c = &self.config;
-        let eps = c.rms_epsilon;
         let kind = self.policy.family;
         let previous = c
             .kv_width()?
@@ -482,38 +531,9 @@ impl Transformer {
             .map(|plan| plan.at(position as f32))
             .transpose()?;
         let scale = (c.head_dim as f32).sqrt().recip();
-        for (index, (layer, kv)) in self.weights.layers.iter().zip(cache).enumerate() {
+        for (index, kv) in cache.iter_mut().enumerate() {
             if cancel() {
                 return Err(Error::Cancelled);
-            }
-            let input = if kind == Olmo2 {
-                hidden.clone()
-            } else {
-                layer.attention_norm.apply(&hidden, eps)?
-            };
-            let (mut q, mut k, mut v) = layer.qkv.project(c, index, &input, adapters)?;
-            if let Some(clamp) = self.policy.clamp_qkv {
-                for x in q.iter_mut().chain(&mut k).chain(&mut v) {
-                    *x = x.clamp(-clamp, clamp);
-                }
-            }
-            for (row, weights) in [(&mut q, &layer.query_norm), (&mut k, &layer.key_norm)] {
-                if let Some(weights) = weights {
-                    if kind == Olmo2 {
-                        // One RMS over the entire projection, NOT over individual heads.
-                        *row = math::rms_norm(row, weights, eps)?;
-                    } else {
-                        for (head, w) in row
-                            .chunks_exact_mut(c.head_dim)
-                            .zip(weights.chunks_exact(c.head_dim))
-                        {
-                            let norm = math::layer_norm_bare(head, eps)?;
-                            for ((x, n), gain) in head.iter_mut().zip(norm).zip(w) {
-                                *x = n * gain;
-                            }
-                        }
-                    }
-                }
             }
             let window = self
                 .policy
@@ -525,26 +545,12 @@ impl Transformer {
             } else {
                 &global
             };
-            let rotate = match kind {
-                SmolLm3 => !(index + 1).is_multiple_of(4),
-                Baichuan => self.layer_count() == 32,
-                _ => true,
-            };
-            if rotate {
-                if kind.adjacent() {
-                    angles.adjacent(&mut q);
-                    angles.adjacent(&mut k);
-                } else {
-                    angles.neox(&mut q, c.head_dim);
-                    angles.neox(&mut k, c.head_dim);
-                }
-            }
             let pre_scale = matches!(kind, Phi2 | Phi3);
-            if pre_scale {
-                for x in &mut q {
-                    *x *= scale;
-                }
-            }
+            let crate::llama::LayerProjection {
+                query: q,
+                key: k,
+                value: v,
+            } = self.project_layer(index, &hidden, angles, adapters)?;
             kv.keys.extend(k);
             kv.values.extend(v);
             let attention = if kind == Baichuan && self.layer_count() == 40 {
@@ -567,37 +573,126 @@ impl Transformer {
                     },
                 )?
             };
-            let mut projected = layer.attention_output.apply(
-                adapters,
-                &format!("blk.{index}.attn_output.weight"),
-                &attention,
-            )?;
-            if kind.single_norm() {
-                // Parentheses matter here: Phi-2 and PLaMo add the branches
-                // together first, unlike StableLM with a parallel residual.
-                math::add(&mut projected, &layer.ffn(&input, index, adapters, kind)?);
-                math::add(&mut hidden, &projected);
-            } else if kind == Olmo2 {
-                math::add(&mut hidden, &layer.attention_norm.apply(&projected, eps)?);
-                let ffn = layer.ffn(&hidden, index, adapters, kind)?;
-                let post = layer
-                    .ffn_norm
-                    .as_ref()
-                    .ok_or_else(|| Error::InvalidConfig("missing post FFN norm".into()))?;
-                math::add(&mut hidden, &post.apply(&ffn, eps)?);
-            } else {
-                math::add(&mut hidden, &projected);
-                let ffn_input = if let Some(norm) = &layer.ffn_norm {
-                    norm.apply(&hidden, eps)?
-                } else {
-                    input
-                };
-                math::add(&mut hidden, &layer.ffn(&ffn_input, index, adapters, kind)?);
-            }
-            adapters.control(index, &mut hidden);
-            math::finite(&hidden, "decoder layer output")?;
+            hidden = self.finish_layer(index, hidden, &attention, adapters)?;
         }
-        let embedding = self.weights.output_norm.apply(&hidden, eps)?;
+        self.finish_hidden(&hidden, adapters)
+    }
+
+    pub(crate) fn project_layer(
+        &self,
+        index: usize,
+        hidden: &[f32],
+        angles: &crate::rope::Angles,
+        adapters: &AdapterSet,
+    ) -> Result<crate::llama::LayerProjection> {
+        let c = self.config();
+        let eps = c.rms_epsilon;
+        let kind = self.policy.family;
+        let layer = &self.weights.layers[index];
+        let scale = (c.head_dim as f32).sqrt().recip();
+        let input = if kind == Olmo2 {
+            hidden.to_vec()
+        } else {
+            layer.attention_norm.apply(hidden, eps)?
+        };
+        let (mut q, mut k, mut v) = layer.qkv.project(c, index, &input, adapters)?;
+        if let Some(clamp) = self.policy.clamp_qkv {
+            for x in q.iter_mut().chain(&mut k).chain(&mut v) {
+                *x = x.clamp(-clamp, clamp);
+            }
+        }
+        for (row, weights) in [(&mut q, &layer.query_norm), (&mut k, &layer.key_norm)] {
+            if let Some(weights) = weights {
+                if kind == Olmo2 {
+                    // One RMS over the entire projection, NOT over individual heads.
+                    *row = math::rms_norm(row, weights, eps)?;
+                } else {
+                    for (head, w) in row
+                        .chunks_exact_mut(c.head_dim)
+                        .zip(weights.chunks_exact(c.head_dim))
+                    {
+                        let norm = math::layer_norm_bare(head, eps)?;
+                        for ((x, n), gain) in head.iter_mut().zip(norm).zip(w) {
+                            *x = n * gain;
+                        }
+                    }
+                }
+            }
+        }
+        let rotate = self.rotates(index);
+        if rotate {
+            if kind.adjacent() {
+                angles.adjacent(&mut q);
+                angles.adjacent(&mut k);
+            } else {
+                angles.neox(&mut q, c.head_dim);
+                angles.neox(&mut k, c.head_dim);
+            }
+        }
+        let pre_scale = matches!(kind, Phi2 | Phi3);
+        if pre_scale {
+            for x in &mut q {
+                *x *= scale;
+            }
+        }
+        Ok(crate::llama::LayerProjection {
+            query: q,
+            key: k,
+            value: v,
+        })
+    }
+    pub(crate) fn finish_layer(
+        &self,
+        index: usize,
+        mut hidden: Vec<f32>,
+        attention: &[f32],
+        adapters: &AdapterSet,
+    ) -> Result<Vec<f32>> {
+        let c = self.config();
+        let eps = c.rms_epsilon;
+        let kind = self.policy.family;
+        let layer = &self.weights.layers[index];
+        let mut projected = layer.attention_output.apply(
+            adapters,
+            &format!("blk.{index}.attn_output.weight"),
+            attention,
+        )?;
+        if kind.single_norm() {
+            let input = layer.attention_norm.apply(&hidden, eps)?;
+            // Parentheses matter here: Phi-2 and PLaMo add the branches
+            // together first, unlike StableLM with a parallel residual.
+            math::add(&mut projected, &layer.ffn(&input, index, adapters, kind)?);
+            math::add(&mut hidden, &projected);
+        } else if kind == Olmo2 {
+            math::add(&mut hidden, &layer.attention_norm.apply(&projected, eps)?);
+            let ffn = layer.ffn(&hidden, index, adapters, kind)?;
+            let post = layer
+                .ffn_norm
+                .as_ref()
+                .ok_or_else(|| Error::InvalidConfig("missing post FFN norm".into()))?;
+            math::add(&mut hidden, &post.apply(&ffn, eps)?);
+        } else {
+            let ffn_input = if let Some(norm) = &layer.ffn_norm {
+                math::add(&mut hidden, &projected);
+                norm.apply(&hidden, eps)?
+            } else {
+                let input = layer.attention_norm.apply(&hidden, eps)?;
+                math::add(&mut hidden, &projected);
+                input
+            };
+            math::add(&mut hidden, &layer.ffn(&ffn_input, index, adapters, kind)?);
+        }
+        adapters.control(index, &mut hidden);
+        math::finite(&hidden, "decoder layer output")?;
+        Ok(hidden)
+    }
+    pub(crate) fn finish_hidden(
+        &self,
+        hidden: &[f32],
+        adapters: &AdapterSet,
+    ) -> Result<(Vec<f32>, Vec<f32>)> {
+        let eps = self.config.rms_epsilon;
+        let embedding = self.weights.output_norm.apply(hidden, eps)?;
         let logits = if let Some(output) = &self.weights.output {
             output.apply(adapters, "output.weight", &embedding)?
         } else {

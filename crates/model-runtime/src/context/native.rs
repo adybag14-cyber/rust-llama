@@ -20,10 +20,35 @@ mod native_batch;
 mod native_decode;
 #[path = "native_graph.rs"]
 mod native_graph;
+#[path = "native_model.rs"]
+mod native_model;
 pub use native_graph::NativeGraphStats;
 #[path = "native_row_map.rs"]
 mod native_row_map;
 
+/// The archive and the pinned update differ in both rotary metadata and
+/// flash value accumulation. A context cannot switch profiles after prefill.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum NativeProfile {
+    #[default]
+    Frozen,
+    Upstream4a32c88f,
+}
+impl NativeProfile {
+    fn rope(self, plan: &crate::rope::RopePlan) -> &crate::rope::RopePlan {
+        match self {
+            Self::Frozen => plan.archived(),
+            Self::Upstream4a32c88f => plan,
+        }
+    }
+    fn accumulation(self) -> llama_quant::flash_attention::Accumulation {
+        use llama_quant::flash_attention::Accumulation;
+        match self {
+            Self::Frozen => Accumulation::Frozen,
+            Self::Upstream4a32c88f => Accumulation::Upstream4a32c88f,
+        }
+    }
+}
 /// Dense F32/F16 compatibility cache configuration.
 #[derive(Debug, Clone)]
 pub struct NativeContextOptions {
@@ -231,6 +256,7 @@ pub struct NativeContext {
     key_type: NativeKvType,
     value_type: NativeKvType,
     execution: NativeExecutionOptions,
+    profile: NativeProfile,
     last_execution: NativeExecutionStats,
     scheduler: native_graph::Scheduler,
 }
@@ -271,6 +297,25 @@ impl NativeContext {
         value_type: NativeKvType,
         execution: NativeExecutionOptions,
     ) -> Result<Self> {
+        Self::new_with_profile(
+            model,
+            options,
+            key_type,
+            value_type,
+            execution,
+            Default::default(),
+        )
+    }
+    /// Pin the flash numerator precision at construction. Changing it after
+    /// prefill would silently mix rows produced by different arithmetic.
+    pub fn new_with_profile(
+        model: Arc<Model>,
+        options: NativeContextOptions,
+        key_type: NativeKvType,
+        value_type: NativeKvType,
+        execution: NativeExecutionOptions,
+        profile: NativeProfile,
+    ) -> Result<Self> {
         Self::validate_execution(execution)?;
         if options.maximum_sequences == 0
             || options.maximum_sequences > 256
@@ -283,11 +328,7 @@ impl NativeContext {
         {
             return Err(Error::InvalidConfig("invalid native context limits".into()));
         }
-        let Model::Llama(llama) = model.as_ref() else {
-            return Err(Error::Unsupported(
-                "native compatibility memory currently supports dense Llama models only".into(),
-            ));
-        };
+        let shape = native_model::geometry(&model)?;
         let rounded = options
             .context_tokens
             .checked_add(255)
@@ -309,12 +350,12 @@ impl NativeContext {
         } else {
             options.maximum_sequences
         };
-        let width = llama.config().kv_width()?;
+        let width = shape.kv_width;
         let elements = capacity
             .checked_mul(width)
             .ok_or_else(|| invalid("cache shape overflow"))?;
         let bytes = elements
-            .checked_mul(llama.layer_count())
+            .checked_mul(model.layer_count())
             .and_then(|n| n.checked_mul(streams))
             .and_then(|n| n.checked_mul(key_type.size() + value_type.size()))
             .ok_or_else(|| invalid("cache bytes overflow"))?;
@@ -335,7 +376,7 @@ impl NativeContext {
             .and_then(|n| {
                 n.checked_add(
                     streams
-                        .checked_mul(llama.layer_count())?
+                        .checked_mul(model.layer_count())?
                         .checked_mul(std::mem::size_of::<StoredKvLayer>())?,
                 )
             })
@@ -356,9 +397,9 @@ impl NativeContext {
         for _ in 0..streams {
             let mut layers = Vec::new();
             layers
-                .try_reserve_exact(llama.layer_count())
+                .try_reserve_exact(model.layer_count())
                 .map_err(|_| invalid("layer allocation failed"))?;
-            for _ in 0..llama.layer_count() {
+            for _ in 0..model.layer_count() {
                 layers.push(StoredKvLayer {
                     keys: KvBuffer::new(key_type, elements)?,
                     values: KvBuffer::new(value_type, elements)?,
@@ -386,6 +427,7 @@ impl NativeContext {
             key_type,
             value_type,
             execution,
+            profile,
             last_execution: NativeExecutionStats::default(),
             scheduler: native_graph::Scheduler::default(),
         })
@@ -463,6 +505,7 @@ impl NativeContext {
             key_type: self.key_type,
             value_type: self.value_type,
             execution: self.execution,
+            profile: self.profile,
             last_execution: self.last_execution,
             // The transaction borrows the original graph for dispatch and
             // transfers it on commit. No copy of its scratch tensors is needed.
@@ -794,34 +837,55 @@ impl NativeContext {
             }
         }
         self.pending_copies.clear();
-        let Model::Llama(model) = self.model.as_ref() else {
-            return Err(invalid("native cache model mismatch"));
-        };
-        let head_dim = model.config().head_dim()?;
         // ggml_rope_ext runs over the full cache on a shift. For non-unit
         // magnitude even occupied rows with a zero shift receive the gain.
-        let shift_all = !model.rope.unit_magnitude()
-            && self
-                .streams
-                .iter()
-                .any(|s| s.cells.iter().any(|c| c.shift != 0));
+        let any_shift = self
+            .streams
+            .iter()
+            .any(|s| s.cells.iter().any(|c| c.shift != 0));
+        if !any_shift {
+            return Ok(());
+        }
         for stream in &mut self.streams {
             for (index, cell) in stream.cells.iter_mut().enumerate() {
-                if cell.shift == 0 && !(shift_all && cell.occupied()) {
+                if !cell.occupied() {
                     continue;
                 }
-                let angles = model.rope.at(cell.shift as f32)?;
-                for layer in &mut stream.layers {
+                let mut previous = None;
+                for (i, layer) in stream.layers.iter_mut().enumerate() {
+                    let spec = native_model::layer(&self.model, i, self.capacity)?;
+                    let Some(rope) = spec.rope else {
+                        continue;
+                    };
+                    let rope = self.profile.rope(rope);
+                    if !spec.rotate || (cell.shift == 0 && rope.unit_magnitude()) {
+                        continue;
+                    }
+                    if previous
+                        .as_ref()
+                        .is_none_or(|(plan, _)| !std::ptr::eq(*plan, rope))
+                    {
+                        previous = Some((rope, rope.at(cell.shift as f32)?));
+                    }
+                    let (_, angles) = previous
+                        .as_ref()
+                        .ok_or_else(|| invalid("missing shift angles"))?;
                     let start = index * self.width;
-                    for head in (start..start + self.width).step_by(head_dim) {
-                        for (pair, &(sin, cos)) in (head..head + head_dim).step_by(2).zip(&angles.0)
-                        {
-                            let (x, y) = (layer.keys.get(pair), layer.keys.get(pair + 1));
-                            layer.keys.set(pair, x * cos - y * sin);
-                            layer.keys.set(pair + 1, x * sin + y * cos);
+                    for head in (start..start + spec.kv_width()).step_by(spec.head_dim) {
+                        for (pair, &(sin, cos)) in angles.0.iter().enumerate() {
+                            let (a, b) = if spec.adjacent {
+                                (head + 2 * pair, head + 2 * pair + 1)
+                            } else {
+                                (head + pair, head + pair + angles.0.len())
+                            };
+                            let (x, y) = (layer.keys.get(a), layer.keys.get(b));
+                            layer.keys.set(a, x * cos - y * sin);
+                            layer.keys.set(b, x * sin + y * cos);
                         }
                     }
-                    if (start..start + self.width).any(|index| !layer.keys.get(index).is_finite()) {
+                    if (start..start + spec.kv_width())
+                        .any(|index| !layer.keys.get(index).is_finite())
+                    {
                         return Err(Error::NonFinite("shifted native keys".into()));
                     }
                 }
@@ -830,6 +894,11 @@ impl NativeContext {
         }
         Ok(())
     }
+    /// Stored elements per key or value row. Some models pad to the largest layer.
+    pub fn kv_width(&self) -> usize {
+        self.width
+    }
+
     fn find_slots(&self, stream: usize, count: usize) -> Result<Vec<usize>> {
         let stream = &self.streams[stream];
         if count > self.capacity {

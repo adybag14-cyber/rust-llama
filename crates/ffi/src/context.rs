@@ -35,7 +35,11 @@ pub struct ContextHandle {
     output_ids: Vec<Option<usize>>,
     output_count: usize,
 }
-unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut ContextHandle> {
+unsafe fn create(
+    model: *mut ModelHandle,
+    p: LlamaContextParams,
+    profile: llama_model_runtime::NativeProfile,
+) -> Result<*mut ContextHandle> {
     let data = unsafe { reference(model)? }.data.clone();
     let is_encoder = data.architecture == "bert";
     let loaded = data
@@ -131,9 +135,8 @@ unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut 
     })
     .min(n_batch);
     // Frozen ordinary CPU support accepts FLASH_ATTN_EXT and assigns the probe
-    // to the same CPU as the model layer. Within this admitted Llama/F32-or-F16
-    // domain AUTO therefore resolves to enabled; other architectures/devices
-    // remain outside this constructor's compatibility scope.
+    // to the same CPU as the model layer. AUTO therefore resolves to
+    // enabled for these admitted CPU decoders with F32 or F16 cache.
     let (runtime, n_ctx, n_ctx_seq) = if is_encoder {
         let model = loaded.bert_model().map_err(|e| e.to_string())?;
         let pooling = if p.pooling_type < 0 {
@@ -185,7 +188,7 @@ unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut 
             per_sequence,
         )
     } else {
-        let runtime = NativeContext::new_with_execution(
+        let runtime = NativeContext::new_with_profile(
             loaded.runtime_model().map_err(|e| e.to_string())?,
             NativeContextOptions {
                 context_tokens: n_ctx as usize,
@@ -202,6 +205,7 @@ unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut 
                 threads_batch,
                 embeddings: p.embeddings != 0,
             },
+            profile,
         )
         .map_err(|e| e.to_string())?;
 
@@ -240,13 +244,30 @@ unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut 
         output_count: 0,
     })))
 }
+ffi!(llama_rust_4a32c88f_context_default_params()->crate::LlamaContextParams4a32c88f,crate::LlamaContextParams4a32c88f::default(),{Ok(crate::LlamaContextParams4a32c88f::default())});
+ffi!(
+    llama_rust_4a32c88f_init_from_model(
+        model: *mut ModelHandle,
+        params: crate::LlamaContextParams4a32c88f,
+    ) -> *mut ContextHandle,
+    ptr::null_mut(),
+    {
+        unsafe {
+            create(
+                model,
+                params.into(),
+                llama_model_runtime::NativeProfile::Upstream4a32c88f,
+            )
+        }
+    }
+);
 ffi!(
     llama_init_from_model(
         model: *mut ModelHandle,
         params: LlamaContextParams,
     ) -> *mut ContextHandle,
     ptr::null_mut(),
-    { unsafe { create(model, params) } }
+    { unsafe { create(model, params, Default::default()) } }
 );
 ffi!(
     llama_new_context_with_model(
@@ -254,7 +275,7 @@ ffi!(
         params: LlamaContextParams,
     ) -> *mut ContextHandle,
     ptr::null_mut(),
-    { unsafe { create(model, params) } }
+    { unsafe { create(model, params, Default::default()) } }
 );
 ffi!(llama_free(context: *mut ContextHandle) -> (), (), {
     if !context.is_null() {

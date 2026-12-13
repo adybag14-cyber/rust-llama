@@ -24,6 +24,7 @@ pub(super) enum Attention {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Shape {
     pub width: usize,
+    pub query_width: usize,
     pub layers: usize,
     pub row_len: usize,
     pub first_stream: usize,
@@ -124,7 +125,7 @@ impl Scheduler {
         {
             return Err(invalid("native graph stream shape mismatch"));
         }
-        let elements = checked_mul(checked_mul(count, shape.width)?, 2)?;
+        let elements = checked_mul(count, checked_add(shape.width, shape.query_width)?)?;
         let old_nodes = self.nodes()?;
         self.invalidate();
         let mut grew = reset(&mut self.rows, count)?;

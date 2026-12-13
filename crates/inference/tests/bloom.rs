@@ -721,19 +721,17 @@ fn bloom_context_checkpoint_cancellation_and_embedding_input() {
     let corpus = Corpus::new();
     let model = corpus.load(corpus.case("grouped-query")).unwrap();
     let runtime = model.runtime_model().unwrap();
-    assert!(matches!(
-        llama_model_runtime::NativeContext::new(
-            runtime.clone(),
-            llama_model_runtime::NativeContextOptions {
-                context_tokens: 64,
-                maximum_sequences: 1,
-                microbatch_tokens: 1,
-                maximum_batch_tokens: 64,
-                unified: true
-            }
-        ),
-        Err(llama_model_runtime::Error::Unsupported(_))
-    ));
+    let mut native = llama_model_runtime::NativeContext::new(
+        runtime.clone(),
+        llama_model_runtime::NativeContextOptions {
+            context_tokens: 64,
+            maximum_sequences: 1,
+            microbatch_tokens: 1,
+            maximum_batch_tokens: 64,
+            unified: true,
+        },
+    )
+    .unwrap();
     let mut context = Context::new(
         runtime.clone(),
         ContextOptions {
@@ -745,6 +743,15 @@ fn bloom_context_checkpoint_cancellation_and_embedding_input() {
     let first = context
         .decode_batch(&[BatchToken::token(0, 0, 1), BatchToken::token(0, 1, 2)])
         .unwrap();
+    assert_eq!(
+        native
+            .decode_batch(&[
+                BatchToken::token(0, 0, 1).into(),
+                BatchToken::token(0, 1, 2).into()
+            ])
+            .unwrap(),
+        first
+    );
     let state = context.save_state().unwrap();
     let reserved = context.reserved_state_bytes();
     let checkpoint = context.checkpoint().unwrap();

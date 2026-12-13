@@ -1,6 +1,6 @@
 //! Frozen state/session serialization for the supported dense F32/F16 CPU context.
 use crate::*;
-use llama_model_runtime::{Model as RuntimeModel, NativeState};
+use llama_model_runtime::NativeState;
 use std::ffi::c_char;
 use std::path::Path;
 
@@ -268,16 +268,15 @@ unsafe fn legacy_size(context: &ContextHandle, source: *const u8) -> Result<usiz
     unsafe {
         reference(source)?;
     }
-    let RuntimeModel::Llama(model) = context.decoder()?.model().as_ref() else {
-        return Err("unsupported native state model".into());
-    };
-    let width = model.config().kv_width().map_err(|e| e.to_string())?;
+    let model = context.decoder()?.model().as_ref();
+    let width = context.decoder()?.kv_width();
+    let name_length = model.architecture().name.len();
     let (key_type, value_type) = context.decoder()?.cache_types();
     let mut reader = LegacyReader { source, at: 0 };
-    if unsafe { reader.u32()? } != 5 {
+    if unsafe { reader.u32()? } as usize != name_length {
         return Err("legacy state architecture length mismatch".into());
     }
-    reader.skip(5)?;
+    reader.skip(name_length)?;
     let streams = unsafe { reader.u32()? } as usize;
     let expected = if context.decoder()?.is_unified() {
         1

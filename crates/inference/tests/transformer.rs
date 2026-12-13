@@ -366,4 +366,33 @@ fn phi3_chooses_divisors_per_requested_context() {
     let expected = rows(make("phi3-short").model());
     assert_eq!(rows(short), expected);
     assert_ne!(rows(full.model()), expected);
+    // Both native contexts share a single immutable model loaded for the long plan.
+    use llama_model_runtime::{NativeBatchToken, NativeContext, NativeContextOptions};
+    let mut both = make("phi3-long");
+    both.metadata.insert(
+        "phi3.rope.scaling.original_context_length".into(),
+        Value::U32(256),
+    );
+    let shared = both.model().runtime_model().unwrap();
+    let tokens = batch()
+        .into_iter()
+        .map(NativeBatchToken::from)
+        .collect::<Vec<_>>();
+    let decode = |maximum_sequences| {
+        NativeContext::new(
+            shared.clone(),
+            NativeContextOptions {
+                context_tokens: 512,
+                maximum_sequences,
+                microbatch_tokens: 4,
+                maximum_batch_tokens: 8,
+                unified: false,
+            },
+        )
+        .unwrap()
+        .decode_batch(&tokens)
+        .unwrap()
+    };
+    assert_eq!(decode(2), expected);
+    assert_eq!(decode(1), rows(full.model()));
 }

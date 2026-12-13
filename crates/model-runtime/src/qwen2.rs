@@ -358,47 +358,89 @@ impl Qwen2Model {
         let head_dim = c.head_dim()?;
         let scale = (head_dim as f32).sqrt().recip();
         let angles = self.rope.at(position as f32)?;
-        for (index, (layer, kv)) in self.weights.layers.iter().zip(cache).enumerate() {
+        for (index, kv) in cache.iter_mut().enumerate() {
             if cancel() {
                 return Err(Error::Cancelled);
             }
-            let normalized = math::rms_norm(&hidden, &layer.attention_norm, c.rms_epsilon)?;
-            let (mut q, mut k, v) = layer.qkv.project(c, index, &normalized, adapters)?;
-            angles.neox(&mut q, head_dim);
-            angles.neox(&mut k, head_dim);
+            let crate::llama::LayerProjection {
+                query: q,
+                key: k,
+                value: v,
+            } = self.project_layer(index, &hidden, &angles, adapters)?;
             kv.keys.extend(k);
             kv.values.extend(v);
             let attention = math::attention(
                 &q, &kv.keys, &kv.values, c.heads, c.kv_heads, head_dim, scale,
             )?;
-            let projected = adapters.multiply(
-                &format!("blk.{index}.attn_output.weight"),
-                &layer.attention_output,
-                &attention,
-            )?;
-            math::add(&mut hidden, &projected);
-            let normalized = math::rms_norm(&hidden, &layer.feed_forward_norm, c.rms_epsilon)?;
-            let mut gate = adapters.multiply(
-                &format!("blk.{index}.ffn_gate.weight"),
-                &layer.gate,
-                &normalized,
-            )?;
-            let up = adapters.multiply(
-                &format!("blk.{index}.ffn_up.weight"),
-                &layer.up,
-                &normalized,
-            )?;
-            math::native_rows::silu_f32_in_place(&mut gate);
-            for (gate, up) in gate.iter_mut().zip(up) {
-                *gate *= up;
-            }
-            let output =
-                adapters.multiply(&format!("blk.{index}.ffn_down.weight"), &layer.down, &gate)?;
-            math::add(&mut hidden, &output);
-            adapters.control(index, &mut hidden);
-            math::finite(&hidden, "Qwen2 layer output")?;
+            hidden = self.finish_layer(index, hidden, &attention, adapters)?;
         }
-        let embedding = math::rms_norm(&hidden, &self.weights.output_norm, c.rms_epsilon)?;
+        self.finish_hidden(&hidden, adapters)
+    }
+
+    pub(crate) fn project_layer(
+        &self,
+        index: usize,
+        hidden: &[f32],
+        angles: &crate::rope::Angles,
+        adapters: &AdapterSet,
+    ) -> Result<crate::llama::LayerProjection> {
+        let c = self.config();
+        let layer = &self.weights.layers[index];
+        let head_dim = c.head_dim()?;
+        let normalized = math::rms_norm(hidden, &layer.attention_norm, c.rms_epsilon)?;
+        let (mut q, mut k, v) = layer.qkv.project(c, index, &normalized, adapters)?;
+        angles.neox(&mut q, head_dim);
+        angles.neox(&mut k, head_dim);
+        Ok(crate::llama::LayerProjection {
+            query: q,
+            key: k,
+            value: v,
+        })
+    }
+    pub(crate) fn finish_layer(
+        &self,
+        index: usize,
+        mut hidden: Vec<f32>,
+        attention: &[f32],
+        adapters: &AdapterSet,
+    ) -> Result<Vec<f32>> {
+        let c = self.config();
+        let layer = &self.weights.layers[index];
+        let projected = adapters.multiply(
+            &format!("blk.{index}.attn_output.weight"),
+            &layer.attention_output,
+            attention,
+        )?;
+        math::add(&mut hidden, &projected);
+        let normalized = math::rms_norm(&hidden, &layer.feed_forward_norm, c.rms_epsilon)?;
+        let mut gate = adapters.multiply(
+            &format!("blk.{index}.ffn_gate.weight"),
+            &layer.gate,
+            &normalized,
+        )?;
+        let up = adapters.multiply(
+            &format!("blk.{index}.ffn_up.weight"),
+            &layer.up,
+            &normalized,
+        )?;
+        math::native_rows::silu_f32_in_place(&mut gate);
+        for (gate, up) in gate.iter_mut().zip(up) {
+            *gate *= up;
+        }
+        let output =
+            adapters.multiply(&format!("blk.{index}.ffn_down.weight"), &layer.down, &gate)?;
+        math::add(&mut hidden, &output);
+        adapters.control(index, &mut hidden);
+        math::finite(&hidden, "Qwen2 layer output")?;
+        Ok(hidden)
+    }
+    pub(crate) fn finish_hidden(
+        &self,
+        hidden: &[f32],
+        adapters: &AdapterSet,
+    ) -> Result<(Vec<f32>, Vec<f32>)> {
+        let c = self.config();
+        let embedding = math::rms_norm(hidden, &self.weights.output_norm, c.rms_epsilon)?;
         let output = self
             .weights
             .output

@@ -59,7 +59,7 @@ fn estimate(context: &NativeContext, sequence: Option<i32>, flags: u32) -> Resul
     }
     let wanted = sequence.filter(|id| *id != -1);
     if sequence.is_none() {
-        result.bytes = 9;
+        result.bytes = 4 + context.model.architecture().name.len();
         result.boundaries = 2;
     }
     add(&mut result.bytes, 1, 4)?;
@@ -205,8 +205,9 @@ pub(super) fn encode(
     }
     let wanted = sequence.filter(|id| *id != -1);
     if sequence.is_none() {
-        out.u32(5);
-        out.raw(b"llama");
+        let name = context.model.architecture().name.as_bytes();
+        out.u32(name.len() as u32);
+        out.raw(name);
     }
     out.u32(context.streams.len() as u32);
     for stream in &context.streams {
@@ -390,7 +391,7 @@ pub(super) fn decode(
     };
     if sequence.is_none() {
         let length = input.u32()? as usize;
-        if input.bytes(length)? != b"llama" {
+        if input.bytes(length)? != context.model.architecture().name.as_bytes() {
             return Err(invalid("wrong native state architecture"));
         }
     }

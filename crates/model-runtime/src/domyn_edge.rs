@@ -106,8 +106,8 @@ pub struct DomynEdgeWeights {
 pub struct DomynEdgeModel {
     policy: DomynEdgeConfig,
     weights: DomynEdgeWeights,
-    rope: RopePlan,
-    local_rope: RopePlan,
+    pub(crate) rope: RopePlan,
+    pub(crate) local_rope: RopePlan,
     kv_stride: usize,
     fingerprint: u64,
 }
@@ -238,27 +238,21 @@ impl DomynEdgeModel {
         let layout = math::AttentionLayout::contiguous_padded(position + 1)?;
         let global = self.rope.at(position as f32)?;
         let local = self.local_rope.at(position as f32)?;
-        for (i, (layer, kv)) in self.weights.layers.iter().zip(cache).enumerate() {
+        for (i, kv) in cache.iter_mut().enumerate() {
             if cancel() {
                 return Err(Error::Cancelled);
             }
             let c = self.policy.layer(i)?;
-            let normalized = math::rms_norm(&hidden, &layer.attention_norm, c.rms_epsilon)?;
-            let (mut q, mut k, v) = layer.qkv.project(&c, i, &normalized, adapters)?;
-            // Q has no learned norm scale. K does.
-            for head in q.chunks_exact_mut(c.head_dim) {
-                math::rms_normalize_unweighted(head, c.rms_epsilon)?;
-            }
-            normalize_heads(&mut k, &layer.key_norm, c.head_dim, c.rms_epsilon)?;
-            if self.policy.rotate[i] {
-                let angles = if self.policy.local[i] {
-                    &local
-                } else {
-                    &global
-                };
-                angles.neox(&mut q, c.head_dim);
-                angles.neox(&mut k, c.head_dim);
-            }
+            let angles = if self.policy.local[i] {
+                &local
+            } else {
+                &global
+            };
+            let crate::llama::LayerProjection {
+                query: q,
+                key: k,
+                value: v,
+            } = self.project_layer(i, &hidden, angles, adapters)?;
             kv.keys.extend(k);
             kv.values.extend(v);
             kv.keys.resize(next, 0.);
@@ -278,30 +272,73 @@ impl DomynEdgeModel {
                     cap: None,
                 },
             )?;
-            let project = |name: &str, weight: &Matrix, input: &[f32]| {
-                adapters.multiply(&format!("blk.{i}.{name}.weight"), weight, input)
-            };
-            let projected = project("attn_output", &layer.attention_output, &attention)?;
-            let projected = math::rms_norm(&projected, &layer.post_attention_norm, c.rms_epsilon)?;
-            math::add(&mut hidden, &projected);
-            let normalized = math::rms_norm(&hidden, &layer.feed_forward_norm, c.rms_epsilon)?;
-            let mut gate = project("ffn_gate", &layer.gate, &normalized)?;
-            let up = project("ffn_up", &layer.up, &normalized)?;
-            math::native_rows::silu_f32_in_place(&mut gate);
-            for (x, y) in gate.iter_mut().zip(up) {
-                *x *= y;
-            }
-            let ffn = project("ffn_down", &layer.down, &gate)?;
-            let ffn = math::rms_norm(&ffn, &layer.post_ffn_norm, c.rms_epsilon)?;
-            math::add(&mut hidden, &ffn);
-            adapters.control(i, &mut hidden);
-            math::finite(&hidden, "Domyn Edge layer output")?;
+            hidden = self.finish_layer(i, hidden, &attention, adapters)?;
         }
-        let embedding = math::rms_norm(
-            &hidden,
-            &self.weights.output_norm,
-            self.config().rms_epsilon,
-        )?;
+        self.finish_hidden(&hidden, adapters)
+    }
+
+    pub(crate) fn project_layer(
+        &self,
+        i: usize,
+        hidden: &[f32],
+        angles: &crate::rope::Angles,
+        adapters: &AdapterSet,
+    ) -> Result<crate::llama::LayerProjection> {
+        let c = self.policy.layer(i)?;
+        let layer = &self.weights.layers[i];
+        let normalized = math::rms_norm(hidden, &layer.attention_norm, c.rms_epsilon)?;
+        let (mut q, mut k, v) = layer.qkv.project(&c, i, &normalized, adapters)?;
+        // Q has no learned norm scale. K does.
+        for head in q.chunks_exact_mut(c.head_dim) {
+            math::rms_normalize_unweighted(head, c.rms_epsilon)?;
+        }
+        normalize_heads(&mut k, &layer.key_norm, c.head_dim, c.rms_epsilon)?;
+        if self.policy.rotate[i] {
+            angles.neox(&mut q, c.head_dim);
+            angles.neox(&mut k, c.head_dim);
+        }
+        Ok(crate::llama::LayerProjection {
+            query: q,
+            key: k,
+            value: v,
+        })
+    }
+    pub(crate) fn finish_layer(
+        &self,
+        i: usize,
+        mut hidden: Vec<f32>,
+        attention: &[f32],
+        adapters: &AdapterSet,
+    ) -> Result<Vec<f32>> {
+        let c = self.policy.layer(i)?;
+        let layer = &self.weights.layers[i];
+        let project = |name: &str, weight: &Matrix, input: &[f32]| {
+            adapters.multiply(&format!("blk.{i}.{name}.weight"), weight, input)
+        };
+        let projected = project("attn_output", &layer.attention_output, attention)?;
+        let projected = math::rms_norm(&projected, &layer.post_attention_norm, c.rms_epsilon)?;
+        math::add(&mut hidden, &projected);
+        let normalized = math::rms_norm(&hidden, &layer.feed_forward_norm, c.rms_epsilon)?;
+        let mut gate = project("ffn_gate", &layer.gate, &normalized)?;
+        let up = project("ffn_up", &layer.up, &normalized)?;
+        math::native_rows::silu_f32_in_place(&mut gate);
+        for (x, y) in gate.iter_mut().zip(up) {
+            *x *= y;
+        }
+        let ffn = project("ffn_down", &layer.down, &gate)?;
+        let ffn = math::rms_norm(&ffn, &layer.post_ffn_norm, c.rms_epsilon)?;
+        math::add(&mut hidden, &ffn);
+        adapters.control(i, &mut hidden);
+        math::finite(&hidden, "Domyn Edge layer output")?;
+        Ok(hidden)
+    }
+    pub(crate) fn finish_hidden(
+        &self,
+        hidden: &[f32],
+        adapters: &AdapterSet,
+    ) -> Result<(Vec<f32>, Vec<f32>)> {
+        let embedding =
+            math::rms_norm(hidden, &self.weights.output_norm, self.config().rms_epsilon)?;
         let logits = adapters.multiply("output.weight", self.output(), &embedding)?;
         math::finite(&logits, "Domyn Edge logits")?;
         Ok((embedding, logits))

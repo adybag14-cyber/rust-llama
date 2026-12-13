@@ -75,6 +75,16 @@ const CASES: &[(usize, &str, &str)] = &[
         "1cf3d07bb15e6eebf05695fac43a7443cfff80c61cbe652f8e7d3b5058d0f7a0",
         "0f5ed01df9ad7e4e7cb51f7374e5ead0d279c572845ff619c44bf11d40b024c8",
     ),
+    (
+        20,
+        "e133b03c5386b103bf535d916f8489e7cf2a2fd6666dd8f88f7c3d7bb8ad1417",
+        "5c54a950d5ca52f7b421ebb5b5e6b9e249585235b0690efcc5c392e7a66e6220",
+    ),
+    (
+        21,
+        "3e46481c8b0825d23e7a74b45d6262c4acf7ae17275a75363e3e40a75a407f64",
+        "a667f7162c4354942c4e8e41a4d34a081f0c426866b6cb19e6016fce26ef15e0",
+    ),
 ];
 
 struct Directory(PathBuf);
@@ -228,6 +238,14 @@ fn variant(path: &Path, case: usize) {
         }
         arrays.push((t, data));
     }
+    if (20..=21).contains(&case) {
+        let mut descriptor = arrays[0].0.clone();
+        descriptor.name = "rope_freqs.weight".into();
+        descriptor.dimensions = vec![1];
+        descriptor.dtype = DType::F32;
+        let value = if case == 20 { 1f32 } else { 1.625f32 };
+        arrays.push((descriptor, value.to_le_bytes().to_vec()));
+    }
     let tensors: Vec<_> = arrays
         .iter()
         .map(|(t, data)| TensorData {
@@ -343,4 +361,72 @@ fn refused_save_and_late_write_failure_preserve_destination() {
     );
     assert_eq!(fs::read(&output).unwrap(), b"original");
     assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 2);
+}
+
+/// Independent scalar heads from the archive and 4a32c88f. This exercises
+/// both by-value C parameter structs, not only the safe NativeProfile switch.
+#[test]
+fn versioned_context_constructors_preserve_flash_precision() {
+    use crate::batch::llama_batch_get_one;
+    use crate::context::{
+        llama_decode, llama_free, llama_get_logits_ith, llama_init_from_model,
+        llama_rust_4a32c88f_context_default_params, llama_rust_4a32c88f_init_from_model,
+    };
+    let dir = Directory::new();
+    let input = dir.0.join("versioned.gguf");
+    variant(&input, 15);
+    assert_eq!(
+        sha256(&fs::read(&input).unwrap()),
+        "2a923d969bf69177b1529aff2675047b8ead7c0c40e6dd80aaad440f999048df"
+    );
+    let model = Loaded::new(&input, false);
+    for (current, expected) in [
+        (
+            false,
+            "36bd035fe2d6974a847cb1b13270860a3484c77f154e5d5d612e22a2eb5a9434",
+        ),
+        (
+            true,
+            "3f506ffde238c0617a86e2980fb7b36e5a48b906bc7bed930265bc32f68b2732",
+        ),
+    ] {
+        let mut bytes = vec![];
+        unsafe {
+            let mut params = llama_rust_4a32c88f_context_default_params();
+            params.n_ctx = 512;
+            params.n_batch = 512;
+            params.n_ubatch = 512;
+            params.n_threads = 1;
+            params.n_threads_batch = 1;
+            params.flash_attn_type = 1;
+            params.pooling_type = 0;
+            params.type_k = 1;
+            params.type_v = 1;
+            let ctx = if current {
+                llama_rust_4a32c88f_init_from_model(model.0, params)
+            } else {
+                llama_init_from_model(model.0, params.into())
+            };
+            assert!(!ctx.is_null());
+            for mut token in [1, 4, 5, 11, 3, 7, 4, 15] {
+                let batch = llama_batch_get_one(&mut token, 1);
+                assert_eq!(llama_decode(ctx, batch), 0);
+                let out = llama_get_logits_ith(ctx, 0);
+                assert!(!out.is_null());
+                for x in std::slice::from_raw_parts(out, 512) {
+                    bytes.extend_from_slice(&x.to_le_bytes());
+                }
+            }
+            llama_free(ctx);
+        }
+        if cfg!(all(
+            target_arch = "x86_64",
+            any(
+                all(target_os = "linux", target_env = "gnu"),
+                all(target_os = "windows", target_env = "msvc")
+            )
+        )) {
+            assert_eq!(sha256(&bytes), expected);
+        }
+    }
 }

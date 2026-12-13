@@ -168,7 +168,7 @@ pub fn compare(cases: &[&str], factory: fn(&str) -> Tiny, capture: &str) {
         let runtime = model.runtime_model().unwrap();
         assert_eq!(runtime.architecture().name, case.split('-').next().unwrap());
         let mut ctx = Context::new(
-            runtime,
+            runtime.clone(),
             ContextOptions {
                 microbatch_tokens: 3,
                 ..ContextOptions::default()
@@ -176,6 +176,7 @@ pub fn compare(cases: &[&str], factory: fn(&str) -> Tiny, capture: &str) {
         )
         .unwrap();
         let rows = ctx.decode_batch(&batch()).unwrap();
+        compare_native(runtime, &rows, case);
         let digest = sha256(&tiny.bytes());
         let mut seen = [[false; 2]; IDS.len()];
         for row in capture.lines().skip(1) {
@@ -225,4 +226,167 @@ pub fn compare(cases: &[&str], factory: fn(&str) -> Tiny, capture: &str) {
         );
     }
     println!("Decoder CPU: {compared} values; {exact} bit-exact; max abs {max_abs:e}");
+}
+
+/// Native microbatches use the same projection weights, but physically
+/// different slots, all-row KQ masks and a serialized position map.
+fn compare_native(
+    runtime: std::sync::Arc<llama_model_runtime::Model>,
+    rows: &[llama_model_runtime::TokenOutput],
+    case: &str,
+) {
+    use llama_model_runtime::{NativeBatchToken, NativeContext, NativeContextOptions};
+    let tokens = batch()
+        .into_iter()
+        .map(NativeBatchToken::from)
+        .collect::<Vec<_>>();
+    let options = NativeContextOptions {
+        context_tokens: 512,
+        maximum_sequences: 2,
+        microbatch_tokens: 3,
+        maximum_batch_tokens: 64,
+        unified: false,
+    };
+    use llama_model_runtime::{NativeKvType, NativeProfile};
+    let new = || {
+        NativeContext::new_with_profile(
+            runtime.clone(),
+            options.clone(),
+            NativeKvType::F32,
+            NativeKvType::F32,
+            Default::default(),
+            NativeProfile::Upstream4a32c88f,
+        )
+        .unwrap()
+    };
+    compare_native_profiles(&runtime, case, &tokens);
+    let mut native = new();
+    assert_eq!(
+        native.decode_batch(&tokens).unwrap(),
+        rows,
+        "{case}: native outputs"
+    );
+    let mut split = new();
+    split.decode_batch(&tokens[..3]).unwrap();
+    let state = split.save_native_state(None, 0).unwrap();
+    let name = runtime.architecture().name.as_bytes();
+    assert_eq!(&state[4..4 + name.len()], name);
+    let mut restored = new();
+    assert_eq!(
+        restored.restore_native_state(&state, None, 0).unwrap(),
+        state.len()
+    );
+    let mut calls = 0;
+    assert!(
+        restored
+            .decode_batch_with_cancel(&tokens[3..], || {
+                calls += 1;
+                calls >= 4
+            })
+            .is_err()
+    );
+    assert_eq!(
+        restored.save_native_state(None, 0).unwrap(),
+        state,
+        "{case}: native cancelled"
+    );
+    assert_eq!(
+        restored.decode_batch(&tokens[3..]).unwrap(),
+        split.decode_batch(&tokens[3..]).unwrap(),
+        "{case}: native restored"
+    );
+    assert_eq!(
+        restored.save_native_state(None, 0).unwrap(),
+        native.save_native_state(None, 0).unwrap(),
+        "{case}: native final state"
+    );
+}
+
+/// The archived library and the pinned update differ on both some YaRN
+/// metadata and the online Flash Attention numerator. Keep both oracles.
+fn compare_native_profiles(
+    runtime: &std::sync::Arc<llama_model_runtime::Model>,
+    case: &str,
+    tokens: &[llama_model_runtime::NativeBatchToken],
+) {
+    use llama_model_runtime::{
+        NativeContext, NativeContextOptions, NativeExecutionOptions,
+        NativeKvType::{F16, F32},
+        NativeProfile::{Frozen, Upstream4a32c88f},
+    };
+    let manifest = if cfg!(all(target_os = "linux", target_env = "gnu")) {
+        include_str!("../../../../fixtures/inference/native-decoders/gnu.tsv")
+    } else {
+        include_str!("../../../../fixtures/inference/native-decoders/msvc.tsv")
+    };
+    let fields = manifest
+        .lines()
+        .find_map(|line| {
+            line.split_once('\t')
+                .filter(|(name, _)| *name == case)
+                .map(|(_, row)| row)
+        })
+        .unwrap();
+    let expected: Vec<_> = fields.split('\t').collect();
+    let layouts = [
+        (Upstream4a32c88f, F16, false),
+        (Upstream4a32c88f, F16, true),
+        (Frozen, F32, false),
+        (Frozen, F16, true),
+    ];
+    assert_eq!(expected.len(), layouts.len());
+    for ((profile, ty, flash_attention), digest) in layouts.into_iter().zip(expected) {
+        if digest == "-" {
+            assert!(match profile {
+                Frozen => case.starts_with("domynedge-") || case == "qwen-half",
+                Upstream4a32c88f => flash_attention && case == "domynedge-nonpow2",
+            });
+            continue;
+        }
+        let mut ctx = NativeContext::new_with_profile(
+            runtime.clone(),
+            NativeContextOptions {
+                context_tokens: 512,
+                maximum_sequences: 1,
+                microbatch_tokens: 512,
+                maximum_batch_tokens: 512,
+                unified: false,
+            },
+            ty,
+            ty,
+            NativeExecutionOptions {
+                flash_attention,
+                ..Default::default()
+            },
+            profile,
+        )
+        .unwrap();
+        let mut rows = vec![];
+        for chunk in tokens.chunks(3) {
+            rows.extend(ctx.decode_batch(chunk).unwrap());
+        }
+        let mut bytes = vec![];
+        for logits in [true, false] {
+            for row in &rows {
+                let values = if logits { &row.logits } else { &row.embedding };
+                for number in values.as_ref().unwrap() {
+                    assert!(number.is_finite());
+                    bytes.extend_from_slice(&number.to_le_bytes());
+                }
+            }
+        }
+        if cfg!(all(
+            target_arch = "x86_64",
+            any(
+                all(target_os = "windows", target_env = "msvc"),
+                all(target_os = "linux", target_env = "gnu")
+            )
+        )) {
+            assert_eq!(
+                sha256(&bytes),
+                digest,
+                "{case}: {profile:?} cache={ty:?} flash={flash_attention}"
+            );
+        }
+    }
 }

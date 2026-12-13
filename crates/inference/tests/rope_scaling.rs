@@ -263,7 +263,7 @@ fn native_scaled_llama_shifts_preserve_reference_key_rotations() {
     let mut exact = 0;
     let mut max_abs = 0f32;
     for case in CASES.into_iter().filter(|c| c.starts_with("llama-")) {
-        let mut ctx = NativeContext::new(
+        let mut ctx = NativeContext::new_with_profile(
             scaled(case).model().runtime_model().unwrap(),
             NativeContextOptions {
                 context_tokens: 512,
@@ -272,6 +272,10 @@ fn native_scaled_llama_shifts_preserve_reference_key_rotations() {
                 microbatch_tokens: 512,
                 unified: true,
             },
+            llama_model_runtime::NativeKvType::F32,
+            llama_model_runtime::NativeKvType::F32,
+            Default::default(),
+            llama_model_runtime::NativeProfile::Upstream4a32c88f,
         )
         .unwrap();
         let mut reference = captures

@@ -36,7 +36,7 @@ pub use bloom::{BloomConfig, BloomLayer, BloomModel, BloomWeights};
 pub use context::{
     BatchToken, Context, ContextCheckpoint, ContextOptions, Input, NativeBatchToken, NativeContext,
     NativeContextOptions, NativeExecutionOptions, NativeExecutionStats, NativeGraphStats,
-    NativeKvType, NativeState, OutputSelection, TokenOutput,
+    NativeKvType, NativeProfile, NativeState, OutputSelection, TokenOutput,
 };
 pub use dense::{DenseConfig, DenseQkv};
 pub use fixtures::{SmokeReport, smoke_demo};
@@ -162,6 +162,28 @@ impl Model {
             Self::Gpt2(m) => m.config().vocabulary,
             Self::Bloom(m) => m.config().vocabulary,
             Self::GptNeoX(m) => m.config().vocabulary,
+        }
+    }
+    /// Effective training frequency scale, independent of any local-layer override.
+    pub fn rope_frequency_scale_train(&self) -> f32 {
+        match self {
+            Self::Llama(m) => m.rope.train_scale(),
+            Self::Qwen2(m) => m.rope.train_scale(),
+            Self::Qwen3(m) => m.rope.train_scale(),
+            Self::Moe(m) => m.rope.train_scale(),
+            Self::Transformer(m) => m.rope.train_scale(),
+            Self::DomynEdge(m) => m.rope.train_scale(),
+            Self::Gemma(m) => m.rope.train_scale(),
+            Self::GptNeoX(m) => m.rope.train_scale(),
+            Self::Mamba(_) | Self::Bloom(_) | Self::Gpt2(_) => 1.,
+        }
+    }
+    pub fn sliding_window(&self) -> Option<usize> {
+        match self {
+            Self::Transformer(m) => m.policy.sliding.as_ref().map(|w| w.size),
+            Self::DomynEdge(m) => Some(m.policy().window),
+            Self::Gemma(m) => m.variant().window().map(|w| w.size),
+            _ => None,
         }
     }
     pub fn max_context(&self) -> usize {

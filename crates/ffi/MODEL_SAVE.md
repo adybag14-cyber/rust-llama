@@ -41,12 +41,15 @@ zero sentinel for unit scale.
 
 ## Checks
 
-`cargo test --locked -p llama-ffi --lib model_save` generates 14 synthetic
+`cargo test --locked -p llama-ffi --lib model_save` generates 16 synthetic
 variants from the repository's `fixtures/ffi/native-context-model.gguf`.
 Cases 0–7: original, no biases, tied output, F16 matrices, altered training
 context/RMS/linear scale, padding and token flags, one layer, three layers.
 Cases 14–19: explicit YaRN overrides, 32-wide Q8_0 matrices with F32 attention
 output, GPT-2 merges, F16 vectors, repeated BPE ranks, FIM/EOT/EOM IDs.
+Cases 20 and 21: a single explicit identity frequency divisor and a
+non-unit divisor. The identity vector must survive saving even though
+its inference fingerprint is equivalent to the implicit default.
 Each case removes the input after loading, saves **both** profiles, checks
 the entire GGUF SHA-256 against external C++ captures and reloads the
 current output with an identical runtime model fingerprint. Separate cases
@@ -62,5 +65,5 @@ libraries agreed across OS for each profile. The same client also exercised
 six additional generated models (cases 8–13 from the
 [rotary suite](../../docs/ROPE_SCALING.md): blend, frequency divisors,
 legacy linear, linear, explicit none and YaRN). The Rust C export matched
-all 20 current-source files byte for byte on both targets in debug and
+the original 20 current-source files byte for byte on both targets in debug and
 release. No C/C++ implementation or model weights are linked into this code.

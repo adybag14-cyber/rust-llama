@@ -53,6 +53,8 @@ pub(crate) struct RopePlan {
     extension: f32,
     ramp: [f32; 2],
     factors: Vec<f32>,
+    // Only present for overrides whose interpretation changed post-freeze.
+    archive: Option<Box<RopePlan>>,
 }
 
 #[derive(Clone, Copy)]
@@ -77,7 +79,7 @@ impl RopeScaling {
         base: f32,
         max_context: usize,
         layer: LayerScale,
-        mut factors: Vec<f32>,
+        factors: Vec<f32>,
     ) -> Result<RopePlan> {
         let invalid = || Error::InvalidConfig("invalid RoPE scale, gain or YaRN parameters".into());
         let original = self.original_context.unwrap_or(max_context);
@@ -116,9 +118,6 @@ impl RopeScaling {
             return Err(Error::InvalidConfig(
                 "RoPE needs one finite positive frequency factor per rotary pair".into(),
             ));
-        }
-        if factors.iter().all(|&x| x == 1.0) {
-            factors = Vec::new();
         }
         let train_scale = if self.factor == 0.0 {
             1.0
@@ -179,7 +178,41 @@ impl RopeScaling {
         {
             return Err(invalid());
         }
+        // The archive defined these four metadata keys, but its model
+        // loader did not read them. OLMo 2 also predates the legacy gain
+        // exception. Build a fallback only where the two dialects can differ.
+        let archive = if self.extension_factor.is_some()
+            || self.yarn_attention_factor != 1.
+            || self.beta_fast != 32.
+            || self.beta_slow != 1.
+            || (matches!(layer, LayerScale::Olmo2)
+                && self.mode == RopeMode::Yarn
+                && self.attention_factor != 1.)
+        {
+            let old = Self {
+                mode: self.mode,
+                factor: self.factor,
+                attention_factor: self.attention_factor,
+                original_context: self.original_context,
+                ..Self::default()
+            };
+            let layer = if matches!(layer, LayerScale::Olmo2) {
+                LayerScale::Global
+            } else {
+                layer
+            };
+            Some(Box::new(old.plan(
+                dimensions,
+                base,
+                max_context,
+                layer,
+                factors.clone(),
+            )?))
+        } else {
+            None
+        };
         Ok(RopePlan {
+            archive,
             dimensions,
             theta_step,
             train_scale,
@@ -195,6 +228,10 @@ impl RopeScaling {
 pub(crate) struct Angles(pub(crate) Vec<(f32, f32)>);
 
 impl RopePlan {
+    pub(crate) fn archived(&self) -> &Self {
+        self.archive.as_deref().unwrap_or(self)
+    }
+
     pub(crate) fn factors(&self) -> &[f32] {
         &self.factors
     }
@@ -205,10 +242,14 @@ impl RopePlan {
         self.magnitude == 1.0
     }
     pub(crate) fn fingerprint(&self, hash: &mut Fingerprint) {
-        if self.scale == 1.0
-            && self.unit_magnitude()
-            && self.extension == 0.0
-            && self.factors.is_empty()
+        // Keep an explicit all-ones tensor for lossless saving; only the
+        // state fingerprint treats it as the equivalent implicit identity.
+        let factors = if self.factors.iter().all(|&x| x == 1.) {
+            &[][..]
+        } else {
+            &self.factors[..]
+        };
+        if self.scale == 1.0 && self.unit_magnitude() && self.extension == 0.0 && factors.is_empty()
         {
             return; // Preserve the original unscaled state identity.
         }
@@ -220,7 +261,7 @@ impl RopePlan {
             self.ramp[0],
             self.ramp[1],
         ]);
-        hash.floats(&self.factors);
+        hash.floats(factors);
     }
     /// One cache per token / layer class, shared across Q, K and every head.
     pub(crate) fn at(&self, position: f32) -> Result<Angles> {

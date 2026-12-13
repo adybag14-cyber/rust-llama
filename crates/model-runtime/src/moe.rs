@@ -240,7 +240,7 @@ fn route(mut logits: Vec<f32>, used: usize, normalize: bool) -> Result<Vec<(usiz
 pub struct MoeModel {
     config: MoeConfig,
     weights: MoeWeights,
-    rope: rope::RopePlan,
+    pub(crate) rope: rope::RopePlan,
     fingerprint: u64,
 }
 impl MoeModel {
@@ -349,41 +349,84 @@ impl MoeModel {
         let head = c.head_dim;
         let scale = (head as f32).sqrt().recip();
         let angles = self.rope.at(position as f32)?;
-        for (i, (layer, kv)) in self.weights.layers.iter().zip(cache).enumerate() {
+        for (i, kv) in cache.iter_mut().enumerate() {
             if cancel() {
                 return Err(Error::Cancelled);
             }
-            let norm = math::rms_norm(&hidden, &layer.attention_norm, c.rms_epsilon)?;
-            let (mut q, mut k, v) = layer.qkv.project(c, i, &norm, adapters)?;
-            if let Some((qn, kn)) = &layer.query_key_norm {
-                normalize_heads(&mut q, qn, head, c.rms_epsilon)?;
-                normalize_heads(&mut k, kn, head, c.rms_epsilon)?;
-            }
-            if self.kind() == MoeKind::Llama {
-                angles.adjacent(&mut q);
-                angles.adjacent(&mut k);
-            } else {
-                angles.neox(&mut q, head);
-                angles.neox(&mut k, head);
-            }
+            let crate::llama::LayerProjection {
+                query: q,
+                key: k,
+                value: v,
+            } = self.project_layer(i, &hidden, &angles, adapters)?;
             kv.keys.extend(k);
             kv.values.extend(v);
             let attention =
                 math::attention(&q, &kv.keys, &kv.values, c.heads, c.kv_heads, head, scale)?;
-            let mut projected = adapters.multiply(
-                &format!("blk.{i}.attn_output.weight"),
-                &layer.attention_output,
-                &attention,
-            )?;
-            math::bias(&mut projected, &layer.attention_bias);
-            math::add(&mut hidden, &projected);
-            let norm = math::rms_norm(&hidden, &layer.feed_forward_norm, c.rms_epsilon)?;
-            let output = layer.feed_forward(&self.config, i, &norm, adapters, cancel)?;
-            math::add(&mut hidden, &output);
-            adapters.control(i, &mut hidden);
-            math::finite(&hidden, "MoE layer output")?;
+            hidden = self.finish_layer(i, hidden, &attention, adapters, cancel)?;
         }
-        let embedding = math::rms_norm(&hidden, &self.weights.output_norm, c.rms_epsilon)?;
+        self.finish_hidden(&hidden, adapters)
+    }
+
+    pub(crate) fn project_layer(
+        &self,
+        i: usize,
+        hidden: &[f32],
+        angles: &crate::rope::Angles,
+        adapters: &AdapterSet,
+    ) -> Result<crate::llama::LayerProjection> {
+        let c = self.config();
+        let layer = &self.weights.layers[i];
+        let head = c.head_dim()?;
+        let norm = math::rms_norm(hidden, &layer.attention_norm, c.rms_epsilon)?;
+        let (mut q, mut k, v) = layer.qkv.project(c, i, &norm, adapters)?;
+        if let Some((qn, kn)) = &layer.query_key_norm {
+            normalize_heads(&mut q, qn, head, c.rms_epsilon)?;
+            normalize_heads(&mut k, kn, head, c.rms_epsilon)?;
+        }
+        if self.kind() == MoeKind::Llama {
+            angles.adjacent(&mut q);
+            angles.adjacent(&mut k);
+        } else {
+            angles.neox(&mut q, head);
+            angles.neox(&mut k, head);
+        }
+        Ok(crate::llama::LayerProjection {
+            query: q,
+            key: k,
+            value: v,
+        })
+    }
+    pub(crate) fn finish_layer(
+        &self,
+        i: usize,
+        mut hidden: Vec<f32>,
+        attention: &[f32],
+        adapters: &AdapterSet,
+        cancel: &mut impl FnMut() -> bool,
+    ) -> Result<Vec<f32>> {
+        let c = self.config();
+        let layer = &self.weights.layers[i];
+        let mut projected = adapters.multiply(
+            &format!("blk.{i}.attn_output.weight"),
+            &layer.attention_output,
+            attention,
+        )?;
+        math::bias(&mut projected, &layer.attention_bias);
+        math::add(&mut hidden, &projected);
+        let norm = math::rms_norm(&hidden, &layer.feed_forward_norm, c.rms_epsilon)?;
+        let output = layer.feed_forward(&self.config, i, &norm, adapters, cancel)?;
+        math::add(&mut hidden, &output);
+        adapters.control(i, &mut hidden);
+        math::finite(&hidden, "MoE layer output")?;
+        Ok(hidden)
+    }
+    pub(crate) fn finish_hidden(
+        &self,
+        hidden: &[f32],
+        adapters: &AdapterSet,
+    ) -> Result<(Vec<f32>, Vec<f32>)> {
+        let c = self.config();
+        let embedding = math::rms_norm(hidden, &self.weights.output_norm, c.rms_epsilon)?;
         let output = self
             .weights
             .output

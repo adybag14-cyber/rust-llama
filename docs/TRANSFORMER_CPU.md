@@ -28,9 +28,11 @@ must be F32. The loader rejects unsupported experts, nonzero pooling,
 NextN, unconsumed weights, bad shape/rank and invalid divisors. This does
 not cover multimodal projectors, recurrent variants or expert siblings.
 Phi-3 SWA metadata does not activate local attention, matching the pinned
-source's deliberate disablement. Phi-3 selects divisors using the
+source's deliberate disablement. The strict Phi-3 path selects divisors using the
 requested logical context capped at the model's training context, not
 an implementation-specific rounding of the C cache allocation.
+The [native scheduler](NATIVE_DECODERS.md) retains both factor tensors
+and uses the rounded per-sequence allocation as the C library does.
 OLMo 2's local layers use the global base without YaRN; the mask limits
 visibility but the owned context retains the entire KV history.
 

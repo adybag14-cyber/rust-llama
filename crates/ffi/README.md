@@ -2,7 +2,7 @@
 
 This crate builds a cdylib, staticlib and rlib. The Windows DLL is
 `target/release/llama_ffi.dll`; the import library is `llama_ffi.dll.lib`.
-It executes the Rust GGUF loader, all nine frozen vocabulary family identifiers, CPU samplers, dense CPU Llama decoding and complete-batch BERT encoding from
+It executes the Rust GGUF loader, all nine frozen vocabulary family identifiers, CPU samplers, dense and routed CPU text decoding and complete-batch BERT encoding from
 this workspace. No original llama/ggml library is linked or loaded by the product.
 
 **This is an operational subset, not full llama.cpp ABI compatibility.**
@@ -35,14 +35,13 @@ workspace builds additionally check compilation on supported Rust targets.
 
 ## Model loading and execution
 
-The accepted execution paths are dense Llama decoding and BERT encoding, using
-the validated GGUF loader and tokenizer from `llama-inference`. Vocabulary-only loading covers the frozen
-NONE, SPM, BPE, WordPiece, UGM, RWKV, PLaMo-2, test and PLaMo-3 identifiers.
-Admitted architecture metadata is llama, bert, gpt2, gptneox, mpt, falcon,
-command-r, refact, starcoder2, qwen2, gemma4, nomic-bert-moe, baichuan and phi3.
-Other architectures retain explicit vocabulary-only admission in this C layer.
-Gemma, Gemma 2, Gemma 3, Qwen2-MoE, Qwen3, Qwen3-MoE and Domyn Edge
-also admit vocabulary-only loading and the measured NeoX rotary classification.
+The [native decoder matrix](../../docs/NATIVE_DECODERS.md) lists the
+24 execution families and the opt-in pinned-version context constructors.
+BERT encoding uses a separate context. Vocabulary-only loading covers the
+frozen NONE, SPM, BPE, WordPiece, UGM, RWKV, PLaMo-2, test and PLaMo-3
+identifiers. The vocabulary-only architecture set additionally includes
+MPT, Falcon, Command-R, Refact, Gemma 4 and Nomic-BERT-MoE; those six
+cannot create an execution context.
 The current TTS dictionary getters are documented in [METADATA.md](METADATA.md).
 Vocabulary-only loading retains the source's unloaded model-info defaults:
 context/embedding/layer dimensions are zero, description is empty and file type
@@ -140,7 +139,7 @@ STATE.md documents the raw cache and session contracts.
 Llama decoder context creation rejects KV types other than F32/F16, nondefault context types,
 custom RoPE/YaRN, pooling, noncausal attention, nonflash multiple-worker execution, evaluator
 callbacks, shared/MTP contexts, MoE caches, recurrent-state
-slots and nondefault output capacity fields. SWA preferences have no effect for the supported non-SWA model.
+slots and nondefault output capacity fields. The SWA implementation retains full cache rows and applies the per-layer visibility mask; it does not compact storage.
 All boolean and enum inputs are validated. [Attached CPU sampling](BACKEND_SAMPLING.md)
 supports Rust chain prefixes, not foreign backend hooks or GPU sampling.
 
