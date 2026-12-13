@@ -446,6 +446,9 @@ fn filter_name(raw: &[u8], family: Architecture, max: usize) -> Result<Option<St
     if raw.len() > max {
         return Err(Error::Limit("source tensor name"));
     }
+    if family == Architecture::Bert {
+        return crate::bert::filter(raw, max);
+    }
     if matches!(family, Architecture::Gemma | Architecture::Gemma2) && raw == b"lm_head.weight" {
         return Ok(None);
     }

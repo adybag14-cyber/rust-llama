@@ -154,17 +154,21 @@ pub(super) fn matrix(
     if dtype.id() == 0 {
         return Ok(Matrix::new(rows, cols, g.read_f32(name)?)?);
     }
+    let bytes = packed_payload(g, name, dtype.id())?;
+    Ok(Matrix::from_quantized(rows, cols, dtype, bytes)?)
+}
+pub(super) fn packed_payload(g: &mut GgufSet, name: &str, type_id: u32) -> Result<Vec<u8>> {
     let mut bytes = g.read_tensor(name)?;
     if g.tensor_endian(name) == Some(llama_gguf::Endian::Big) {
-        if matches!(dtype.id(), 1 | 30) {
+        if matches!(type_id, 1 | 30) {
             for word in bytes.as_chunks_mut::<2>().0 {
                 word.reverse();
             }
-        } else if dtype.id() != 43 {
+        } else if type_id != 43 {
             return Err(unsupported("big-endian packed matrix arithmetic"));
         }
     }
-    Ok(Matrix::from_quantized(rows, cols, dtype, bytes)?)
+    Ok(bytes)
 }
 pub(super) fn bias(
     g: &mut GgufSet,

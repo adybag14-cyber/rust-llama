@@ -3,6 +3,7 @@
 #![deny(unsafe_code)]
 
 mod authorship;
+mod bert;
 mod bloom;
 mod bloom_tables;
 pub mod codec;

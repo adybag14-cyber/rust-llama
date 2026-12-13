@@ -17,6 +17,7 @@ pub(crate) enum Architecture {
     Qwen3Moe,
     DomynEdge,
     Mamba,
+    Bert,
     InternLM2,
     Phi2,
     Phi3,
@@ -64,6 +65,7 @@ impl Architecture {
             Self::Qwen3Moe => "qwen3moe",
             Self::InternLM2 => "internlm2",
             Self::Mamba => "mamba",
+            Self::Bert => "bert",
             Self::DomynEdge => "domynedge",
             Self::Phi2 => "phi2",
             Self::Phi3 => "phi3",
@@ -95,6 +97,7 @@ impl Architecture {
             Self::Qwen2 | Self::Qwen2Moe => crate::qwen_tables::QWEN2_TENSOR_NAMES,
             Self::Qwen3 | Self::Qwen3Moe => crate::qwen_tables::QWEN3_TENSOR_NAMES,
             Self::Mamba => crate::mamba::NAMES,
+            Self::Bert => crate::bert::NAMES,
             Self::DomynEdge => crate::domyn_edge::NAMES,
             Self::Gemma => crate::gemma::GEMMA,
             Self::Gemma2 => crate::gemma::GEMMA2,
@@ -153,6 +156,7 @@ impl Config {
                     | "domynedge"
                     | "internlm2"
                     | "mamba"
+                    | "bert"
                     | "falcon_mamba"
                     | "phi"
                     | "phi3"
@@ -269,6 +273,7 @@ impl Config {
             "MambaForCausalLM" | "MambaLMHeadModel" | "FalconMambaForCausalLM" => {
                 Architecture::Mamba
             }
+            "BertModel" | "BertForMaskedLM" => Architecture::Bert,
             "InternLM2ForCausalLM" => Architecture::InternLM2,
             "DomynEdgeForCausalLM" => Architecture::DomynEdge,
             "PhiForCausalLM" => Architecture::Phi2,
@@ -542,6 +547,9 @@ impl Config {
                     v,
                 )?;
             }
+        }
+        if self.family == Architecture::Bert {
+            out.boolean("bert.attention.causal", false)?;
         }
         crate::decoder::append_metadata(self, out)?;
         if self.family == Architecture::DomynEdge {

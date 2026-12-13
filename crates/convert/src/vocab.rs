@@ -393,7 +393,12 @@ pub(crate) fn write(
         ));
     }
     let mut chat_eos = None;
-    let (bound, load_merges) = if let Some(raw) = spm {
+    let (bound, load_merges) = if config.family == Architecture::Bert {
+        (
+            Some(crate::bert::vocab(source, config, &files, out, limits)?),
+            false,
+        )
+    } else if let Some(raw) = spm {
         let (size, override_eos) = sentencepiece_vocab(raw, &files, config, out, limits, profile)?;
         chat_eos = override_eos;
         (Some(size), false)

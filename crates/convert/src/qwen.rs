@@ -132,7 +132,10 @@ pub(crate) fn pooling_metadata(
     budget: &mut JsonBudget,
     out: &mut Metadata,
 ) -> Result<()> {
-    if !matches!(config.family, Architecture::Qwen2 | Architecture::Qwen3) {
+    if !matches!(
+        config.family,
+        Architecture::Bert | Architecture::Qwen2 | Architecture::Qwen3
+    ) {
         return Ok(());
     }
     let modules = source

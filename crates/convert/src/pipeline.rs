@@ -139,6 +139,9 @@ impl Conversion {
         )?;
         config.metadata(&mut metadata, plan.output_type)?;
         crate::qwen::pooling_metadata(&mut source, &config, &mut budget, &mut metadata)?;
+        if config.family == crate::config::Architecture::Bert {
+            crate::bert::labels(&config, &mut metadata)?;
+        }
         metadata.uint("general.quantization_version", 2)?;
         crate::vocab::write(
             &mut source,
