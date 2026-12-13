@@ -1,10 +1,7 @@
 //! Common synthetic HF checkpoint builder and isolated test scratch.
-use std::{
-    collections::BTreeMap,
-    fs,
-    path::PathBuf,
-    sync::atomic::{AtomicU64, Ordering},
-};
+use std::{collections::BTreeMap, fs};
+mod temp;
+pub use temp::Scratch;
 
 pub fn encode(tensors: BTreeMap<String, Vec<usize>>, half: bool) -> Vec<u8> {
     let mut payload = Vec::new();
@@ -37,25 +34,6 @@ pub fn encode(tensors: BTreeMap<String, Vec<usize>>, half: bool) -> Vec<u8> {
     out.extend(payload);
     out
 }
-pub struct Scratch(pub PathBuf);
-impl Scratch {
-    pub fn new() -> Self {
-        static COUNTER: AtomicU64 = AtomicU64::new(0);
-        let path = std::env::temp_dir().join(format!(
-            "llama-convert-synthetic-{}-{}",
-            std::process::id(),
-            COUNTER.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir(&path).unwrap();
-        Self(path)
-    }
-}
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
 /// Exercise every mode exactly once for every input. The expected digest
 /// covers the complete file including alignment and metadata ordering.
 pub fn complete(data: &str, name: &str, cases: &[&str], source: impl Fn(&std::path::Path, &str)) {

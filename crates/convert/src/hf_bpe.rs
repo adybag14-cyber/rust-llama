@@ -663,6 +663,11 @@ fn probe_name(family: crate::config::Architecture, hash: &str) -> Option<&'stati
     {
         return Some(name);
     }
+    // 261cd49c: MiniMind-3 uses GPT-2 byte framing, not the default
+    // Qwen3 profile. Match the exact upstream probe, never the model name.
+    if hash == "a39372c92460bbbac950b7bc25ddc61768b9aa10ae4bd07d3336ef66f6b9fd41" {
+        return Some("gpt-2");
+    }
     crate::hf_probe::HASHES
         .iter()
         .rev()
@@ -673,6 +678,12 @@ fn probe_name(family: crate::config::Architecture, hash: &str) -> Option<&'stati
 #[cfg(test)]
 mod current_probes {
     use crate::config::Architecture;
+    #[test]
+    fn minimind_is_selected_by_the_full_probe() {
+        let hash = "a39372c92460bbbac950b7bc25ddc61768b9aa10ae4bd07d3336ef66f6b9fd41";
+        assert_eq!(super::probe_name(Architecture::Qwen3, hash), Some("gpt-2"));
+        assert!(super::probe_name(Architecture::Qwen3, &hash[1..]).is_none());
+    }
     #[test]
     fn domyn_alias_does_not_change_the_frozen_duplicate_digest() {
         let hash = "32d85c31273f8019248f2559fed492d929ea28b17e51d81d3bb36fff23ca72b3";
