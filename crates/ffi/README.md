@@ -140,7 +140,7 @@ STATE.md documents the raw cache and session contracts.
 Llama decoder context creation rejects KV types other than F32/F16, nondefault context types,
 custom RoPE/YaRN, pooling, noncausal attention, nonflash multiple-worker execution, evaluator
 callbacks, backend samplers, shared/MTP contexts, MoE caches, recurrent-state
-slots, nondefault output capacity fields and context performance counters. SWA preferences have no effect for the supported non-SWA model.
+slots and nondefault output capacity fields. SWA preferences have no effect for the supported non-SWA model.
 All boolean and enum inputs are validated.
 
 Model loading rejects device lists, tensor buffer overrides, tensor splitting,
@@ -165,7 +165,9 @@ data/pieces/tokenization with a checked diagnostic instead of the native abort.
 
 Dense F32/F16 memory manipulation and frozen state/session formats are implemented
 as described in STATE.md. Backend-attached sampling, recurrent native caches,
-other encoder architectures, model saving and context performance APIs remain absent.
+other encoder architectures and model saving remain absent.
+[PERFORMANCE.md](PERFORMANCE.md) describes context synchronization, scheduler
+events, timing and the deprecated dense warmup flag.
 ADAPTERS.md documents the owned LoRA loader and control-vector application.
 CHAT.md documents byte-oriented custom/built-in template application and its limits.
 

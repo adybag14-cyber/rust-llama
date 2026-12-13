@@ -8,6 +8,12 @@ use std::ffi::c_void;
 use std::mem::{align_of, offset_of, size_of};
 use std::time::Duration;
 
+// Both replay suites replace the process-global C logger. Keep the entire
+// install / exercise / restore lifetime exclusive, not just each setter.
+static LOGGER_TEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
+#[path = "context_perf_reference_tests.rs"]
+mod context_perf_reference_tests;
+
 fn field<'a>(value: &'a Value, key: &str) -> &'a Value {
     static NULL: Value = Value::Null;
     value.get(key).unwrap_or(&NULL)
@@ -125,6 +131,7 @@ impl Drop for RestoreLogger {
 
 #[test]
 fn original_sampler_performance_and_logger_observations() {
+    let _exclusive = LOGGER_TEST.lock().unwrap();
     let inputs: Value = json::parse(include_str!(
         "../../../fixtures/ffi/sampler-perf/inputs.json"
     ))
@@ -411,6 +418,7 @@ fn original_sampler_performance_and_logger_observations() {
 
 #[test]
 fn performance_misuse_and_invalid_logger_outputs_are_checked() {
+    let _exclusive = LOGGER_TEST.lock().unwrap();
     unsafe {
         let greedy = llama_sampler_init_greedy();
         for sampler in [ptr::null_mut(), greedy] {

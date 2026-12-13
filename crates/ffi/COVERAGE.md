@@ -2,8 +2,8 @@
 
 The frozen header declares 255 llama C functions, and the original DLL contains
 those 255 unmangled symbols. Its 39 additional mangled C++ exports are outside
-this public C-header inventory. The Rust library implements **232**, leaves
-**23 unexported**, and adds **4 diagnostic/layout extensions** and
+this public C-header inventory. The Rust library implements **236**, leaves
+**19 unexported**, and adds **4 diagnostic/layout extensions** and
 **2 post-freeze upstream functions**. This is symbol
 coverage; accepted configurations and behavioral limits remain in README.md,
 SAMPLERS.md, STATE.md, EXECUTION.md, SPLITS.md, ENUMS.md, METADATA.md, CHAT.md, BATCH_EXT.md, PERFORMANCE.md, ADAPTERS.md and ENCODER.md.
@@ -35,7 +35,11 @@ boundaries. The FILE* adapter loader remains absent.
 The sampler-performance checkpoint adds real per-chain CPU time/counts and
 three perf functions, plus two global logger functions. PERFORMANCE.md records
 no_perf, reset/clone/copy rules, callback ownership and independent MSVC/GNU
-captures. Context/graph metrics and backend-attached sampling remain absent.
+captures. A separate native graph scheduler now provides the context counters,
+printer, reset and deprecated dense warmup setter. A frozen-header caller
+replayed 80 snapshots and 32 log messages per MSVC/GNU debug/release library.
+See [context performance](PERFORMANCE.md#context-performance-and-synchronization).
+Backend-attached sampling is a separate capability.
 
 The extended batch checkpoint checks debug/release PE and ELF tables: exactly
 211 frozen exports, four extensions and 44 absent exports. The original-header
@@ -199,6 +203,9 @@ The separate native C++ symbol surface is not claimed here.
 | `llama_n_ubatch` |
 | `llama_n_vocab` |
 | `llama_new_context_with_model` |
+| `llama_perf_context` |
+| `llama_perf_context_print` |
+| `llama_perf_context_reset` |
 | `llama_perf_sampler` |
 | `llama_perf_sampler_print` |
 | `llama_perf_sampler_reset` |
@@ -248,6 +255,7 @@ The separate native C++ symbol surface is not claimed here.
 | `llama_set_embeddings` |
 | `llama_set_n_threads` |
 | `llama_set_state_data` |
+| `llama_set_warmup` |
 | `llama_split_path` |
 | `llama_split_prefix` |
 | `llama_state_get_data` |
@@ -357,9 +365,5 @@ handles. See [retained string arrays](METADATA.md#post-freeze-tts-string-arrays)
 | `llama_opt_epoch` |
 | `llama_opt_init` |
 | `llama_opt_param_filter_all` |
-| `llama_perf_context` |
-| `llama_perf_context_print` |
-| `llama_perf_context_reset` |
 | `llama_print_system_info` |
 | `llama_set_sampler` |
-| `llama_set_warmup` |

@@ -61,6 +61,7 @@ unsafe fn write_state(
     target: *mut u8,
     capacity: usize,
 ) -> Result<usize> {
+    context.perf.sync();
     let state = prepared(context, sequence, flags)?;
     let required = state.bytes.len();
     let written = state
@@ -106,6 +107,7 @@ fn read_state(
     sequence: Option<i32>,
     flags: u32,
 ) -> Result<usize> {
+    context.perf.sync();
     if sequence.is_none() {
         return context
             .decoder_mut()?
@@ -408,7 +410,8 @@ unsafe fn save_file(
     use std::io::Write;
     let path = Path::new(unsafe { c_string(path)? });
     let tokens = unsafe { input_slice(tokens, count)? };
-    let context = unsafe { reference(context)? };
+    let context = unsafe { reference_mut(context)? };
+    context.perf.sync();
     let memory = context
         .decoder()?
         .save_native_state(sequence, 0)
@@ -458,9 +461,7 @@ unsafe fn load_file(
     sequence: Option<i32>,
 ) -> Result<usize> {
     let path = Path::new(unsafe { c_string(path)? });
-    unsafe {
-        reference(context)?;
-    }
+    unsafe { reference_mut(context)? }.perf.sync();
     let bytes = file_bytes(path)?;
     let head = bytes.get(..12).ok_or("truncated session file header")?;
     let u32_at = |i: usize| u32::from_le_bytes(head[i..i + 4].try_into().expect("four bytes"));

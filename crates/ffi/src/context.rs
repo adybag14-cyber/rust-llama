@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::ffi::c_void;
 
 pub(crate) mod encoder;
+pub(crate) mod perf;
 
 pub(crate) enum ContextRuntime {
     Decoder(Box<NativeContext>),
@@ -14,6 +15,7 @@ pub(crate) enum ContextRuntime {
 }
 
 pub struct ContextHandle {
+    pub(crate) perf: perf::Performance,
     // A distinct borrowed handle preserves model access after its original owner is freed.
     pub(crate) model_handle: Box<ModelHandle>,
     pub(crate) adapters: crate::adapter::ContextAdapters,
@@ -91,9 +93,6 @@ unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut 
         || p.n_outputs_max_per_seq != 1
     {
         return Err("evaluation callbacks, backend samplers, shared/MTP contexts, MoE caches and nondefault output limits are not implemented".into());
-    }
-    if p.no_perf == 0 {
-        return Err("performance counters are not implemented".into());
     }
     let threads = usize::try_from(p.n_threads).map_err(|_| "negative generation worker count")?;
     let threads_batch =
@@ -216,6 +215,7 @@ unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut 
         )
     };
     Ok(Box::into_raw(Box::new(ContextHandle {
+        perf: perf::Performance::new(data.load_started, data.load_elapsed, p.no_perf != 0),
         model_handle: Box::new(ModelHandle { data, owned: false }),
         adapters: crate::adapter::ContextAdapters::default(),
         runtime,
@@ -383,10 +383,9 @@ ffi!(
     }
 );
 ffi!(llama_synchronize(context: *mut ContextHandle) -> (), (), {
-    // All runtime decoding is synchronous; there is no deferred work to wait for.
-    unsafe {
-        reference_mut(context)?;
-    }
+    // Execution is synchronous, but token/time accounting follows the queued
+    // public ABI until a transfer or explicit synchronization drains the work.
+    unsafe { reference_mut(context)? }.perf.sync();
     Ok(())
 });
 
@@ -501,6 +500,7 @@ pub(crate) fn execute_native_batch(
     runtime_batch: &[NativeBatchToken],
 ) -> Result<i32> {
     let n = runtime_batch.len();
+    let started = monotonic_time_us();
     let abort = c.abort;
     let abort_data = c.abort_data;
     let outputs = c
@@ -537,6 +537,7 @@ pub(crate) fn execute_native_batch(
     c.embeddings = embeddings;
     c.output_ids = output_ids;
     c.output_count = output_count;
+    c.perf.queue(n, started);
     Ok(0)
 }
 ffi!(
@@ -564,6 +565,7 @@ ffi!(
     ptr::null_mut(),
     {
         let c = unsafe { reference_mut(context)? };
+        c.perf.sync();
         if let ContextRuntime::Encoder(encoder) = &mut c.runtime {
             return Ok(encoder.logits_pointer());
         }
@@ -579,6 +581,7 @@ ffi!(
     ptr::null_mut(),
     {
         let c = unsafe { reference_mut(context)? };
+        c.perf.sync();
         let row = output_index(c, index)?;
         if let ContextRuntime::Encoder(encoder) = &mut c.runtime {
             return encoder.logits_row_pointer(row);
@@ -597,6 +600,7 @@ ffi!(
     ptr::null_mut(),
     {
         let c = unsafe { reference_mut(context)? };
+        c.perf.sync();
         if let ContextRuntime::Encoder(encoder) = &mut c.runtime {
             return Ok(encoder.embeddings_pointer());
         }
@@ -612,6 +616,7 @@ ffi!(
     ptr::null_mut(),
     {
         let c = unsafe { reference_mut(context)? };
+        c.perf.sync();
         let row = output_index(c, index)?;
         if let ContextRuntime::Encoder(encoder) = &mut c.runtime {
             return encoder.embeddings_row_pointer(row);
@@ -627,7 +632,8 @@ ffi!(
 );
 
 pub(crate) unsafe fn sampling_values(context: *mut ContextHandle, index: i32) -> Result<Vec<f32>> {
-    let c = unsafe { reference(context)? };
+    let c = unsafe { reference_mut(context)? };
+    c.perf.sync();
     c.decoder()?;
     let row = output_index(c, index)?;
     let width = c.model_handle.data.vocab.texts.len();

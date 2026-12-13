@@ -19,6 +19,8 @@ pub struct ModelHandle {
     pub(crate) owned: bool,
 }
 pub(crate) struct ModelData {
+    pub load_started: i64,
+    pub load_elapsed: i64,
     pub model: Option<Model>,
     pub architecture: String,
     pub vocab: VocabHandle,
@@ -218,6 +220,7 @@ unsafe fn owned_split_path(path: *const c_char) -> Result<std::path::PathBuf> {
     }
 }
 pub(crate) unsafe fn load(path: *const c_char, p: LlamaModelParams) -> Result<*mut ModelHandle> {
+    let load_started = monotonic_time_us();
     let vocab_only = validate_params(&p)?;
     // Retain an owned path before invoking foreign callbacks, as the original
     // C++ entry point retains its std::string. The existing UTF-8 single-file
@@ -227,13 +230,14 @@ pub(crate) unsafe fn load(path: *const c_char, p: LlamaModelParams) -> Result<*m
         progress(&p, 0.0)?;
     }
     let files = GgufSet::open(path).map_err(|e| e.to_string())?;
-    unsafe { load_set(files, p, vocab_only) }
+    unsafe { load_set(files, p, vocab_only, load_started) }
 }
 unsafe fn load_splits(
     paths: *const *const c_char,
     n_paths: usize,
     p: LlamaModelParams,
 ) -> Result<*mut ModelHandle> {
+    let load_started = monotonic_time_us();
     if n_paths == 0 {
         return Err("explicit model split list is empty".into());
     }
@@ -251,12 +255,13 @@ unsafe fn load_splits(
         progress(&p, 0.0)?;
     }
     let files = GgufSet::open_splits(&owned).map_err(|e| e.to_string())?;
-    unsafe { load_set(files, p, vocab_only) }
+    unsafe { load_set(files, p, vocab_only, load_started) }
 }
 unsafe fn load_set(
     files: GgufSet,
     p: LlamaModelParams,
     vocab_only: bool,
+    load_started: i64,
 ) -> Result<*mut ModelHandle> {
     // Vocabulary-only loading also validates every declared shard. Metadata is
     // taken only from the primary file; statistics cover the validated set.
@@ -501,6 +506,8 @@ unsafe fn load_set(
         Some(_) => 1.0,
     };
     let data = Arc::new(ModelData {
+        load_started,
+        load_elapsed: monotonic_time_us().saturating_sub(load_started),
         rope_train_scale,
         model,
         architecture,

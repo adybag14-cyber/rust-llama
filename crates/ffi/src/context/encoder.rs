@@ -320,6 +320,7 @@ unsafe fn legacy_batch(
 
 pub(super) unsafe fn encode(context: &mut ContextHandle, batch: LlamaBatch) -> Result<i32> {
     let batch = unsafe { legacy_batch(context, batch)? };
+    let started = monotonic_time_us();
     let ContextRuntime::Encoder(encoder) = &mut context.runtime else {
         return Err("llama_encode currently requires a native BERT encoder model".into());
     };
@@ -394,6 +395,7 @@ pub(super) unsafe fn encode(context: &mut ContextHandle, batch: LlamaBatch) -> R
             encoder.sequences = result.sequences;
         }
     }
+    context.perf.queue(batch.len(), started);
     Ok(0)
 }
 
@@ -413,6 +415,7 @@ ffi!(
     ptr::null_mut(),
     {
         let context = unsafe { reference_mut(context)? };
+        context.perf.sync();
         Ok(match &mut context.runtime {
             ContextRuntime::Encoder(encoder) => encoder
                 .sequences
