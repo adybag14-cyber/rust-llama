@@ -8,10 +8,11 @@ mod spm;
 #[path = "support/convert.rs"]
 mod support;
 
-const CASES: [&str; 11] = [
+const CASES: [&str; 12] = [
     "phi2",
     "phi3",
     "phi3-long",
+    "phi3-spm",
     "starcoder2",
     "stablelm",
     "stablelm-qk",
@@ -30,7 +31,7 @@ fn source(folder: &Path, case: &str) {
             "phi",
             r#""layer_norm_eps":0.00001,"partial_rotary_factor":0.5"#,
         ),
-        "phi3" | "phi3-long" => (
+        "phi3" | "phi3-long" | "phi3-spm" => (
             "Phi3ForCausalLM",
             "phi3",
             r#""rms_norm_eps":0.00001,"original_max_position_embeddings":128,"sliding_window":64"#,
@@ -70,7 +71,7 @@ fn source(folder: &Path, case: &str) {
         "phi3-long" => {
             r#"{"rope_type":"longrope","rope_theta":10000.0,"original_max_position_embeddings":128,"long_factor":[1.0,2.0,3.0,4.0],"short_factor":[1.0,1.125,1.25,1.5]}"#
         }
-        "phi3" => {
+        "phi3" | "phi3-spm" => {
             r#"{"rope_type":"default","rope_theta":10000.0,"original_max_position_embeddings":128}"#
         }
         "phi2" | "stablelm" | "stablelm-qk" => {
@@ -81,11 +82,39 @@ fn source(folder: &Path, case: &str) {
     let json = format!(
         r#"{{"architectures":["{arch}"],"model_type":"{mtype}","num_hidden_layers":2,"hidden_size":32,"intermediate_size":{ff},"num_attention_heads":4,"num_key_value_heads":{kv},"max_position_embeddings":{context},"rope_parameters":{rope},"rope_theta":10000.0,"vocab_size":50257,"bos_token_id":50256,"eos_token_id":50256,"tie_word_embeddings":false,{extra}}}"#
     );
-    let vocab = if case == "smollm3" { 128 } else { 50257 };
+    let vocab = if matches!(case, "smollm3" | "phi3-spm") {
+        128
+    } else {
+        50257
+    };
     if vocab == 128 {
         let json=json.replace(r#""vocab_size":50257,"bos_token_id":50256,"eos_token_id":50256"#,r#""vocab_size":128,"bos_token_id":2,"eos_token_id":1,"pad_token_id":0,"unk_token_id":3"#);
         fs::write(folder.join("config.json"), json).unwrap();
         fs::write(folder.join("tokenizer.model"), spm::vocabulary(true)).unwrap();
+        if case == "phi3-spm" {
+            fs::write(
+                folder.join("added_tokens.json"),
+                r#"{"legacy":119,"overwritten":120,"outside":128}"#,
+            )
+            .unwrap();
+            fs::write(
+                folder.join("tokenizer_config.json"),
+                r#"{"tokenizer_class":"LlamaTokenizer","added_tokens_decoder":{
+                "120":{"content":"\u2581keep","special":false},
+                "121":{"content":"<|not-control|>","special":false},
+                "122":{"content":"old-control","special":true},
+                "123":{"content":"stays-control","special":true}
+            }}"#,
+            )
+            .unwrap();
+            fs::write(
+                folder.join("tokenizer.json"),
+                r#"{"added_tokens":[
+                {"id":122,"content":"\u2581final","special":false},
+                {"id":124,"content":"<|stop|>","special":true}]}"#,
+            )
+            .unwrap();
+        }
     } else {
         fs::write(folder.join("config.json"), json).unwrap();
         gpt2::tokenizer(folder);
@@ -244,5 +273,42 @@ fn stablelm_must_own_complete_per_head_norm_groups() {
         let data = encode(BTreeMap::from([(name, vec![dim])]), false);
         fs::write(folder.join("model.safetensors"), data).unwrap();
         assert!(Conversion::prepare(&folder, Options::default(), Limits::default()).is_err());
+    }
+}
+
+#[test]
+fn phi3_tokenizer_source_and_overlay_bounds() {
+    use llama_convert::{Conversion, Limits, Options};
+    for (file, contents) in [
+        ("tokenizer_config.json", r#"{}"#),
+        (
+            "tokenizer_config.json",
+            r#"{"tokenizer_class":"LlamaTokenizer","added_tokens_decoder":{"128":{"content":"bad"}}}"#,
+        ),
+        (
+            "tokenizer.json",
+            r#"{"added_tokens":[{"id":128,"content":"bad"}]}"#,
+        ),
+        (
+            "tokenizer.json",
+            r#"{"added_tokens":[{"id":-129,"content":"bad"}]}"#,
+        ),
+        ("tokenizer.json", r#"{"added_tokens":[{"id":4}]}"#),
+        ("tokenizer.json", r#"{"added_tokens":{}}"#),
+        ("tokenizer.model", ""),
+    ] {
+        let tmp = support::Scratch::new();
+        let folder = tmp.0.join("DecoderProbe");
+        source(&folder, "phi3-spm");
+        let path = folder.join(file);
+        if contents.is_empty() {
+            fs::remove_file(&path).unwrap();
+        } else {
+            fs::write(&path, contents).unwrap();
+        }
+        assert!(
+            Conversion::prepare(&folder, Options::default(), Limits::default()).is_err(),
+            "{file}: {contents}"
+        );
     }
 }

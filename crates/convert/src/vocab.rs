@@ -143,11 +143,22 @@ fn sentencepiece_vocab(
 ) -> Result<usize> {
     let parsed = sentencepiece::Model::parse(raw, limits.max_vocabulary, limits.max_proto_fields)?;
     let _source_special_getters = parsed.special_ids;
+    let phi3 = config.family == Architecture::Phi3;
     let size = vocab_size(
-        config.find(&["vocab_size_per_layer_input", "vocab_size"])?,
+        if phi3 {
+            config.get("vocab_size")?
+        } else {
+            config.find(&["vocab_size_per_layer_input", "vocab_size"])?
+        },
         parsed.pieces.len(),
         limits.max_vocabulary,
     )?;
+    if phi3 && (size < parsed.pieces.len() || config.get("vocab_size")?.is_some_and(|n| !truth(n)))
+    {
+        return Err(Error::Invalid(
+            "Phi-3 vocabulary shorter than tokenizer.model",
+        ));
+    }
     let mut tokens = Vec::new();
     let mut scores = Vec::new();
     let mut types = Vec::new();
@@ -206,10 +217,14 @@ fn sentencepiece_vocab(
                     .ok_or(Error::Invalid("added token content is absent"))?,
             )?;
             let Some(id) = index else {
+                if phi3 {
+                    return Err(Error::Invalid("Phi-3 decoder id exceeds vocabulary"));
+                }
                 continue;
             };
-            let special = value.get("special").is_some_and(truth) || looks_special(token);
-            let token = if special {
+            let special =
+                value.get("special").is_some_and(truth) || (!phi3 && looks_special(token));
+            let token = if special || phi3 {
                 string(token)?
             } else {
                 token.replace('▁', " ")
@@ -217,6 +232,40 @@ fn sentencepiece_vocab(
             tokens[id] = Value::String(token.into_bytes());
             scores[id] = Value::F32(-1000.0);
             types[id] = Value::I32(if special { 3 } else { 4 });
+        }
+    }
+    // Phi-3 applies tokenizer.json last, after added_tokens.json and
+    // added_tokens_decoder. Its content is literal: do not rewrite U+2581
+    // or infer CONTROL from the spelling of a token.
+    if phi3
+        && let Some(tokenizer) = &files.tokenizer
+        && let Some(values) = object(tokenizer)?.get("added_tokens")
+    {
+        let values = values
+            .as_array()
+            .ok_or(Error::Invalid("Phi-3 added_tokens must be an array"))?;
+        for value in values {
+            let item = object(value)?;
+            let ident = item
+                .get("id")
+                .ok_or(Error::Invalid("missing added token id"))?;
+            let id = if matches!(ident, Json::Text(_)) {
+                key_position(text(ident)?, size, profile)?
+            } else {
+                position(ident, size)?
+            }
+            .ok_or(Error::Invalid("Phi-3 added token id exceeds vocabulary"))?;
+            let token = text(
+                item.get("content")
+                    .ok_or(Error::Invalid("missing added token content"))?,
+            )?;
+            tokens[id] = Value::String(crate::bytes(token.as_bytes())?);
+            scores[id] = Value::F32(-1000.);
+            types[id] = Value::I32(if item.get("special").is_some_and(truth) {
+                3
+            } else {
+                4
+            });
         }
     }
     out.string("tokenizer.ggml.model", "llama")?;
@@ -261,13 +310,33 @@ pub(crate) fn write(
     {
         out.boolean("tokenizer.ggml.add_space_prefix", truth(value))?;
     }
-    let spm = if config.family == Architecture::DomynEdge
+    // Phi-4 checkpoints registered under Phi3ForCausalLM explicitly
+    // select GPT2Tokenizer. Otherwise the original path requires SPM.
+    let phi3_spm = config.family == Architecture::Phi3
+        && match &files.config {
+            None => true,
+            Some(json) => {
+                text(
+                    object(json)?
+                        .get("tokenizer_class")
+                        .ok_or(Error::Invalid("Phi-3 missing tokenizer_class"))?,
+                )? != "GPT2Tokenizer"
+            }
+        };
+    let spm = if phi3_spm {
+        Some(
+            source
+                .read_optional("tokenizer.model")?
+                .ok_or(Error::Invalid("Phi-3 requires tokenizer.model"))?,
+        )
+    } else if config.family == Architecture::DomynEdge
         || config.family.decoder_bpe()
         || config.family.is_qwen_moe()
         || matches!(
             config.family,
             Architecture::Gpt2 | Architecture::GptNeoX | Architecture::Bloom
-        ) {
+        )
+    {
         None
     } else {
         source.read_optional("tokenizer.model")?

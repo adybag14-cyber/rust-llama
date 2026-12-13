@@ -74,23 +74,28 @@ projection order with distinct post-branch names. StableLM gathers
 individually named head gains in numeric order and checks the full set,
 including its width. Phi-3 checks and writes paired long/short rotary
 divisors and a source-ordered context gain without folding them into
-the trained matrices. Its GPT2Tokenizer variant is the tested path here.
+the trained matrices. Both GPT2Tokenizer and the Phi-3 SentencePiece path
+are tested. For the latter the converter keeps literal user-defined pieces,
+then applies added-token overlays in file order (added_tokens.json,
+tokenizer_config.json, tokenizer.json). The special flag selects control
+tokens; bounded negative array indices count from the end. Missing or
+out-of-range vocabulary data is an error.
 
 ```console
 cargo test --release --offline --locked -p llama-convert --test transformer
 ```
 
-The [11 synthetic checkpoint builders](../crates/convert/tests/transformer.rs)
+The [12 synthetic checkpoint builders](../crates/convert/tests/transformer.rs)
 reuse the existing GPT-2 test assets or generate a tiny SentencePiece
 model. No third-party weights are distributed. For each local source
 directory named `DecoderProbe`, run the same upstream converter and
 environment as [Gemma](GEMMA_CPU.md), with `--model-name DecoderProbe`.
 Compare F32, F16, BF16, Q8_0, F32 with `--fuse-qkv`, and F32
 `--vocab-only`. The [manifest](../fixtures/inference/transformer-convert/reference.tsv)
-covers **66 complete outputs** totalling 530,131,795 bytes. Their lengths
+covers **72 complete outputs** totalling 530,510,268 bytes. Their lengths
 and SHA-256s match on Windows MSVC and Linux GNU x86-64 release builds.
 For F32 and F32 fused, the release Windows CLI also decoded five tokens
-from `ab` in all 22 cases. The synthetic SentencePiece vocabulary contains
+from `ab` in all 24 cases. The synthetic SentencePiece vocabulary contains
 the prefix marker; an earlier test-only vocabulary lacking it could not
 encode this input. These conversion checks are distinct from the
 per-layer execution comparisons above.
