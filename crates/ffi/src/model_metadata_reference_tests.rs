@@ -418,3 +418,113 @@ fn original_metadata_bytes_order_buffers_tokenization_and_continuation_logits() 
     assert_eq!(tokens, number(field(statistics, "tokenization_cases")));
     assert_eq!(words, number(field(statistics, "logit_words")));
 }
+
+/// Replayed against both x86-64 builds of upstream 4a32c88f via the current
+/// C header. Construct the fixture with the public writer; no version-dependent
+/// foreign parameter layout is shared across the two implementations.
+#[test]
+fn retained_tts_arrays_are_not_scalar_metadata_or_tokenizer_tables() {
+    use llama_gguf::{GgufSet, Value as V};
+    let temp = Temporary::new();
+    let original = GgufSet::open(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/ffi/native-context-model.gguf"),
+    )
+    .unwrap();
+    let mut data = original.metadata().clone();
+    let strings = |items: &[&[u8]]| V::Array {
+        element_type: 8,
+        values: items.iter().map(|v| V::ByteString(v.to_vec())).collect(),
+    };
+    data.insert(
+        "tokenizer.tts_dict".into(),
+        strings(&[b"first", b"", b"\xe7\x8c\xab", b"\xff\x80", b"key\0tail"]),
+    );
+    data.insert("tokenizer.tts_dict.zh".into(), strings(&[]));
+    data.insert("tokenizer.tts_dictionary".into(), strings(&[b"value"]));
+    data.insert(
+        "tokenizer.tts_dict.num".into(),
+        V::Array {
+            element_type: 4,
+            values: vec![V::U32(9)],
+        },
+    );
+    data.insert(
+        "tokenizer.tts_dict.scalar".into(),
+        V::String("hello".into()),
+    );
+    data.insert("other.tokenizer.tts_dict".into(), strings(&[b"x"]));
+    for arch in [
+        "llama",
+        "gemma",
+        "gemma2",
+        "gemma3",
+        "domynedge",
+        "qwen2moe",
+        "qwen3",
+        "qwen3moe",
+    ] {
+        data.insert("general.architecture".into(), V::String(arch.into()));
+        let file = temp.0.join(format!("{arch}.gguf"));
+        llama_gguf::write(fs::File::create(&file).unwrap(), &data, &[]).unwrap();
+        let path = CString::new(file.to_str().unwrap()).unwrap();
+        let params = LlamaModelParams {
+            n_gpu_layers: 0,
+            load_mode: 0,
+            vocab_only: 1,
+            use_extra_bufts: 0,
+            ..LlamaModelParams::default()
+        };
+        clear();
+        let model = ModelOwner(unsafe { llama_model_load_from_file(path.as_ptr(), params) });
+        assert!(!model.0.is_null(), "{arch}: {}", error());
+        let count = |key: &CStr| unsafe { llama_model_meta_arr_n(model.0, key.as_ptr()) };
+        let item = |key: &CStr, i| unsafe { llama_model_meta_arr_str(model.0, key.as_ptr(), i) };
+        let key = c"tokenizer.tts_dict";
+        assert_eq!(
+            unsafe { llama_model_rope_type(model.0) },
+            if arch == "llama" { 0 } else { 2 }
+        );
+        assert_eq!(unsafe { llama_model_meta_count(model.0) }, 18);
+        assert_eq!(
+            unsafe { llama_model_meta_val_str(model.0, key.as_ptr(), ptr::null_mut(), 0) },
+            -1
+        );
+        assert_eq!(count(key), 5);
+        let first = item(key, 0);
+        let expected: &[&[u8]] = &[b"first", b"", b"\xe7\x8c\xab", b"\xff\x80", b"key"];
+        for (i, bytes) in expected.iter().enumerate() {
+            let p = item(key, i as i32);
+            assert!(!p.is_null());
+            assert_eq!(unsafe { CStr::from_ptr(p) }.to_bytes(), *bytes);
+        }
+        for i in [i32::MIN, -1, 5, 6, i32::MAX] {
+            assert!(item(key, i).is_null());
+        }
+        assert_eq!(count(c"tokenizer.tts_dict.zh"), 0);
+        assert!(item(c"tokenizer.tts_dict.zh", 0).is_null());
+        assert_eq!(count(c"tokenizer.tts_dictionary"), 1);
+        let p = item(c"tokenizer.tts_dictionary", 0);
+        assert!(!p.is_null());
+        assert_eq!(unsafe { CStr::from_ptr(p) }, c"value");
+        for other in [
+            c"tokenizer.tts_dict.num",
+            c"tokenizer.tts_dict.scalar",
+            c"other.tokenizer.tts_dict",
+            c"tokenizer.ggml.tokens",
+            c"tokenizer.tts_dict.unknown",
+        ] {
+            assert_eq!(count(other), -1);
+            assert!(item(other, 0).is_null());
+        }
+        assert_eq!(first, item(key, 0));
+        assert_eq!(unsafe { CStr::from_ptr(first) }, c"first");
+        okay();
+        assert_eq!(unsafe { llama_model_meta_arr_n(model.0, ptr::null()) }, -1);
+        assert!(error().contains("null metadata key"));
+        clear();
+        assert!(unsafe { llama_model_meta_arr_str(ptr::null(), key.as_ptr(), 0) }.is_null());
+        assert!(!error().is_empty());
+        clear();
+    }
+}

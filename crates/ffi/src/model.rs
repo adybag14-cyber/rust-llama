@@ -267,7 +267,7 @@ unsafe fn load_set(
             .as_str()
             .ok_or("general.architecture must be a UTF-8 STRING")?,
     };
-    // These frozen architectures share the implemented tokenizer families. Their
+    // These architectures share the implemented tokenizer families. Their
     // vocabulary-only source path does not load tensor hyperparameters.
     if ![
         "llama",
@@ -280,7 +280,14 @@ unsafe fn load_set(
         "refact",
         "starcoder2",
         "qwen2",
+        "gemma",
+        "gemma2",
+        "gemma3",
         "gemma4",
+        "domynedge",
+        "qwen2moe",
+        "qwen3",
+        "qwen3moe",
         "nomic-bert-moe",
         "baichuan",
         "phi3",
@@ -454,7 +461,7 @@ unsafe fn load_set(
     } else {
         format!("{architecture} {family} {}", file_type_name(ftype))
     };
-    let metadata = crate::model_metadata::MetadataCache::build(&files)?;
+    let metadata = crate::model_metadata::MetadataCache::build_model(&files)?;
     let tensor_names = files
         .tensors()
         .iter()
@@ -626,7 +633,8 @@ ffi!(
             match unsafe { reference(model)? }.data.architecture.as_str() {
                 "gpt2" | "mpt" | "refact" => -1,
                 "llama" | "command-r" | "baichuan" => 0,
-                "bert" | "gptneox" | "falcon" | "starcoder2" | "qwen2" | "gemma4"
+                "bert" | "gptneox" | "falcon" | "starcoder2" | "qwen2" | "gemma4" | "gemma"
+                | "gemma2" | "gemma3" | "domynedge" | "qwen2moe" | "qwen3" | "qwen3moe"
                 | "nomic-bert-moe" | "phi3" => 2,
                 _ => return Err("unsupported model RoPE classification".into()),
             },

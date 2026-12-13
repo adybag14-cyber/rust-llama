@@ -41,6 +41,9 @@ NONE, SPM, BPE, WordPiece, UGM, RWKV, PLaMo-2, test and PLaMo-3 identifiers.
 Admitted architecture metadata is llama, bert, gpt2, gptneox, mpt, falcon,
 command-r, refact, starcoder2, qwen2, gemma4, nomic-bert-moe, baichuan and phi3.
 Other architectures retain explicit vocabulary-only admission in this C layer.
+Gemma, Gemma 2, Gemma 3, Qwen2-MoE, Qwen3, Qwen3-MoE and Domyn Edge
+also admit vocabulary-only loading and the measured NeoX rotary classification.
+The current TTS dictionary getters are documented in [METADATA.md](METADATA.md).
 Vocabulary-only loading retains the source's unloaded model-info defaults:
 context/embedding/layer dimensions are zero, description is empty and file type
 is F32. Attention-head queries return a diagnostic because the native source

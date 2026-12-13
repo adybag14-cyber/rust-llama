@@ -3,7 +3,8 @@
 The frozen header declares 255 llama C functions, and the original DLL contains
 those 255 unmangled symbols. Its 39 additional mangled C++ exports are outside
 this public C-header inventory. The Rust library implements **232**, leaves
-**23 unexported**, and adds **4 diagnostic/layout extensions**. This is symbol
+**23 unexported**, and adds **4 diagnostic/layout extensions** and
+**2 post-freeze upstream functions**. This is symbol
 coverage; accepted configurations and behavioral limits remain in README.md,
 SAMPLERS.md, STATE.md, EXECUTION.md, SPLITS.md, ENUMS.md, METADATA.md, CHAT.md, BATCH_EXT.md, PERFORMANCE.md, ADAPTERS.md and ENCODER.md.
 
@@ -314,6 +315,17 @@ The separate native C++ symbol surface is not claimed here.
 | `llama_vocab_pad` |
 | `llama_vocab_sep` |
 | `llama_vocab_type` |
+
+## Post-freeze upstream functions
+
+These are additions at the [current source pin](../../docs/UPSTREAM_20261213.md),
+not part of the 255-function denominator. They use the same opaque Rust model
+handles. See [retained string arrays](METADATA.md#post-freeze-tts-string-arrays).
+
+| Symbol |
+|---|
+| `llama_model_meta_arr_n` |
+| `llama_model_meta_arr_str` |
 
 ## Rust extensions
 
