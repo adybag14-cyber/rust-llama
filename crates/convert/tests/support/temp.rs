@@ -1,6 +1,5 @@
 //! Per-capture scratch; create rather than reusing a prior directory.
 use std::{
-    collections::BTreeMap,
     fs,
     path::PathBuf,
     sync::atomic::{AtomicU64, Ordering},

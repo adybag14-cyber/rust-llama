@@ -1,5 +1,5 @@
 //! Common synthetic HF checkpoint builder and isolated test scratch.
-use std::{collections::BTreeMap, fs};
+use std::collections::BTreeMap;
 mod temp;
 pub use temp::Scratch;
 
