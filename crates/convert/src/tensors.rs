@@ -10,6 +10,7 @@ use std::borrow::Cow;
 use std::io::Read;
 mod experts;
 mod heads;
+mod internlm2;
 
 #[derive(Debug)]
 struct Contribution {
@@ -106,6 +107,19 @@ impl Plan {
                         entry.weight_mask |= 1 << component;
                     }
                 }
+            }
+        }
+        if config.family == Architecture::InternLM2 {
+            let extra = values
+                .iter()
+                .filter(|item| item.name.ends_with(".attention.wqkv.weight"))
+                .count();
+            if extra
+                .checked_mul(2)
+                .and_then(|n| n.checked_add(values.len()))
+                .is_none_or(|n| n > limits.checkpoint.max_tensors)
+            {
+                return Err(Error::Limit("InternLM2 split tensor count"));
             }
         }
         let mut embedding: Option<usize> = None;
@@ -209,6 +223,14 @@ impl Plan {
                 heads,
                 transform,
             };
+            if config.family == Architecture::InternLM2
+                && let Some(layer) = raw_name
+                    .strip_prefix("model.layers.")
+                    .and_then(|s| s.strip_suffix(".attention.wqkv.weight"))
+            {
+                internlm2::split(layer, component, config, output_type, limits, &mut tensors)?;
+                continue;
+            }
             let component = if let Some(experts) = &mut experts {
                 let Some(component) = experts.consume(&raw_name, component, &mut tensors)? else {
                     continue;

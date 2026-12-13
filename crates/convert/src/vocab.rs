@@ -140,11 +140,14 @@ fn sentencepiece_vocab(
     out: &mut Metadata,
     limits: &Limits,
     profile: SourceProfile,
-) -> Result<usize> {
+) -> Result<(usize, Option<u32>)> {
     let parsed = sentencepiece::Model::parse(raw, limits.max_vocabulary, limits.max_proto_fields)?;
     let _source_special_getters = parsed.special_ids;
     let phi3 = config.family == Architecture::Phi3;
-    let size = if config.family == Architecture::Mamba {
+    let intern = config.family == Architecture::InternLM2;
+    let literal = phi3 || intern;
+    let mut chat_eos = None;
+    let mut size = if config.family == Architecture::Mamba {
         crate::mamba::padded_vocabulary(config, limits.max_vocabulary)?
     } else {
         vocab_size(
@@ -157,6 +160,11 @@ fn sentencepiece_vocab(
             limits.max_vocabulary,
         )?
     };
+    if intern && (size > parsed.pieces.len() || size == 0) {
+        return Err(Error::Invalid(
+            "InternLM2 vocabulary exceeds tokenizer.model",
+        ));
+    }
     if phi3 && (size < parsed.pieces.len() || config.get("vocab_size")?.is_some_and(|n| !truth(n)))
     {
         return Err(Error::Invalid(
@@ -171,7 +179,12 @@ fn sentencepiece_vocab(
     reserve(&mut types, size, "SPM token types")?;
     for id in 0..size {
         if let Some(piece) = parsed.pieces.get(id) {
-            tokens.push(Value::String(crate::bytes(piece.text.as_bytes())?));
+            let name = if intern && piece.text == "\0" {
+                "??"
+            } else {
+                piece.text
+            };
+            tokens.push(Value::String(crate::bytes(name.as_bytes())?));
             // GetScore crosses the native float -> Python float -> GGUF float
             // boundary. Signaling NaNs are quieted while sign/payload survive.
             let bits = piece.score.to_bits();
@@ -181,7 +194,9 @@ fn sentencepiece_vocab(
                 bits
             };
             scores.push(Value::F32(f32::from_bits(bits)));
-            types.push(Value::I32(if piece.kind == 4 {
+            types.push(Value::I32(if intern && piece.text.starts_with("[UNUSED") {
+                5
+            } else if piece.kind == 4 {
                 1
             } else {
                 piece.kind as i32
@@ -194,6 +209,23 @@ fn sentencepiece_vocab(
     }
     if let Some(added) = files.added.as_ref() {
         for (name, id) in object(added)?.entries() {
+            if intern {
+                if size >= limits.max_vocabulary {
+                    return Err(Error::Limit("InternLM2 appended tokens"));
+                }
+                reserve(&mut tokens, 1, "InternLM2 appended tokens")?;
+                reserve(&mut scores, 1, "InternLM2 appended scores")?;
+                reserve(&mut types, 1, "InternLM2 appended types")?;
+                tokens.push(Value::String(crate::bytes(
+                    name.as_str()
+                        .ok_or(Error::Invalid("InternLM2 added token text"))?
+                        .as_bytes(),
+                )?));
+                scores.push(Value::F32(-1000.));
+                types.push(Value::I32(4));
+                size += 1;
+                continue;
+            }
             let Some(id) = position(id, size)? else {
                 continue;
             };
@@ -221,14 +253,17 @@ fn sentencepiece_vocab(
                     .ok_or(Error::Invalid("added token content is absent"))?,
             )?;
             let Some(id) = index else {
-                if phi3 {
-                    return Err(Error::Invalid("Phi-3 decoder id exceeds vocabulary"));
+                if literal {
+                    return Err(Error::Invalid("decoder id exceeds vocabulary"));
                 }
                 continue;
             };
+            if intern && token == "<|im_end|>" {
+                chat_eos = Some(u32::try_from(id).map_err(|_| Error::Limit("InternLM2 EOS"))?);
+            }
             let special =
-                value.get("special").is_some_and(truth) || (!phi3 && looks_special(token));
-            let token = if special || phi3 {
+                value.get("special").is_some_and(truth) || (!literal && looks_special(token));
+            let token = if special || literal {
                 string(token)?
             } else {
                 token.replace('▁', " ")
@@ -238,16 +273,16 @@ fn sentencepiece_vocab(
             types[id] = Value::I32(if special { 3 } else { 4 });
         }
     }
-    // Phi-3 applies tokenizer.json last, after added_tokens.json and
+    // Phi-3 and InternLM2 apply tokenizer.json last, after added_tokens.json and
     // added_tokens_decoder. Its content is literal: do not rewrite U+2581
     // or infer CONTROL from the spelling of a token.
-    if phi3
+    if literal
         && let Some(tokenizer) = &files.tokenizer
         && let Some(values) = object(tokenizer)?.get("added_tokens")
     {
         let values = values
             .as_array()
-            .ok_or(Error::Invalid("Phi-3 added_tokens must be an array"))?;
+            .ok_or(Error::Invalid("added_tokens must be an array"))?;
         for value in values {
             let item = object(value)?;
             let ident = item
@@ -258,11 +293,14 @@ fn sentencepiece_vocab(
             } else {
                 position(ident, size)?
             }
-            .ok_or(Error::Invalid("Phi-3 added token id exceeds vocabulary"))?;
+            .ok_or(Error::Invalid("added token id exceeds vocabulary"))?;
             let token = text(
                 item.get("content")
                     .ok_or(Error::Invalid("missing added token content"))?,
             )?;
+            if intern && token == "<|im_end|>" {
+                chat_eos = Some(u32::try_from(id).map_err(|_| Error::Limit("InternLM2 EOS"))?);
+            }
             tokens[id] = Value::String(crate::bytes(token.as_bytes())?);
             scores[id] = Value::F32(-1000.);
             types[id] = Value::I32(if item.get("special").is_some_and(truth) {
@@ -289,7 +327,10 @@ fn sentencepiece_vocab(
             )?;
         }
     }
-    Ok(size)
+    if intern {
+        out.boolean("tokenizer.ggml.add_space_prefix", parsed.add_dummy_prefix)?;
+    }
+    Ok((size, chat_eos))
 }
 pub(crate) fn write(
     source: &mut SourceDirectory,
@@ -351,13 +392,13 @@ pub(crate) fn write(
             "Gemma requires a SentencePiece tokenizer.model",
         ));
     }
+    let mut chat_eos = None;
     let (bound, load_merges) = if let Some(raw) = spm {
-        (
-            Some(sentencepiece_vocab(
-                raw, &files, config, out, limits, profile,
-            )?),
-            false,
-        )
+        let (size, override_eos) = sentencepiece_vocab(raw, &files, config, out, limits, profile)?;
+        chat_eos = override_eos;
+        (Some(size), false)
+    } else if config.family == Architecture::InternLM2 {
+        return Err(Error::Invalid("InternLM2 requires tokenizer.model"));
     } else {
         crate::hf_bpe::write(&files, source, config, budget, out, limits, profile)?
     };
@@ -376,6 +417,18 @@ pub(crate) fn write(
             profile,
         },
     )?;
+    if config.family == Architecture::InternLM2 {
+        if !out
+            .0
+            .iter()
+            .any(|(key, _)| key == "tokenizer.ggml.eos_token_id")
+        {
+            return Err(Error::Invalid("InternLM2 requires an EOS token"));
+        }
+        if let Some(id) = chat_eos {
+            out.uint("tokenizer.ggml.eos_token_id", id)?;
+        }
+    }
     if config.family == Architecture::Gemma {
         special::write(
             source,

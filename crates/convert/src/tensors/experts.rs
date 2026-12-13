@@ -57,20 +57,28 @@ pub(super) struct Experts<'a> {
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Stripe {
-    half: usize,
-    bytes: usize,
+    pub(super) start: usize,
+    pub(super) stride: usize,
+    pub(super) bytes: usize,
 }
 impl Stripe {
-    // The source is [expert, 2*f, d], not [2, expert, f, d]. Read each
-    // half from the retained input with bounded seeks, without allocating
-    // another copy of the complete packed rank-three tensor.
+    // Read the same bounded span in each packed group. This covers
+    // both [expert, 2*f, d] gate/up halves and InternLM2 Q/K/V groups.
     pub(super) fn read(self, reader: &mut (impl Seek + Read), dst: &mut [u8]) -> Result<()> {
+        if self.bytes == 0
+            || !dst.len().is_multiple_of(self.bytes)
+            || self
+                .start
+                .checked_add(self.bytes)
+                .is_none_or(|end| end > self.stride)
+        {
+            return Err(Error::Invalid("packed group stripe"));
+        }
         for (n, chunk) in dst.chunks_exact_mut(self.bytes).enumerate() {
             let offset = n
-                .checked_mul(2)
-                .and_then(|v| v.checked_add(self.half))
-                .and_then(|v| v.checked_mul(self.bytes))
-                .ok_or(Error::Limit("packed expert offset"))?;
+                .checked_mul(self.stride)
+                .and_then(|v| v.checked_add(self.start))
+                .ok_or(Error::Limit("packed group offset"))?;
             reader.seek(SeekFrom::Start(offset as u64))?;
             reader.read_exact(chunk)?;
         }
@@ -248,9 +256,17 @@ impl<'a> Experts<'a> {
                     let bytes = part.input_bytes / stripes;
                     part.shape[1] = f;
                     part.input_bytes /= 2;
-                    part.stripe = Some(Stripe { half: 0, bytes });
+                    part.stripe = Some(Stripe {
+                        start: 0,
+                        stride: 2 * bytes,
+                        bytes,
+                    });
                     self.single(layer, Gate, part.clone(), out)?;
-                    part.stripe = Some(Stripe { half: 1, bytes });
+                    part.stripe = Some(Stripe {
+                        start: bytes,
+                        stride: 2 * bytes,
+                        bytes,
+                    });
                     self.single(layer, Up, part, out)?;
                     return Ok(None);
                 }

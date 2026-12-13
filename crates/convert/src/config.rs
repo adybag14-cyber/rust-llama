@@ -17,6 +17,7 @@ pub(crate) enum Architecture {
     Qwen3Moe,
     DomynEdge,
     Mamba,
+    InternLM2,
     Phi2,
     Phi3,
     StableLm,
@@ -61,6 +62,7 @@ impl Architecture {
             Self::Qwen3 => "qwen3",
             Self::Qwen2Moe => "qwen2moe",
             Self::Qwen3Moe => "qwen3moe",
+            Self::InternLM2 => "internlm2",
             Self::Mamba => "mamba",
             Self::DomynEdge => "domynedge",
             Self::Phi2 => "phi2",
@@ -82,6 +84,7 @@ impl Architecture {
     pub fn tensor_names(self) -> &'static [crate::frozen::TensorName] {
         match self {
             Self::Llama
+            | Self::InternLM2
             | Self::Phi2
             | Self::Phi3
             | Self::StarCoder2
@@ -148,6 +151,7 @@ impl Config {
                     | "qwen2_moe"
                     | "qwen3_moe"
                     | "domynedge"
+                    | "internlm2"
                     | "mamba"
                     | "falcon_mamba"
                     | "phi"
@@ -265,6 +269,7 @@ impl Config {
             "MambaForCausalLM" | "MambaLMHeadModel" | "FalconMambaForCausalLM" => {
                 Architecture::Mamba
             }
+            "InternLM2ForCausalLM" => Architecture::InternLM2,
             "DomynEdgeForCausalLM" => Architecture::DomynEdge,
             "PhiForCausalLM" => Architecture::Phi2,
             "Phi3ForCausalLM" => Architecture::Phi3,
