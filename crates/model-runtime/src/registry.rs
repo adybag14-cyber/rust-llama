@@ -1,7 +1,9 @@
-//! Frozen source registry data. Presence never implies execution support.
+//! Source registry data. The base table is frozen; additions are isolated in `upstream`. Presence never implies execution support.
 //! Extracted from the uploaded archive with SHA-256
 //! 2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122.
 use crate::{Error, Result};
+mod upstream;
+pub use upstream::{EXTENSIONS, from_upstream_4a32c88f, upstream_id_4a32c88f};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExecutionSlice {
@@ -1422,10 +1424,17 @@ pub static ARCHITECTURES: [Architecture; 173] = [
 ];
 
 pub fn by_id(id: u16) -> Option<&'static Architecture> {
-    ARCHITECTURES.get(id as usize)
+    if id >= 0x8000 {
+        EXTENSIONS.get(usize::from(id - 0x8000))
+    } else {
+        ARCHITECTURES.get(id as usize)
+    }
 }
 pub fn by_name(name: &str) -> Option<&'static Architecture> {
-    ARCHITECTURES.iter().find(|a| a.name == name)
+    ARCHITECTURES
+        .iter()
+        .chain(EXTENSIONS.iter())
+        .find(|a| a.name == name)
 }
 pub fn require_execution_slice(name: &str) -> Result<ExecutionSlice> {
     by_name(name)
