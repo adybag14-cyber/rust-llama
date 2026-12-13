@@ -18,6 +18,9 @@ use native_kv::{KvBuffer, StoredKvLayer};
 mod native_batch;
 #[path = "native_decode.rs"]
 mod native_decode;
+#[path = "native_graph.rs"]
+mod native_graph;
+pub use native_graph::NativeGraphStats;
 #[path = "native_row_map.rs"]
 mod native_row_map;
 
@@ -229,6 +232,7 @@ pub struct NativeContext {
     value_type: NativeKvType,
     execution: NativeExecutionOptions,
     last_execution: NativeExecutionStats,
+    scheduler: native_graph::Scheduler,
 }
 
 fn invalid(message: impl Into<String>) -> Error {
@@ -383,6 +387,7 @@ impl NativeContext {
             value_type,
             execution,
             last_execution: NativeExecutionStats::default(),
+            scheduler: native_graph::Scheduler::default(),
         })
     }
     fn storage_bytes(&self) -> Result<usize> {
@@ -415,7 +420,9 @@ impl NativeContext {
         bytes = bytes
             .checked_add(self.adapters.owned_bytes()?)
             .ok_or_else(|| invalid("native adapter byte accounting overflow"))?;
-        Ok(bytes)
+        bytes
+            .checked_add(self.scheduler.storage_bytes()?)
+            .ok_or_else(|| invalid("native graph storage accounting overflow"))
     }
     fn check_work(&self, extra: usize) -> Result<()> {
         self.check_work_limit(extra, MAX_NATIVE_WORK_BYTES)
@@ -457,6 +464,9 @@ impl NativeContext {
             value_type: self.value_type,
             execution: self.execution,
             last_execution: self.last_execution,
+            // The transaction borrows the original graph for dispatch and
+            // transfers it on commit. No copy of its scratch tensors is needed.
+            scheduler: native_graph::Scheduler::default(),
         })
     }
     pub fn cache_types(&self) -> (NativeKvType, NativeKvType) {
@@ -508,6 +518,11 @@ impl NativeContext {
     pub fn execution_stats(&self) -> NativeExecutionStats {
         self.last_execution
     }
+    /// Lifetime scheduler events, independent of successful output publication.
+    /// Only actual graph dispatches use this cache; state serialization does not.
+    pub fn graph_stats(&self) -> NativeGraphStats {
+        self.scheduler.stats
+    }
     pub fn set_threads(&mut self, generation: usize, batch: usize) -> Result<()> {
         let execution = NativeExecutionOptions {
             threads: generation,
@@ -532,6 +547,7 @@ impl NativeContext {
         let bytes = adapters.owned_bytes()?;
         self.check_work(bytes)?;
         self.adapters = Arc::new(adapters);
+        self.scheduler.invalidate();
         Ok(())
     }
     pub fn model(&self) -> &Arc<Model> {

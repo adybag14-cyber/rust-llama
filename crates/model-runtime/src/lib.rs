@@ -34,8 +34,8 @@ pub use bert::{BertConfig, BertLayer, BertModel, BertWeights, Encoded, Pooling};
 pub use bloom::{BloomConfig, BloomLayer, BloomModel, BloomWeights};
 pub use context::{
     BatchToken, Context, ContextCheckpoint, ContextOptions, Input, NativeBatchToken, NativeContext,
-    NativeContextOptions, NativeExecutionOptions, NativeExecutionStats, NativeKvType, NativeState,
-    OutputSelection, TokenOutput,
+    NativeContextOptions, NativeExecutionOptions, NativeExecutionStats, NativeGraphStats,
+    NativeKvType, NativeState, OutputSelection, TokenOutput,
 };
 pub use dense::{DenseConfig, DenseQkv};
 pub use fixtures::{SmokeReport, smoke_demo};

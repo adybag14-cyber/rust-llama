@@ -4,6 +4,7 @@
 //! The caller-owned input/model and the existing caller stack are outside the
 //! owned working-set ledger. Every heap payload created here is preflighted.
 use super::native_batch::{Microbatch, Planner};
+use super::native_graph::{Attention, Scheduler, Shape};
 use super::native_kv::KvBuffer;
 use super::native_row_map::{self, RowMap};
 use super::{
@@ -54,6 +55,10 @@ fn owned_work(context: &NativeContext, batch: &[NativeBatchToken]) -> Result<usi
         options.microbatch_tokens,
         options.unified,
         context.execution.embeddings,
+    )?;
+    bytes = add(
+        bytes,
+        Scheduler::descriptor_bytes(chunk, model.layer_count())?,
     )?;
     // One stored slot index per query and a temporary find_slots result.
     bytes = add(bytes, mul(chunk, 2 * size_of::<usize>())?)?;
@@ -147,6 +152,7 @@ pub(super) fn execute(
             &mut cancelled,
             limit - owned,
             &mut statistics,
+            &mut context.scheduler,
         )?;
     }
     if cancelled() {
@@ -156,6 +162,7 @@ pub(super) fn execute(
     // sequence-oriented execution order; negative C indices use that same order.
     outputs.sort_unstable_by_key(|row| row.batch_index);
     staged.last_execution = statistics;
+    staged.scheduler = std::mem::take(&mut context.scheduler);
     *context = staged;
     Ok(outputs)
 }
@@ -170,6 +177,7 @@ impl NativeContext {
         cancelled: &mut impl FnMut() -> bool,
         flash_budget: usize,
         statistics: &mut NativeExecutionStats,
+        scheduler: &mut Scheduler,
     ) -> Result<()> {
         let mut slots = zeros::<usize>(chunk.indices.len())?;
         for selected in 0..chunk.streams {
@@ -233,85 +241,103 @@ impl NativeContext {
             return Err(invalid("native layer executor requires Llama"));
         };
         let width = model.config().width;
-        let mut hidden = zeros::<f32>(mul(chunk.indices.len(), width)?)?;
-        for (within, &original) in chunk.indices.iter().enumerate() {
+        scheduler.prepare(
+            Shape {
+                width,
+                layers: model.layer_count(),
+                row_len,
+                first_stream: chunk.first_stream,
+                streams: chunk.streams,
+                per_stream: chunk.queries_per_stream,
+                attention: if self.execution.flash_attention {
+                    Attention::Flash
+                } else {
+                    Attention::Dense
+                },
+                embeddings: self.execution.embeddings,
+            },
+            batch,
+            chunk,
+        )?;
+        let (hidden, queries) = scheduler
+            .arena
+            .split_at_mut(mul(chunk.indices.len(), width)?);
+        // Every lane gets new data before any reader, even on dispatch after
+        // a cancelled transaction or restoration of a different KV state.
+        for (row, &original) in scheduler.rows.iter().zip(&chunk.indices) {
             let input = match &batch[original].input {
                 Input::Token(token) => self.adapters.embedding(*token, model.embedding(*token)?)?,
                 Input::Embedding(values) => copy_values(values)?,
             };
-            hidden[within * width..(within + 1) * width].copy_from_slice(&input);
+            hidden[row.span.clone()].copy_from_slice(&input);
         }
-        for layer in 0..model.layer_count() {
+        for op in &scheduler.layers {
             if cancelled() {
                 return Err(Error::Cancelled);
             }
-            let mut queries = zeros::<f32>(hidden.len())?;
+            let layer = op.index;
             // Publish the entire current layer, including future/duplicate
             // positions. Causal masking controls visibility, not write order.
-            for (within, (&original, &slot)) in chunk.indices.iter().zip(&slots).enumerate() {
+            for (row, (&original, &slot)) in
+                scheduler.rows.iter().zip(chunk.indices.iter().zip(&slots))
+            {
                 if cancelled() {
                     return Err(Error::Cancelled);
                 }
                 let projected = model.project_layer(
                     layer,
-                    &hidden[within * width..(within + 1) * width],
+                    &hidden[row.span.clone()],
                     &model.rope.at(batch[original].position as f32)?,
                     &self.adapters,
                 )?;
-                queries[within * width..(within + 1) * width].copy_from_slice(&projected.query);
-                let stream = chunk.first_stream + within / chunk.queries_per_stream;
-                let stored = &mut self.streams[stream].layers[layer];
+                queries[row.span.clone()].copy_from_slice(&projected.query);
+                let stored = &mut self.streams[row.stream].layers[layer];
                 stored.keys.write_f32(slot * self.width, &projected.key);
                 stored.values.write_f32(slot * self.width, &projected.value);
             }
-            let attention = if self.execution.flash_attention {
-                self.flash_layer(
+            let attention = match op.attention {
+                Attention::Flash => self.flash_layer(
                     batch,
                     chunk,
                     layer,
                     row_len,
                     mapped.as_ref(),
-                    &queries,
+                    queries,
                     flash_budget,
                     statistics,
-                )?
-            } else {
-                self.nonflash_layer(batch, chunk, layer, row_len, &queries)?
+                )?,
+                Attention::Dense => self.nonflash_layer(batch, chunk, layer, row_len, queries)?,
             };
-            drop(queries);
-            for within in 0..chunk.indices.len() {
+            for row in &scheduler.rows {
                 if cancelled() {
                     return Err(Error::Cancelled);
                 }
                 let result = model.finish_layer(
                     layer,
-                    copy_values(&hidden[within * width..(within + 1) * width])?,
-                    &attention[within * width..(within + 1) * width],
+                    copy_values(&hidden[row.span.clone()])?,
+                    &attention[row.span.clone()],
                     &self.adapters,
                 )?;
-                hidden[within * width..(within + 1) * width].copy_from_slice(&result);
+                hidden[row.span.clone()].copy_from_slice(&result);
             }
         }
-        for (within, &original) in chunk.indices.iter().enumerate() {
+        for &within in &scheduler.outputs {
+            let original = chunk.indices[within];
+            let row = &scheduler.rows[within];
             let item = &batch[original];
-            if item.output == OutputSelection::None {
-                continue;
-            }
             if cancelled() {
                 return Err(Error::Cancelled);
             }
-            let (embedding, logits) = model.finish_hidden(
-                &hidden[within * width..(within + 1) * width],
-                &self.adapters,
-            )?;
+            let (embedding, logits) =
+                model.finish_hidden(&hidden[row.span.clone()], &self.adapters)?;
             outputs.push(TokenOutput {
                 batch_index: original,
                 sequence: item.sequences[0],
                 position: item.position as usize,
-                logits: matches!(item.output, OutputSelection::Logits | OutputSelection::Both)
+                logits: matches!(row.output, OutputSelection::Logits | OutputSelection::Both)
                     .then_some(logits),
                 embedding: matches!(
-                    item.output,
+                    row.output,
                     OutputSelection::Embedding | OutputSelection::Both
                 )
                 .then_some(embedding),
@@ -573,6 +599,73 @@ mod tests {
                 output: OutputSelection::None,
             })
             .collect()
+    }
+    #[test]
+    fn graph_dispatch_rebinds_inputs_and_restored_state_without_stale_rows() {
+        let mut reused = flash_context(1, 1);
+        let mut reference = flash_context(1, 1);
+        let mut one = batch(1, 0);
+        one[0].output = OutputSelection::Both;
+        let _ = reused.decode_batch(&one).unwrap();
+        let state = reused.save_native_state(None, 0).unwrap();
+        let arena = reused.scheduler.arena.as_ptr();
+        let rows = reused.scheduler.rows.as_ptr();
+        one[0].position = 1;
+        one[0].input = Input::Token(2);
+        let expected = reused.decode_batch(&one).unwrap();
+        assert_eq!(reused.graph_stats().reused, 1);
+        assert_eq!(arena, reused.scheduler.arena.as_ptr());
+        assert_eq!(rows, reused.scheduler.rows.as_ptr());
+        for context in [&mut reused, &mut reference] {
+            context.restore_native_state(&state, None, 0).unwrap();
+            assert_eq!(context.decode_batch(&one).unwrap(), expected);
+        }
+        assert_eq!(reused.graph_stats().reused, 2);
+        assert_eq!(reference.graph_stats().reused, 0);
+        one[0].input = Input::Embedding(vec![1.; reference.model.width()]);
+        one[0].position = 2;
+        assert_eq!(
+            reused.decode_batch(&one).unwrap(),
+            reference.decode_batch(&one).unwrap()
+        );
+        assert_eq!(reused.graph_stats().compiled, 2);
+        assert_eq!(reused.graph_stats().reused, 2);
+        let before = reused.save_native_state(None, 0).unwrap();
+        one[0].position = 3;
+        let mut calls = 0;
+        assert!(matches!(
+            reused.decode_batch_with_cancel(&one, || {
+                calls += 1;
+                calls == 3
+            }),
+            Err(Error::Cancelled)
+        ));
+        assert_eq!(reused.save_native_state(None, 0).unwrap(), before);
+        assert_eq!(
+            reused.decode_batch(&one).unwrap(),
+            reference.decode_batch(&one).unwrap()
+        );
+    }
+    #[test]
+    fn scheduler_counts_real_arena_growth_by_node_count() {
+        let mut context = flash_context(1, 1);
+        let mut one = batch(1, 0);
+        one[0].output = OutputSelection::Logits;
+        context.decode_batch(&one).unwrap();
+        assert_eq!(context.graph_stats().reallocations_same, 0);
+        let before = context.scheduler.arena.capacity();
+        // One input + one output becomes two inputs and zero outputs.
+        context.decode_batch(&batch(2, 1)).unwrap();
+        assert!(context.scheduler.arena.capacity() > before);
+        assert_eq!(context.graph_stats().reallocations_same, 1);
+        assert_eq!(context.graph_stats().reallocations_different, 0);
+        context.decode_batch(&batch(3, 3)).unwrap();
+        context.decode_batch(&batch(2, 6)).unwrap();
+        let stats = context.graph_stats();
+        assert_eq!(stats.compiled, 4);
+        assert_eq!(stats.reallocations_same, 1);
+        assert_eq!(stats.reallocations_different, 1);
+        assert_eq!(stats.reused, 0);
     }
     #[test]
     fn configured_workers_execute_each_actual_microbatch() {

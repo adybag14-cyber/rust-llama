@@ -577,6 +577,7 @@ pub(super) fn decode(
     {
         return Err(invalid("native device snapshot and metadata sizes differ"));
     }
+    staged.scheduler = std::mem::take(&mut context.scheduler);
     *context = staged;
     Ok(input.at)
 }
