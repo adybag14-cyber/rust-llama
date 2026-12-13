@@ -144,15 +144,19 @@ fn sentencepiece_vocab(
     let parsed = sentencepiece::Model::parse(raw, limits.max_vocabulary, limits.max_proto_fields)?;
     let _source_special_getters = parsed.special_ids;
     let phi3 = config.family == Architecture::Phi3;
-    let size = vocab_size(
-        if phi3 {
-            config.get("vocab_size")?
-        } else {
-            config.find(&["vocab_size_per_layer_input", "vocab_size"])?
-        },
-        parsed.pieces.len(),
-        limits.max_vocabulary,
-    )?;
+    let size = if config.family == Architecture::Mamba {
+        crate::mamba::padded_vocabulary(config, limits.max_vocabulary)?
+    } else {
+        vocab_size(
+            if phi3 {
+                config.get("vocab_size")?
+            } else {
+                config.find(&["vocab_size_per_layer_input", "vocab_size"])?
+            },
+            parsed.pieces.len(),
+            limits.max_vocabulary,
+        )?
+    };
     if phi3 && (size < parsed.pieces.len() || config.get("vocab_size")?.is_some_and(|n| !truth(n)))
     {
         return Err(Error::Invalid(
@@ -329,7 +333,8 @@ pub(crate) fn write(
                 .read_optional("tokenizer.model")?
                 .ok_or(Error::Invalid("Phi-3 requires tokenizer.model"))?,
         )
-    } else if config.family == Architecture::DomynEdge
+    } else if (config.family == Architecture::Mamba && files.tokenizer.is_some())
+        || config.family == Architecture::DomynEdge
         || config.family.decoder_bpe()
         || config.family.is_qwen_moe()
         || matches!(

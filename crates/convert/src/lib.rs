@@ -18,6 +18,7 @@ mod hf_bpe;
 mod hf_probe;
 mod hf_schema;
 mod hf_unicode;
+mod mamba;
 mod model_card;
 mod names;
 mod pipeline;

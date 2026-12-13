@@ -108,9 +108,10 @@ impl Plan {
                 }
             }
         }
+        let mut embedding: Option<usize> = None;
         let mut head_norms = heads::Groups::default();
         let mut experts = experts::Experts::new(config, output_type, limits)?;
-        let mut tensors = Vec::new();
+        let mut tensors: Vec<Tensor> = Vec::new();
         reserve(&mut tensors, values.len(), "output tensor descriptors")?;
         for value in values.drain(..) {
             if [
@@ -178,6 +179,15 @@ impl Plan {
                 return Err(Error::Limit("source tensor bytes"));
             }
             let mut shape = layout.shape;
+            if config.family == Architecture::Mamba && raw_name.ends_with(".mixer.conv1d.weight") {
+                match shape.as_slice() {
+                    [inner, 1, width] if *inner > 1 && *width > 1 => {
+                        shape.remove(1);
+                    }
+                    [inner, width] if *inner > 1 && *width > 1 => (),
+                    _ => return Err(Error::Invalid("Mamba depthwise convolution shape")),
+                }
+            }
             let stored_bytes = input_bytes;
             let input_bytes = if config.family == Architecture::Gemma3
                 && raw_name.ends_with("embed_tokens.weight")
@@ -252,6 +262,24 @@ impl Plan {
                         });
                         tensors.push(make_tensor(name, "ATTN_QKV", parts, output_type, limits)?);
                     }
+                    continue;
+                }
+            }
+            if config.family == Architecture::Mamba {
+                if mapped.name == "token_embd.weight" {
+                    embedding = Some(tensors.len());
+                } else if mapped.name == "output.weight"
+                    && let Some(i) = embedding
+                    && equal_embeddings(
+                        checkpoint,
+                        &tensors[i].parts[0],
+                        &component,
+                        options
+                            .source_profile
+                            .unwrap_or_else(SourceProfile::current),
+                        limits,
+                    )?
+                {
                     continue;
                 }
             }
@@ -604,7 +632,7 @@ fn make_tensor(
         || !name.ends_with(".weight")
         || matches!(
             kind,
-            "FFN_GATE_INP" | "FFN_GATE_INP_SHEXP" | "POS_EMBD" | "TOKEN_TYPES"
+            "FFN_GATE_INP" | "FFN_GATE_INP_SHEXP" | "POS_EMBD" | "TOKEN_TYPES" | "SSM_CONV1D"
         )
     {
         dtype = DType::F32;
@@ -657,6 +685,81 @@ impl WorkBudget {
         Ok(data)
     }
 }
+/// Mamba exports sometimes repeat the embedding matrix under lm_head.
+/// Match tensor *values*, not hints or raw storage: +/-zero compare equal,
+/// NaNs never compare equal, and F16 and F32 can encode the same matrix.
+/// Keep scratch independent of the vocabulary and within the caller's cap.
+fn equal_embeddings(
+    checkpoint: &Checkpoint,
+    a: &Component,
+    b: &Component,
+    profile: SourceProfile,
+    limits: &Limits,
+) -> Result<bool> {
+    if a.shape != b.shape || a.shape.len() != 2 {
+        return Ok(false);
+    }
+    let mut budget = WorkBudget {
+        allocated: 0,
+        max: limits.max_working_bytes,
+    };
+    let mut left = checkpoint
+        .file(a.file)
+        .ok_or(Error::Invalid("embedding owner"))?
+        .1
+        .reader(a.tensor)?;
+    let mut right = checkpoint
+        .file(b.file)
+        .ok_or(Error::Invalid("output owner"))?
+        .1
+        .reader(b.tensor)?;
+    let mut remaining = usize::try_from(
+        a.shape[0]
+            .checked_mul(a.shape[1])
+            .ok_or(Error::Limit("Mamba comparison size"))?,
+    )
+    .map_err(|_| Error::Limit("Mamba comparison size"))?;
+    let la = a.source.bits() as usize / 8;
+    let lb = b.source.bits() as usize / 8;
+    if la == 0
+        || lb == 0
+        || remaining.checked_mul(la) != Some(a.stored_bytes)
+        || remaining.checked_mul(lb) != Some(b.stored_bytes)
+        || left.len() != a.stored_bytes as u64
+        || right.len() != b.stored_bytes as u64
+    {
+        return Err(Error::Invalid("Mamba embedding storage"));
+    }
+    let max_size = la.max(lb);
+    let block = (limits.max_working_bytes / (max_size + 8))
+        .min(16384)
+        .min(remaining);
+    if block == 0 {
+        return Err(Error::Limit("Mamba embedding comparison"));
+    }
+    let mut raw = budget.buffer(block * max_size)?;
+    let mut x = budget.buffer(block * 4)?;
+    let mut y = budget.buffer(block * 4)?;
+    while remaining > 0 {
+        let n = block.min(remaining);
+        left.read_exact(&mut raw[..n * la])?;
+        codec::prepare_into_with_profile(a.source, &raw[..n * la], true, profile, &mut x[..n * 4])?;
+        right.read_exact(&mut raw[..n * lb])?;
+        codec::prepare_into_with_profile(b.source, &raw[..n * lb], true, profile, &mut y[..n * 4])?;
+        if x[..n * 4]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(y[..n * 4].as_chunks::<4>().0)
+            .any(|(l, r)| f32::from_le_bytes(*l) != f32::from_le_bytes(*r))
+        {
+            return Ok(false);
+        }
+        remaining -= n;
+    }
+    Ok(true)
+}
+
 impl Tensor {
     pub fn encode(
         &self,
@@ -697,6 +800,9 @@ impl Tensor {
             let mut prepared = budget.buffer(prepared_bytes)?;
             codec::prepare_into_with_profile(part.source, &raw, false, profile, &mut prepared)?;
             drop(raw);
+            if self.name.ends_with(".ssm_a") {
+                crate::mamba::decay(&mut prepared, kind)?;
+            }
             if part.shift_norm {
                 crate::gemma::shift_norm(&mut prepared, kind)?;
             }

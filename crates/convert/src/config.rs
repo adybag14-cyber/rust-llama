@@ -16,6 +16,7 @@ pub(crate) enum Architecture {
     Qwen2Moe,
     Qwen3Moe,
     DomynEdge,
+    Mamba,
     Phi2,
     Phi3,
     StableLm,
@@ -60,6 +61,7 @@ impl Architecture {
             Self::Qwen3 => "qwen3",
             Self::Qwen2Moe => "qwen2moe",
             Self::Qwen3Moe => "qwen3moe",
+            Self::Mamba => "mamba",
             Self::DomynEdge => "domynedge",
             Self::Phi2 => "phi2",
             Self::Phi3 => "phi3",
@@ -89,6 +91,7 @@ impl Architecture {
             Self::Olmo2 | Self::StableLm => crate::qwen_tables::QWEN3_TENSOR_NAMES,
             Self::Qwen2 | Self::Qwen2Moe => crate::qwen_tables::QWEN2_TENSOR_NAMES,
             Self::Qwen3 | Self::Qwen3Moe => crate::qwen_tables::QWEN3_TENSOR_NAMES,
+            Self::Mamba => crate::mamba::NAMES,
             Self::DomynEdge => crate::domyn_edge::NAMES,
             Self::Gemma => crate::gemma::GEMMA,
             Self::Gemma2 => crate::gemma::GEMMA2,
@@ -145,6 +148,8 @@ impl Config {
                     | "qwen2_moe"
                     | "qwen3_moe"
                     | "domynedge"
+                    | "mamba"
+                    | "falcon_mamba"
                     | "phi"
                     | "phi3"
                     | "stablelm"
@@ -257,6 +262,9 @@ impl Config {
             "Qwen3MoeForCausalLM" => Architecture::Qwen3Moe,
             "Qwen2ForCausalLM" | "Qwen2Model" => Architecture::Qwen2,
             "Qwen3ForCausalLM" | "Qwen3Model" => Architecture::Qwen3,
+            "MambaForCausalLM" | "MambaLMHeadModel" | "FalconMambaForCausalLM" => {
+                Architecture::Mamba
+            }
             "DomynEdgeForCausalLM" => Architecture::DomynEdge,
             "PhiForCausalLM" => Architecture::Phi2,
             "Phi3ForCausalLM" => Architecture::Phi3,
@@ -486,6 +494,9 @@ impl Config {
         })
     }
     pub fn metadata(&self, out: &mut Metadata, output: OutputType) -> Result<()> {
+        if self.family == Architecture::Mamba {
+            return crate::mamba::metadata(self, out, output);
+        }
         if matches!(self.family, Architecture::Gemma | Architecture::Gemma2) {
             return crate::gemma::metadata(self, out, output);
         }

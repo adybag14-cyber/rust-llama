@@ -453,8 +453,10 @@ pub(crate) fn write(
         root.get("model")
             .ok_or(Error::Invalid("tokenizer model is absent"))?,
     )?;
-    let gpt_family = config.family == crate::config::Architecture::DomynEdge
-        || config.family.decoder_bpe()
+    let gpt_family = matches!(
+        config.family,
+        crate::config::Architecture::DomynEdge | crate::config::Architecture::Mamba
+    ) || config.family.decoder_bpe()
         || config.family.is_qwen_moe()
         || matches!(
             config.family,
@@ -538,10 +540,14 @@ pub(crate) fn write(
         arrays(out, tokens, Some(scores), types)?;
         Ok((Some(bound), false))
     } else {
-        let bound = match config.get("vocab_size")? {
-            Some(value) => usize::try_from(integer(value)?)
-                .map_err(|_| Error::Invalid("negative GPT2 vocabulary size"))?,
-            None => backend.by_id.iter().filter(|v| v.is_some()).count(),
+        let bound = if config.family == crate::config::Architecture::Mamba {
+            crate::mamba::padded_vocabulary(config, limits.max_vocabulary)?
+        } else {
+            match config.get("vocab_size")? {
+                Some(value) => usize::try_from(integer(value)?)
+                    .map_err(|_| Error::Invalid("negative GPT2 vocabulary size"))?,
+                None => backend.by_id.iter().filter(|v| v.is_some()).count(),
+            }
         };
         if bound > limits.max_vocabulary {
             return Err(Error::Limit("GPT2 vocabulary size"));
