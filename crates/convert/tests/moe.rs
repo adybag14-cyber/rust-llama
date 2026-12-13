@@ -1,11 +1,15 @@
 //! Full-file conversion probes. The tokenizer for the Qwen probes comes
 //! from the existing pinned GPT-2 conformance fixture; no network access.
-use llama_conformance::digest::sha256;
-use llama_convert::{Conversion, Limits, Options, OutputType};
+use llama_convert::{Conversion, Limits, Options};
 use std::{collections::BTreeMap, fs, path::Path};
+#[path = "support/gpt2.rs"]
+mod gpt2;
 #[path = "support/convert.rs"]
 mod support;
-use support::{Scratch, encode, vocabulary};
+use support::{Scratch, encode};
+#[path = "support/spm.rs"]
+mod spm;
+use spm::vocabulary;
 
 const CASES: [&str; 6] = [
     "mixtral-float",
@@ -107,23 +111,7 @@ fn source(folder: &Path, case: &str) {
     if family == "mixtral" {
         fs::write(folder.join("tokenizer.model"), vocabulary(true)).unwrap();
     } else {
-        let file = fs::read(
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("tests/fixtures/gpt-conversion/pipeline.bin"),
-        )
-        .unwrap();
-        for (name, start, len) in [
-            ("merges.txt", 282, 456318),
-            ("tokenizer.json", 585632, 1355256),
-            ("vocab.json", 1940914, 1042301),
-        ] {
-            fs::write(folder.join(name), &file[start..start + len]).unwrap();
-        }
-        fs::write(
-            folder.join("tokenizer_config.json"),
-            r#"{"tokenizer_class":"GPT2Tokenizer","model_max_length":1024}"#,
-        )
-        .unwrap();
+        gpt2::tokenizer(folder);
     }
     let tensors = shapes(family, variant == "packed", 12);
     fs::write(
@@ -135,37 +123,12 @@ fn source(folder: &Path, case: &str) {
 
 #[test]
 fn matches_pinned_converter_whole_files() {
-    let tmp = Scratch::new();
-    let data = include_str!("../../../fixtures/inference/moe-convert/reference.tsv");
-    let mut count = 0;
-    for row in data.lines().skip(1) {
-        let [case, mode, len, digest]: [&str; 4] =
-            row.split('\t').collect::<Vec<_>>().try_into().unwrap();
-        assert!(CASES.contains(&case));
-        let folder = tmp.0.join(case).join("MoeProbe");
-        if !folder.exists() {
-            source(&folder, case);
-        }
-        let output_type = match mode {
-            "fused" | "vocab" => OutputType::F32,
-            "q8" => OutputType::Q8_0,
-            x => OutputType::parse(x).unwrap(),
-        };
-        let options = Options {
-            model_name: Some("MoeProbe".into()),
-            output_type,
-            vocab_only: mode == "vocab",
-            fuse_qkv: mode == "fused",
-            ..Default::default()
-        };
-        let conversion = Conversion::prepare(&folder, options, Limits::default()).unwrap();
-        let mut bytes = Vec::new();
-        conversion.write_to(&mut bytes).unwrap();
-        assert_eq!(bytes.len(), len.parse::<usize>().unwrap(), "{case}/{mode}");
-        assert_eq!(sha256(&bytes), digest, "{case}/{mode}");
-        count += 1;
-    }
-    assert_eq!(count, 36);
+    support::complete(
+        include_str!("../../../fixtures/inference/moe-convert/reference.tsv"),
+        "MoeProbe",
+        &CASES,
+        source,
+    );
 }
 
 #[test]

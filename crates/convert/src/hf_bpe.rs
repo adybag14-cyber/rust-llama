@@ -453,7 +453,8 @@ pub(crate) fn write(
         root.get("model")
             .ok_or(Error::Invalid("tokenizer model is absent"))?,
     )?;
-    let gpt_family = config.family.is_qwen_moe()
+    let gpt_family = config.family == crate::config::Architecture::DomynEdge
+        || config.family.is_qwen_moe()
         || matches!(
             config.family,
             crate::config::Architecture::Gpt2
@@ -570,14 +571,9 @@ pub(crate) fn write(
         }
         list.push(']');
         let hash = llama_conformance::digest::sha256(list.as_bytes());
-        let kind = crate::hf_probe::HASHES
-            .iter()
-            .rev()
-            .find(|(digest, _)| *digest == hash)
-            .map(|(_, kind)| *kind)
-            .ok_or(Error::Unsupported(
-                "frozen converter does not recognize the HF tokenizer probe hash",
-            ))?;
+        let kind = probe_name(config.family, &hash).ok_or(Error::Unsupported(
+            "converter does not recognize the HF tokenizer probe hash",
+        ))?;
         reserve(&mut tokens, bound, "GPT2 output tokens")?;
         reserve(&mut types, bound, "GPT2 token types")?;
         for index in 0..bound {
@@ -656,4 +652,37 @@ fn arrays(
         )?;
     }
     Ok(())
+}
+
+fn probe_name(family: crate::config::Architecture, hash: &str) -> Option<&'static str> {
+    // At the current pin the last assignment of this hash is domyn-edge.
+    // Older converters emitted stablelm2. Never silently change their bytes.
+    if family == crate::config::Architecture::DomynEdge
+        && let Some(name) = crate::domyn_edge::pre_tokenizer(hash)
+    {
+        return Some(name);
+    }
+    crate::hf_probe::HASHES
+        .iter()
+        .rev()
+        .find(|(digest, _)| *digest == hash)
+        .map(|(_, kind)| *kind)
+}
+
+#[cfg(test)]
+mod current_probes {
+    use crate::config::Architecture;
+    #[test]
+    fn domyn_alias_does_not_change_the_frozen_duplicate_digest() {
+        let hash = "32d85c31273f8019248f2559fed492d929ea28b17e51d81d3bb36fff23ca72b3";
+        assert_eq!(
+            super::probe_name(Architecture::DomynEdge, hash),
+            Some("domyn-edge")
+        );
+        assert_eq!(
+            super::probe_name(Architecture::Qwen2, hash),
+            Some("stablelm2")
+        );
+        assert!(super::probe_name(Architecture::DomynEdge, "unknown").is_none());
+    }
 }

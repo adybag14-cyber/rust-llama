@@ -15,6 +15,7 @@ pub(crate) enum Architecture {
     Qwen3,
     Qwen2Moe,
     Qwen3Moe,
+    DomynEdge,
     Gemma,
     Gemma2,
     Gemma3,
@@ -36,6 +37,7 @@ impl Architecture {
             Self::Qwen3 => "qwen3",
             Self::Qwen2Moe => "qwen2moe",
             Self::Qwen3Moe => "qwen3moe",
+            Self::DomynEdge => "domynedge",
             Self::Gemma => "gemma",
             Self::Gemma2 => "gemma2",
             Self::Gemma3 => "gemma3",
@@ -49,6 +51,7 @@ impl Architecture {
             Self::Llama => crate::frozen::TENSOR_NAMES,
             Self::Qwen2 | Self::Qwen2Moe => crate::qwen_tables::QWEN2_TENSOR_NAMES,
             Self::Qwen3 | Self::Qwen3Moe => crate::qwen_tables::QWEN3_TENSOR_NAMES,
+            Self::DomynEdge => crate::domyn_edge::NAMES,
             Self::Gemma => crate::gemma::GEMMA,
             Self::Gemma2 => crate::gemma::GEMMA2,
             Self::Gemma3 => crate::gemma::GEMMA3,
@@ -103,6 +106,7 @@ impl Config {
                     | "mixtral"
                     | "qwen2_moe"
                     | "qwen3_moe"
+                    | "domynedge"
             ) && AUTO_CONFIG_PATTERNS.contains(&name)
         }) {
             return Err(Error::Unsupported(
@@ -206,6 +210,7 @@ impl Config {
             "Qwen3MoeForCausalLM" => Architecture::Qwen3Moe,
             "Qwen2ForCausalLM" | "Qwen2Model" => Architecture::Qwen2,
             "Qwen3ForCausalLM" | "Qwen3Model" => Architecture::Qwen3,
+            "DomynEdgeForCausalLM" => Architecture::DomynEdge,
             "GemmaForCausalLM" => Architecture::Gemma,
             "Gemma2ForCausalLM" => Architecture::Gemma2,
             "Gemma3ForCausalLM" => Architecture::Gemma3,
@@ -460,6 +465,9 @@ impl Config {
                     v,
                 )?;
             }
+        }
+        if self.family == Architecture::DomynEdge {
+            crate::domyn_edge::metadata(self, out)?;
         }
         if self.family == Architecture::Gemma3 {
             crate::gemma::metadata(self, out, output)?;

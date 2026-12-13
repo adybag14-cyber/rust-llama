@@ -1,4 +1,4 @@
-//! Bounded native conversion of Hugging Face Llama, Mixtral, Qwen, Gemma, GPT-2, GPT-NeoX and BLOOM checkpoints.
+//! Bounded native conversion of Hugging Face Llama, Mixtral, Qwen, Domyn Edge, Gemma, GPT-2, GPT-NeoX and BLOOM checkpoints.
 //! The frozen Python converter remains an external comparison oracle only.
 #![deny(unsafe_code)]
 
@@ -7,6 +7,7 @@ mod bloom;
 mod bloom_tables;
 pub mod codec;
 mod config;
+mod domyn_edge;
 mod frozen;
 mod gemma;
 mod gpt;

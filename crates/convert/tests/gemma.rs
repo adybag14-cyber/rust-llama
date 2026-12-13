@@ -1,11 +1,13 @@
 //! Self-contained SentencePiece + Safetensors inputs. Expectations are
 //! captured from the external upstream converter, not the Rust writer.
-use llama_conformance::digest::sha256;
-use llama_convert::{Conversion, Limits, Options, OutputType};
+use llama_convert::{Conversion, Limits, Options};
 use std::{collections::BTreeMap, fs, path::Path};
 #[path = "support/convert.rs"]
 mod support;
-use support::{Scratch, encode, vocabulary};
+use support::{Scratch, encode};
+#[path = "support/spm.rs"]
+mod spm;
+use spm::vocabulary;
 fn checkpoint(family: &str, half: bool, extra: usize) -> Vec<u8> {
     let mut tensors = BTreeMap::new();
     let mut add = |name: String, shape: &[usize]| {
@@ -67,42 +69,28 @@ fn source(folder: &Path, family: &str, half: bool, extra: usize) {
 
 #[test]
 fn matches_pinned_converter_whole_files() {
-    let tmp = Scratch::new();
-    let data = include_str!("../../../fixtures/inference/gemma-convert/reference.tsv");
-    let mut count = 0;
-    for row in data.lines().skip(1) {
-        let [case, mode, len, digest]: [&str; 4] =
-            row.split('\t').collect::<Vec<_>>().try_into().unwrap();
-        let folder = tmp.0.join(case).join("GemmaProbe");
-        if !folder.exists() {
+    support::complete(
+        include_str!("../../../fixtures/inference/gemma-convert/reference.tsv"),
+        "GemmaProbe",
+        &[
+            "gemma-float",
+            "gemma-half",
+            "gemma2-float",
+            "gemma2-half",
+            "gemma3-float",
+            "gemma3-half",
+            "gemma3-extra",
+        ],
+        |folder, case| {
             let (family, variant) = case.split_once('-').unwrap();
             source(
-                &folder,
+                folder,
                 family,
                 variant == "half",
                 if variant == "extra" { 3 } else { 0 },
             );
-        }
-        let output_type = match mode {
-            "fused" | "vocab" => OutputType::F32,
-            "q8" => OutputType::Q8_0,
-            x => OutputType::parse(x).unwrap(),
-        };
-        let options = Options {
-            model_name: Some("GemmaProbe".into()),
-            output_type,
-            vocab_only: mode == "vocab",
-            fuse_qkv: mode == "fused",
-            ..Default::default()
-        };
-        let conversion = Conversion::prepare(&folder, options, Limits::default()).unwrap();
-        let mut bytes = Vec::new();
-        conversion.write_to(&mut bytes).unwrap();
-        assert_eq!(bytes.len(), len.parse::<usize>().unwrap(), "{case}/{mode}");
-        assert_eq!(sha256(&bytes), digest, "{case}/{mode}");
-        count += 1;
-    }
-    assert_eq!(count, 42);
+        },
+    );
 }
 
 #[test]

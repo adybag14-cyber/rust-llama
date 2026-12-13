@@ -86,7 +86,10 @@ impl Plan {
         let mut fusion = Vec::new();
         reserve(&mut fusion, config.layers, "fusion layer descriptors")?;
         fusion.resize_with(config.layers, Fusion::default);
-        if options.fuse_qkv {
+        // The Domyn Edge tensor registry in the current converter has
+        // individual Q/K/V only. --fuse-qkv is intentionally a no-op.
+        let fuse_qkv = options.fuse_qkv && config.family != Architecture::DomynEdge;
+        if fuse_qkv {
             for value in &values {
                 let Some(mapped) =
                     map_name(&value.name, config.layers, config.family.tensor_names())?
@@ -211,9 +214,7 @@ impl Plan {
                     "expert or adapter tensor transformation",
                 ));
             }
-            if options.fuse_qkv
-                && let Some((layer, slot, bias)) = qkv_slot(&mapped.name)
-            {
+            if fuse_qkv && let Some((layer, slot, bias)) = qkv_slot(&mapped.name) {
                 let entry = &mut fusion[layer];
                 if entry.weight_mask == 7 && (entry.bias_mask == 0 || entry.bias_mask == 7) {
                     let slots = if bias {

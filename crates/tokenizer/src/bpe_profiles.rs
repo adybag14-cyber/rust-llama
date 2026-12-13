@@ -161,7 +161,7 @@ impl Config {
                 config.pre = Pre::CommandR;
                 config.clean_spaces = false;
             }
-            "qwen2" | "deepseek-r1-qwen" | "kormo" | "f2llmv2" => {
+            "qwen2" | "deepseek-r1-qwen" | "kormo" | "f2llmv2" | "domyn-edge" => {
                 config.pre = Pre::Qwen2;
                 config.clean_spaces = false;
             }

@@ -6,29 +6,6 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-pub fn vocabulary(prefix: bool) -> Vec<u8> {
-    // SentencePiece ModelProto; Piece fields: bytes, F32 score and type.
-    let mut result = Vec::new();
-    for i in 0..128u8 {
-        let (name, kind) = match i {
-            0 => ("<pad>".to_owned(), 3),
-            1 => ("<eos>".to_owned(), 3),
-            2 => ("<bos>".to_owned(), 3),
-            3 => ("<unk>".to_owned(), 2),
-            4..=29 => (((b'a' + i - 4) as char).to_string(), 1),
-            30 if prefix => (String::from("\u{2581}"), 1),
-            _ => (format!("word{i}"), 1),
-        };
-        let mut entry = vec![10, name.len() as u8];
-        entry.extend_from_slice(name.as_bytes());
-        entry.push(21);
-        entry.extend_from_slice(&(-f32::from(i)).to_le_bytes());
-        entry.extend_from_slice(&[24, kind]);
-        result.extend_from_slice(&[10, entry.len() as u8]);
-        result.extend_from_slice(&entry);
-    }
-    result
-}
 pub fn encode(tensors: BTreeMap<String, Vec<usize>>, half: bool) -> Vec<u8> {
     let mut payload = Vec::new();
     let mut header = String::from("{");
@@ -77,4 +54,42 @@ impl Drop for Scratch {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+/// Exercise every mode exactly once for every input. The expected digest
+/// covers the complete file including alignment and metadata ordering.
+pub fn complete(data: &str, name: &str, cases: &[&str], source: impl Fn(&std::path::Path, &str)) {
+    use llama_conformance::digest::sha256;
+    use llama_convert::{Conversion, Limits, Options, OutputType};
+    let tmp = Scratch::new();
+    let mut seen = std::collections::BTreeSet::new();
+    for row in data.lines().skip(1) {
+        let [case, mode, len, digest]: [&str; 4] =
+            row.split('\t').collect::<Vec<_>>().try_into().unwrap();
+        assert!(cases.contains(&case));
+        assert!(seen.insert((case, mode)));
+        let folder = tmp.0.join(case).join(name);
+        if !folder.exists() {
+            source(&folder, case);
+        }
+        let output_type = match mode {
+            "fused" | "vocab" | "f32" => OutputType::F32,
+            "q8" => OutputType::Q8_0,
+            "f16" | "bf16" => OutputType::parse(mode).unwrap(),
+            _ => panic!("unknown fixture mode {mode}"),
+        };
+        let options = Options {
+            model_name: Some(name.into()),
+            output_type,
+            vocab_only: mode == "vocab",
+            fuse_qkv: mode == "fused",
+            ..Default::default()
+        };
+        let conversion = Conversion::prepare(&folder, options, Limits::default()).unwrap();
+        let mut bytes = Vec::new();
+        conversion.write_to(&mut bytes).unwrap();
+        assert_eq!(bytes.len(), len.parse::<usize>().unwrap(), "{case}/{mode}");
+        assert_eq!(sha256(&bytes), digest, "{case}/{mode}");
+    }
+    assert_eq!(seen.len(), cases.len() * 6);
 }

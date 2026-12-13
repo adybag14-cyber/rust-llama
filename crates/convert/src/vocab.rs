@@ -261,7 +261,8 @@ pub(crate) fn write(
     {
         out.boolean("tokenizer.ggml.add_space_prefix", truth(value))?;
     }
-    let spm = if config.family.is_qwen_moe()
+    let spm = if config.family == Architecture::DomynEdge
+        || config.family.is_qwen_moe()
         || matches!(
             config.family,
             Architecture::Gpt2 | Architecture::GptNeoX | Architecture::Bloom
