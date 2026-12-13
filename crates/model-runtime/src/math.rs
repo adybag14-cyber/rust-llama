@@ -434,6 +434,39 @@ pub(crate) fn attention_with_layout(
     scale: f32,
     layout: AttentionLayout<'_>,
 ) -> Result<Vec<f32>> {
+    attention_with_policy(
+        query,
+        keys,
+        values,
+        heads,
+        kv_heads,
+        head_dim,
+        scale,
+        layout,
+        AttentionPolicy::default(),
+    )
+}
+
+/// A sliding layer masks older rows before the softmax but does not move
+/// physical columns. An optional cap applies to the unmasked QK logits only.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct AttentionPolicy {
+    pub window: Option<usize>,
+    pub cap: Option<f32>,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn attention_with_policy(
+    query: &[f32],
+    keys: &[f32],
+    values: &[f32],
+    heads: usize,
+    kv_heads: usize,
+    head_dim: usize,
+    scale: f32,
+    layout: AttentionLayout<'_>,
+    policy: AttentionPolicy,
+) -> Result<Vec<f32>> {
     let kv_width = kv_heads
         .checked_mul(head_dim)
         .filter(|&width| width != 0)
@@ -449,6 +482,17 @@ pub(crate) fn attention_with_layout(
     }
     let count = keys.len() / kv_width;
     layout.validate(count)?;
+    let first = match policy.window {
+        Some(0) => return Err(Error::Shape("empty sliding attention window".into())),
+        Some(length) => count.saturating_sub(length),
+        None => 0,
+    };
+    if policy
+        .cap
+        .is_some_and(|x| !x.is_finite() || x <= 0.0 || !x.recip().is_finite())
+    {
+        return Err(Error::Shape("invalid attention soft cap".into()));
+    }
     // Frozen scalar ggml_vec_dot_f32 rounds each product to F32, then sums
     // in ggml_float (F64). This applies to QK and probability-times-V.
     let mut output = Vec::new();
@@ -465,21 +509,27 @@ pub(crate) fn attention_with_layout(
         scores.fill(f32::NEG_INFINITY);
         let kv_head = head / (heads / kv_heads);
         let q = &query[head * head_dim..(head + 1) * head_dim];
-        for token in 0..count {
+        for token in first..count {
             let offset = token * kv_width + kv_head * head_dim;
             let dot = q
                 .iter()
                 .zip(&keys[offset..offset + head_dim])
                 .map(|(a, b)| f64::from(a * b))
                 .sum::<f64>() as f32;
-            let score = dot * scale;
+            if !dot.is_finite() {
+                return Err(Error::NonFinite("attention dot product".into()));
+            }
+            let score = policy
+                .cap
+                .map_or(dot, |limit| (dot * limit.recip()).tanh() * limit)
+                * scale;
             if !score.is_finite() {
                 return Err(Error::NonFinite("attention score".into()));
             }
             scores[layout.column(token)] = score;
         }
         softmax(&mut scores)?;
-        for token in 0..count {
+        for token in first..count {
             let probability = scores[layout.column(token)];
             let offset = token * kv_width + kv_head * head_dim;
             for d in 0..head_dim {

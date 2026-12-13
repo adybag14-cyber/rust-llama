@@ -221,9 +221,9 @@ impl Context {
                 actual: position,
             });
         }
-        match (&self.model.as_ref(), &mut state.memory) {
-            (Model::Llama(model), SequenceMemory::Attention(layers)) => {
-                let length = owned::multiply(position, model.config().kv_width()?)?;
+        match (MemoryShape::for_model(&self.model)?, &mut state.memory) {
+            (MemoryShape::Attention { width, .. }, SequenceMemory::Attention(layers)) => {
+                let length = owned::multiply(position, width)?;
                 for layer in layers {
                     layer.keys.truncate(length);
                     layer.values.truncate(length);
@@ -231,52 +231,7 @@ impl Context {
                 state.position = position;
                 Ok(())
             }
-            (Model::Qwen2(model), SequenceMemory::Attention(layers)) => {
-                let length = owned::multiply(position, model.config().kv_width()?)?;
-                for layer in layers {
-                    layer.keys.truncate(length);
-                    layer.values.truncate(length);
-                }
-                state.position = position;
-                Ok(())
-            }
-            (Model::Qwen3(model), SequenceMemory::Attention(layers)) => {
-                let length = owned::multiply(position, model.config().kv_width()?)?;
-                for layer in layers {
-                    layer.keys.truncate(length);
-                    layer.values.truncate(length);
-                }
-                state.position = position;
-                Ok(())
-            }
-            (Model::Gpt2(model), SequenceMemory::Attention(layers)) => {
-                let length = owned::multiply(position, model.config().kv_width()?)?;
-                for layer in layers {
-                    layer.keys.truncate(length);
-                    layer.values.truncate(length);
-                }
-                state.position = position;
-                Ok(())
-            }
-            (Model::Bloom(model), SequenceMemory::Attention(layers)) => {
-                let length = owned::multiply(position, model.config().kv_width()?)?;
-                for layer in layers {
-                    layer.keys.truncate(length);
-                    layer.values.truncate(length);
-                }
-                state.position = position;
-                Ok(())
-            }
-            (Model::GptNeoX(model), SequenceMemory::Attention(layers)) => {
-                let length = owned::multiply(position, model.config().kv_width()?)?;
-                for layer in layers {
-                    layer.keys.truncate(length);
-                    layer.values.truncate(length);
-                }
-                state.position = position;
-                Ok(())
-            }
-            (Model::Mamba(_), SequenceMemory::Recurrent(_)) => {
+            (MemoryShape::Recurrent { .. }, SequenceMemory::Recurrent(_)) => {
                 if position == state.position {
                     Ok(())
                 } else {
@@ -457,6 +412,14 @@ impl Context {
                     (Model::Qwen3(model), SequenceMemory::Attention(cache)) => {
                         model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
                     }
+                    (Model::Gemma(model), SequenceMemory::Attention(cache)) => model.step(
+                        input,
+                        matches!(item.input, Input::Token(_)),
+                        state.position,
+                        cache,
+                        &self.adapters,
+                        &mut cancelled,
+                    )?,
                     (Model::Gpt2(model), SequenceMemory::Attention(cache)) => {
                         model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
                     }

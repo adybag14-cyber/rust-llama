@@ -4,6 +4,8 @@ A native Rust implementation of the functionality in the supplied `llama.cpp-mas
 
 **This is an active, incomplete port.** The repository builds and runs real pretrained Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM and Mamba-1 generation plus BERT embedding models on its Rust CPU runtime, including packed Q4 inference. The full frozen-source contract still includes all model architectures, tensor operations, backends, converters, multimodal models, tools, browser features and native clients. Those requirements remain tracked; this checkpoint is not a complete replacement for llama.cpp.
 
+[Gemma 1, 2 and 3 text generation](docs/GEMMA_CPU.md) is also wired through the native Rust GGUF loader, runtime and CLI. These paths have small independent CPU comparisons, not a pretrained-model qualification.
+
 The authoritative source input is the 41,458,461-byte ZIP with SHA-256:
 
 ```text
