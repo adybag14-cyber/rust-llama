@@ -782,22 +782,27 @@ impl NativeContext {
             return Err(invalid("native cache model mismatch"));
         };
         let head_dim = model.config().head_dim()?;
-        let theta_scale = model.config().rope_base.powf(-2.0 / head_dim as f32);
+        // ggml_rope_ext runs over the full cache on a shift. For non-unit
+        // magnitude even occupied rows with a zero shift receive the gain.
+        let shift_all = !model.rope.unit_magnitude()
+            && self
+                .streams
+                .iter()
+                .any(|s| s.cells.iter().any(|c| c.shift != 0));
         for stream in &mut self.streams {
             for (index, cell) in stream.cells.iter_mut().enumerate() {
-                if cell.shift == 0 {
+                if cell.shift == 0 && !(shift_all && cell.occupied()) {
                     continue;
                 }
+                let angles = model.rope.at(cell.shift as f32)?;
                 for layer in &mut stream.layers {
                     let start = index * self.width;
                     for head in (start..start + self.width).step_by(head_dim) {
-                        let mut theta = cell.shift as f32;
-                        for pair in (head..head + head_dim).step_by(2) {
-                            let (sin, cos) = theta.sin_cos();
+                        for (pair, &(sin, cos)) in (head..head + head_dim).step_by(2).zip(&angles.0)
+                        {
                             let (x, y) = (layer.keys.get(pair), layer.keys.get(pair + 1));
                             layer.keys.set(pair, x * cos - y * sin);
                             layer.keys.set(pair + 1, x * sin + y * cos);
-                            theta *= theta_scale;
                         }
                     }
                     if (start..start + self.width).any(|index| !layer.keys.get(index).is_finite()) {

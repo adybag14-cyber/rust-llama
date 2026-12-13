@@ -255,7 +255,7 @@ impl NativeContext {
                 let projected = model.project_layer(
                     layer,
                     &hidden[within * width..(within + 1) * width],
-                    batch[original].position as usize,
+                    &model.rope.at(batch[original].position as f32)?,
                     &self.adapters,
                 )?;
                 queries[within * width..(within + 1) * width].copy_from_slice(&projected.query);

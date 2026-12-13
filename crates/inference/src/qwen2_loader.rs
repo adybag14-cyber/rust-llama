@@ -1,6 +1,6 @@
 //! Native dense Qwen2 GGUF graph loading.
 use crate::loader::{
-    bias, details, float, matrix, require_causal, require_unscaled_rope, uint, unsupported, vector,
+    bias, details, float, matrix, require_causal, rope_scaling, uint, unsupported, vector,
 };
 use crate::{Error, Executor, LoadOptions, Model, Result};
 use llama_gguf::{GgufSet, Value};
@@ -60,7 +60,7 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
         }
     }
     require_causal(metadata, "qwen2", true)?;
-    require_unscaled_rope(metadata, "qwen2")?;
+    let scaling = rope_scaling(metadata, "qwen2")?;
     let (id, template, decoded_weight_bytes) = details(&g, path, options)?;
     let mut used = BTreeSet::new();
     let token_embedding = matrix(
@@ -190,7 +190,7 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
             unconsumed.join(", ")
         )));
     }
-    let model = Qwen2Model::new(
+    let model = Qwen2Model::new_with_rope(
         config,
         Qwen2Weights {
             token_embedding,
@@ -199,6 +199,7 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
             output,
             output_bias,
         },
+        scaling,
     )?;
     Ok(Model {
         runtime: Executor::Decoder(Arc::new(llama_model_runtime::Model::Qwen2(model))),

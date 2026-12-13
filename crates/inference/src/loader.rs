@@ -41,36 +41,49 @@ pub(super) fn require_causal(
         Some(_) => Err(Error::Invalid(format!("{key} must be a boolean"))),
     }
 }
-/// Resolve the source's new/legacy frequency-factor precedence, including its
-/// zero default and explicit NONE override. Gain and scaled modes stay explicit.
-pub(super) fn require_unscaled_rope(m: &BTreeMap<String, Value>, architecture: &str) -> Result<()> {
-    let key = format!("{architecture}.rope.scaling.type");
-    let kind = match m.get(&key) {
-        None => "linear",
-        Some(Value::String(value)) => value.as_str(),
-        Some(_) => return Err(Error::Invalid(format!("{key} must be a string"))),
+/// Resolve GGUF precedence before applying the caller's context limit.
+/// Unknown modes and unsupported LongRoPE tensors never fall back to linear.
+pub(super) fn rope_scaling(
+    m: &BTreeMap<String, Value>,
+    architecture: &str,
+) -> Result<llama_model_runtime::RopeScaling> {
+    use llama_model_runtime::{RopeMode, RopeScaling};
+    let key = |suffix: &str| format!("{architecture}.rope.scaling.{suffix}");
+    let mode = match m.get(&key("type")) {
+        None => RopeMode::Linear,
+        Some(Value::String(kind)) => match kind.as_str() {
+            "none" => RopeMode::None,
+            "linear" => RopeMode::Linear,
+            "yarn" => RopeMode::Yarn,
+            _ => {
+                return Err(unsupported(format!(
+                    "{architecture} RoPE scaling mode {kind}"
+                )));
+            }
+        },
+        Some(_) => return Err(Error::Invalid(format!("{} must be a string", key("type")))),
     };
-    if !matches!(kind, "none" | "linear") {
-        return Err(unsupported(format!(
-            "{architecture} RoPE scaling mode {kind}"
-        )));
-    }
-    let new_key = format!("{architecture}.rope.scaling.factor");
-    let old_key = format!("{architecture}.rope.scale_linear");
-    let factor = if m.contains_key(&new_key) {
-        float(m, &new_key, 0.0)?
+    let factor = if m.contains_key(&key("factor")) {
+        float(m, &key("factor"), 0.0)?
     } else {
-        float(m, &old_key, 0.0)?
+        float(m, &format!("{architecture}.rope.scale_linear"), 0.0)?
     };
-    if kind != "none" && factor != 0.0 && factor != 1.0 {
-        return Err(unsupported(format!(
-            "{architecture} scaled RoPE frequencies"
-        )));
-    }
-    if float(m, &format!("{architecture}.rope.scaling.attn_factor"), 1.0)? != 1.0 {
-        return Err(unsupported(format!("{architecture} RoPE attention gain")));
-    }
-    Ok(())
+    let original = uint(
+        m,
+        &key("original_context_length"),
+        Some(uint(m, &format!("{architecture}.context_length"), None)?),
+    )?;
+    let extension = float(m, &key("yarn_ext_factor"), -1.0)?;
+    Ok(RopeScaling {
+        mode,
+        factor,
+        original_context: Some(original),
+        extension_factor: (extension >= 0.0).then_some(extension),
+        attention_factor: float(m, &key("attn_factor"), 1.0)?,
+        yarn_attention_factor: float(m, &key("yarn_attn_factor"), 1.0)?,
+        beta_fast: float(m, &key("yarn_beta_fast"), 32.0)?,
+        beta_slow: float(m, &key("yarn_beta_slow"), 1.0)?,
+    })
 }
 fn shared_metadata(m: &BTreeMap<String, Value>, architecture: &str) -> Result<()> {
     match m.get("general.type") {
@@ -313,7 +326,7 @@ pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> 
         }
     }
     require_causal(m, "llama", true)?;
-    require_unscaled_rope(m, "llama")?;
+    let scaling = rope_scaling(m, "llama")?;
     for key in ["llama.attention.qk_norm", "llama.attention.qk_norm_rms"] {
         if m.get(key).is_some_and(|v| v.as_bool() != Some(false)) {
             return Err(unsupported(key.to_string()));
@@ -395,14 +408,14 @@ pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> 
             down_bias: bias(&mut g, &mut used, &key("ffn_down.bias"), width)?,
         });
     }
-    if let Some(t) = g.tensor("rope_freqs.weight") {
-        let n = t.elements()?;
-        let values = g.read_f32("rope_freqs.weight")?;
-        if n != head_dim / 2 || values.iter().any(|&x| x != 1.) {
-            return Err(unsupported("per-dimension RoPE frequency factors"));
+    let factors = if let Some(t) = g.tensor("rope_freqs.weight") {
+        if t.dtype.id() != 0 {
+            return Err(unsupported("RoPE frequency factors must use F32 storage"));
         }
-        used.insert("rope_freqs.weight".into());
-    }
+        vector(&mut g, &mut used, "rope_freqs.weight", head_dim / 2)?
+    } else {
+        Vec::new()
+    };
     let unconsumed: Vec<_> = g
         .tensors()
         .iter()
@@ -415,7 +428,7 @@ pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> 
             unconsumed.join(", ")
         )));
     }
-    let llama = LlamaModel::new(
+    let llama = LlamaModel::new_with_rope(
         config,
         LlamaWeights {
             token_embedding,
@@ -423,6 +436,8 @@ pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> 
             output_norm,
             output,
         },
+        scaling,
+        factors,
     )?;
     Ok(Model {
         runtime: Executor::Decoder(Arc::new(llama_model_runtime::Model::Llama(llama))),

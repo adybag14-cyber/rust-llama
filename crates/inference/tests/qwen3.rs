@@ -341,7 +341,13 @@ fn original_dense_qwen3_heads_norms_biases_storage_and_shards() {
             .find(|c| string(field(c, "name")) == name)
             .unwrap();
         let result = corpus.load(case);
-        match string(field(case, "rust_scope")) {
+        // Keep the captured manifest immutable. The formerly unsupported
+        // scaled variant now uses the same frozen native references and limits.
+        let scope = match (name, string(field(case, "rust_scope"))) {
+            ("scaled-rope", "unsupported") => "supported",
+            (_, scope) => scope,
+        };
+        match scope {
             "supported" => {
                 let model = result.unwrap_or_else(|e| panic!("{name}: {e}"));
                 assert_eq!(field(native, "exit_code").as_i64(), Some(0));
@@ -388,9 +394,9 @@ fn original_dense_qwen3_heads_norms_biases_storage_and_shards() {
             other => panic!("unknown scope {other}"),
         }
     }
-    assert_eq!((supported, unsupported, invalid, numeric), (39, 8, 3, 1));
+    assert_eq!((supported, unsupported, invalid, numeric), (40, 7, 3, 1));
     print_metrics(
-        "39 supported / 8 unsupported / 3 invalid / 1 nonfinite",
+        "40 supported / 7 unsupported / 3 invalid / 1 nonfinite",
         &metrics,
     );
 }
@@ -583,7 +589,10 @@ fn qwen3_typed_metadata_and_unsupported_arrays_are_explicit() {
         ("qwen3.pooling_type", Metadata::U32(1)),
         ("qwen3.attention.sliding_window", Metadata::U32(4)),
         ("qwen3.expert_count", Metadata::U32(4)),
-        ("qwen3.rope.scaling.attn_factor", Metadata::F32(0.5)),
+        (
+            "qwen3.rope.scaling.type",
+            Metadata::String("longrope".into()),
+        ),
         ("general.type", Metadata::String("adapter".into())),
         ("qwen3.nextn_predict_layers", Metadata::U32(1)),
         ("prism.hadamard.version", Metadata::U32(1)),

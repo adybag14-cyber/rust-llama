@@ -95,6 +95,9 @@ impl ModelOwner {
             env!("CARGO_MANIFEST_DIR"),
             "/../../fixtures/ffi/native-context-model.gguf"
         )));
+        Self::load_path(&path)
+    }
+    fn load_path(path: &CStr) -> Self {
         let params = LlamaModelParams {
             n_gpu_layers: 0,
             load_mode: 0,
@@ -1016,4 +1019,53 @@ fn original_physical_attention_rows_match_boundary_holes_and_shared_masks_bitwis
     }
     assert_eq!(checked_logits, 31_744);
     assert_eq!(checked_state_bytes, 193_868);
+}
+
+#[test]
+fn model_scale_getter_and_default_context_honor_gguf_and_reject_overrides() {
+    use llama_gguf::{Gguf, TensorData, Value as Kv};
+    let dir = TempDirectory::new();
+    let mut input = Gguf::open(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/ffi/native-context-model.gguf"
+    ))
+    .unwrap();
+    let info = input.tensors.clone();
+    let data: Vec<_> = info
+        .iter()
+        .map(|t| input.read_tensor(&t.name).unwrap())
+        .collect();
+    let tensors: Vec<_> = info
+        .iter()
+        .zip(&data)
+        .map(|(t, data)| TensorData {
+            name: &t.name,
+            dimensions: &t.dimensions,
+            dtype: t.dtype,
+            data,
+        })
+        .collect();
+    input
+        .metadata
+        .insert("llama.rope.scaling.factor".into(), Kv::F32(2.5));
+    let base = ContextOwner::new(&ModelOwner::load(), true).decode(&PROMPT, 0, 0);
+    for mode in ["linear", "yarn", "none"] {
+        input
+            .metadata
+            .insert("llama.rope.scaling.type".into(), Kv::String(mode.into()));
+        let file = std::fs::File::create_new(dir.path(mode)).unwrap();
+        llama_gguf::write(file, &input.metadata, &tensors).unwrap();
+        let model = ModelOwner::load_path(&dir.cpath(mode));
+        assert_eq!(unsafe { llama_model_rope_freq_scale_train(model.0) }, 0.4);
+        let logits = ContextOwner::new(&model, true).decode(&PROMPT, 0, 0);
+        assert_eq!(base == logits, mode == "none", "{mode}");
+        let overrides = LlamaContextParams {
+            rope_freq_scale: 1.0,
+            ..LlamaContextParams::default()
+        };
+        clean();
+        assert!(unsafe { llama_init_from_model(model.0, overrides) }.is_null());
+        failed();
+        clean();
+    }
 }

@@ -35,7 +35,7 @@ or output-bias path in the frozen loader.
 The loader checks mandatory BOOL residual metadata, exact UINT32/FLOAT32
 hyperparameter types, required tensors, finite vector values, matrix shapes,
 head divisibility, uniform GQA/MQA, and decoded weight limits. It admits positive
-even rotary prefixes at most the even head width, with unscaled frequencies.
+even rotary prefixes at most the even head width, with [model-provided frequencies](ROPE_SCALING.md).
 F32 active norm/bias vectors follow the source CPU operator requirements.
 Requested context is capped at the trained context. Extra tensors cause an
 explicit unsupported error.

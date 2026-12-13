@@ -3,9 +3,7 @@
 use crate::{
     Error, Executor, LoadOptions, Model, Result,
     dense_loader::{qkv, validate_active_vector_storage},
-    loader::{
-        details, float, matrix, require_causal, require_unscaled_rope, uint, unsupported, vector,
-    },
+    loader::{details, float, matrix, require_causal, rope_scaling, uint, unsupported, vector},
 };
 use llama_gguf::{GgufSet, Value};
 use llama_model_runtime::{
@@ -123,7 +121,7 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
         }
     }
     require_causal(metadata, arch, true)?;
-    require_unscaled_rope(metadata, arch)?;
+    let scaling = rope_scaling(metadata, arch)?;
     let epsilon = key("attention.layer_norm_rms_epsilon");
     if !metadata.contains_key(&epsilon) {
         return Err(Error::Invalid(format!("missing {epsilon}")));
@@ -245,7 +243,7 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
     if let Some(t) = g.tensors().iter().find(|t| !used.contains(&t.name)) {
         return Err(unsupported(format!("unconsumed Gemma tensor {}", t.name)));
     }
-    let gemma = GemmaModel::new(
+    let gemma = GemmaModel::new_with_rope(
         config,
         mode,
         GemmaWeights {
@@ -254,6 +252,7 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
             output_norm,
             output,
         },
+        scaling,
     )?;
     Ok(Model {
         runtime: Executor::Decoder(Arc::new(llama_model_runtime::Model::Gemma(gemma))),

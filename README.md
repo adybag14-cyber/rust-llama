@@ -89,8 +89,8 @@ publishing a file. Python and Torch are not runtime dependencies.
 
 See [the converter contract](crates/convert/README.md) for input and allocation
 limits, native source profiles and unsupported modes. Other architecture
-converters remain open. Conversion of scaled-RoPE metadata does not establish
-scaled-RoPE inference support.
+converters remain open. The separate [rotary inference checks](docs/ROPE_SCALING.md)
+cover model-provided linear/YaRN scaling and Llama frequency divisors.
 
 ## Quantize a GGUF model
 

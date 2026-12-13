@@ -317,37 +317,6 @@ pub(crate) fn softmax(values: &mut [f32]) -> Result<()> {
     Ok(())
 }
 
-/// Standard adjacent-pair Llama RoPE, not NeoX, MRoPE, YaRN, LongRoPE or scaled
-/// frequencies. The model constructor deliberately exposes only this mode.
-pub(crate) fn rope(values: &mut [f32], head_dim: usize, position: usize, base: f32) {
-    let theta_scale = base.powf(-2.0 / head_dim as f32);
-    for head in values.chunks_exact_mut(head_dim) {
-        let mut theta = position as f32;
-        for pair in head.as_chunks_mut::<2>().0 {
-            let (sin, cos) = theta.sin_cos();
-            let (x, y) = (pair[0], pair[1]);
-            pair[0] = x * cos - y * sin;
-            pair[1] = x * sin + y * cos;
-            theta *= theta_scale;
-        }
-    }
-}
-
-pub(crate) fn rope_neox(values: &mut [f32], head_dim: usize, position: usize, base: f32) {
-    let theta_scale = base.powf(-2.0 / head_dim as f32);
-    for head in values.chunks_exact_mut(head_dim) {
-        let (left, right) = head.split_at_mut(head_dim / 2);
-        let mut theta = position as f32;
-        for (left, right) in left.iter_mut().zip(right) {
-            let (sin, cos) = theta.sin_cos();
-            let (x, y) = (*left, *right);
-            *left = x * cos - y * sin;
-            *right = x * sin + y * cos;
-            theta *= theta_scale;
-        }
-    }
-}
-
 /// Columns occupied by gathered K/V rows inside the original softmax row.
 ///
 /// GGML keeps empty, unrelated-sequence, future and padded columns in place.

@@ -137,10 +137,7 @@ fn qwen2_source_typed_dimensions_and_limits_reject_malformed_files() {
 fn qwen2_unimplemented_model_modes_are_explicit() {
     for (key, value) in [
         ("qwen2.attention.causal", Value::Bool(false)),
-        ("qwen2.rope.scaling.type", Value::String("yarn".into())),
-        ("qwen2.rope.scaling.factor", Value::F32(2.0)),
-        ("qwen2.rope.scale_linear", Value::F32(2.0)),
-        ("qwen2.rope.scaling.attn_factor", Value::F32(0.5)),
+        ("qwen2.rope.scaling.type", Value::String("longrope".into())),
         ("qwen2.rope.dimension_count", Value::U32(2)),
         ("qwen2.attention.key_length", Value::U32(2)),
         ("qwen2.attention.value_length", Value::U32(2)),

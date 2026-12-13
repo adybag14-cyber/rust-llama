@@ -120,10 +120,18 @@ pub struct GptNeoXWeights {
 pub struct GptNeoXModel {
     config: GptNeoXConfig,
     weights: GptNeoXWeights,
+    pub(crate) rope: crate::rope::RopePlan,
     fingerprint: u64,
 }
 impl GptNeoXModel {
     pub fn new(config: GptNeoXConfig, weights: GptNeoXWeights) -> Result<Self> {
+        Self::new_with_rope(config, weights, crate::RopeScaling::default())
+    }
+    pub fn new_with_rope(
+        config: GptNeoXConfig,
+        weights: GptNeoXWeights,
+        scaling: crate::RopeScaling,
+    ) -> Result<Self> {
         config.validate()?;
         check_positive(&[("layers", weights.layers.len())])?;
         weights.token_embedding.shape(
@@ -143,7 +151,15 @@ impl GptNeoXModel {
         for layer in &weights.layers {
             layer.validate(&config)?;
         }
+        let rope = scaling.plan(
+            config.rope_dimensions,
+            config.rope_base,
+            config.max_context,
+            crate::rope::LayerScale::Global,
+            Vec::new(),
+        )?;
         let mut model = Self {
+            rope,
             config,
             weights,
             fingerprint: 0,
@@ -207,6 +223,7 @@ impl GptNeoXModel {
         let head_dim = c.head_dim()?;
         let kv_width = c.kv_width()?;
         let scale = (head_dim as f32).sqrt().recip();
+        let angles = self.rope.at(position as f32)?;
         for (index, (layer, kv)) in self.weights.layers.iter().zip(cache).enumerate() {
             if cancel() {
                 return Err(Error::Cancelled);
@@ -225,18 +242,8 @@ impl GptNeoXModel {
             math::add(&mut qkv, &layer.qkv_bias);
             let (q, rest) = qkv.split_at_mut(c.width);
             let (k, v) = rest.split_at_mut(kv_width);
-            // Native NEOX rotation pairs the two halves of the rotary prefix.
-            // The rest of each head is copied unchanged.
-            for values in [&mut *q, &mut *k] {
-                for head in values.chunks_exact_mut(head_dim) {
-                    math::rope_neox(
-                        &mut head[..c.rope_dimensions],
-                        c.rope_dimensions,
-                        position,
-                        c.rope_base,
-                    );
-                }
-            }
+            angles.neox(q, head_dim);
+            angles.neox(k, head_dim);
             kv.keys.extend_from_slice(k);
             kv.values.extend_from_slice(v);
             let attention = math::attention(
@@ -294,6 +301,7 @@ impl GptNeoXModel {
     }
     fn calculate_fingerprint(&self) -> u64 {
         let mut hash = Fingerprint::new();
+        self.rope.fingerprint(&mut hash);
         hash.bytes(b"gptneox-rope-affine-parallel-v1");
         let c = &self.config;
         for value in [

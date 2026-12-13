@@ -567,9 +567,10 @@ fn gptneox_typed_metadata_and_unsupported_domains_are_explicit() {
         ("gptneox.attention.value_length", Metadata::U32(8)),
         ("gptneox.attention.sliding_window", Metadata::U32(8)),
         ("gptneox.pooling_type", Metadata::U32(1)),
-        ("gptneox.rope.scaling.factor", Metadata::F32(2.0)),
-        ("gptneox.rope.scaling.type", Metadata::String("yarn".into())),
-        ("gptneox.rope.scaling.attn_factor", Metadata::F32(2.0)),
+        (
+            "gptneox.rope.scaling.type",
+            Metadata::String("longrope".into()),
+        ),
         ("gptneox.nextn_predict_layers", Metadata::U32(1)),
         ("general.type", Metadata::String("adapter".into())),
         ("prism.hadamard.version", Metadata::U32(1)),

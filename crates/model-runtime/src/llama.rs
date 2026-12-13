@@ -128,6 +128,7 @@ pub struct LlamaWeights {
 pub struct LlamaModel {
     config: LlamaConfig,
     weights: LlamaWeights,
+    pub(crate) rope: crate::rope::RopePlan,
     fingerprint: u64,
 }
 
@@ -148,6 +149,14 @@ pub(crate) struct LayerProjection {
 
 impl LlamaModel {
     pub fn new(config: LlamaConfig, weights: LlamaWeights) -> Result<Self> {
+        Self::new_with_rope(config, weights, crate::RopeScaling::default(), Vec::new())
+    }
+    pub fn new_with_rope(
+        config: LlamaConfig,
+        weights: LlamaWeights,
+        scaling: crate::RopeScaling,
+        factors: Vec<f32>,
+    ) -> Result<Self> {
         config.validate()?;
         check_positive(&[("layers", weights.layers.len())])?;
         weights
@@ -160,13 +169,24 @@ impl LlamaModel {
         for layer in &weights.layers {
             layer.validate(&config)?;
         }
+        let rope = scaling.plan(
+            config.head_dim()?,
+            config.rope_base,
+            config.max_context,
+            crate::rope::LayerScale::Global,
+            factors,
+        )?;
         let mut result = Self {
+            rope,
             config,
             weights,
             fingerprint: 0,
         };
         result.fingerprint = result.calculate_fingerprint();
         Ok(result)
+    }
+    pub fn rope_frequency_scale_train(&self) -> f32 {
+        self.rope.train_scale()
     }
     pub fn config(&self) -> &LlamaConfig {
         &self.config
@@ -277,6 +297,7 @@ impl LlamaModel {
         let scale = c
             .attention_scale
             .unwrap_or_else(|| (head_dim as f32).sqrt().recip());
+        let angles = self.rope.at(position as f32)?;
         for (index, kv) in cache.iter_mut().enumerate() {
             if cancel() {
                 return Err(Error::Cancelled);
@@ -285,7 +306,7 @@ impl LlamaModel {
                 query: q,
                 key: mut k,
                 value: mut v,
-            } = self.project_layer(index, &hidden, position, adapters)?;
+            } = self.project_layer(index, &hidden, &angles, adapters)?;
             // Native cache storage rounds at the original graph's copy into
             // K/V tensors. Nonflash Q and probability operands stay F32.
             k.iter_mut()
@@ -313,7 +334,7 @@ impl LlamaModel {
         &self,
         index: usize,
         hidden: &[f32],
-        position: usize,
+        angles: &crate::rope::Angles,
         adapters: &AdapterSet,
     ) -> Result<LayerProjection> {
         let c = &self.config;
@@ -329,8 +350,8 @@ impl LlamaModel {
         math::bias(&mut q, &layer.query_bias);
         math::bias(&mut k, &layer.key_bias);
         math::bias(&mut v, &layer.value_bias);
-        math::rope(&mut q, c.head_dim()?, position, c.rope_base);
-        math::rope(&mut k, c.head_dim()?, position, c.rope_base);
+        angles.adjacent(&mut q);
+        angles.adjacent(&mut k);
         Ok(LayerProjection {
             query: q,
             key: k,
@@ -392,6 +413,7 @@ impl LlamaModel {
     }
     fn calculate_fingerprint(&self) -> u64 {
         let mut h = Fingerprint::new();
+        self.rope.fingerprint(&mut h);
         h.bytes(b"llama-dense-f32-v1");
         let c = &self.config;
         for x in [

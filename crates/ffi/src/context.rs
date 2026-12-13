@@ -57,15 +57,16 @@ unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut 
     let key_type = cache_type(p.type_k)?;
     let value_type = cache_type(p.type_v)?;
     if p.ctx_type != 0
-        || ![-1, 0].contains(&p.rope_scaling_type)
+        || !(p.rope_scaling_type == -1
+            || (p.rope_scaling_type == 0 && data.rope_train_scale == 1.0))
         || !(if is_encoder { -1..=4 } else { -1..=0 }).contains(&p.pooling_type)
         || !(if is_encoder { -1..=1 } else { -1..=0 }).contains(&p.attention_type)
         || ![-1, 0, 1].contains(&p.flash_attn_type)
     {
-        return Err("only default decoder, unscaled RoPE, no pooling, causal attention and defined AUTO/DISABLED/ENABLED flash modes are supported".into());
+        return Err("only default decoder, model-provided RoPE, no pooling, causal attention and defined AUTO/DISABLED/ENABLED flash modes are supported".into());
     }
     if !(p.rope_freq_base == 0.0 || p.rope_freq_base == data.rope_base)
-        || !(p.rope_freq_scale == 0.0 || p.rope_freq_scale == 1.0)
+        || !(p.rope_freq_scale == 0.0 || p.rope_freq_scale == data.rope_train_scale)
         || [
             p.yarn_ext_factor,
             p.yarn_attn_factor,

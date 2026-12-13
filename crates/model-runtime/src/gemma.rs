@@ -144,10 +144,20 @@ pub struct GemmaModel {
     variant: GemmaVariant,
     weights: GemmaWeights,
     query_scale: f32,
+    pub(crate) rope: crate::rope::RopePlan,
+    local_rope: Option<Box<crate::rope::RopePlan>>,
     fingerprint: u64,
 }
 impl GemmaModel {
     pub fn new(config: DenseConfig, variant: GemmaVariant, weights: GemmaWeights) -> Result<Self> {
+        Self::new_with_rope(config, variant, weights, crate::RopeScaling::default())
+    }
+    pub fn new_with_rope(
+        config: DenseConfig,
+        variant: GemmaVariant,
+        weights: GemmaWeights,
+        scaling: crate::RopeScaling,
+    ) -> Result<Self> {
         config.validate()?;
         check_positive(&[("layers", weights.layers.len())])?;
         let query_scale = variant.query_scale(&config, weights.layers.len())?;
@@ -166,7 +176,35 @@ impl GemmaModel {
         for layer in &weights.layers {
             layer.validate(&config, &variant)?;
         }
+        let rope = scaling.plan(
+            config.head_dim,
+            config.rope_base,
+            config.max_context,
+            crate::rope::LayerScale::Global,
+            Vec::new(),
+        )?;
+        let local_rope = variant
+            .window()
+            .map(|window| {
+                let layer = if matches!(&variant, GemmaVariant::Gemma2 { .. }) {
+                    crate::rope::LayerScale::Training
+                } else {
+                    crate::rope::LayerScale::Unity
+                };
+                scaling
+                    .plan(
+                        config.head_dim,
+                        window.rope_base,
+                        config.max_context,
+                        layer,
+                        Vec::new(),
+                    )
+                    .map(Box::new)
+            })
+            .transpose()?;
         let mut model = Self {
+            rope,
+            local_rope,
             config,
             variant,
             weights,
@@ -263,20 +301,29 @@ impl GemmaModel {
                 "Gemma KV rows do not match the sequence position".into(),
             ));
         }
+        let angles = self.rope.at(position as f32)?;
+        let local_angles = self
+            .local_rope
+            .as_ref()
+            .map(|plan| plan.at(position as f32))
+            .transpose()?;
         for (index, (layer, kv)) in self.weights.layers.iter().zip(cache).enumerate() {
             if cancel() {
                 return Err(Error::Cancelled);
             }
             let window = self.variant.window().filter(|window| window.local[index]);
-            let base = window.map_or(c.rope_base, |window| window.rope_base);
+            let angles = local_angles
+                .as_ref()
+                .filter(|_| window.is_some())
+                .unwrap_or(&angles);
             let normalized = math::rms_norm(&hidden, &layer.attention_norm, c.rms_epsilon)?;
             let (mut q, mut k, v) = layer.qkv.project(c, index, &normalized, adapters)?;
             if let Some((query, key)) = &layer.query_key_norm {
                 normalize_heads(&mut q, query, c.head_dim, c.rms_epsilon)?;
                 normalize_heads(&mut k, key, c.head_dim, c.rms_epsilon)?;
             }
-            math::rope_neox(&mut q, c.head_dim, position, base);
-            math::rope_neox(&mut k, c.head_dim, position, base);
+            angles.neox(&mut q, c.head_dim);
+            angles.neox(&mut k, c.head_dim);
             // Pre-scale Q before the dot product (and before soft-capping),
             // rather than scaling the completed logits inside softmax.
             for value in &mut q {
@@ -337,6 +384,10 @@ impl GemmaModel {
     }
     fn calculate_fingerprint(&self) -> u64 {
         let mut hash = Fingerprint::new();
+        self.rope.fingerprint(&mut hash);
+        if let Some(local) = &self.local_rope {
+            local.fingerprint(&mut hash);
+        }
         hash.bytes(b"gemma-causal-v1");
         let c = &self.config;
         for n in [

@@ -39,7 +39,7 @@ C or C++ dependency is used. Captures and hashes are in
   F16 weights, fused and split QKV, tied and separate outputs, boolean and
   periodic window patterns, explicit small caps, defaults and no window.
 * A standalone, temporary consumer of the upstream public C header loaded the
-  serializer output (`Tiny::new(case).bytes()` in the test) into the **original
+  serializer output (`Tiny::gemma(case).bytes()` in the test) into the **original
   shared library**, never into the Rust port to compute expectations. A fresh
   context was created for each of the logits and embedding passes. CPU-only,
   one thread, no GPU layers or extra buffer types, F32 K/V, pooling NONE,

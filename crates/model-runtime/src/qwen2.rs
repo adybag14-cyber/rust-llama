@@ -261,10 +261,18 @@ pub struct Qwen2Weights {
 pub struct Qwen2Model {
     config: Qwen2Config,
     weights: Qwen2Weights,
+    pub(crate) rope: crate::rope::RopePlan,
     fingerprint: u64,
 }
 impl Qwen2Model {
     pub fn new(config: Qwen2Config, weights: Qwen2Weights) -> Result<Self> {
+        Self::new_with_rope(config, weights, crate::RopeScaling::default())
+    }
+    pub fn new_with_rope(
+        config: Qwen2Config,
+        weights: Qwen2Weights,
+        scaling: crate::RopeScaling,
+    ) -> Result<Self> {
         config.validate()?;
         check_positive(&[("layers", weights.layers.len())])?;
         weights
@@ -278,7 +286,15 @@ impl Qwen2Model {
         for layer in &weights.layers {
             layer.validate(&config)?;
         }
+        let rope = scaling.plan(
+            config.head_dim()?,
+            config.rope_base,
+            config.max_context,
+            crate::rope::LayerScale::Global,
+            Vec::new(),
+        )?;
         let mut result = Self {
+            rope,
             config,
             weights,
             fingerprint: 0,
@@ -341,14 +357,15 @@ impl Qwen2Model {
         let c = &self.config;
         let head_dim = c.head_dim()?;
         let scale = (head_dim as f32).sqrt().recip();
+        let angles = self.rope.at(position as f32)?;
         for (index, (layer, kv)) in self.weights.layers.iter().zip(cache).enumerate() {
             if cancel() {
                 return Err(Error::Cancelled);
             }
             let normalized = math::rms_norm(&hidden, &layer.attention_norm, c.rms_epsilon)?;
             let (mut q, mut k, v) = layer.qkv.project(c, index, &normalized, adapters)?;
-            math::rope_neox(&mut q, head_dim, position, c.rope_base);
-            math::rope_neox(&mut k, head_dim, position, c.rope_base);
+            angles.neox(&mut q, head_dim);
+            angles.neox(&mut k, head_dim);
             kv.keys.extend(k);
             kv.values.extend(v);
             let attention = math::attention(
@@ -394,6 +411,7 @@ impl Qwen2Model {
     }
     fn calculate_fingerprint(&self) -> u64 {
         let mut hash = Fingerprint::new();
+        self.rope.fingerprint(&mut hash);
         hash.bytes(b"qwen2-dense-neox-v1");
         let c = &self.config;
         for value in [

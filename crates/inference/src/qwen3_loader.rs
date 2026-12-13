@@ -1,6 +1,6 @@
 //! Native dense Qwen3 GGUF graph loading.
 use crate::loader::{
-    details, float, matrix, require_causal, require_unscaled_rope, uint, unsupported, vector,
+    details, float, matrix, require_causal, rope_scaling, uint, unsupported, vector,
 };
 use crate::{Error, Executor, LoadOptions, Model, Result};
 use llama_gguf::{GgufSet, Value};
@@ -77,7 +77,7 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
         }
     }
     require_causal(metadata, "qwen3", true)?;
-    require_unscaled_rope(metadata, "qwen3")?;
+    let scaling = rope_scaling(metadata, "qwen3")?;
     if uint(metadata, "qwen3.pooling_type", Some(0))? != 0 {
         return Err(unsupported("Qwen3 pooled embedding or reranker execution"));
     }
@@ -166,7 +166,7 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
             unconsumed.join(", ")
         )));
     }
-    let model = Qwen3Model::new(
+    let model = Qwen3Model::new_with_rope(
         config,
         Qwen3Weights {
             token_embedding,
@@ -174,6 +174,7 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
             output_norm,
             output,
         },
+        scaling,
     )?;
     Ok(Model {
         runtime: Executor::Decoder(Arc::new(llama_model_runtime::Model::Qwen3(model))),

@@ -28,6 +28,7 @@ pub(crate) struct ModelData {
     pub heads: i32,
     pub kv_heads: i32,
     pub rope_base: f32,
+    pub rope_train_scale: f32,
     pub causal_attention: bool,
     pub classifier_labels: Vec<Vec<u8>>,
     pub bytes: u64,
@@ -481,7 +482,19 @@ unsafe fn load_set(
     unsafe {
         progress(&p, 1.0)?;
     }
+    let rope_train_scale = match &model {
+        None => 0.0,
+        Some(loaded) if architecture == "llama" => {
+            let decoder = loaded.runtime_model().map_err(|error| error.to_string())?;
+            let llama_model_runtime::Model::Llama(llama) = decoder.as_ref() else {
+                return Err("expected Llama rotary parameters".into());
+            };
+            llama.rope_frequency_scale_train()
+        }
+        Some(_) => 1.0,
+    };
     let data = Arc::new(ModelData {
+        rope_train_scale,
         model,
         architecture,
         vocab: VocabHandle {
@@ -623,13 +636,7 @@ ffi!(
 ffi!(
     llama_model_rope_freq_scale_train(model: *const ModelHandle) -> f32,
     0.0,
-    {
-        Ok(if unsafe { reference(model)? }.data.model.is_none() {
-            0.0
-        } else {
-            1.0
-        })
-    }
+    { Ok(unsafe { reference(model)? }.data.rope_train_scale) }
 );
 ffi!(
     llama_model_desc(model: *const ModelHandle, buf: *mut c_char, size: usize) -> i32,

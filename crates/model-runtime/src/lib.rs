@@ -23,6 +23,7 @@ pub mod math;
 pub mod qwen2;
 pub mod qwen3;
 pub mod registry;
+mod rope;
 mod state;
 
 pub use adapters::{AdapterSet, Lora};
@@ -43,6 +44,7 @@ pub use mamba::{MambaConfig, MambaLayer, MambaModel, MambaWeights};
 pub use math::Matrix;
 pub use qwen2::{Qwen2Config, Qwen2Layer, Qwen2Model, Qwen2Qkv, Qwen2Weights};
 pub use qwen3::{Qwen3Config, Qwen3Layer, Qwen3Model, Qwen3Qkv, Qwen3Weights};
+pub use rope::{RopeMode, RopeScaling};
 
 use std::fmt;
 
