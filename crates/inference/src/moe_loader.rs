@@ -1,0 +1,285 @@
+//! Three causal sparse FFN families, using GGUF's expert-major third axis.
+use crate::{
+    Error, Executor, LoadOptions, Model, Result,
+    dense_loader::{qkv, validate_active_vector_storage},
+    loader::{
+        bias, details, float, matrix, require_causal, rope_scaling, same_shape, uint, unsupported,
+        vector,
+    },
+};
+use llama_gguf::{Endian, GgufSet, Value};
+use llama_model_runtime::{
+    DenseConfig, Expert, Matrix, MoeConfig, MoeKind, MoeLayer, MoeModel, MoeWeights, SharedExpert,
+};
+use llama_tokenizer::Tokenizer;
+use std::{collections::BTreeSet, path::Path, sync::Arc};
+
+/// Read one expert at a time. Preserve the source storage and activation
+/// conversion instead of conflating the whole rank-three tensor with a matvec.
+fn expert_stack(
+    g: &mut GgufSet,
+    used: &mut BTreeSet<String>,
+    name: &str,
+    count: usize,
+    rows: usize,
+    cols: usize,
+) -> Result<Vec<Matrix>> {
+    let t = g
+        .tensor(name)
+        .ok_or_else(|| Error::Invalid(format!("missing expert tensor {name}")))?;
+    if !same_shape(&t.dimensions, &[cols as u64, rows as u64, count as u64]) {
+        return Err(Error::Invalid(format!(
+            "{name} expected [{cols}, {rows}, {count}], found {:?}",
+            t.dimensions
+        )));
+    }
+    let dtype = t.dtype;
+    let per_expert = dtype
+        .row_bytes(cols)
+        .map_err(|e| Error::Invalid(e.to_string()))?
+        .checked_mul(rows)
+        .ok_or_else(|| Error::Invalid("expert byte count overflow".into()))?;
+    if per_expert == 0 || per_expert.checked_mul(count).map(|n| n as u64) != Some(t.byte_len) {
+        return Err(Error::Invalid(format!(
+            "invalid expert storage span for {name}"
+        )));
+    }
+    let swap = if g.tensor_endian(name) == Some(Endian::Big) {
+        match dtype.id() {
+            0 => 4,
+            1 | 30 => 2,
+            43 => 1,
+            _ => return Err(unsupported("big-endian packed expert arithmetic")),
+        }
+    } else {
+        1
+    };
+    let mut matrices = Vec::with_capacity(count);
+    for expert in 0..count {
+        let mut raw = Vec::new();
+        raw.try_reserve_exact(per_expert)
+            .map_err(|_| Error::Invalid("expert allocation failed".into()))?;
+        raw.resize(per_expert, 0);
+        // The complete span was checked before any read.
+        g.read_tensor_range(name, (expert * per_expert) as u64, &mut raw)?;
+        if swap != 1 {
+            for word in raw.chunks_exact_mut(swap) {
+                word.reverse();
+            }
+        }
+        matrices.push(Matrix::from_quantized(rows, cols, dtype, raw)?);
+    }
+    used.insert(name.into());
+    Ok(matrices)
+}
+
+pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result<Model> {
+    let m = g.metadata();
+    let arch = m
+        .get("general.architecture")
+        .and_then(Value::as_str)
+        .ok_or_else(|| Error::Invalid("missing architecture".into()))?;
+    let kind = match arch {
+        "llama" => MoeKind::Llama,
+        "qwen2moe" => MoeKind::Qwen2,
+        "qwen3moe" => MoeKind::Qwen3,
+        _ => return Err(unsupported("unknown MoE architecture")),
+    };
+    let key = |suffix: &str| format!("{arch}.{suffix}");
+    let read = |suffix: &str, default| uint(m, &key(suffix), default);
+    let layers = read("block_count", None)?;
+    if !(1..=512).contains(&layers) {
+        return Err(Error::Invalid("MoE layer count must be 1..=512".into()));
+    }
+    require_causal(m, arch, true)?;
+    for suffix in [
+        "pooling_type",
+        "attention.sliding_window",
+        "expert_group_count",
+        "expert_group_used_count",
+    ] {
+        if read(suffix, Some(0))? != 0 {
+            return Err(unsupported(format!("nonzero {}", key(suffix))));
+        }
+    }
+    if float(m, &key("attention.scale"), 0.0)? != 0.0 {
+        return Err(unsupported("custom MoE attention scale"));
+    }
+    for suffix in ["attention.qk_norm", "attention.qk_norm_rms"] {
+        if m.get(&key(suffix))
+            .is_some_and(|v| v.as_bool() != Some(false))
+        {
+            return Err(unsupported(key(suffix)));
+        }
+    }
+    let heads = read("attention.head_count", None)?;
+    let width = read("embedding_length", None)?;
+    let head_dim = width
+        .checked_div(heads)
+        .ok_or_else(|| Error::Invalid("zero MoE attention heads".into()))?;
+    for suffix in [
+        "attention.key_length",
+        "attention.value_length",
+        "rope.dimension_count",
+    ] {
+        if read(suffix, Some(head_dim))? != head_dim {
+            return Err(unsupported(format!("nonstandard MoE {}", key(suffix))));
+        }
+    }
+    let experts = read("expert_count", None)?;
+    let active = read("expert_used_count", None)?;
+    let ffn = read("feed_forward_length", None)?;
+    let explicit = read("expert_feed_forward_length", Some(0))?;
+    let hidden = if kind == MoeKind::Llama {
+        if explicit != 0 && explicit != ffn {
+            return Err(unsupported("different Llama expert FFN widths"));
+        }
+        ffn
+    } else if explicit != 0 {
+        explicit
+    } else {
+        ffn.checked_div(active)
+            .ok_or_else(|| Error::Invalid("zero active experts".into()))?
+    };
+    let shared = read("expert_shared_feed_forward_length", Some(0))?;
+    let shared_width = match kind {
+        MoeKind::Qwen2 => Some(if shared == 0 { ffn } else { shared }),
+        _ if shared != 0 => return Err(unsupported("shared expert outside Qwen2 MoE")),
+        _ => None,
+    };
+    let epsilon = key("attention.layer_norm_rms_epsilon");
+    if !m.contains_key(&epsilon) {
+        return Err(Error::Invalid(format!("missing {epsilon}")));
+    }
+    let scaling = rope_scaling(m, arch)?;
+    let tokenizer = Tokenizer::from_metadata(m)?;
+    let context_limit = read("context_length", None)?.min(options.context_length);
+    let config = MoeConfig {
+        kind,
+        experts,
+        used: active,
+        shared_width,
+        attention: DenseConfig {
+            vocabulary: tokenizer.vocabulary_size(),
+            width,
+            heads,
+            kv_heads: read("attention.head_count_kv", Some(heads))?,
+            head_dim,
+            feed_forward: hidden,
+            max_context: context_limit,
+            rms_epsilon: float(m, &epsilon, 1e-5)?,
+            rope_base: float(m, &key("rope.freq_base"), 10000.0)?,
+        },
+    };
+    config.validate()?;
+    validate_active_vector_storage(&g, layers)?;
+    if let Some(t) = g.tensors().iter().find(|t| {
+        (t.name.ends_with(".attn_output.bias") || t.name == "rope_freqs.weight")
+            && t.dtype.id() != 0
+    }) {
+        return Err(unsupported(format!("{} requires F32 storage", t.name)));
+    }
+    let (id, template, decoded_weight_bytes) = details(&g, path, options)?;
+    let mut used = BTreeSet::new();
+    let token_embedding = matrix(
+        &mut g,
+        &mut used,
+        "token_embd.weight",
+        tokenizer.vocabulary_size(),
+        width,
+    )?;
+    let output_norm = vector(&mut g, &mut used, "output_norm.weight", width)?;
+    let output = if kind == MoeKind::Qwen2 || g.tensor("output.weight").is_some() {
+        Some(matrix(
+            &mut g,
+            &mut used,
+            "output.weight",
+            tokenizer.vocabulary_size(),
+            width,
+        )?)
+    } else {
+        None
+    };
+    let mut blocks = Vec::with_capacity(layers);
+    for i in 0..layers {
+        let name = |suffix: &str| format!("blk.{i}.{suffix}.weight");
+        let mut stack = |key: &str, rows, cols| {
+            expert_stack(&mut g, &mut used, &name(key), experts, rows, cols)
+        };
+        let gates = stack("ffn_gate_exps", hidden, width)?;
+        let ups = stack("ffn_up_exps", hidden, width)?;
+        let downs = stack("ffn_down_exps", width, hidden)?;
+        let experts = gates
+            .into_iter()
+            .zip(ups)
+            .zip(downs)
+            .map(|((gate, up), down)| Expert { gate, up, down })
+            .collect();
+        let shared = if let Some(n) = shared_width {
+            Some(SharedExpert {
+                router: matrix(&mut g, &mut used, &name("ffn_gate_inp_shexp"), 1, width)?,
+                expert: Expert {
+                    gate: matrix(&mut g, &mut used, &name("ffn_gate_shexp"), n, width)?,
+                    up: matrix(&mut g, &mut used, &name("ffn_up_shexp"), n, width)?,
+                    down: matrix(&mut g, &mut used, &name("ffn_down_shexp"), width, n)?,
+                },
+            })
+        } else {
+            None
+        };
+        let query_key_norm = if kind == MoeKind::Qwen3 {
+            Some((
+                vector(&mut g, &mut used, &name("attn_q_norm"), head_dim)?,
+                vector(&mut g, &mut used, &name("attn_k_norm"), head_dim)?,
+            ))
+        } else {
+            None
+        };
+        blocks.push(MoeLayer {
+            attention_norm: vector(&mut g, &mut used, &name("attn_norm"), width)?,
+            qkv: qkv(&mut g, &mut used, &config.attention, i)?,
+            query_key_norm,
+            attention_output: matrix(&mut g, &mut used, &name("attn_output"), width, width)?,
+            attention_bias: bias(
+                &mut g,
+                &mut used,
+                &format!("blk.{i}.attn_output.bias"),
+                width,
+            )?,
+            feed_forward_norm: vector(&mut g, &mut used, &name("ffn_norm"), width)?,
+            router: matrix(
+                &mut g,
+                &mut used,
+                &name("ffn_gate_inp"),
+                config.experts,
+                width,
+            )?,
+            experts,
+            shared,
+        });
+    }
+    let factors = if kind == MoeKind::Llama && g.tensor("rope_freqs.weight").is_some() {
+        vector(&mut g, &mut used, "rope_freqs.weight", head_dim / 2)?
+    } else {
+        Vec::new()
+    };
+    if let Some(t) = g.tensors().iter().find(|t| !used.contains(&t.name)) {
+        return Err(unsupported(format!("unconsumed MoE tensor {}", t.name)));
+    }
+    let weights = MoeWeights {
+        token_embedding,
+        layers: blocks,
+        output_norm,
+        output,
+    };
+    let moe = MoeModel::new(config, weights, scaling, factors)?;
+    Ok(Model {
+        runtime: Executor::Decoder(Arc::new(llama_model_runtime::Model::Moe(Box::new(moe)))),
+        tokenizer,
+        id,
+        template,
+        decoded_weight_bytes,
+        context_limit,
+        embedding_pooling: None,
+    })
+}

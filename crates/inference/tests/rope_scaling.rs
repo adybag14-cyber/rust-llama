@@ -5,6 +5,8 @@ use llama_model_runtime::{Context, ContextOptions};
 use llama_quant::DType;
 #[path = "support/tiny.rs"]
 mod tiny;
+#[path = "support/tiny_gemma.rs"]
+mod tiny_gemma;
 use tiny::{Tensor, Tiny, batch};
 #[path = "support/native_profile.rs"]
 mod native_profile;

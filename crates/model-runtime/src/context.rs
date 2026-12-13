@@ -412,6 +412,9 @@ impl Context {
                     (Model::Qwen3(model), SequenceMemory::Attention(cache)) => {
                         model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
                     }
+                    (Model::Moe(model), SequenceMemory::Attention(cache)) => {
+                        model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
+                    }
                     (Model::Gemma(model), SequenceMemory::Attention(cache)) => model.step(
                         input,
                         matches!(item.input, Input::Token(_)),

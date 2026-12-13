@@ -5,7 +5,10 @@ use llama_model_runtime::{BatchToken, Context, ContextOptions};
 use llama_quant::DType;
 #[path = "support/tiny.rs"]
 mod tiny;
-use tiny::{IDS, Tensor, Tiny, WIDTH, array, batch};
+#[path = "support/tiny_gemma.rs"]
+mod tiny_gemma;
+use tiny::{IDS, Tensor, Tiny, array, batch};
+use tiny_gemma::WIDTH;
 const CASES: [&str; 7] = [
     "gemma",
     "gemma-f16",

@@ -106,7 +106,7 @@ pub(super) fn unsupported(s: impl Into<String>) -> Error {
 
 // GGML tensor shapes have four dimensions, with unspecified trailing axes
 // equal to one. The source splitter may canonicalize those serialized axes.
-fn same_shape(actual: &[u64], expected: &[u64]) -> bool {
+pub(super) fn same_shape(actual: &[u64], expected: &[u64]) -> bool {
     actual.len() <= 4
         && expected.len() <= 4
         && (0..4).all(|axis| {
@@ -260,6 +260,11 @@ pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> 
         .and_then(Value::as_str)
         .ok_or_else(|| Error::Invalid("missing general.architecture".into()))?;
     shared_metadata(m, architecture)?;
+    if matches!(architecture, "qwen2moe" | "qwen3moe")
+        || (architecture == "llama" && uint(m, "llama.expert_count", Some(0))? > 0)
+    {
+        return crate::moe_loader::load(g, path, options);
+    }
     if matches!(architecture, "gemma" | "gemma2" | "gemma3") {
         return crate::gemma_loader::load(g, path, options);
     }
@@ -286,7 +291,7 @@ pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> 
     }
     if architecture != "llama" {
         return Err(unsupported(format!(
-            "model architecture {architecture}; this loader currently executes dense llama, gemma, gemma2, gemma3, qwen2, qwen3, gpt2, gptneox, bloom, bert and mamba"
+            "model architecture {architecture}; this loader currently executes llama (dense or MoE), qwen2moe, qwen3moe, gemma, gemma2, gemma3, qwen2, qwen3, gpt2, gptneox, bloom, bert and mamba"
         )));
     }
     if let Some(t) = m.get("general.type").and_then(Value::as_str)

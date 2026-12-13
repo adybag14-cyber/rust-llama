@@ -487,7 +487,7 @@ unsafe fn load_set(
         Some(loaded) if architecture == "llama" => {
             let decoder = loaded.runtime_model().map_err(|error| error.to_string())?;
             let llama_model_runtime::Model::Llama(llama) = decoder.as_ref() else {
-                return Err("expected Llama rotary parameters".into());
+                return Err("C execution requires dense Llama, not routed experts".into());
             };
             llama.rope_frequency_scale_train()
         }

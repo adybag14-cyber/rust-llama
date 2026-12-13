@@ -4,6 +4,8 @@ A native Rust implementation of the functionality in the supplied `llama.cpp-mas
 
 **This is an active, incomplete port.** The repository builds and runs real pretrained Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM and Mamba-1 generation plus BERT embedding models on its Rust CPU runtime, including packed Q4 inference. The full frozen-source contract still includes all model architectures, tensor operations, backends, converters, multimodal models, tools, browser features and native clients. Those requirements remain tracked; this checkpoint is not a complete replacement for llama.cpp.
 
+[Sparse Llama (Mixtral-style), Qwen2-MoE and Qwen3-MoE](docs/MOE_CPU.md) run in the strict Rust CPU decoder. The independent synthetic checks include F16 and Q8_0 expert projections.
+
 [Gemma 1, 2 and 3 text generation](docs/GEMMA_CPU.md) is also wired through the native Rust GGUF loader, runtime and CLI. These paths have small independent CPU comparisons, not a pretrained-model qualification.
 
 [Official upstream comparison and CPU op updates](docs/UPSTREAM_20261213.md) pin the 13 December reference separately from the ZIP. Use the explicit operation dialect when translating between the two registries.

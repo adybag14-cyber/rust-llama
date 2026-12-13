@@ -160,6 +160,10 @@ impl MemoryShape {
                 layers: model.layer_count(),
                 width: model.config().kv_width()?,
             },
+            Model::Moe(model) => Self::Attention {
+                layers: model.layer_count(),
+                width: model.config().kv_width()?,
+            },
             Model::Gemma(model) => Self::Attention {
                 layers: model.layer_count(),
                 width: model.config().kv_width()?,

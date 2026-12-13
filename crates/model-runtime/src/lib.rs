@@ -20,6 +20,7 @@ pub mod gptneox;
 pub mod llama;
 pub mod mamba;
 pub mod math;
+pub mod moe;
 pub mod qwen2;
 pub mod qwen3;
 pub mod registry;
@@ -42,6 +43,7 @@ pub use gptneox::{GptNeoXConfig, GptNeoXLayer, GptNeoXModel, GptNeoXWeights};
 pub use llama::{LlamaConfig, LlamaLayer, LlamaModel, LlamaWeights};
 pub use mamba::{MambaConfig, MambaLayer, MambaModel, MambaWeights};
 pub use math::Matrix;
+pub use moe::{Expert, MoeConfig, MoeKind, MoeLayer, MoeModel, MoeWeights, SharedExpert};
 pub use qwen2::{Qwen2Config, Qwen2Layer, Qwen2Model, Qwen2Qkv, Qwen2Weights};
 pub use qwen3::{Qwen3Config, Qwen3Layer, Qwen3Model, Qwen3Qkv, Qwen3Weights};
 pub use rope::{RopeMode, RopeScaling};
@@ -105,6 +107,7 @@ pub enum Model {
     Mamba(MambaModel),
     Qwen2(Qwen2Model),
     Qwen3(Qwen3Model),
+    Moe(Box<MoeModel>),
     Gemma(GemmaModel),
     Gpt2(Gpt2Model),
     Bloom(BloomModel),
@@ -117,6 +120,7 @@ impl Model {
             Self::Mamba(_) => &registry::ARCHITECTURES[60],
             Self::Qwen2(_) => &registry::ARCHITECTURES[24],
             Self::Qwen3(_) => &registry::ARCHITECTURES[28],
+            Self::Moe(m) => m.kind().architecture(),
             Self::Gemma(m) => m.variant().architecture(),
             Self::Gpt2(_) => &registry::ARCHITECTURES[7],
             Self::Bloom(_) => &registry::ARCHITECTURES[21],
@@ -129,6 +133,7 @@ impl Model {
             Self::Mamba(m) => m.config().width,
             Self::Qwen2(m) => m.config().width,
             Self::Qwen3(m) => m.config().width,
+            Self::Moe(m) => m.config().width,
             Self::Gemma(m) => m.config().width,
             Self::Gpt2(m) => m.config().width,
             Self::Bloom(m) => m.config().width,
@@ -141,6 +146,7 @@ impl Model {
             Self::Mamba(m) => m.config().vocabulary,
             Self::Qwen2(m) => m.config().vocabulary,
             Self::Qwen3(m) => m.config().vocabulary,
+            Self::Moe(m) => m.config().vocabulary,
             Self::Gemma(m) => m.config().vocabulary,
             Self::Gpt2(m) => m.config().vocabulary,
             Self::Bloom(m) => m.config().vocabulary,
@@ -153,6 +159,7 @@ impl Model {
             Self::Mamba(m) => m.config().max_context,
             Self::Qwen2(m) => m.config().max_context,
             Self::Qwen3(m) => m.config().max_context,
+            Self::Moe(m) => m.config().max_context,
             Self::Gemma(m) => m.config().max_context,
             Self::Gpt2(m) => m.config().max_context,
             Self::Bloom(m) => m.config().max_context,
@@ -165,6 +172,7 @@ impl Model {
             Self::Mamba(m) => m.layer_count(),
             Self::Qwen2(m) => m.layer_count(),
             Self::Qwen3(m) => m.layer_count(),
+            Self::Moe(m) => m.layer_count(),
             Self::Gemma(m) => m.layer_count(),
             Self::Gpt2(m) => m.layer_count(),
             Self::Bloom(m) => m.layer_count(),
@@ -177,6 +185,7 @@ impl Model {
             Self::Mamba(m) => m.fingerprint(),
             Self::Qwen2(m) => m.fingerprint(),
             Self::Qwen3(m) => m.fingerprint(),
+            Self::Moe(m) => m.fingerprint(),
             Self::Gemma(m) => m.fingerprint(),
             Self::Gpt2(m) => m.fingerprint(),
             Self::Bloom(m) => m.fingerprint(),
@@ -189,6 +198,7 @@ impl Model {
             Self::Mamba(m) => m.weight(name),
             Self::Qwen2(m) => m.weight(name),
             Self::Qwen3(m) => m.weight(name),
+            Self::Moe(m) => m.weight(name),
             Self::Gemma(m) => m.weight(name),
             Self::Gpt2(m) => m.weight(name),
             Self::Bloom(m) => m.weight(name),
@@ -201,6 +211,7 @@ impl Model {
             Self::Mamba(m) => m.embedding(token),
             Self::Qwen2(m) => m.embedding(token),
             Self::Qwen3(m) => m.embedding(token),
+            Self::Moe(m) => m.embedding(token),
             Self::Gemma(m) => m.embedding(token),
             Self::Gpt2(m) => m.embedding(token),
             Self::Bloom(m) => m.embedding(token),

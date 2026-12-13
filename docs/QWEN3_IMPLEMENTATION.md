@@ -63,7 +63,7 @@ The fixture test verifies the entire model hash before use. Provenance for the c
 
 ## Explicit remaining scope
 
-Per-layer dimension arrays, unequal key/value head lengths, partial RoPE, LongRoPE, noncausal attention, sliding-window attention, MoE, classifier/reranker and additional embedding projections are outside this slice and return explicit unsupported errors when encountered. Qwen3 MoE, VL, Next and other separate architectures remain separate port work.
+Per-layer dimension arrays, unequal key/value head lengths, partial RoPE, LongRoPE, noncausal attention, sliding-window attention, MoE, classifier/reranker and additional embedding projections are outside this slice and return explicit unsupported errors when encountered. The separately dispatched [Qwen3 MoE graph](MOE_CPU.md) now has small CPU checks. VL and Next are not covered.
 
 The broader C NativeContext execution path remains Llama-only; adding a Rust inference architecture does not imply C execution parity. GPU execution and the original scheduler's full batching behavior remain separate work. Existing chat-template handling does not establish full Qwen3 thinking, tool-use or Jinja parity.
 
