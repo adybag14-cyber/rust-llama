@@ -279,6 +279,7 @@ impl NativeContext {
                 }
                 Model::Gpt2(g) => g.prepare_input(&mut input, batch[original].position as usize)?,
                 Model::Bloom(m) => input = m.prepare_input(&input)?,
+                Model::Transformer(m) => m.prepare_input(&mut input)?,
                 _ => (),
             }
             hidden[row.span.clone()].copy_from_slice(&input);

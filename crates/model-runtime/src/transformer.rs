@@ -25,13 +25,22 @@ pub enum Family {
     Olmo,
     Olmo2,
     Baichuan,
+    Granite,
+    MiniCpm,
+    Mistral3,
+    Orion,
+    Nemotron,
+    Arcee,
+    MainCoder,
+    SeedOss,
+    Xverse,
 }
 use Family::*;
 
 impl Family {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 21] = [
         Phi2, Phi3, StarCoder2, StableLm, InternLm2, Qwen, Exaone, Plamo, SmolLm3, Olmo, Olmo2,
-        Baichuan,
+        Baichuan, Granite, MiniCpm, Mistral3, Orion, Nemotron, Arcee, MainCoder, SeedOss, Xverse,
     ];
     pub fn name(self) -> &'static str {
         match self {
@@ -47,28 +56,222 @@ impl Family {
             Olmo => "olmo",
             Olmo2 => "olmo2",
             Baichuan => "baichuan",
+            Granite => "granite",
+            MiniCpm => "minicpm",
+            Mistral3 => "mistral3",
+            Orion => "orion",
+            Nemotron => "nemotron",
+            Arcee => "arcee",
+            MainCoder => "maincoder",
+            SeedOss => "seed_oss",
+            Xverse => "xverse",
         }
     }
     pub fn uses_layer_norm(self) -> bool {
-        matches!(self, Phi2 | StarCoder2 | StableLm | Olmo)
+        matches!(self, Phi2 | StarCoder2 | StableLm | Olmo | Orion | Nemotron)
     }
     pub fn gelu(self) -> bool {
         matches!(self, Phi2 | StarCoder2)
     }
     pub fn can_tie(self) -> bool {
-        matches!(self, Phi3 | StarCoder2 | Exaone | SmolLm3 | Olmo)
+        matches!(
+            self,
+            Phi3 | StarCoder2
+                | Exaone
+                | SmolLm3
+                | Olmo
+                | Granite
+                | MiniCpm
+                | Mistral3
+                | Arcee
+                | MainCoder
+                | SeedOss
+        )
     }
     pub fn gated(self) -> bool {
-        !self.gelu() && self != Phi3
+        !self.gelu() && !self.relu_squared() && self != Phi3
     }
     pub fn partial_rope(self) -> bool {
-        matches!(self, Phi2 | Phi3 | StableLm)
+        matches!(self, Phi2 | Phi3 | StableLm | Nemotron)
     }
     pub fn single_norm(self) -> bool {
         matches!(self, Phi2 | Plamo)
     }
+    pub fn variable_head_width(self) -> bool {
+        matches!(
+            self,
+            Granite | MiniCpm | Mistral3 | Arcee | MainCoder | SeedOss | Nemotron
+        )
+    }
+    pub fn optional_bias(self) -> bool {
+        matches!(self, Granite | MiniCpm | Mistral3 | Nemotron)
+    }
+    pub fn frequency_factors(self) -> bool {
+        matches!(self, Exaone | Granite | MiniCpm | Mistral3 | Arcee)
+    }
+    fn relu_squared(self) -> bool {
+        matches!(self, Nemotron | Arcee)
+    }
+    /// Equivalent of llama_model_rope_type for this dense family.
+    /// This classifies the layout, even when the graph disables rotation.
+    pub fn rope_type(self) -> i32 {
+        if self.adjacent() { 0 } else { 2 }
+    }
+
     pub(crate) fn adjacent(self) -> bool {
-        matches!(self, InternLm2 | SmolLm3 | Olmo | Baichuan)
+        matches!(
+            self,
+            InternLm2
+                | SmolLm3
+                | Olmo
+                | Baichuan
+                | Granite
+                | MiniCpm
+                | Mistral3
+                | Arcee
+                | MainCoder
+                | Xverse
+        )
+    }
+}
+
+/// Additional graph inputs for scaled dense decoders. None preserves the
+/// source architecture's default; zero is an explicit no-scaling override
+/// for embedding/residual and selects head_dim^-0.5 for attention.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Modifiers {
+    pub embedding_scale: Option<f32>,
+    pub residual_scale: Option<f32>,
+    pub logit_divisor: Option<f32>,
+    pub attention_scale: Option<f32>,
+    pub disable_rotary: bool,
+    pub temperature_scale: Option<f32>,
+    pub yarn_log_multiplier: Option<f32>,
+    pub gate_biases: Vec<Option<Vec<f32>>>,
+}
+
+#[derive(Clone, Debug, Default)]
+struct Resolved {
+    embedding: f32,
+    residual: f32,
+    logit_multiplier: f32,
+    attention: f32,
+    rotate: bool,
+    temperature: Option<(f32, usize)>,
+    gate_biases: Vec<Option<Vec<f32>>>,
+}
+
+impl Modifiers {
+    fn resolve(
+        self,
+        family: Family,
+        c: &DenseConfig,
+        layers: usize,
+        original: usize,
+    ) -> Result<Resolved> {
+        let legacy = family == MiniCpm;
+        let scaled = legacy || family == Granite;
+        if (!scaled
+            && (self.embedding_scale.is_some()
+                || self.residual_scale.is_some()
+                || self.logit_divisor.is_some()))
+            || (family != Granite && (self.attention_scale.is_some() || self.disable_rotary))
+            || (family != Mistral3
+                && (self.temperature_scale.is_some() || self.yarn_log_multiplier.is_some()))
+            || self
+                .yarn_log_multiplier
+                .is_some_and(|m| !m.is_finite() || m < 0.)
+            || (!self.gate_biases.is_empty()
+                && (!matches!(family, Granite | MiniCpm | Mistral3)
+                    || self.gate_biases.len() != layers))
+        {
+            return Err(Error::InvalidConfig(
+                "decoder modifiers do not match family or layer count".into(),
+            ));
+        }
+        for gate in &self.gate_biases {
+            math::optional_bias(gate, c.feed_forward, "gate bias")?;
+        }
+        let embedding = self
+            .embedding_scale
+            .unwrap_or(if legacy { 12.0 } else { 0.0 });
+        let residual = self.residual_scale.unwrap_or(if legacy {
+            1.4 / (layers as f32).sqrt()
+        } else {
+            0.0
+        });
+        let divisor = match self.logit_divisor {
+            Some(v) => v,
+            None if legacy => 256.0 / c.width as f32,
+            None if family == Granite => {
+                return Err(Error::InvalidConfig("Granite requires logit_scale".into()));
+            }
+            None => 1.0,
+        };
+        let attention = self
+            .attention_scale
+            .filter(|&x| x != 0.0)
+            .unwrap_or_else(|| (c.head_dim as f32).sqrt().recip());
+        let temp = self.temperature_scale.unwrap_or_default();
+        if ![
+            embedding,
+            residual,
+            divisor,
+            divisor.recip(),
+            attention,
+            temp,
+        ]
+        .into_iter()
+        .all(f32::is_finite)
+            || (temp != 0.0 && original == 0)
+        {
+            return Err(Error::InvalidConfig(
+                "nonfinite graph multiplier or invalid denominator".into(),
+            ));
+        }
+        Ok(Resolved {
+            embedding,
+            residual,
+            logit_multiplier: divisor.recip(),
+            attention,
+            rotate: !self.disable_rotary,
+            temperature: (temp != 0.0).then_some((temp, original)),
+            gate_biases: self.gate_biases,
+        })
+    }
+}
+
+impl Resolved {
+    fn fingerprint(&self, h: &mut Fingerprint) {
+        h.bytes(b"scaled-decoder-v1");
+        h.floats(&[
+            self.embedding,
+            self.residual,
+            self.logit_multiplier,
+            self.attention,
+        ]);
+        h.usize(usize::from(self.rotate));
+        let (scale, period) = self.temperature.unwrap_or_default();
+        h.floats(&[scale]);
+        h.usize(period);
+        h.usize(self.gate_biases.len());
+        for layer in &self.gate_biases {
+            h.usize(usize::from(layer.is_some()));
+            if let Some(bias) = layer {
+                h.floats(bias);
+            }
+        }
+    }
+    fn gate_bias(&self, index: usize) -> Option<&[f32]> {
+        self.gate_biases.get(index).and_then(Option::as_deref)
+    }
+}
+
+fn scale_branch(values: &mut [f32], factor: f32) {
+    if factor != 0.0 {
+        for value in values {
+            *value *= factor;
+        }
     }
 }
 
@@ -172,15 +375,35 @@ impl Block {
         }
         for (weights, width) in [(&self.query_norm, c.width), (&self.key_norm, c.kv_width()?)] {
             match weights {
+                Some(w) if kind == MainCoder => {
+                    math::vector(w, c.head_dim, "post-rotary query/key normalization")?;
+                }
                 Some(w) if matches!(kind, StableLm | Olmo2) => {
                     math::vector(w, width, "query/key normalization")?
                 }
-                None if kind != Olmo2 => {}
+                None if !matches!(kind, Olmo2 | MainCoder) => {}
                 _ => return Err(Error::Shape("incorrect query/key normalization".into())),
             }
         }
-        self.attention_output
-            .validate(c.width, c.width, kind.gelu())?;
+        // MainCoder shifts reuse the cached (post-normalization) K.
+        // Singular gains cannot be undone around that rotation.
+        if kind == MainCoder
+            && self
+                .key_norm
+                .as_ref()
+                .is_some_and(|w| w.iter().any(|gain| !gain.recip().is_finite()))
+        {
+            return Err(Error::InvalidConfig(
+                "non-invertible post-rotary K gain".into(),
+            ));
+        }
+        let biased =
+            |linear: &Linear| kind.gelu() || (kind.optional_bias() && linear.bias.is_some());
+        self.attention_output.validate(
+            c.width,
+            c.query_width()?,
+            biased(&self.attention_output),
+        )?;
         match &self.ffn_norm {
             Some(norm) if !kind.single_norm() => norm.validate(kind, c.width)?,
             None if kind.single_norm() || kind == StableLm => {}
@@ -203,17 +426,30 @@ impl Block {
         } else {
             c.feed_forward
         };
-        self.up.validate(up, c.width, kind.gelu())?;
-        self.down.validate(c.width, c.feed_forward, kind.gelu())
+        self.up.validate(up, c.width, biased(&self.up))?;
+        self.down
+            .validate(c.width, c.feed_forward, biased(&self.down))
     }
 
-    fn ffn(&self, input: &[f32], index: usize, a: &AdapterSet, kind: Family) -> Result<Vec<f32>> {
+    fn ffn(
+        &self,
+        input: &[f32],
+        index: usize,
+        a: &AdapterSet,
+        kind: Family,
+        gate_bias: Option<&[f32]>,
+    ) -> Result<Vec<f32>> {
         let mut up = self
             .up
             .apply(a, &format!("blk.{index}.ffn_up.weight"), input)?;
         if kind.gelu() {
             for x in &mut up {
                 *x = math::gelu(*x);
+            }
+        } else if kind.relu_squared() {
+            for x in &mut up {
+                let active = x.max(0.0);
+                *x = active * active;
             }
         } else {
             let mut gate = if let Some(projection) = &self.gate {
@@ -224,6 +460,9 @@ impl Block {
                 let tail = up.split_off(half);
                 std::mem::replace(&mut up, tail)
             };
+            if let Some(bias) = gate_bias {
+                math::add(&mut gate, bias);
+            }
             math::native_rows::silu_f32_in_place(&mut gate);
             for (u, g) in up.iter_mut().zip(gate) {
                 *u *= g;
@@ -247,6 +486,7 @@ pub struct Transformer {
     config: DenseConfig,
     pub(crate) policy: Policy,
     weights: Weights,
+    modifiers: Resolved,
     pub(crate) rope: RopePlan,
     pub(crate) local: Option<RopePlan>,
     // The strict executor chooses at model load. Native contexts may use a
@@ -265,7 +505,7 @@ impl Transformer {
     ) -> Result<Self> {
         Self::new_with_alternate(config, policy, weights, scaling, factors, None)
     }
-    /// Additional Phi-3 LongRoPE divisors: (original sequence length,
+    /// Additional Phi-3, Granite, MiniCPM or Mistral3 LongRoPE divisors: (original sequence length,
     /// alternate is the long plan, alternate per-pair frequencies).
     pub fn new_with_alternate(
         config: DenseConfig,
@@ -275,13 +515,32 @@ impl Transformer {
         factors: Vec<f32>,
         alternate: Option<(usize, bool, Vec<f32>)>,
     ) -> Result<Self> {
+        Self::new_with_modifiers(
+            config,
+            policy,
+            weights,
+            scaling,
+            factors,
+            alternate,
+            Modifiers::default(),
+        )
+    }
+    pub fn new_with_modifiers(
+        config: DenseConfig,
+        policy: Policy,
+        weights: Weights,
+        scaling: RopeScaling,
+        factors: Vec<f32>,
+        alternate: Option<(usize, bool, Vec<f32>)>,
+        modifiers: Modifiers,
+    ) -> Result<Self> {
         config.validate()?;
         let c = &config;
         let kind = policy.family;
         let layers = weights.layers.len();
         let rot = policy.rotary_dimensions;
         if !(1..=512).contains(&layers)
-            || c.query_width()? != c.width
+            || (!kind.variable_head_width() && c.query_width()? != c.width)
             || (kind == Qwen && c.heads != c.kv_heads)
             || rot == 0
             || !rot.is_multiple_of(2)
@@ -290,7 +549,7 @@ impl Transformer {
             || policy
                 .clamp_qkv
                 .is_some_and(|x| kind != Olmo || !x.is_finite() || x <= 0.0)
-            || (!factors.is_empty() && !matches!(kind, Phi3 | Exaone))
+            || (!factors.is_empty() && kind != Phi3 && !kind.frequency_factors())
         {
             return Err(Error::InvalidConfig(
                 "invalid decoder or rotary layout".into(),
@@ -308,12 +567,21 @@ impl Transformer {
         for layer in &weights.layers {
             layer.validate(c, kind)?;
         }
+        let mscale = modifiers.yarn_log_multiplier.unwrap_or_default();
+        let modifiers = modifiers.resolve(
+            kind,
+            c,
+            layers,
+            scaling.original_context.unwrap_or(c.max_context),
+        )?;
         let rope = scaling.plan(
             rot,
             c.rope_base,
             c.max_context,
             if kind == Olmo2 {
                 LayerScale::Olmo2
+            } else if kind == Mistral3 {
+                LayerScale::Mistral3(mscale)
             } else {
                 LayerScale::Global
             },
@@ -334,7 +602,7 @@ impl Transformer {
             None
         };
         let alternate = if let Some((threshold, long, other)) = alternate {
-            if kind != Phi3 || threshold == 0 {
+            if !matches!(kind, Phi3 | Granite | MiniCpm | Mistral3) || threshold == 0 {
                 return Err(Error::InvalidConfig("invalid LongRoPE alternate".into()));
             }
             Some((
@@ -347,6 +615,7 @@ impl Transformer {
         };
         let mut result = Self {
             alternate,
+            modifiers,
             config,
             policy,
             weights,
@@ -370,7 +639,25 @@ impl Transformer {
         match self.policy.family {
             SmolLm3 => !(index + 1).is_multiple_of(4),
             Baichuan => self.layer_count() == 32,
+            Granite => self.modifiers.rotate,
             _ => true,
+        }
+    }
+    pub(crate) fn prepare_input(&self, values: &mut [f32]) -> Result<()> {
+        if self.modifiers.embedding != 0.0 {
+            scale_branch(values, self.modifiers.embedding);
+            math::finite(values, "decoder scaled input")?;
+        }
+        Ok(())
+    }
+    pub(crate) fn attention_scale(&self) -> f32 {
+        self.modifiers.attention
+    }
+    pub(crate) fn key_shift_gain(&self, index: usize) -> Option<&[f32]> {
+        if self.policy.family == MainCoder {
+            self.weights.layers[index].key_norm.as_deref()
+        } else {
+            None
         }
     }
     pub fn architecture(&self) -> &'static registry::Architecture {
@@ -427,6 +714,9 @@ impl Transformer {
         let c = &self.config;
         h.bytes(b"dense-decoder-v1");
         h.bytes(self.policy.family.name().as_bytes());
+        if matches!(self.policy.family, Granite | MiniCpm | Mistral3) {
+            self.modifiers.fingerprint(&mut h);
+        }
         for n in [
             c.width,
             c.feed_forward,
@@ -506,6 +796,7 @@ impl Transformer {
     ) -> Result<(Vec<f32>, Vec<f32>)> {
         let c = &self.config;
         let kind = self.policy.family;
+        self.prepare_input(&mut hidden)?;
         let previous = c
             .kv_width()?
             .checked_mul(position)
@@ -530,7 +821,7 @@ impl Transformer {
             .as_ref()
             .map(|plan| plan.at(position as f32))
             .transpose()?;
-        let scale = (c.head_dim as f32).sqrt().recip();
+        let scale = self.attention_scale();
         for (index, kv) in cache.iter_mut().enumerate() {
             if cancel() {
                 return Err(Error::Cancelled);
@@ -550,7 +841,7 @@ impl Transformer {
                 query: q,
                 key: k,
                 value: v,
-            } = self.project_layer(index, &hidden, angles, adapters)?;
+            } = self.project_layer(index, &hidden, angles, position as f32, adapters)?;
             kv.keys.extend(k);
             kv.values.extend(v);
             let attention = if kind == Baichuan && self.layer_count() == 40 {
@@ -583,6 +874,7 @@ impl Transformer {
         index: usize,
         hidden: &[f32],
         angles: &crate::rope::Angles,
+        position: f32,
         adapters: &AdapterSet,
     ) -> Result<crate::llama::LayerProjection> {
         let c = self.config();
@@ -602,7 +894,9 @@ impl Transformer {
             }
         }
         for (row, weights) in [(&mut q, &layer.query_norm), (&mut k, &layer.key_norm)] {
-            if let Some(weights) = weights {
+            if let Some(weights) = weights
+                && kind != MainCoder
+            {
                 if kind == Olmo2 {
                     // One RMS over the entire projection, NOT over individual heads.
                     *row = math::rms_norm(row, weights, eps)?;
@@ -628,6 +922,28 @@ impl Transformer {
                 angles.neox(&mut q, c.head_dim);
                 angles.neox(&mut k, c.head_dim);
             }
+        }
+        // MainCoder learns one gain per head component *after* RoPE,
+        // unlike OLMo 2 (whole projection) or StableLM (per-head LN).
+        if kind == MainCoder {
+            for (row, gain) in [(&mut q, &layer.query_norm), (&mut k, &layer.key_norm)] {
+                crate::dense::normalize_heads(
+                    row,
+                    gain.as_deref()
+                        .ok_or_else(|| Error::Shape("missing post-rotary gain".into()))?,
+                    c.head_dim,
+                    eps,
+                )?;
+            }
+        }
+        if let Some((slope, original)) = self.modifiers.temperature {
+            // Source floors a binary32 quotient then uses double log.
+            let bucket = (position / original as f32).floor();
+            let gain = ((f64::from(bucket) + 1.0).ln() * f64::from(slope) + 1.0) as f32;
+            for x in &mut q {
+                *x *= gain;
+            }
+            math::finite(&q, "position-scaled query")?;
         }
         let pre_scale = matches!(kind, Phi2 | Phi3);
         if pre_scale {
@@ -657,21 +973,31 @@ impl Transformer {
             &format!("blk.{index}.attn_output.weight"),
             attention,
         )?;
+        let ffn = |input: &[f32]| {
+            layer.ffn(
+                input,
+                index,
+                adapters,
+                kind,
+                self.modifiers.gate_bias(index),
+            )
+        };
         if kind.single_norm() {
             let input = layer.attention_norm.apply(&hidden, eps)?;
             // Parentheses matter here: Phi-2 and PLaMo add the branches
             // together first, unlike StableLM with a parallel residual.
-            math::add(&mut projected, &layer.ffn(&input, index, adapters, kind)?);
+            math::add(&mut projected, &ffn(&input)?);
             math::add(&mut hidden, &projected);
         } else if kind == Olmo2 {
             math::add(&mut hidden, &layer.attention_norm.apply(&projected, eps)?);
-            let ffn = layer.ffn(&hidden, index, adapters, kind)?;
+            let ffn = ffn(&hidden)?;
             let post = layer
                 .ffn_norm
                 .as_ref()
                 .ok_or_else(|| Error::InvalidConfig("missing post FFN norm".into()))?;
             math::add(&mut hidden, &post.apply(&ffn, eps)?);
         } else {
+            scale_branch(&mut projected, self.modifiers.residual);
             let ffn_input = if let Some(norm) = &layer.ffn_norm {
                 math::add(&mut hidden, &projected);
                 norm.apply(&hidden, eps)?
@@ -680,7 +1006,9 @@ impl Transformer {
                 math::add(&mut hidden, &projected);
                 input
             };
-            math::add(&mut hidden, &layer.ffn(&ffn_input, index, adapters, kind)?);
+            let mut branch = ffn(&ffn_input)?;
+            scale_branch(&mut branch, self.modifiers.residual);
+            math::add(&mut hidden, &branch);
         }
         adapters.control(index, &mut hidden);
         math::finite(&hidden, "decoder layer output")?;
@@ -693,11 +1021,16 @@ impl Transformer {
     ) -> Result<(Vec<f32>, Vec<f32>)> {
         let eps = self.config.rms_epsilon;
         let embedding = self.weights.output_norm.apply(hidden, eps)?;
-        let logits = if let Some(output) = &self.weights.output {
+        let mut logits = if let Some(output) = &self.weights.output {
             output.apply(adapters, "output.weight", &embedding)?
         } else {
             adapters.multiply("output.weight", &self.weights.token_embedding, &embedding)?
         };
+        if self.modifiers.logit_multiplier != 1.0 {
+            for x in &mut logits {
+                *x *= self.modifiers.logit_multiplier;
+            }
+        }
         math::finite(&logits, "decoder logits")?;
         Ok((embedding, logits))
     }

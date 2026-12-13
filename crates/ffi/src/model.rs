@@ -1,6 +1,7 @@
 use crate::*;
 use llama_gguf::{GgufSet, Value};
 use llama_inference::{LoadOptions, Model};
+use llama_model_runtime::transformer::Family;
 use llama_tokenizer::Tokenizer;
 use std::collections::BTreeMap;
 use std::ffi::c_char;
@@ -66,6 +67,24 @@ fn nul_bytes(value: &str) -> Vec<u8> {
 // not measured parameter counts (llama_model_n_params reports the latter).
 fn size_label(arch: &str, layers: i32, width: i32, heads: i32, ff: Option<u64>) -> &'static str {
     match (arch, layers) {
+        ("granite", 32) => "3B",
+        ("granite", 40) => match width {
+            2048 => "2B",
+            2560 => "3B",
+            4096 => "8B",
+            _ => "?B",
+        },
+        ("granite", 64) => "30B",
+        ("minicpm", 52) | ("maincoder", 32) => "1B",
+        ("minicpm", 40) => "2B",
+        ("mistral3", 26) => "3B",
+        ("mistral3", 34) => "8B",
+        ("mistral3" | "orion", 40) => "14B",
+        ("arcee", 36) | ("nemotron", 32) => "4B",
+        ("seed_oss", 64) => "36B",
+        ("xverse", 32) => "7B",
+        ("xverse", 40) => "13B",
+        ("xverse", 80) => "65B",
         ("bert", 3) => "17M",
         ("bert", 6) => "22M",
         ("bert", 12) if width == 384 => "33M",
@@ -709,12 +728,16 @@ ffi!(
         Ok(
             match unsafe { reference(model)? }.data.architecture.as_str() {
                 "gpt2" | "mpt" | "refact" | "bloom" => -1,
-                "llama" | "command-r" | "baichuan" | "internlm2" | "smollm3" | "olmo" => 0,
-                "bert" | "gptneox" | "falcon" | "starcoder2" | "qwen2" | "gemma4" | "gemma"
-                | "gemma2" | "gemma3" | "domynedge" | "qwen2moe" | "qwen3" | "qwen3moe"
-                | "nomic-bert-moe" | "phi3" | "phi2" | "qwen" | "stablelm" | "exaone" | "plamo"
-                | "olmo2" => 2,
-                _ => return Err("unsupported model RoPE classification".into()),
+                "llama" | "command-r" => 0,
+                "bert" | "gptneox" | "falcon" | "qwen2" | "gemma4" | "gemma" | "gemma2"
+                | "gemma3" | "domynedge" | "qwen2moe" | "qwen3" | "qwen3moe" | "nomic-bert-moe" => {
+                    2
+                }
+                arch => Family::ALL
+                    .into_iter()
+                    .find(|family| family.name() == arch)
+                    .ok_or("unsupported model RoPE classification")?
+                    .rope_type(),
             },
         )
     }

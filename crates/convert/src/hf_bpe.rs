@@ -455,7 +455,9 @@ pub(crate) fn write(
     )?;
     let gpt_family = matches!(
         config.family,
-        crate::config::Architecture::DomynEdge | crate::config::Architecture::Mamba
+        crate::config::Architecture::DomynEdge
+            | crate::config::Architecture::Mamba
+            | crate::config::Architecture::Nemotron
     ) || config.family.decoder_bpe()
         || config.family.is_qwen_moe()
         || matches!(
@@ -484,7 +486,40 @@ pub(crate) fn write(
     let llama_hf = !gpt_family && bpe && fallback && sequence && !(ignore && !fallback);
     let (mut backend, specials) = prepare(files, map.as_ref(), limits, profile, Some(config))?;
     let (mut tokens, mut scores, mut types) = (Vec::new(), Vec::new(), Vec::new());
-    if llama_hf {
+    if config.family == crate::config::Architecture::Xverse {
+        // Xverse carries the HF token spellings without merges or scores.
+        // Its typed byte tokens are not a GPT-2 pre-tokenizer classification.
+        let bound = match config.get("vocab_size")? {
+            Some(n) => usize::try_from(integer(n)?)
+                .map_err(|_| Error::Invalid("negative Xverse vocabulary size"))?,
+            None => backend.by_id.len(),
+        };
+        if bound > limits.max_vocabulary || backend.by_id.len() != bound {
+            return Err(Error::Invalid("Xverse vocabulary size mismatch"));
+        }
+        reserve(&mut tokens, bound, "Xverse tokens")?;
+        reserve(&mut types, bound, "Xverse token types")?;
+        for (index, token) in backend.by_id.iter().enumerate() {
+            let token = token.ok_or(Error::Invalid("missing Xverse token ID"))?;
+            let mut piece = bytes(token.as_bytes())?;
+            let kind = if token == "\0" {
+                piece = bytes(br"<b'\x00'>")?;
+                6
+            } else if byte_tag(token, false) {
+                6
+            } else if let Some((_, added)) = backend.added.iter().find(|p| p.0 as usize == index) {
+                if added.special { 3 } else { 4 }
+            } else {
+                1
+            };
+            tokens.push(Value::String(piece));
+            types.push(Value::I32(kind));
+        }
+        out.string("tokenizer.ggml.model", "llama")?;
+        out.string("tokenizer.ggml.pre", "default")?;
+        arrays(out, tokens, None, types)?;
+        Ok((Some(bound), false))
+    } else if llama_hf {
         let added = backend
             .added
             .iter()
@@ -614,6 +649,13 @@ pub(crate) fn write(
             if kind == 4 {
                 token = token.replace('▁', " ");
             }
+            let kind = if config.family == crate::config::Architecture::Nemotron
+                && byte_tag(&token, true)
+            {
+                6
+            } else {
+                kind
+            };
             tokens.push(Value::String(token.into_bytes()));
             types.push(Value::I32(kind));
         }
@@ -623,6 +665,11 @@ pub(crate) fn write(
         Ok((None, true))
     }
 }
+fn byte_tag(token: &str, uppercase_only: bool) -> bool {
+    let is_hex = |ch: u8| ch.is_ascii_hexdigit() && (!uppercase_only || !ch.is_ascii_lowercase());
+    matches!(token.as_bytes(),[b'<',b'0',b'x',a,b,b'>'] if is_hex(*a) && is_hex(*b))
+}
+
 fn arrays(
     out: &mut Metadata,
     tokens: Vec<Value>,

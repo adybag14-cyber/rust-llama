@@ -861,7 +861,11 @@ impl NativeContext {
                         continue;
                     };
                     let rope = self.profile.rope(rope);
-                    if !spec.rotate || (cell.shift == 0 && rope.unit_magnitude()) {
+                    if !spec.rotate
+                        || (cell.shift == 0
+                            && rope.unit_magnitude()
+                            && spec.post_rope_gain.is_none())
+                    {
                         continue;
                     }
                     if previous
@@ -882,8 +886,17 @@ impl NativeContext {
                                 (head + pair, head + pair + angles.0.len())
                             };
                             let (x, y) = (layer.keys.get(a), layer.keys.get(b));
-                            layer.keys.set(a, x * cos - y * sin);
-                            layer.keys.set(b, x * sin + y * cos);
+                            if let Some(gain) = spec.post_rope_gain {
+                                // MainCoder normalizes K *after* RoPE. Undo the
+                                // component gain around the rotation, not the RMS.
+                                let (gx, gy) = (gain[a - head], gain[b - head]);
+                                let (x, y) = (x / gx, y / gy);
+                                layer.keys.set(a, (x * cos - y * sin) * gx);
+                                layer.keys.set(b, (x * sin + y * cos) * gy);
+                            } else {
+                                layer.keys.set(a, x * cos - y * sin);
+                                layer.keys.set(b, x * sin + y * cos);
+                            }
                         }
                     }
                     if (start..start + spec.kv_width())

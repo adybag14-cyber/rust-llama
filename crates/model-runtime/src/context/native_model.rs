@@ -18,6 +18,7 @@ pub(super) struct Layer<'a> {
     pub alibi: bool,
     pub adjacent: bool,
     pub rotate: bool,
+    pub post_rope_gain: Option<&'a [f32]>,
     pub rope: Option<&'a RopePlan>,
 }
 
@@ -39,6 +40,7 @@ impl<'a> Layer<'a> {
             alibi: false,
             adjacent: false,
             rotate: rope.is_some(),
+            post_rope_gain: None,
             rope,
         }
     }
@@ -105,6 +107,8 @@ pub(super) fn layer(model: &Model, i: usize, capacity: usize) -> Result<Layer<'_
             spec.window = window.map(|w| w.size);
             spec.rotate = m.rotates(i);
             spec.adjacent = family.adjacent();
+            spec.post_rope_gain = m.key_shift_gain(i);
+            spec.scale = m.attention_scale();
             spec.alibi = family == Family::Baichuan && m.layer_count() == 40;
             if matches!(family, Family::Phi2 | Family::Phi3) {
                 spec.scale = 1.;
@@ -230,7 +234,7 @@ pub(super) fn project(
         Model::Qwen3(m) => m.project_layer(index, input, &angles, adapters),
         Model::Moe(m) => m.project_layer(index, input, &angles, adapters),
         Model::Gemma(m) => m.project_layer(index, input, &angles, adapters),
-        Model::Transformer(m) => m.project_layer(index, input, &angles, adapters),
+        Model::Transformer(m) => m.project_layer(index, input, &angles, position as f32, adapters),
         Model::DomynEdge(m) => m.project_layer(index, input, &angles, adapters),
         Model::GptNeoX(m) => m.project_layer(index, input, &angles, adapters),
         _ => Err(unsupported()),

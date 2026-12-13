@@ -163,13 +163,27 @@ impl Plan {
                 string(&value.name)?
             };
             let permute = config.family.llama_style()
-                || (config.family == Architecture::Olmo && raw_name.ends_with(".weight"));
+                || (matches!(
+                    config.family,
+                    Architecture::Olmo | Architecture::MiniCpm | Architecture::Xverse
+                ) && raw_name.ends_with(".weight"));
             let heads = if !permute {
                 None
             } else if raw_name.ends_with("q_proj.weight") || raw_name.ends_with("q_proj.bias") {
                 Some(config.head_count()?)
             } else if raw_name.ends_with("k_proj.weight") || raw_name.ends_with("k_proj.bias") {
-                Some(config.kv_head_count()?.unwrap_or(config.head_count()?))
+                let query = config.head_count()?;
+                let key = config.kv_head_count()?.unwrap_or(query);
+                // Xverse reverses the HF K permutation by grouped head
+                // ratio rather than KV-head count when attention is grouped.
+                if config.family == Architecture::Xverse && key != query {
+                    if key == 0 || !query.is_multiple_of(key) {
+                        return Err(Error::Invalid("invalid Xverse attention groups"));
+                    }
+                    Some(query / key)
+                } else {
+                    Some(key)
+                }
             } else {
                 None
             };
@@ -218,7 +232,8 @@ impl Plan {
                 stored_bytes,
                 input_bytes,
                 stripe: None,
-                shift_norm: config.family.is_gemma() && raw_name.ends_with("norm.weight"),
+                shift_norm: (config.family.is_gemma() || config.family == Architecture::Nemotron)
+                    && raw_name.ends_with("norm.weight"),
                 shape,
                 heads,
                 transform,

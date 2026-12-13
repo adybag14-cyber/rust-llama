@@ -26,7 +26,7 @@ pub struct Summary {
 }
 enum FactorSource {
     Frequencies(crate::rope::Parameters),
-    Phi(crate::decoder::LongRope),
+    Paired(crate::decoder::LongRope),
 }
 struct ExtraRope {
     source: FactorSource,
@@ -37,7 +37,7 @@ impl ExtraRope {
     fn names(&self) -> &'static [&'static [u8]] {
         match self.source {
             FactorSource::Frequencies(_) => &[b"rope_freqs.weight"],
-            FactorSource::Phi(_) => &[b"rope_factors_long.weight", b"rope_factors_short.weight"],
+            FactorSource::Paired(_) => &[b"rope_factors_long.weight", b"rope_factors_short.weight"],
         }
     }
 }
@@ -117,11 +117,12 @@ impl Conversion {
         let mut metadata = Metadata::default();
         metadata.string("general.architecture", config.family.name())?;
         if let Some(ExtraRope {
-            source: FactorSource::Phi(factors),
+            source: FactorSource::Paired(factors),
             ..
         }) = &extra
+            && let Some(gain) = factors.gain
         {
-            metadata.float("phi3.rope.scaling.attn_factor", factors.gain)?;
+            metadata.float("phi3.rope.scaling.attn_factor", gain)?;
         }
         metadata.string("general.type", "model")?;
         let naming = crate::authorship::write(
@@ -255,7 +256,7 @@ impl Conversion {
         let mut total = layout.data_offset;
         if let Some(extra) = &self.extra {
             match &extra.source {
-                FactorSource::Phi(factors) => {
+                FactorSource::Paired(factors) => {
                     for data in &factors.values {
                         output.write_all(data)?;
                         total = write_padding(output, total, data.len() as u64, layout.alignment)?;
@@ -446,11 +447,14 @@ fn extra_rope(
     profile: SourceProfile,
     limits: &Limits,
 ) -> Result<Option<ExtraRope>> {
-    if config.family == crate::config::Architecture::Phi3 {
-        return Ok(crate::decoder::phi_factors(config, limits)?.map(|v| {
+    if matches!(
+        config.family,
+        crate::config::Architecture::Phi3 | crate::config::Architecture::MiniCpm
+    ) {
+        return Ok(crate::decoder::paired_factors(config, limits)?.map(|v| {
             let bytes = v.values[0].len();
             ExtraRope {
-                source: FactorSource::Phi(v),
+                source: FactorSource::Paired(v),
                 bytes,
                 shape: [(bytes / 4) as u64],
             }

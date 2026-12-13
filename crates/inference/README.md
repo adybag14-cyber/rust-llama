@@ -14,6 +14,7 @@ This crate connects checked GGUF loading, native tokenizers and the Rust model r
 | `gpt2`, `gptneox`, `bloom` | Native BPE | Generation and complete logits with learned positions, partial rotary or ALiBi respectively. |
 | `domynedge` | Native BPE | [Dual-width attention](../../docs/DOMYN_EDGE.md) and parallel feed-forward branches in the newer upstream registry. |
 | `phi2`, `phi3`, `starcoder2`, `stablelm`, `internlm2`, `qwen`, `exaone`, `plamo`, `smollm3`, `olmo`, `olmo2`, `baichuan` | Native tokenizer metadata | [Additional dense decoders](../../docs/TRANSFORMER_CPU.md) with per-family normalization, positional and residual rules. |
+| `granite`, `minicpm`, `mistral3`, `orion`, `nemotron`, `arcee`, `maincoder`, `seed_oss`, `xverse` | Native tokenizer metadata | [Dense text CPU graphs](../../docs/SCALED_DECODERS.md), including architecture-specific scaling, normalization, rotary and FFN behavior. |
 | `bert` | BERT WordPiece | Dense bidirectional encoding, [fused or separate projections](../../docs/BERT_CONVERT.md), complete token embeddings and none/mean/first/last pooling. |
 | `mamba` | Native tokenizer metadata; SPM and BPE independently exercised | Mamba-1 causal convolution and selective recurrence, tied or separate output weights, optional unweighted dt/B/C RMS normalization. |
 

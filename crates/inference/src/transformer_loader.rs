@@ -11,7 +11,9 @@ use crate::{
 use llama_gguf::GgufSet;
 use llama_model_runtime::{
     DenseConfig, SlidingWindow,
-    transformer::{Block, Family, Family::*, Linear, Norm, Policy, Transformer, Weights},
+    transformer::{
+        Block, Family, Family::*, Linear, Modifiers, Norm, Policy, Transformer, Weights,
+    },
 };
 use llama_tokenizer::Tokenizer;
 use std::{collections::BTreeSet, path::Path, sync::Arc};
@@ -55,6 +57,10 @@ impl Reader {
             rows,
             cols,
         )?;
+        let biased = biased
+            || (name != "output"
+                && self.kind.optional_bias()
+                && self.g.tensor(&format!("{name}.bias")).is_some());
         let bias = biased
             .then(|| vector(&mut self.g, &mut self.used, &format!("{name}.bias"), rows))
             .transpose()?;
@@ -62,6 +68,7 @@ impl Reader {
     }
     fn head_scale(&mut self, name: &str, dim: usize, heads: usize) -> Result<Option<Vec<f32>>> {
         match self.kind {
+            MainCoder => Ok(Some(vector(&mut self.g, &mut self.used, name, dim)?)),
             Olmo2 => Ok(Some(vector(
                 &mut self.g,
                 &mut self.used,
@@ -88,6 +95,8 @@ impl Reader {
         let name = |n: &str| format!("blk.{i}.{n}");
         let (attn, ffn) = if self.kind == Olmo2 {
             ("post_attention_norm", "post_ffw_norm")
+        } else if self.kind == SeedOss {
+            ("attn_norm", "post_attention_norm")
         } else {
             ("attn_norm", "ffn_norm")
         };
@@ -111,7 +120,12 @@ impl Reader {
             qkv: qkv(&mut self.g, &mut self.used, c, i)?,
             query_norm: self.head_scale(&name("attn_q_norm.weight"), c.head_dim, c.heads)?,
             key_norm: self.head_scale(&name("attn_k_norm.weight"), c.head_dim, c.kv_heads)?,
-            attention_output: self.linear(&name("attn_output"), c.width, c.width, biased)?,
+            attention_output: self.linear(
+                &name("attn_output"),
+                c.width,
+                c.query_width()?,
+                biased,
+            )?,
             ffn_norm,
             gate: self
                 .kind
@@ -131,6 +145,10 @@ impl Reader {
         })
     }
     fn factors(&mut self, rot: usize, long: bool) -> Result<(Vec<f32>, Option<Vec<f32>>)> {
+        let paired = self.kind == Phi3
+            || matches!(self.kind, Granite | MiniCpm | Mistral3)
+                && matches!(self.g.metadata().get(&format!("{}.rope.scaling.type",self.kind.name())),
+                Some(llama_gguf::Value::String(kind)) if kind=="longrope");
         let mut selected = Vec::new();
         let mut alternate = None;
         for (name, use_it) in [
@@ -138,8 +156,8 @@ impl Reader {
             ("rope_factors_short.weight", !long),
             ("rope_freqs.weight", true),
         ] {
-            if (self.kind == Phi3 && name.starts_with("rope_factors_")
-                || self.kind == Exaone && name == "rope_freqs.weight")
+            if (paired && name.starts_with("rope_factors_")
+                || !paired && self.kind.frequency_factors() && name == "rope_freqs.weight")
                 && let Some(t) = self.g.tensor(name)
             {
                 if t.dtype.id() != 0 {
@@ -156,7 +174,7 @@ impl Reader {
                 }
             }
         }
-        if self.kind == Phi3 && !selected.is_empty() && alternate.is_none() {
+        if paired && !selected.is_empty() && alternate.is_none() {
             alternate = Some(Vec::new());
         }
         Ok((selected, alternate))
@@ -188,12 +206,28 @@ pub(super) fn load(g: GgufSet, path: &Path, options: &LoadOptions, kind: Family)
     }
     let width = read("embedding_length", None)?;
     let heads = read("attention.head_count", None)?;
-    let head_dim = width
+    let inferred = width
         .checked_div(heads)
         .ok_or_else(|| Error::Invalid("zero attention heads".into()))?;
+    // Upstream infers K and V independently. A lone key_length
+    // override must not silently widen V as well.
+    if (!kind.variable_head_width() || !m.contains_key(&key("attention.key_length")))
+        && !width.is_multiple_of(heads)
+    {
+        return Err(Error::Invalid(
+            "cannot infer integral attention width".into(),
+        ));
+    }
+    let head_dim = if kind.variable_head_width() {
+        read("attention.key_length", Some(inferred))?
+    } else {
+        inferred
+    };
+    if read("attention.value_length", Some(inferred))? != head_dim {
+        return Err(unsupported("separate value-head width"));
+    }
     for name in [
         "attention.key_length",
-        "attention.value_length",
         "attention.key_length_swa",
         "attention.value_length_swa",
     ] {
@@ -239,6 +273,46 @@ pub(super) fn load(g: GgufSet, path: &Path, options: &LoadOptions, kind: Family)
     } else {
         None
     };
+    let optional = |name: &str| {
+        let name = key(name);
+        m.contains_key(&name)
+            .then(|| float(m, &name, 0.))
+            .transpose()
+    };
+    let mut modifiers = Modifiers::default();
+    if matches!(kind, Granite | MiniCpm | Mistral3) {
+        if m.contains_key(&key("deepstack_mapping"))
+            || read("expert_shared_feed_forward_length", Some(0))? != 0
+        {
+            return Err(unsupported(format!("{arch} deepstack or shared experts")));
+        }
+        if kind == Mistral3 {
+            if read("realtime_delay_tokens", Some(0))? != 0 {
+                return Err(unsupported("Mistral3 realtime input"));
+            }
+            modifiers.yarn_log_multiplier = optional("rope.scaling.yarn_log_multiplier")?;
+            modifiers.temperature_scale = optional("attention.temperature_scale")?;
+        } else {
+            modifiers.embedding_scale = optional("embedding_scale")?;
+            modifiers.residual_scale = optional("residual_scale")?;
+            modifiers.logit_divisor = optional("logit_scale")?;
+        }
+        if kind == Granite {
+            modifiers.attention_scale = optional("attention.scale")?;
+            modifiers.disable_rotary = match m.get(&key("rope.scaling.finetuned")) {
+                None => false,
+                Some(llama_gguf::Value::Bool(v)) => !*v,
+                Some(_) => {
+                    return Err(Error::Invalid(
+                        "granite.rope.scaling.finetuned must be a boolean".into(),
+                    ));
+                }
+            };
+            if modifiers.logit_divisor.is_none() {
+                return Err(Error::Invalid("missing granite.logit_scale".into()));
+            }
+        }
+    }
     let clamp = float(m, &key("attention.clamp_kqv"), 0.)?;
     let policy = Policy {
         family: kind,
@@ -276,13 +350,27 @@ pub(super) fn load(g: GgufSet, path: &Path, options: &LoadOptions, kind: Family)
     } else {
         Some(r.linear("output", config.vocabulary, width, kind == Phi2)?)
     };
+    if matches!(kind, Granite | MiniCpm | Mistral3) {
+        for i in 0..layers {
+            let name = format!("blk.{i}.ffn_gate.bias");
+            modifiers.gate_biases.push(
+                r.g.tensor(&name)
+                    .is_some()
+                    .then(|| vector(&mut r.g, &mut r.used, &name, config.feed_forward))
+                    .transpose()?,
+            );
+        }
+        if modifiers.gate_biases.iter().all(Option::is_none) {
+            modifiers.gate_biases.clear();
+        }
+    }
     let layers = (0..layers)
         .map(|i| r.block(&config, i))
         .collect::<Result<Vec<_>>>()?;
     if let Some(t) = r.g.tensors().iter().find(|t| !r.used.contains(&t.name)) {
         return Err(unsupported(format!("unconsumed {arch} tensor {}", t.name)));
     }
-    let model = Transformer::new_with_alternate(
+    let model = Transformer::new_with_modifiers(
         config,
         policy,
         Weights {
@@ -294,6 +382,7 @@ pub(super) fn load(g: GgufSet, path: &Path, options: &LoadOptions, kind: Family)
         scaling,
         factors,
         alternate.map(|other| (threshold, !long, other)),
+        modifiers,
     )?;
     Ok(Model {
         runtime: Executor::Decoder(Arc::new(llama_model_runtime::Model::Transformer(Box::new(

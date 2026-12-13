@@ -1,4 +1,4 @@
-//! Independent current upstream captures for twelve dense causal decoder graphs.
+//! Independent current upstream captures for twenty-one dense causal decoder graphs.
 use llama_gguf::Value;
 use llama_inference::Model;
 use llama_model_runtime::{Context, ContextOptions};
@@ -56,6 +56,62 @@ const CASES: [&str; 45] = [
     "baichuan-13b",
 ];
 
+const ADDITIONAL: [&str; 53] = [
+    "granite-default",
+    "granite-scaled",
+    "granite-disabled",
+    "granite-biased",
+    "granite-tied",
+    "granite-freq",
+    "granite-wide",
+    "granite-zero",
+    "minicpm-default",
+    "minicpm-scaled",
+    "minicpm-biased",
+    "minicpm-tied",
+    "minicpm-zero",
+    "minicpm-half",
+    "mistral3-fused",
+    "mistral3-biased",
+    "mistral3-tied",
+    "mistral3-temp",
+    "mistral3-temp-fused",
+    "mistral3-wide",
+    "mistral3-linear",
+    "orion-full",
+    "orion-fused",
+    "orion-half",
+    "nemotron-biased",
+    "nemotron-half",
+    "nemotron-fused-partial",
+    "nemotron-wide",
+    "arcee-tied",
+    "arcee-fused",
+    "arcee-freq",
+    "maincoder-full",
+    "maincoder-tied",
+    "maincoder-fused",
+    "maincoder-half",
+    "seed_oss-biased",
+    "seed_oss-tied",
+    "seed_oss-fused",
+    "xverse-full",
+    "xverse-fused",
+    "xverse-half",
+    "mistral3-yarn",
+    "mistral3-yarn-unit",
+    "mistral3-yarn-fused",
+    "mistral3-yarn-short",
+    "mistral3-yarn-off",
+    "mistral3-yarn-step",
+    "minicpm-long",
+    "minicpm-short",
+    "granite-long",
+    "granite-short",
+    "mistral3-long",
+    "mistral3-short",
+];
+
 fn make(case: &str) -> Tiny {
     let (arch, mode) = case.split_once('-').unwrap();
     let mut metadata = tiny::metadata(case);
@@ -78,7 +134,12 @@ fn make(case: &str) -> Tiny {
         1
     };
     let gelu = matches!(arch, "phi2" | "starcoder2");
-    let ln = gelu || arch == "stablelm";
+    let ln = gelu || matches!(arch, "stablelm" | "orion" | "nemotron");
+    let relu2 = matches!(arch, "arcee" | "nemotron");
+    let wide = mode == "wide";
+    let dim = if wide { 16u64 } else { 8 };
+    let with_bias =
+        gelu || mode == "biased" && matches!(arch, "nemotron" | "mistral3" | "minicpm" | "granite");
     let biased = gelu || mode == "biased" || arch == "qwen";
     let fused = mode.contains("fused") || arch == "qwen";
     let epsilon =
@@ -97,10 +158,50 @@ fn make(case: &str) -> Tiny {
         ("attention.head_count_kv", kv),
         (
             "rope.dimension_count",
-            if mode.contains("partial") { 4 } else { 8 },
+            if mode.contains("partial") { 4 } else { dim },
         ),
     ] {
         metadata.insert(format!("{arch}.{key}"), Value::U32(value as u32));
+    }
+    if wide {
+        for field in ["key_length", "value_length"] {
+            metadata.insert(format!("{arch}.attention.{field}"), Value::U32(dim as u32));
+        }
+    }
+    if arch == "granite" || matches!(arch, "minicpm") && mode != "default" && mode != "half" {
+        metadata.insert(
+            format!("{arch}.logit_scale"),
+            Value::F32(if mode == "default" { 1. } else { 1.375 }),
+        );
+        if mode != "default" {
+            let active = mode != "zero";
+            for (field, gain) in [("embedding_scale", 2.5), ("residual_scale", 0.625)] {
+                metadata.insert(
+                    format!("{arch}.{field}"),
+                    Value::F32(if active { gain } else { 0. }),
+                );
+            }
+            if arch == "granite" {
+                metadata.insert(
+                    "granite.attention.scale".into(),
+                    Value::F32(if active { 0.725 } else { 0. }),
+                );
+                metadata.insert(
+                    "granite.rope.scaling.finetuned".into(),
+                    Value::Bool(mode != "disabled"),
+                );
+            }
+        }
+    }
+    if mode.starts_with("temp") {
+        metadata.insert(
+            "mistral3.attention.temperature_scale".into(),
+            Value::F32(0.325),
+        );
+        metadata.insert(
+            "mistral3.rope.scaling.original_context_length".into(),
+            Value::U32(3),
+        );
     }
     if mode.contains("clamp") {
         metadata.insert(format!("{arch}.attention.clamp_kqv"), Value::F32(0.0625));
@@ -117,6 +218,36 @@ fn make(case: &str) -> Tiny {
         );
         if mode.starts_with("legacy") {
             metadata.insert(format!("{arch}.rope.scaling.attn_factor"), Value::F32(1.17));
+        }
+    }
+    if arch == "mistral3" && mode.starts_with("yarn") {
+        let mult = match mode {
+            "yarn-unit" => 1.0,
+            "yarn-fused" => 0.3125,
+            _ => 1.25,
+        };
+        metadata.insert(
+            "mistral3.rope.scaling.yarn_log_multiplier".into(),
+            Value::F32(mult),
+        );
+        if mode == "yarn-short" {
+            metadata.insert("mistral3.rope.scaling.factor".into(), Value::F32(0.75));
+        }
+        if mode == "yarn-off" {
+            metadata.insert(
+                "mistral3.rope.scaling.yarn_ext_factor".into(),
+                Value::F32(0.0),
+            );
+        }
+        if mode == "yarn-step" {
+            metadata.insert(
+                "mistral3.attention.temperature_scale".into(),
+                Value::F32(0.125),
+            );
+            metadata.insert(
+                "mistral3.rope.scaling.original_context_length".into(),
+                Value::U32(3),
+            );
         }
     }
     if mode == "window" || mode == "local-linear" || mode.ends_with("-swa") {
@@ -181,11 +312,11 @@ fn make(case: &str) -> Tiny {
                 );
             }
             if fused {
-                push("attn_qkv", &[16, 16 + kv * 16], biased);
+                push("attn_qkv", &[16, (2 + 2 * kv) * dim], biased);
             } else {
-                push("attn_q", &[16, 16], biased);
-                push("attn_k", &[16, 8 * kv], biased);
-                push("attn_v", &[16, 8 * kv], biased);
+                push("attn_q", &[16, 2 * dim], biased);
+                push("attn_k", &[16, dim * kv], biased);
+                push("attn_v", &[16, dim * kv], biased);
             }
             if arch == "olmo2" {
                 push("attn_q_norm", &[16], false);
@@ -199,11 +330,17 @@ fn make(case: &str) -> Tiny {
                     push("attn_k_norm", &[8, kv], false);
                 }
             }
-            push("attn_output", &[16, 16], gelu);
+            if arch == "maincoder" {
+                push("attn_q_norm", &[dim], false);
+                push("attn_k_norm", &[dim], false);
+            }
+            push("attn_output", &[2 * dim, 16], with_bias);
             if !matches!(arch, "phi2" | "plamo" | "olmo") && mode != "parallel" {
                 push(
                     if arch == "olmo2" {
                         "post_ffw_norm"
+                    } else if arch == "seed_oss" {
+                        "post_attention_norm"
                     } else {
                         "ffn_norm"
                     },
@@ -211,11 +348,15 @@ fn make(case: &str) -> Tiny {
                     ln && mode != "qonly",
                 );
             }
-            if !gelu && arch != "phi3" {
-                push("ffn_gate", &[16, 24], false);
+            if !gelu && !relu2 && arch != "phi3" {
+                push("ffn_gate", &[16, 24], with_bias);
             }
-            push("ffn_up", &[16, if arch == "phi3" { 48 } else { 24 }], gelu);
-            push("ffn_down", &[24, 16], gelu);
+            push(
+                "ffn_up",
+                &[16, if arch == "phi3" { 48 } else { 24 }],
+                with_bias,
+            );
+            push("ffn_down", &[24, 16], with_bias);
         }
     }
     for t in &mut tensors {
@@ -266,6 +407,7 @@ fn family_registry_and_cache_rollback() {
         let arch = family.name();
         let case = CASES
             .iter()
+            .chain(&ADDITIONAL)
             .find(|case| case.split_once('-').unwrap().0 == arch)
             .unwrap();
         let runtime = make(case).model().runtime_model().unwrap();
@@ -296,6 +438,9 @@ fn family_registry_and_cache_rollback() {
 #[test]
 fn rejects_wrong_family_shapes_and_unused_weights() {
     for (case, name) in [
+        ("maincoder-full", "blk.0.attn_k_norm.weight"),
+        ("seed_oss-tied", "blk.1.post_attention_norm.weight"),
+        ("nemotron-biased", "blk.1.attn_norm.bias"),
         ("phi2-biased", "output.bias"),
         ("phi3-fused", "blk.0.ffn_up.weight"),
         ("olmo2-full", "blk.1.attn_k_norm.weight"),
@@ -316,6 +461,42 @@ fn rejects_wrong_family_shapes_and_unused_weights() {
         assert!(Model::load(&m.file().0).is_err(), "{case} {name}");
     }
     for (case, field, value) in [
+        ("granite-scaled", "embedding_scale", Value::F32(f32::NAN)),
+        (
+            "granite-scaled",
+            "attention.scale",
+            Value::F32(f32::INFINITY),
+        ),
+        (
+            "granite-scaled",
+            "residual_scale",
+            Value::F32(f32::NEG_INFINITY),
+        ),
+        ("granite-default", "rope.scaling.finetuned", Value::U32(0)),
+        ("granite-default", "logit_scale", Value::F32(0.)),
+        (
+            "minicpm-default",
+            "logit_scale",
+            Value::F32(f32::from_bits(1)),
+        ),
+        ("granite-default", "deepstack_mapping", Value::U32(2)),
+        (
+            "minicpm-default",
+            "expert_shared_feed_forward_length",
+            Value::U32(3),
+        ),
+        ("mistral3-temp", "realtime_delay_tokens", Value::U32(2)),
+        (
+            "mistral3-temp",
+            "rope.scaling.yarn_log_multiplier",
+            Value::F32(-0.75),
+        ),
+        (
+            "mistral3-temp",
+            "attention.temperature_scale",
+            Value::F32(f32::INFINITY),
+        ),
+        ("nemotron-wide", "attention.value_length", Value::U32(8)),
         ("olmo-clamp", "attention.clamp_kqv", Value::F32(-0.1)),
         (
             "olmo2-window",
@@ -335,6 +516,22 @@ fn rejects_wrong_family_shapes_and_unused_weights() {
         );
         assert!(Model::load(&m.file().0).is_err(), "{case} {field}");
     }
+    for (case, key) in [
+        ("granite-wide", "granite.attention.value_length"),
+        ("granite-default", "granite.logit_scale"),
+    ] {
+        let mut bad = make(case);
+        bad.metadata.remove(key).unwrap();
+        assert!(Model::load(&bad.file().0).is_err(), "{case}: missing {key}");
+    }
+    let mut bad = make("maincoder-full");
+    bad.tensors
+        .iter_mut()
+        .find(|t| t.name == "blk.0.attn_k_norm.weight")
+        .unwrap()
+        .data[..4]
+        .fill(0);
+    assert!(Model::load(&bad.file().0).is_err());
     let mut bad = make("phi3-long");
     bad.tensors
         .iter_mut()
@@ -347,8 +544,19 @@ fn rejects_wrong_family_shapes_and_unused_weights() {
 
 #[test]
 fn phi3_chooses_divisors_per_requested_context() {
+    longrope_divisors("phi3");
+}
+
+#[test]
+fn scaled_decoder_longrope_binds_to_each_sequence_capacity() {
+    for arch in ["minicpm", "mistral3", "granite"] {
+        longrope_divisors(arch);
+    }
+}
+
+fn longrope_divisors(arch: &str) {
     use llama_inference::LoadOptions;
-    let full = make("phi3-long");
+    let full = make(&format!("{arch}-long"));
     let short = Model::load_with_options(
         &full.file().0,
         &LoadOptions {
@@ -363,14 +571,14 @@ fn phi3_chooses_divisors_per_requested_context() {
             .decode_batch(&batch())
             .unwrap()
     };
-    let expected = rows(make("phi3-short").model());
+    let expected = rows(make(&format!("{arch}-short")).model());
     assert_eq!(rows(short), expected);
     assert_ne!(rows(full.model()), expected);
     // Both native contexts share a single immutable model loaded for the long plan.
     use llama_model_runtime::{NativeBatchToken, NativeContext, NativeContextOptions};
-    let mut both = make("phi3-long");
+    let mut both = make(&format!("{arch}-long"));
     both.metadata.insert(
-        "phi3.rope.scaling.original_context_length".into(),
+        format!("{arch}.rope.scaling.original_context_length"),
         Value::U32(256),
     );
     let shared = both.model().runtime_model().unwrap();
@@ -395,4 +603,195 @@ fn phi3_chooses_divisors_per_requested_context() {
     };
     assert_eq!(decode(2), expected);
     assert_eq!(decode(1), rows(full.model()));
+}
+
+fn prediction_bytes(rows: &[llama_model_runtime::TokenOutput]) -> Vec<u8> {
+    assert_eq!(rows.len(), 8);
+    let mut data = Vec::new();
+    for logits in [true, false] {
+        for row in rows {
+            let values = if logits { &row.logits } else { &row.embedding };
+            let values = values.as_ref().unwrap();
+            assert_eq!(values.len(), 16);
+            for value in values {
+                assert!(value.is_finite());
+                data.extend_from_slice(&value.to_le_bytes());
+            }
+        }
+    }
+    data
+}
+
+/// Each digest concatenates every generated logit, then every raw embedding,
+/// across all eight positions. Both controls run without consulting Rust values.
+#[test]
+fn additional_decoders_match_independent_cpu_profiles() {
+    use llama_conformance::digest::sha256;
+    use llama_model_runtime::{
+        Input, NativeBatchToken, NativeContext, NativeContextOptions, NativeExecutionOptions,
+        NativeKvType::{F16, F32},
+        NativeProfile::Upstream4a32c88f,
+    };
+    let capture = native_profile::source_profile(
+        include_str!("../../../fixtures/inference/transformer/additional-msvc.tsv"),
+        include_str!("../../../fixtures/inference/transformer/additional-gnu.tsv"),
+    );
+    let profiles = [
+        (F32, false),
+        (F16, false),
+        (F16, true),
+        (F32, false),
+        (F32, false),
+    ];
+    assert_eq!(capture.lines().count(), ADDITIONAL.len() + 1);
+    let mut total = 0;
+    for (&case, line) in ADDITIONAL.iter().zip(capture.lines().skip(1)) {
+        let fields: Vec<_> = line.split('\t').collect();
+        assert_eq!(fields.len(), profiles.len() + 3);
+        assert_eq!(fields[0], case);
+        let example = make(case);
+        assert_eq!(
+            sha256(&example.bytes()),
+            fields[1],
+            "{case} generator drift"
+        );
+        let runtime = example.model().runtime_model().unwrap();
+        assert_eq!(runtime.architecture().name, case.split_once('-').unwrap().0);
+        let family = llama_model_runtime::transformer::Family::ALL
+            .into_iter()
+            .find(|f| f.name() == runtime.architecture().name)
+            .unwrap();
+        assert_eq!(
+            family.rope_type(),
+            fields[2].parse::<i32>().unwrap(),
+            "{case}"
+        );
+        let mut inputs = batch();
+        for (mode, (kv, flash_attention)) in profiles.into_iter().enumerate() {
+            if mode == 3 {
+                for token in &mut inputs {
+                    token.input = Input::Embedding(
+                        (0..16)
+                            .map(|j| (((13 * token.position + 7 * j) % 31) as f32 - 15.) / 64.)
+                            .collect(),
+                    );
+                }
+            } else if mode == 4 {
+                inputs = batch();
+            }
+            let mut ctx = NativeContext::new_with_profile(
+                runtime.clone(),
+                NativeContextOptions {
+                    context_tokens: 512,
+                    maximum_sequences: 1,
+                    microbatch_tokens: 512,
+                    maximum_batch_tokens: 512,
+                    unified: false,
+                },
+                kv,
+                kv,
+                NativeExecutionOptions {
+                    flash_attention,
+                    ..Default::default()
+                },
+                Upstream4a32c88f,
+            )
+            .unwrap();
+            let mut tokens: Vec<_> = inputs.iter().cloned().map(NativeBatchToken::from).collect();
+            let mut rows = Vec::new();
+            for (chunk, slice) in tokens.chunks_mut(3).enumerate() {
+                if mode == 4 && chunk == 2 {
+                    assert!(ctx.remove_range(0, 0, 2).unwrap());
+                    ctx.shift_range(0, 2, 6, -2).unwrap();
+                    for t in slice.iter_mut() {
+                        t.position -= 2;
+                    }
+                }
+                rows.extend(ctx.decode_batch(slice).unwrap());
+            }
+            let bytes = prediction_bytes(&rows);
+            if matches!(mode, 0 | 3) {
+                let strict = Context::new(
+                    runtime.clone(),
+                    ContextOptions {
+                        microbatch_tokens: 3,
+                        ..Default::default()
+                    },
+                )
+                .unwrap()
+                .decode_batch(&inputs)
+                .unwrap();
+                assert_eq!(
+                    sha256(&prediction_bytes(&strict)),
+                    sha256(&bytes),
+                    "{case} strict vs native mode {mode}"
+                );
+            }
+            if cfg!(all(
+                target_arch = "x86_64",
+                any(
+                    all(target_os = "windows", target_env = "msvc"),
+                    all(target_os = "linux", target_env = "gnu")
+                )
+            )) {
+                assert_eq!(sha256(&bytes), fields[mode + 3], "{case} profile {mode}");
+            }
+            total += bytes.len() / 4;
+        }
+    }
+    assert_eq!(total, ADDITIONAL.len() * 5 * 8 * 32);
+    println!(
+        "Additional CPU: {total} values across {} models and five profiles",
+        ADDITIONAL.len()
+    );
+}
+
+#[test]
+fn scaled_decoder_states_are_bound_to_graph_modifiers() {
+    for (case, key, value) in [
+        (
+            "mistral3-yarn",
+            "mistral3.rope.scaling.yarn_log_multiplier",
+            Value::F32(0.25),
+        ),
+        ("granite-scaled", "granite.embedding_scale", Value::F32(1.5)),
+        (
+            "granite-scaled",
+            "granite.attention.scale",
+            Value::F32(0.75),
+        ),
+        (
+            "granite-scaled",
+            "granite.rope.scaling.finetuned",
+            Value::Bool(false),
+        ),
+        ("minicpm-scaled", "minicpm.logit_scale", Value::F32(4.0)),
+        ("minicpm-scaled", "minicpm.residual_scale", Value::F32(2.0)),
+        (
+            "mistral3-temp",
+            "mistral3.attention.temperature_scale",
+            Value::F32(0.875),
+        ),
+    ] {
+        let mut source = make(case);
+        let mut ctx = Context::new(
+            source.model().runtime_model().unwrap(),
+            ContextOptions::default(),
+        )
+        .unwrap();
+        ctx.decode_batch(&batch()[..3]).unwrap();
+        let state = ctx.save_state().unwrap();
+        assert_ne!(
+            source.metadata.insert(key.into(), value.clone()),
+            Some(value)
+        );
+        let mut changed = Context::new(
+            source.model().runtime_model().unwrap(),
+            ContextOptions::default(),
+        )
+        .unwrap();
+        let before = changed.save_state().unwrap();
+        assert!(changed.restore_state(&state).is_err(), "{case}: {key}");
+        assert_eq!(changed.save_state().unwrap(), before);
+    }
 }

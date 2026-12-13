@@ -1,10 +1,12 @@
 # Native CPU decoder coverage and the versioned context ABI
 
-The native Rust cache scheduler now binds 24 text-decoder registry
+The native Rust cache scheduler now binds 33 text-decoder registry
 entries. These are the dense and routed Llama variants (one registry
 entry), Qwen 1/2/3, Qwen2-MoE, Qwen3-MoE, Gemma 1/2/3, GPT-2, GPT-NeoX,
 BLOOM, Domyn Edge, Phi-2/3, StarCoder2, StableLM, InternLM2, EXAONE,
-PLaMo, SmolLM3, OLMo, OLMo2 and Baichuan. BERT continues to use its
+PLaMo, SmolLM3, OLMo, OLMo2, Baichuan and the [additional nine
+families](SCALED_DECODERS.md) with separate native, conversion and ABI
+captures. The sweep below predates those nine. BERT continues to use its
 separate encoder. Mamba-1 uses a recurrent Rust executor, **not** the
 dense native KV API. Registry names are not a guarantee that arbitrary
 checkpoints or every upstream variant run.

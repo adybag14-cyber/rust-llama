@@ -62,6 +62,8 @@ pub(crate) enum LayerScale {
     Global,
     /// Non-unit legacy OLMo YaRN attn_factor already includes model gain.
     Olmo2,
+    /// Mistral3 divides the model gain by get_mscale(factor, mscale_all_dim).
+    Mistral3(f32),
     /// Gemma 2 uses the training scale even for a NONE global override.
     Training,
     /// Gemma 3 SWA defaults to unity regardless of the global factor.
@@ -130,7 +132,7 @@ impl RopeScaling {
             train_scale
         };
         let scale = match layer {
-            LayerScale::Global | LayerScale::Olmo2 => global,
+            LayerScale::Global | LayerScale::Olmo2 | LayerScale::Mistral3(_) => global,
             LayerScale::Training => train_scale,
             LayerScale::Unity => 1.0,
         };
@@ -165,6 +167,13 @@ impl RopeScaling {
             } else {
                 gain(global)
             };
+            if let LayerScale::Mistral3(mscale) = layer
+                && global.recip() > 1.0
+            {
+                // Keep the source expression's order: the following
+                // context cancellation and CPU re-application round again.
+                magnitude /= 0.1 * mscale * global.recip().ln() + 1.0;
+            }
             magnitude *= gain(global).recip();
             magnitude *= self.attention_factor;
             magnitude *= gain(scale);

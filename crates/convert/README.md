@@ -2,6 +2,14 @@
 
 `llama-convert` converts local Hugging Face dense Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX and BLOOM Safetensors checkpoints into the frozen converter's GGUF bytes. Text-only Gemma 1/2/3 with SentencePiece and explicit model geometry are also supported against the [pinned current converter](../../docs/GEMMA_CPU.md#safetensors-to-gguf). The library owns and bounds its inputs, plans the output before publication, and streams one output tensor at a time. The `convert-hf-to-gguf` binary exposes this implemented path.
 
+[Additional conversion profiles](../../docs/SCALED_DECODERS.md) cover
+Granite, Arcee, MiniCPM, Maincoder, Ministral3, Nemotron, Orion, SeedOss
+and Xverse text checkpoints with explicit geometry. The tests compare
+the complete GGUF files to an external HF writer and the resulting
+logits and embeddings to independent native CPU builds. The inference
+and model-runtime crates are **test-only** dependencies; the converter
+does not execute a model during conversion.
+
 The authority is the user-provided llama.cpp archive with SHA-256
 `2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122`.
 Python, Torch, NumPy, SentencePiece, Transformers, Tokenizers and original llama.cpp builds are external comparison tools. None is executed or linked by the Rust converter. The single registry dependency is the reviewed pure-Rust YAML parser and its four transitive packages.

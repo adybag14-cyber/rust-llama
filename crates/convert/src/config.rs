@@ -26,6 +26,15 @@ pub(crate) enum Architecture {
     Olmo,
     Olmo2,
     SmolLm3,
+    Granite,
+    MiniCpm,
+    Orion,
+    MainCoder,
+    Arcee,
+    Nemotron,
+    SeedOss,
+    Mistral3,
+    Xverse,
     Exaone,
     Gemma,
     Gemma2,
@@ -36,7 +45,10 @@ pub(crate) enum Architecture {
 }
 impl Architecture {
     pub fn llama_style(self) -> bool {
-        matches!(self, Self::Llama | Self::SmolLm3)
+        matches!(
+            self,
+            Self::Llama | Self::SmolLm3 | Self::Granite | Self::Arcee | Self::Mistral3
+        )
     }
     pub fn decoder_bpe(self) -> bool {
         matches!(
@@ -47,6 +59,9 @@ impl Architecture {
                 | Self::StarCoder2
                 | Self::Olmo
                 | Self::Olmo2
+                | Self::MainCoder
+                | Self::SeedOss
+                | Self::Xverse
                 | Self::Exaone
         )
     }
@@ -74,6 +89,15 @@ impl Architecture {
             Self::Olmo => "olmo",
             Self::Olmo2 => "olmo2",
             Self::SmolLm3 => "smollm3",
+            Self::Granite => "granite",
+            Self::MiniCpm => "minicpm",
+            Self::Orion => "orion",
+            Self::MainCoder => "maincoder",
+            Self::Arcee => "arcee",
+            Self::Nemotron => "nemotron",
+            Self::SeedOss => "seed_oss",
+            Self::Mistral3 => "mistral3",
+            Self::Xverse => "xverse",
             Self::Exaone => "exaone",
             Self::Gemma => "gemma",
             Self::Gemma2 => "gemma2",
@@ -92,8 +116,18 @@ impl Architecture {
             | Self::StarCoder2
             | Self::Olmo
             | Self::SmolLm3
+            | Self::Granite
+            | Self::MiniCpm
+            | Self::Orion
+            | Self::Arcee
+            | Self::Nemotron
+            | Self::SeedOss
+            | Self::Mistral3
+            | Self::Xverse
             | Self::Exaone => crate::frozen::TENSOR_NAMES,
-            Self::Olmo2 | Self::StableLm => crate::qwen_tables::QWEN3_TENSOR_NAMES,
+            Self::MainCoder | Self::Olmo2 | Self::StableLm => {
+                crate::qwen_tables::QWEN3_TENSOR_NAMES
+            }
             Self::Qwen2 | Self::Qwen2Moe => crate::qwen_tables::QWEN2_TENSOR_NAMES,
             Self::Qwen3 | Self::Qwen3Moe => crate::qwen_tables::QWEN3_TENSOR_NAMES,
             Self::Mamba => crate::mamba::NAMES,
@@ -167,6 +201,15 @@ impl Config {
                     | "olmo3"
                     | "exaone"
                     | "smollm3"
+                    | "granite"
+                    | "minicpm"
+                    | "orion"
+                    | "maincoder"
+                    | "arcee"
+                    | "nemotron"
+                    | "seed_oss"
+                    | "ministral3"
+                    | "xverse"
             ) && AUTO_CONFIG_PATTERNS.contains(&name)
         }) {
             return Err(Error::Unsupported(
@@ -283,6 +326,15 @@ impl Config {
             "OlmoForCausalLM" | "OLMoForCausalLM" => Architecture::Olmo,
             "Olmo2ForCausalLM" | "Olmo3ForCausalLM" => Architecture::Olmo2,
             "SmolLM3ForCausalLM" => Architecture::SmolLm3,
+            "GraniteForCausalLM" => Architecture::Granite,
+            "MiniCPMForCausalLM" => Architecture::MiniCpm,
+            "OrionForCausalLM" => Architecture::Orion,
+            "MaincoderForCausalLM" => Architecture::MainCoder,
+            "ArceeForCausalLM" => Architecture::Arcee,
+            "NemotronForCausalLM" => Architecture::Nemotron,
+            "SeedOssForCausalLM" => Architecture::SeedOss,
+            "Ministral3ForCausalLM" => Architecture::Mistral3,
+            "XverseForCausalLM" => Architecture::Xverse,
             "ExaoneForCausalLM" => Architecture::Exaone,
             "GemmaForCausalLM" => Architecture::Gemma,
             "Gemma2ForCausalLM" => Architecture::Gemma2,
@@ -516,6 +568,9 @@ impl Config {
         ) {
             return crate::decoder::special_metadata(self, out, output);
         }
+        if self.family == Architecture::Orion {
+            return crate::decoder::orion_metadata(self, out, output);
+        }
         if self.family == Architecture::Bloom {
             return crate::bloom::metadata(self, out, output);
         }
@@ -693,6 +748,13 @@ impl Config {
         ] {
             if let Some(value) = present(self.find(fields)?) {
                 out.json_float(key, value)?;
+            } else if self.family == Architecture::Nemotron
+                && key == "llama.attention.layer_norm_rms_epsilon"
+                && self.get("norm_eps")?.is_none()
+            {
+                // Transformers' NemotronConfig also emits norm_eps,
+                // independently of an explicit layer_norm_eps.
+                out.float(key, 1e-5)?;
             }
         }
         for (key, fields) in [
@@ -715,9 +777,26 @@ impl Config {
                 out.json_uint(key, value)?;
             }
         }
-        if let Some(value) = present(self.get("head_dim")?) {
+        // Granite deliberately discards HF's head_dim before writing
+        // common metadata and before inferring the rotary dimension.
+        let head_dim = if self.family == Architecture::Granite {
+            None
+        } else {
+            present(self.get("head_dim")?)
+        };
+        if let Some(value) = head_dim {
             out.json_uint("llama.attention.key_length", value)?;
             out.json_uint("llama.attention.value_length", value)?;
+        } else if matches!(self.family, Architecture::Arcee | Architecture::Nemotron) {
+            // For these resolved HF configs, a missing or null head_dim
+            // is computed in the config class before the writer runs.
+            let width = u32_value(self.required(&["hidden_size"])?)?;
+            let heads = u32_value(self.required(&["num_attention_heads"])?)?;
+            if heads == 0 || width == 0 || !width.is_multiple_of(heads) {
+                return Err(Error::Invalid("invalid HF head width"));
+            }
+            out.uint("llama.attention.key_length", width / heads)?;
+            out.uint("llama.attention.value_length", width / heads)?;
         }
         out.uint(
             "general.file_type",
@@ -729,7 +808,7 @@ impl Config {
             return Ok(());
         }
         out.json_uint("llama.vocab_size", self.required(&["vocab_size"])?)?;
-        let dims = if let Some(value) = present(self.get("head_dim")?) {
+        let dims = if let Some(value) = head_dim {
             u32_value(value)?
         } else {
             let hidden = integer(self.required(&["hidden_size"])?)?;

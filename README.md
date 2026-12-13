@@ -4,15 +4,19 @@ A native Rust implementation of the functionality in the supplied `llama.cpp-mas
 
 **This is an active, incomplete port.** The repository builds and runs real pretrained Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM and Mamba-1 generation plus BERT embedding models on its Rust CPU runtime, including packed Q4 inference. The full frozen-source contract still includes all model architectures, tensor operations, backends, converters, multimodal models, tools, browser features and native clients. Those requirements remain tracked; this checkpoint is not a complete replacement for llama.cpp.
 
-The [13 December verification report](docs/CPU_VERIFICATION_20261213.md)
-separates **25 frozen architecture entries with executable slices** from
+The [scaled-decoder follow-up](docs/SCALED_DECODERS.md) to the
+[13 December checks](docs/CPU_VERIFICATION_20261213.md) brings the count
+to **34 frozen architecture entries with executable slices**, separate from
 [Domyn Edge](docs/DOMYN_EDGE.md), a later upstream addition. The native
 C surface implements [249 of 255 frozen symbols](crates/ffi/COVERAGE.md).
 Neither count implies complete coverage of variants or runtime behavior.
 
 [Additional decoder families](docs/TRANSFORMER_CPU.md) include Phi-2/3,
 StarCoder2, StableLM, InternLM2, original Qwen, EXAONE, PLaMo, SmolLM3,
-OLMo, OLMo2/3 and Baichuan. See [native contexts](docs/NATIVE_DECODERS.md)
+OLMo, OLMo2/3 and Baichuan. [Nine more CPU paths](docs/SCALED_DECODERS.md)
+cover Granite, MiniCPM, Mistral 3 text, Orion, Nemotron, Arcee,
+Maincoder, Seed-OSS and Xverse, including conversion from explicitly
+configured synthetic Safetensors checkpoints. See [native contexts](docs/NATIVE_DECODERS.md)
 for the versioned cache and flash policies and [causal pooling](docs/CAUSAL_EMBEDDINGS.md)
 for decoder embeddings through Rust, the CLI, HTTP and the C API.
 
@@ -178,7 +182,7 @@ See the [server behavior and supported options](crates/llama-server/README.md). 
 | Model-file quantization | Native bounded streaming conversion with 35 source file modes across eight admitted metadata families, a standalone quantize CLI, legacy/GGUF importance ingestion, mixed precision, ordered overrides, pruning, copy/requantization, split preservation and frozen C entrypoints. See [the complete contract](crates/model-quant/README.md). |
 | Tensors | Checked four-dimensional layouts, immutable shared views, a CPU DAG evaluator, 100 executable operation IDs plus NONE input leaves, scalar unary/GLU formulas for supported typed families, convolution/pooling/resize, recurrent and gated-delta operators, hyper-connections, Lightning Indexer, extended forward/backward RoPE, masked/sink/ALiBi softmax, owned SGD/AdamW state, threaded custom callbacks, vision/loss kernels, and a checked FLASH_ATTN_EXT adapter over the shared native CPU flash kernel. |
 | Formats and vocabulary | Bounded shared raw/text GGUF v2/v3 reader and owned shard sets, byte-preserving ordered little-endian streaming writer, bounded split/merge executable, raw/indexed Safetensors reading with retained file capabilities, scalar endian conversion, Llama SPM, BERT WordPiece, BPE with all 64 reachable metadata-selected profiles / 99 aliases, Unigram, RWKV, PLaMo2/PLaMo3, explicit no-vocabulary mode, and exhaustive frozen Unicode/UTF-8 behavior. |
-| Model runtime | [24 native decoder entries](docs/NATIVE_DECODERS.md), a separate recurrent Mamba-1 path and BERT encoder; contexts, KV/recurrent state, transactions, adapters and state serialization. The GGUF facade loads dense Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, Mamba-1 and dense BERT. The distinct Llama NativeContext supports independent F32/F16 K/V, source CPU flash/AUTO resolution, actual configured workers and unified row maps for admitted dense-Llama configurations. Explicit nonflash execution remains single-worker. Strict contexts account for owned state and retained checkpoints before mutation. |
+| Model runtime | [33 native decoder entries](docs/NATIVE_DECODERS.md), a separate recurrent Mamba-1 path and BERT encoder; contexts, KV/recurrent state, transactions, adapters and state serialization. The GGUF facade loads dense Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, Mamba-1 and dense BERT. The distinct Llama NativeContext supports independent F32/F16 K/V, source CPU flash/AUTO resolution, actual configured workers and unified row maps for admitted dense-Llama configurations. Explicit nonflash execution remains single-worker. Strict contexts account for owned state and retained checkpoints before mutation. |
 | Inference and applications | Pretrained GGUF generation and BERT embeddings, CLI, real-model HTTP/SSE and embedding endpoints, and 249 implemented frozen C API exports, including LoRA adapters, control vectors, native BERT encoding and model-file quantization. |
 | Checkpoint conversion | [Native HF Safetensors to GGUF conversion](crates/convert/README.md), bounded sidecars and tensor working sets, source tokenizer/metadata behavior including the Qwen Split expression, pinned NFC and class resolution, seven output type selections and complete-file publication. |
 | Device foundations | Rust CUDA driver execution and generated PTX kernels; generated OpenCL kernels and execution; typed kernel IR and other backend host foundations. |

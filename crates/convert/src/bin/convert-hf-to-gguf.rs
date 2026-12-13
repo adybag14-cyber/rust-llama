@@ -27,6 +27,9 @@ GemmaForCausalLM, Gemma2ForCausalLM, Gemma3ForCausalLM,
 DomynEdgeForCausalLM, PhiForCausalLM, Phi3ForCausalLM, Starcoder2ForCausalLM,
 StableLmForCausalLM, StableLMEpochForCausalLM, OlmoForCausalLM, OLMoForCausalLM,
 Olmo2ForCausalLM, Olmo3ForCausalLM, SmolLM3ForCausalLM, ExaoneForCausalLM,
+GraniteForCausalLM, MiniCPMForCausalLM, ArceeForCausalLM, OrionForCausalLM,
+MaincoderForCausalLM, SeedOssForCausalLM, NemotronForCausalLM,
+Ministral3ForCausalLM, XverseForCausalLM,
 MixtralForCausalLM, Qwen2MoeForCausalLM, Qwen3MoeForCausalLM, GPT2LMHeadModel,
 GPTNeoXForCausalLM, BloomForCausalLM and BloomModel.
 See crates/convert/README.md for tokenizer, dtype and conversion boundaries.

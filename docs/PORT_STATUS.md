@@ -4,16 +4,26 @@ Updated 13 December 2026. The user objective remains a complete native Rust port
 
 ## December CPU additions
 
+[Scaled decoder follow-up](SCALED_DECODERS.md): the current inventory
+is **34 of 172** named frozen entries with at least one executable slice,
+plus Domyn Edge. Of the resulting 35, 33 bind to the native text-decoder
+scheduler; the others are BERT encoding and Mamba-1 recurrent execution.
+The nine new families have independent synthetic CPU and HF writer
+comparisons, not nine new pretrained validations. The [5e2a182d
+refresh](UPSTREAM_20261213.md#refresh-5e2a182d) retains all earlier pins.
+
+### Earlier 13 December measurements
+
 [Verification and exclusions](CPU_VERIFICATION_20261213.md) cover the
 published checkpoints, direct CLI and C checks, full-workspace commands
 and source comparison. The twelve [additional decoder entries](TRANSFORMER_CPU.md)
-bring the strict graph inventory to 25 of 172 named frozen entries,
+brought the strict graph inventory to 25 of 172 named frozen entries,
 plus Domyn Edge from current upstream. The [pooling checks](CAUSAL_EMBEDDINGS.md)
 exercise shared-prefix and microbatch behavior as well as CLI and HTTP.
 See the conversion reports for [MiniMind-3](MINIMIND.md), [BGE](BERT_CONVERT.md),
 [Mamba-1](MAMBA_CONVERT.md) and [InternLM2](INTERNLM2_CONVERT.md).
 
-[Native decoder and C execution](NATIVE_DECODERS.md) covers 24 decoder
+The original [native decoder and C sweep](NATIVE_DECODERS.md) covered 24 decoder
 entries plus the separate BERT encoder. The frozen and pinned flash
 policies differ. Each x86-64 MSVC debug/release ABI sweep matches
 251,584/251,584 output words; each GNU sweep matches 250,121/251,584

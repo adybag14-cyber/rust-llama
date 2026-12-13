@@ -132,8 +132,171 @@ pub(crate) fn special_metadata(c: &Config, out: &mut Metadata, output: OutputTyp
     Ok(())
 }
 
+/// Orion writes a custom key order and its HF rms_norm_eps denotes
+/// LayerNorm (with a bias), not RMSNorm.
+pub(crate) fn orion_metadata(c: &Config, out: &mut Metadata, output: OutputType) -> Result<()> {
+    let (width, heads, _) = geometry(c)?;
+    out.uint(
+        "general.file_type",
+        output
+            .file_type()
+            .ok_or(Error::Invalid("unresolved type"))?,
+    )?;
+    out.string("orion.tensor_data_layout", "Meta AI original pth")?;
+    out.json_uint(
+        "orion.context_length",
+        c.required(&[
+            "max_sequence_length",
+            "max_position_embeddings",
+            "model_max_length",
+        ])?,
+    )?;
+    out.uint("orion.embedding_length", width)?;
+    out.uint(
+        "orion.block_count",
+        u32::try_from(c.layers).map_err(|_| Error::Limit("layer count"))?,
+    )?;
+    out.json_uint(
+        "orion.feed_forward_length",
+        c.required(&["intermediate_size"])?,
+    )?;
+    out.uint("orion.attention.head_count", heads)?;
+    let kv = present(c.get("num_key_value_heads")?)
+        .map(u32_value)
+        .transpose()?
+        .unwrap_or(heads);
+    out.uint("orion.attention.head_count_kv", kv)?;
+    out.json_float(
+        "orion.attention.layer_norm_epsilon",
+        c.required(&["rms_norm_eps"])?,
+    )
+}
+
+fn nonzero_divisor(value: f32) -> Result<f32> {
+    if !value.is_finite() || !value.recip().is_finite() {
+        return Err(Error::Invalid("invalid logit divisor"));
+    }
+    Ok(value)
+}
+
+fn granite_metadata(c: &Config, out: &mut Metadata) -> Result<()> {
+    for field in ["deepstack_layer_map", "spatial_target_layers"] {
+        if present(c.get(field)?).is_some_and(truth) {
+            return Err(Error::Unsupported("Granite vision/deepstack mapping"));
+        }
+    }
+    for (field, key) in [
+        ("attention_multiplier", "granite.attention.scale"),
+        ("embedding_multiplier", "granite.embedding_scale"),
+        ("residual_multiplier", "granite.residual_scale"),
+    ] {
+        if let Some(value) = present(c.get(field)?).filter(|x| truth(x)) {
+            out.json_float(key, value)?;
+        }
+    }
+    let divisor = nonzero_divisor(f32_value(c.required(&["logits_scaling"])?)?)?;
+    out.float("granite.logit_scale", divisor)
+}
+
+fn minicpm_metadata(c: &Config, out: &mut Metadata) -> Result<()> {
+    // Match the Python converter's binary64 arithmetic *before* casting
+    // either derived scalar to its single-precision GGUF representation.
+    let depth = real(c.required(&["scale_depth"])?)?;
+    let base = real(c.required(&["dim_model_base"])?)?;
+    if base <= 0. || !base.is_finite() || c.layers == 0 {
+        return Err(Error::Invalid("invalid MiniCPM dimensions"));
+    }
+    let residual = (depth / (c.layers as f64).sqrt()) as f32;
+    let divisor = nonzero_divisor((real(c.required(&["hidden_size"])?)? / base) as f32)?;
+    if !residual.is_finite() {
+        return Err(Error::Invalid("invalid MiniCPM residual multiplier"));
+    }
+    out.json_float("minicpm.embedding_scale", c.required(&["scale_emb"])?)?;
+    out.float("minicpm.residual_scale", residual)?;
+    out.float("minicpm.logit_scale", divisor)
+}
+
+fn nemotron_metadata(c: &Config, out: &mut Metadata) -> Result<()> {
+    let rope = c.rope()?;
+    let head = match present(c.get("head_dim")?) {
+        Some(value) => u32_value(value)?,
+        None => {
+            let width = u32_value(c.required(&["hidden_size", "n_embd"])?)?;
+            let heads = u32_value(c.required(&["num_attention_heads", "n_head"])?)?;
+            if heads == 0 || !width.is_multiple_of(heads) {
+                return Err(Error::Invalid("invalid Nemotron heads"));
+            }
+            width / heads
+        }
+    };
+    let partial = present(rope.full("partial_rotary_factor")?)
+        .map(real)
+        .transpose()?
+        .unwrap_or(0.5);
+    let dim = (partial * f64::from(head)) as u32;
+    if dim == 0 || !dim.is_multiple_of(2) || !(0.0..=1.0).contains(&partial) {
+        return Err(Error::Invalid("invalid Nemotron rotary width"));
+    }
+    out.json_uint("nemotron.vocab_size", c.required(&["vocab_size"])?)?;
+    let epsilon = present(c.find(&[
+        "layer_norm_eps",
+        "layer_norm_epsilon",
+        "norm_epsilon",
+        "norm_eps",
+    ])?)
+    .map(f32_value)
+    .transpose()?
+    .unwrap_or(1e-5);
+    out.float("nemotron.attention.layer_norm_epsilon", epsilon)?;
+    out.uint("nemotron.rope.dimension_count", dim)?;
+    if let Some(factor) = present(c.get("factor")?)
+        .filter(|x| truth(x))
+        .or(present(rope.full("factor")?))
+    {
+        out.string("nemotron.rope.scaling.type", "linear")?;
+        out.json_float("nemotron.rope.scaling.factor", factor)
+    } else {
+        out.string("nemotron.rope.scaling.type", "none")
+    }
+}
+
+fn ministral_metadata(c: &Config, out: &mut Metadata) -> Result<()> {
+    let rope = c.rope()?;
+    let get =
+        |key| present(rope.full(key)?).ok_or(Error::Invalid("missing Ministral3 YaRN parameter"));
+    if text(get("rope_type")?)? != "yarn"
+        || real(get("factor")?)? <= 0.
+        || u32_value(get("original_max_position_embeddings")?)? == 0
+    {
+        return Err(Error::Invalid("expected Ministral3 YaRN parameters"));
+    }
+    let log = f32_value(get("mscale_all_dim")?)?;
+    if !log.is_finite() || log < 0. {
+        return Err(Error::Invalid("invalid Ministral3 YaRN log multiplier"));
+    }
+    out.float("mistral3.rope.scaling.yarn_log_multiplier", log)?;
+    out.json_float(
+        "mistral3.attention.temperature_scale",
+        get("llama_4_scaling_beta")?,
+    )
+}
+
 pub(crate) fn append_metadata(c: &Config, out: &mut Metadata) -> Result<()> {
     match c.family {
+        Granite => granite_metadata(c, out)?,
+        MiniCpm => minicpm_metadata(c, out)?,
+        Mistral3 => ministral_metadata(c, out)?,
+        Nemotron => nemotron_metadata(c, out)?,
+        MainCoder => {
+            if let Some(dim) = present(c.get("head_dim")?) {
+                out.json_uint("maincoder.rope.dimension_count", dim)?;
+            }
+        }
+        Xverse => {
+            out.string("xverse.tensor_data_layout", "Meta AI original pth")?;
+            let (width, heads, _) = geometry(c)?;
+            out.uint("xverse.rope.dimension_count", width / heads)?;
+        }
         Olmo => {
             out.float("olmo.attention.layer_norm_epsilon", 1e-5)?;
             if let Some(clip) = present(c.get("clip_qkv")?) {
@@ -224,40 +387,51 @@ pub(crate) fn smol_pattern(c: &Config, out: &mut Metadata) -> Result<()> {
 }
 
 pub(crate) struct LongRope {
-    pub gain: f32,
+    pub gain: Option<f32>,
     pub values: [Vec<u8>; 2],
 }
-pub(crate) fn phi_factors(c: &Config, limits: &Limits) -> Result<Option<LongRope>> {
+pub(crate) fn paired_factors(c: &Config, limits: &Limits) -> Result<Option<LongRope>> {
     let fields = c.rope()?;
     let Some(long) = present(fields.full("long_factor")?) else {
         if present(fields.full("short_factor")?).is_some() {
-            return Err(Error::Invalid("unpaired Phi short factors"));
+            return Err(Error::Invalid("unpaired LongRoPE short factors"));
         }
         return Ok(None);
     };
-    let short =
-        present(fields.full("short_factor")?).ok_or(Error::Invalid("unpaired Phi long factors"))?;
+    let short = present(fields.full("short_factor")?)
+        .ok_or(Error::Invalid("unpaired LongRoPE long factors"))?;
     let count = (geometry(c)?.2 / 2) as usize;
     let bytes = count
         .checked_mul(4)
-        .ok_or(Error::Limit("Phi divisor bytes"))?;
+        .ok_or(Error::Limit("LongRoPE divisor bytes"))?;
     if bytes > limits.max_working_bytes / 2 || bytes as u64 > limits.max_output_bytes / 2 {
-        return Err(Error::Limit("Phi divisor storage"));
+        return Err(Error::Limit("LongRoPE divisor storage"));
     }
     let mut values = [Vec::new(), Vec::new()];
     for (out, input) in values.iter_mut().zip([long, short]) {
         let arr = input
             .as_array()
             .filter(|items| items.len() == count)
-            .ok_or(Error::Invalid("Phi requires one divisor per rotary pair"))?;
-        reserve(out, bytes, "Phi rotary factors")?;
+            .ok_or(Error::Invalid(
+                "LongRoPE requires one divisor per rotary pair",
+            ))?;
+        reserve(out, bytes, "LongRoPE rotary factors")?;
         for x in arr {
             let f = f32_value(x)?;
             if !(f > 0.0 && f.is_finite() && f.recip().is_finite()) {
-                return Err(Error::Invalid("invalid Phi rotary divisor"));
+                return Err(Error::Invalid("invalid LongRoPE rotary divisor"));
             }
             out.extend_from_slice(&f.to_le_bytes());
         }
+    }
+    // MiniCPM writes the tensors without Phi's additional attention
+    // gain or its required original_max_position_embeddings field.
+    if c.family == MiniCpm {
+        let mode = present(fields.full("rope_type")?).map(text).transpose()?;
+        if !matches!(mode, Some("su" | "longrope")) {
+            return Err(Error::Invalid("MiniCPM divisors require LongRoPE"));
+        }
+        return Ok(Some(LongRope { gain: None, values }));
     }
     let original = f64::from(original(c)?);
     let scale = f64::from(u32_value(
@@ -287,7 +461,7 @@ pub(crate) fn phi_factors(c: &Config, limits: &Limits) -> Result<Option<LongRope
         return Err(Error::Invalid("invalid Phi gain"));
     }
     Ok(Some(LongRope {
-        gain: gain as f32,
+        gain: Some(gain as f32),
         values,
     }))
 }

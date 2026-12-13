@@ -417,7 +417,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "orion",
         source_factory: Some("llama_model_orion"),
         source_files: &["src/models/orion.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::TransformerF32),
     },
     Architecture {
         id: 48,
@@ -433,7 +433,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "minicpm",
         source_factory: Some("llama_model_minicpm"),
         source_files: &["src/models/minicpm.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::TransformerF32),
     },
     Architecture {
         id: 50,
@@ -561,7 +561,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "xverse",
         source_factory: Some("llama_model_xverse"),
         source_files: &["src/models/xverse.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::TransformerF32),
     },
     Architecture {
         id: 66,
@@ -789,7 +789,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "nemotron",
         source_factory: Some("llama_model_nemotron"),
         source_files: &["src/models/nemotron.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::TransformerF32),
     },
     Architecture {
         id: 94,
@@ -877,7 +877,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "granite",
         source_factory: Some("llama_model_granite"),
         source_files: &["src/models/granite.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::TransformerF32),
     },
     Architecture {
         id: 105,
@@ -981,7 +981,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "arcee",
         source_factory: Some("llama_model_arcee"),
         source_files: &["src/models/arcee.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::TransformerF32),
     },
     Architecture {
         id: 118,
@@ -1133,7 +1133,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "seed_oss",
         source_factory: Some("llama_model_seed_oss"),
         source_files: &["src/models/seed-oss.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::TransformerF32),
     },
     Architecture {
         id: 137,
@@ -1189,7 +1189,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "mistral3",
         source_factory: Some("llama_model_mistral3"),
         source_files: &["src/models/mistral3.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::TransformerF32),
     },
     Architecture {
         id: 144,
@@ -1253,7 +1253,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "maincoder",
         source_factory: Some("llama_model_maincoder"),
         source_files: &["src/models/maincoder.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::TransformerF32),
     },
     Architecture {
         id: 152,

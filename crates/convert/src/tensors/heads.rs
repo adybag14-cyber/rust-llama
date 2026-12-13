@@ -112,7 +112,7 @@ impl Groups {
 
 pub(super) fn decoder_name(name: &str, config: &Config) -> Result<Option<super::Mapped>> {
     use super::{Architecture::*, TensorName, map_name};
-    if config.family == Olmo2 {
+    if matches!(config.family, Olmo2 | SeedOss) {
         const POST: &[TensorName] = &[
             TensorName {
                 key: "model.layers.{bid}.post_attention_layernorm",
@@ -140,21 +140,32 @@ pub(super) fn decoder_name(name: &str, config: &Config) -> Result<Option<super::
             },
         ];
         if let Some(m) = map_name(name, config.layers, POST)? {
+            if config.family == SeedOss && m.kind != "ATTN_POST_NORM" {
+                return Ok(None);
+            }
             return Ok(Some(m));
         }
     }
     let mapped = map_name(name, config.layers, config.family.tensor_names())?;
     if let Some(m) = &mapped
-        && config.family.decoder_bpe()
+        && (config.family.decoder_bpe()
+            || matches!(
+                config.family,
+                Arcee | Nemotron | MiniCpm | Granite | Mistral3 | Orion
+            ))
     {
         let allowed = match m.kind {
             "TOKEN_EMBD" | "OUTPUT" | "ATTN_QKV" | "ATTN_Q" | "ATTN_K" | "ATTN_V" | "ATTN_OUT"
             | "FFN_UP" | "FFN_DOWN" => true,
             "OUTPUT_NORM" => config.family != Olmo,
-            "ATTN_NORM" | "FFN_NORM" => !matches!(config.family, Olmo | Olmo2),
-            "ATTN_Q_NORM" | "ATTN_K_NORM" => matches!(config.family, Olmo2 | StableLm),
-            "FFN_GATE" => !matches!(config.family, Phi2 | Phi3 | StarCoder2),
-            "ROPE_FREQS" => matches!(config.family, Exaone | StarCoder2 | StableLm),
+            "ATTN_NORM" => !matches!(config.family, Olmo | Olmo2),
+            "FFN_NORM" => !matches!(config.family, Olmo | Olmo2 | SeedOss),
+            "ATTN_Q_NORM" | "ATTN_K_NORM" => matches!(config.family, Olmo2 | StableLm | MainCoder),
+            "FFN_GATE" => !matches!(config.family, Phi2 | Phi3 | StarCoder2 | Arcee | Nemotron),
+            "ROPE_FREQS" => matches!(
+                config.family,
+                Exaone | StarCoder2 | StableLm | Granite | MiniCpm | Mistral3 | Arcee
+            ),
             _ => false,
         };
         if !allowed {

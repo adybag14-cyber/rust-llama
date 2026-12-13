@@ -368,11 +368,11 @@ pub(crate) fn write(
                 )? != "GPT2Tokenizer"
             }
         };
-    let spm = if phi3_spm {
+    let spm = if phi3_spm || matches!(config.family, Architecture::Orion | Architecture::MiniCpm) {
         Some(
             source
                 .read_optional("tokenizer.model")?
-                .ok_or(Error::Invalid("Phi-3 requires tokenizer.model"))?,
+                .ok_or(Error::Invalid("selected decoder requires tokenizer.model"))?,
         )
     } else if (config.family == Architecture::Mamba && files.tokenizer.is_some())
         || config.family == Architecture::DomynEdge
@@ -392,6 +392,7 @@ pub(crate) fn write(
             "Gemma requires a SentencePiece tokenizer.model",
         ));
     }
+    let nemotron_spm = config.family == Architecture::Nemotron && spm.is_some();
     let mut chat_eos = None;
     let (bound, load_merges) = if config.family == Architecture::Bert {
         (
@@ -422,6 +423,10 @@ pub(crate) fn write(
             profile,
         },
     )?;
+    if nemotron_spm {
+        out.uint("tokenizer.ggml.padding_token_id", 0)?;
+        out.uint("tokenizer.ggml.unknown_token_id", 1)?;
+    }
     if config.family == Architecture::InternLM2 {
         if !out
             .0

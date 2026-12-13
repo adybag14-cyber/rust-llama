@@ -37,6 +37,16 @@ pub fn encode(tensors: BTreeMap<String, Vec<usize>>, half: bool) -> Vec<u8> {
 /// Exercise every mode exactly once for every input. The expected digest
 /// covers the complete file including alignment and metadata ordering.
 pub fn complete(data: &str, name: &str, cases: &[&str], source: impl Fn(&std::path::Path, &str)) {
+    complete_with(data, name, cases, source, |_, _, _| {});
+}
+
+pub fn complete_with(
+    data: &str,
+    name: &str,
+    cases: &[&str],
+    source: impl Fn(&std::path::Path, &str),
+    mut examine: impl FnMut(&str, &str, &[u8]),
+) {
     use llama_conformance::digest::sha256;
     use llama_convert::{Conversion, Limits, Options, OutputType};
     let tmp = Scratch::new();
@@ -68,6 +78,7 @@ pub fn complete(data: &str, name: &str, cases: &[&str], source: impl Fn(&std::pa
         conversion.write_to(&mut bytes).unwrap();
         assert_eq!(bytes.len(), len.parse::<usize>().unwrap(), "{case}/{mode}");
         assert_eq!(sha256(&bytes), digest, "{case}/{mode}");
+        examine(case, mode, &bytes);
     }
     assert_eq!(seen.len(), cases.len() * 6);
 }
