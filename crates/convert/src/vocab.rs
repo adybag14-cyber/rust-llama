@@ -250,7 +250,7 @@ pub(crate) fn write(
     if files.tokenizer.is_none() && source.read_optional("tekken.json")?.is_some() {
         return Err(Error::Unsupported("Mistral Tekken conversion vocabulary"));
     }
-    if config.family == Architecture::Llama
+    if config.family.llama_style()
         && let Some(value) = files
             .config
             .as_ref()
@@ -262,6 +262,7 @@ pub(crate) fn write(
         out.boolean("tokenizer.ggml.add_space_prefix", truth(value))?;
     }
     let spm = if config.family == Architecture::DomynEdge
+        || config.family.decoder_bpe()
         || config.family.is_qwen_moe()
         || matches!(
             config.family,
@@ -321,7 +322,7 @@ pub(crate) fn write(
     if config.family.is_gemma() {
         out.boolean("tokenizer.ggml.add_space_prefix", false)?;
     }
-    if config.family == Architecture::Llama
+    if config.family.llama_style()
         && let Some(value) = config.get("vocab_size")?
     {
         if matches!(integer(value), Ok(32016)) {

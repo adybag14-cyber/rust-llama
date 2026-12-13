@@ -9,6 +9,7 @@ use llama_quant::DType;
 use std::borrow::Cow;
 use std::io::Read;
 mod experts;
+mod heads;
 
 #[derive(Debug)]
 struct Contribution {
@@ -107,6 +108,7 @@ impl Plan {
                 }
             }
         }
+        let mut head_norms = heads::Groups::default();
         let mut experts = experts::Experts::new(config, output_type, limits)?;
         let mut tensors = Vec::new();
         reserve(&mut tensors, values.len(), "output tensor descriptors")?;
@@ -145,7 +147,9 @@ impl Plan {
             } else {
                 string(&value.name)?
             };
-            let heads = if config.family != Architecture::Llama {
+            let permute = config.family.llama_style()
+                || (config.family == Architecture::Olmo && raw_name.ends_with(".weight"));
+            let heads = if !permute {
                 None
             } else if raw_name.ends_with("q_proj.weight") || raw_name.ends_with("q_proj.bias") {
                 Some(config.head_count()?)
@@ -203,9 +207,17 @@ impl Plan {
             } else {
                 component
             };
-            let mapped = map_name(&raw_name, config.layers, config.family.tensor_names())?.ok_or(
-                Error::Invalid("source tensor has no mapping for the frozen architecture"),
-            )?;
+            if config.family == Architecture::StableLm && raw_name.contains("_layernorm.norms.") {
+                if let Some(tensor) =
+                    head_norms.insert(config, &raw_name, component, output_type, limits)?
+                {
+                    tensors.push(tensor);
+                }
+                continue;
+            }
+            let mapped = heads::decoder_name(&raw_name, config)?.ok_or(Error::Invalid(
+                "source tensor has no mapping for this architecture",
+            ))?;
             if mapped.kind.contains("EXP")
                 || raw_name.ends_with(".lora_a")
                 || raw_name.ends_with(".lora_b")
@@ -254,6 +266,7 @@ impl Plan {
                 limits,
             )?);
         }
+        head_norms.finish()?;
         if let Some(experts) = experts {
             experts.finish()?;
         }
@@ -388,7 +401,7 @@ fn filter_name(raw: &[u8], family: Architecture, max: usize) -> Result<Option<St
     }
     // Only the frozen Llama subclass strips this wrapper, before TextModel's
     // multimodal filter. Qwen, GPT and BLOOM inherit the base name unchanged.
-    let first: Cow<'_, [u8]> = if family == Architecture::Llama {
+    let first: Cow<'_, [u8]> = if family.llama_style() {
         Cow::Owned(replace_bytes(raw, b"text_model.", b"")?)
     } else {
         Cow::Borrowed(raw)

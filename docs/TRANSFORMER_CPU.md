@@ -59,3 +59,36 @@ The Windows release CLI also completed `generate -m FILE -p ab -c 24 -n 5`
 for each of those 45 inputs (33 length stops, 12 EOS, 183 generated
 tokens). These are deterministic numerical and API checks, not claims
 about pretrained quality, performance, C ABI execution or GPU support.
+
+## Native Safetensors conversion
+
+The Rust converter additionally accepts the **text** configurations for
+Phi-2, Phi-3, StarCoder2, StableLM (including the Epoch class name),
+OLMo, OLMo 2/3, SmolLM3 and EXAONE. The conversion path takes explicit
+resolved parameters; this is not a reimplementation of every AutoConfig
+default or arbitrary remote Python tokenizer. SmolLM3 uses the Llama-style
+Q/K permutation, OLMo reorders only Q/K weights, and OLMo 2 keeps full
+projection order with distinct post-branch names. StableLM gathers
+individually named head gains in numeric order and checks the full set,
+including its width. Phi-3 checks and writes paired long/short rotary
+divisors and a source-ordered context gain without folding them into
+the trained matrices. Its GPT2Tokenizer variant is the tested path here.
+
+```console
+cargo test --release --offline --locked -p llama-convert --test transformer
+```
+
+The [11 synthetic checkpoint builders](../crates/convert/tests/transformer.rs)
+reuse the existing GPT-2 test assets or generate a tiny SentencePiece
+model. No third-party weights are distributed. For each local source
+directory named `DecoderProbe`, run the same upstream converter and
+environment as [Gemma](GEMMA_CPU.md), with `--model-name DecoderProbe`.
+Compare F32, F16, BF16, Q8_0, F32 with `--fuse-qkv`, and F32
+`--vocab-only`. The [manifest](../fixtures/inference/transformer-convert/reference.tsv)
+covers **66 complete outputs** totalling 530,131,795 bytes. Their lengths
+and SHA-256s match on Windows MSVC and Linux GNU x86-64 release builds.
+For F32 and F32 fused, the release Windows CLI also decoded five tokens
+from `ab` in all 22 cases. The synthetic SentencePiece vocabulary contains
+the prefix marker; an earlier test-only vocabulary lacking it could not
+encode this input. These conversion checks are distinct from the
+per-layer execution comparisons above.

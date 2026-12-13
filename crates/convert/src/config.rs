@@ -16,6 +16,14 @@ pub(crate) enum Architecture {
     Qwen2Moe,
     Qwen3Moe,
     DomynEdge,
+    Phi2,
+    Phi3,
+    StableLm,
+    StarCoder2,
+    Olmo,
+    Olmo2,
+    SmolLm3,
+    Exaone,
     Gemma,
     Gemma2,
     Gemma3,
@@ -24,6 +32,21 @@ pub(crate) enum Architecture {
     Bloom,
 }
 impl Architecture {
+    pub fn llama_style(self) -> bool {
+        matches!(self, Self::Llama | Self::SmolLm3)
+    }
+    pub fn decoder_bpe(self) -> bool {
+        matches!(
+            self,
+            Self::Phi2
+                | Self::Phi3
+                | Self::StableLm
+                | Self::StarCoder2
+                | Self::Olmo
+                | Self::Olmo2
+                | Self::Exaone
+        )
+    }
     pub fn is_qwen_moe(self) -> bool {
         matches!(self, Self::Qwen2Moe | Self::Qwen3Moe)
     }
@@ -38,6 +61,14 @@ impl Architecture {
             Self::Qwen2Moe => "qwen2moe",
             Self::Qwen3Moe => "qwen3moe",
             Self::DomynEdge => "domynedge",
+            Self::Phi2 => "phi2",
+            Self::Phi3 => "phi3",
+            Self::StarCoder2 => "starcoder2",
+            Self::StableLm => "stablelm",
+            Self::Olmo => "olmo",
+            Self::Olmo2 => "olmo2",
+            Self::SmolLm3 => "smollm3",
+            Self::Exaone => "exaone",
             Self::Gemma => "gemma",
             Self::Gemma2 => "gemma2",
             Self::Gemma3 => "gemma3",
@@ -48,7 +79,14 @@ impl Architecture {
     }
     pub fn tensor_names(self) -> &'static [crate::frozen::TensorName] {
         match self {
-            Self::Llama => crate::frozen::TENSOR_NAMES,
+            Self::Llama
+            | Self::Phi2
+            | Self::Phi3
+            | Self::StarCoder2
+            | Self::Olmo
+            | Self::SmolLm3
+            | Self::Exaone => crate::frozen::TENSOR_NAMES,
+            Self::Olmo2 | Self::StableLm => crate::qwen_tables::QWEN3_TENSOR_NAMES,
             Self::Qwen2 | Self::Qwen2Moe => crate::qwen_tables::QWEN2_TENSOR_NAMES,
             Self::Qwen3 | Self::Qwen3Moe => crate::qwen_tables::QWEN3_TENSOR_NAMES,
             Self::DomynEdge => crate::domyn_edge::NAMES,
@@ -107,6 +145,15 @@ impl Config {
                     | "qwen2_moe"
                     | "qwen3_moe"
                     | "domynedge"
+                    | "phi"
+                    | "phi3"
+                    | "stablelm"
+                    | "starcoder2"
+                    | "olmo"
+                    | "olmo2"
+                    | "olmo3"
+                    | "exaone"
+                    | "smollm3"
             ) && AUTO_CONFIG_PATTERNS.contains(&name)
         }) {
             return Err(Error::Unsupported(
@@ -211,6 +258,14 @@ impl Config {
             "Qwen2ForCausalLM" | "Qwen2Model" => Architecture::Qwen2,
             "Qwen3ForCausalLM" | "Qwen3Model" => Architecture::Qwen3,
             "DomynEdgeForCausalLM" => Architecture::DomynEdge,
+            "PhiForCausalLM" => Architecture::Phi2,
+            "Phi3ForCausalLM" => Architecture::Phi3,
+            "StableLmForCausalLM" | "StableLMEpochForCausalLM" => Architecture::StableLm,
+            "Starcoder2ForCausalLM" => Architecture::StarCoder2,
+            "OlmoForCausalLM" | "OLMoForCausalLM" => Architecture::Olmo,
+            "Olmo2ForCausalLM" | "Olmo3ForCausalLM" => Architecture::Olmo2,
+            "SmolLM3ForCausalLM" => Architecture::SmolLm3,
+            "ExaoneForCausalLM" => Architecture::Exaone,
             "GemmaForCausalLM" => Architecture::Gemma,
             "Gemma2ForCausalLM" => Architecture::Gemma2,
             "Gemma3ForCausalLM" => Architecture::Gemma3,
@@ -434,6 +489,12 @@ impl Config {
         if matches!(self.family, Architecture::Gemma | Architecture::Gemma2) {
             return crate::gemma::metadata(self, out, output);
         }
+        if matches!(
+            self.family,
+            Architecture::Phi2 | Architecture::Phi3 | Architecture::StableLm
+        ) {
+            return crate::decoder::special_metadata(self, out, output);
+        }
         if self.family == Architecture::Bloom {
             return crate::bloom::metadata(self, out, output);
         }
@@ -466,6 +527,7 @@ impl Config {
                 )?;
             }
         }
+        crate::decoder::append_metadata(self, out)?;
         if self.family == Architecture::DomynEdge {
             crate::domyn_edge::metadata(self, out)?;
         }
@@ -594,6 +656,7 @@ impl Config {
         if let Some(value) = present(rope.local_theta()?) {
             out.json_float("llama.rope.freq_base_swa", value)?;
         }
+        crate::decoder::smol_pattern(self, out)?;
         for (key, fields) in [
             (
                 "llama.attention.layer_norm_rms_epsilon",
@@ -638,7 +701,7 @@ impl Config {
                 .file_type()
                 .ok_or(Error::Invalid("unresolved auto type"))?,
         )?;
-        if self.family != Architecture::Llama {
+        if !self.family.llama_style() {
             return Ok(());
         }
         out.json_uint("llama.vocab_size", self.required(&["vocab_size"])?)?;

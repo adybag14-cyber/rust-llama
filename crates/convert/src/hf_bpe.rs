@@ -454,6 +454,7 @@ pub(crate) fn write(
             .ok_or(Error::Invalid("tokenizer model is absent"))?,
     )?;
     let gpt_family = config.family == crate::config::Architecture::DomynEdge
+        || config.family.decoder_bpe()
         || config.family.is_qwen_moe()
         || matches!(
             config.family,

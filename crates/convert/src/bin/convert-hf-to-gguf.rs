@@ -24,7 +24,10 @@ Options:
 The admitted architectures are LlamaForCausalLM, LLaMAForCausalLM, LlamaModel,
 Qwen2ForCausalLM, Qwen2Model, Qwen3ForCausalLM, Qwen3Model,
 GemmaForCausalLM, Gemma2ForCausalLM, Gemma3ForCausalLM,
-DomynEdgeForCausalLM, MixtralForCausalLM, Qwen2MoeForCausalLM, Qwen3MoeForCausalLM, GPT2LMHeadModel,
+DomynEdgeForCausalLM, PhiForCausalLM, Phi3ForCausalLM, Starcoder2ForCausalLM,
+StableLmForCausalLM, StableLMEpochForCausalLM, OlmoForCausalLM, OLMoForCausalLM,
+Olmo2ForCausalLM, Olmo3ForCausalLM, SmolLM3ForCausalLM, ExaoneForCausalLM,
+MixtralForCausalLM, Qwen2MoeForCausalLM, Qwen3MoeForCausalLM, GPT2LMHeadModel,
 GPTNeoXForCausalLM, BloomForCausalLM and BloomModel.
 See crates/convert/README.md for tokenizer, dtype and conversion boundaries.
 Other upstream converters and options remain explicit unsupported work.
