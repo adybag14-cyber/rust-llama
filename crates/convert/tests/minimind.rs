@@ -1,4 +1,4 @@
-//! Compare the public tokenizer only. Never download files in a test.
+//! Compare the public MiniMind-3 artifacts. Never download files in a test.
 use llama_conformance::digest::sha256;
 use llama_convert::{Conversion, Limits, Options, OutputType};
 use std::fs;
@@ -12,6 +12,11 @@ fn published_minimind_vocabulary() {
     let root = std::path::PathBuf::from(
         std::env::var_os("LLAMA_TEST_MINIMIND_TOKENIZER").expect("see docs/UPSTREAM_20261213.md"),
     );
+    let (_tmp, folder) = checked_sidecars(&root);
+    check_vocabulary(&folder);
+}
+
+fn checked_sidecars(root: &std::path::Path) -> (Scratch, std::path::PathBuf) {
     let tmp = Scratch::new();
     let folder = tmp.0.join("MiniMindProbe");
     fs::create_dir(&folder).unwrap();
@@ -45,13 +50,17 @@ fn published_minimind_vocabulary() {
         assert_eq!(sha256(&bytes), hash, "{name}");
         fs::write(folder.join(name), bytes).unwrap();
     }
+    (tmp, folder)
+}
+
+fn check_vocabulary(folder: &std::path::Path) {
     let options = Options {
         model_name: Some("MiniMindProbe".into()),
         vocab_only: true,
         output_type: OutputType::F32,
         ..Default::default()
     };
-    let conversion = Conversion::prepare(&folder, options, Limits::default()).unwrap();
+    let conversion = Conversion::prepare(folder, options, Limits::default()).unwrap();
     let mut bytes = Vec::new();
     conversion.write_to(&mut bytes).unwrap();
     assert_eq!(bytes.len(), 235021);
@@ -63,4 +72,69 @@ fn published_minimind_vocabulary() {
         llama_gguf::Gguf::read(std::io::Cursor::new(bytes), llama_gguf::Limits::default()).unwrap();
     let tokenizer = llama_tokenizer::Tokenizer::from_metadata(&gguf.metadata).unwrap();
     assert_eq!(tokenizer.vocabulary_size(), 6400);
+}
+
+#[test]
+#[ignore = "requires the pinned MiniMind-3 checkpoint and six tokenizer sidecars"]
+fn published_minimind_full_ggufs() {
+    use llama_conformance::digest::hash_reader;
+    let root = std::path::PathBuf::from(
+        std::env::var_os("LLAMA_TEST_MINIMIND_HF").expect("see docs/MINIMIND.md"),
+    );
+    let (tmp, folder) = checked_sidecars(&root);
+    let weights = folder.join("model.safetensors");
+    let mut source = fs::File::open(root.join("model.safetensors")).unwrap();
+    assert_eq!(source.metadata().unwrap().len(), 127_834_168);
+    {
+        let mut output = fs::File::create_new(&weights).unwrap();
+        assert_eq!(
+            std::io::copy(&mut source, &mut output).unwrap(),
+            127_834_168
+        );
+    }
+    assert_eq!(
+        hash_reader(fs::File::open(&weights).unwrap()).unwrap().1,
+        "3adf69402b5d22e693151cabadc12528f923c4ba6bf343738aaf13f0892162e8"
+    );
+    for (mode, kind, fuse, bytes, expected) in [
+        (
+            "f16",
+            "f16",
+            false,
+            128093888,
+            "a9cd7587c451452aa89010f719ad332b81765c91e3afb4519fe31b001f5e9083",
+        ),
+        (
+            "q8_0",
+            "q8_0",
+            false,
+            68189888,
+            "169a4a319b2e1570051261d336bf4a21cfc03f632b7b8e66de9587c6dbf514ac",
+        ),
+        (
+            "fused",
+            "f16",
+            true,
+            128092960,
+            "652faf75d04945df1dda3a2506db27ddac18f97f7a2fdfbbdb2dd4333cbb2404",
+        ),
+    ] {
+        let target = tmp.0.join(format!("{mode}.gguf"));
+        let conversion = Conversion::prepare(
+            &folder,
+            Options {
+                model_name: Some("MiniMindProbe".into()),
+                output_type: OutputType::parse(kind).unwrap(),
+                fuse_qkv: fuse,
+                ..Default::default()
+            },
+            Limits::default(),
+        )
+        .unwrap();
+        assert_eq!(conversion.summary().bytes, bytes);
+        conversion.write_file(&target).unwrap();
+        let (size, digest) = hash_reader(fs::File::open(&target).unwrap()).unwrap();
+        assert_eq!(size, bytes);
+        assert_eq!(digest, expected, "{mode}");
+    }
 }
