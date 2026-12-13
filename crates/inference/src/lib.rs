@@ -1,11 +1,12 @@
 //! Native Rust GGUF -> tokenizer -> model -> sampler integration.
-//! Model paths: dense Llama/Gemma 1–3/Qwen2/Qwen3/GPT-2/GPT-NeoX/BLOOM, Mamba-1, BERT and routed Llama/Qwen2/Qwen3.
+//! Model paths: dense Llama/Domyn Edge/Gemma 1–3/Qwen2/Qwen3/GPT-2/GPT-NeoX/BLOOM, Mamba-1, BERT and routed Llama/Qwen2/Qwen3.
 //! Unsupported architectures and configuration modes fail before generation.
 #![forbid(unsafe_code)]
 
 mod bert_loader;
 mod bloom_loader;
 mod dense_loader;
+mod domyn_edge_loader;
 mod gemma_loader;
 mod gpt2_loader;
 mod gptneox_loader;

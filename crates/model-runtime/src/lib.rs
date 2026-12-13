@@ -1,4 +1,4 @@
-//! Owned Llama, Gemma, Qwen2, Qwen3, Mamba-1 and BERT execution in native Rust.
+//! Owned Llama, Domyn Edge, Gemma, Qwen2, Qwen3, Mamba-1 and BERT execution in native Rust.
 //!
 //! Dense and packed quantized matrix paths execute source-derived equations.
 //! The strict sequential Context API and the separately bounded NativeContext
@@ -13,7 +13,9 @@ pub mod bert;
 pub mod bloom;
 pub mod context;
 pub mod dense;
+pub mod domyn_edge;
 pub mod fixtures;
+pub use domyn_edge::{DomynEdgeConfig, DomynEdgeLayer, DomynEdgeModel, DomynEdgeWeights};
 pub mod gemma;
 pub mod gpt2;
 pub mod gptneox;
@@ -108,6 +110,7 @@ pub enum Model {
     Qwen2(Qwen2Model),
     Qwen3(Qwen3Model),
     Moe(Box<MoeModel>),
+    DomynEdge(Box<DomynEdgeModel>),
     Gemma(GemmaModel),
     Gpt2(Gpt2Model),
     Bloom(BloomModel),
@@ -121,6 +124,7 @@ impl Model {
             Self::Qwen2(_) => &registry::ARCHITECTURES[24],
             Self::Qwen3(_) => &registry::ARCHITECTURES[28],
             Self::Moe(m) => m.kind().architecture(),
+            Self::DomynEdge(_) => &registry::EXTENSIONS[14],
             Self::Gemma(m) => m.variant().architecture(),
             Self::Gpt2(_) => &registry::ARCHITECTURES[7],
             Self::Bloom(_) => &registry::ARCHITECTURES[21],
@@ -134,6 +138,7 @@ impl Model {
             Self::Qwen2(m) => m.config().width,
             Self::Qwen3(m) => m.config().width,
             Self::Moe(m) => m.config().width,
+            Self::DomynEdge(m) => m.config().width,
             Self::Gemma(m) => m.config().width,
             Self::Gpt2(m) => m.config().width,
             Self::Bloom(m) => m.config().width,
@@ -147,6 +152,7 @@ impl Model {
             Self::Qwen2(m) => m.config().vocabulary,
             Self::Qwen3(m) => m.config().vocabulary,
             Self::Moe(m) => m.config().vocabulary,
+            Self::DomynEdge(m) => m.config().vocabulary,
             Self::Gemma(m) => m.config().vocabulary,
             Self::Gpt2(m) => m.config().vocabulary,
             Self::Bloom(m) => m.config().vocabulary,
@@ -160,6 +166,7 @@ impl Model {
             Self::Qwen2(m) => m.config().max_context,
             Self::Qwen3(m) => m.config().max_context,
             Self::Moe(m) => m.config().max_context,
+            Self::DomynEdge(m) => m.config().max_context,
             Self::Gemma(m) => m.config().max_context,
             Self::Gpt2(m) => m.config().max_context,
             Self::Bloom(m) => m.config().max_context,
@@ -173,6 +180,7 @@ impl Model {
             Self::Qwen2(m) => m.layer_count(),
             Self::Qwen3(m) => m.layer_count(),
             Self::Moe(m) => m.layer_count(),
+            Self::DomynEdge(m) => m.layer_count(),
             Self::Gemma(m) => m.layer_count(),
             Self::Gpt2(m) => m.layer_count(),
             Self::Bloom(m) => m.layer_count(),
@@ -186,6 +194,7 @@ impl Model {
             Self::Qwen2(m) => m.fingerprint(),
             Self::Qwen3(m) => m.fingerprint(),
             Self::Moe(m) => m.fingerprint(),
+            Self::DomynEdge(m) => m.fingerprint(),
             Self::Gemma(m) => m.fingerprint(),
             Self::Gpt2(m) => m.fingerprint(),
             Self::Bloom(m) => m.fingerprint(),
@@ -199,6 +208,7 @@ impl Model {
             Self::Qwen2(m) => m.weight(name),
             Self::Qwen3(m) => m.weight(name),
             Self::Moe(m) => m.weight(name),
+            Self::DomynEdge(m) => m.weight(name),
             Self::Gemma(m) => m.weight(name),
             Self::Gpt2(m) => m.weight(name),
             Self::Bloom(m) => m.weight(name),
@@ -212,6 +222,7 @@ impl Model {
             Self::Qwen2(m) => m.embedding(token),
             Self::Qwen3(m) => m.embedding(token),
             Self::Moe(m) => m.embedding(token),
+            Self::DomynEdge(m) => m.embedding(token),
             Self::Gemma(m) => m.embedding(token),
             Self::Gpt2(m) => m.embedding(token),
             Self::Bloom(m) => m.embedding(token),

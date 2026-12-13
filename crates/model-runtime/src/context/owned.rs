@@ -168,6 +168,10 @@ impl MemoryShape {
                 layers: model.layer_count(),
                 width: model.config().kv_width()?,
             },
+            Model::DomynEdge(model) => Self::Attention {
+                layers: model.layer_count(),
+                width: model.kv_stride(),
+            },
             Model::Gpt2(model) => Self::Attention {
                 layers: model.layer_count(),
                 width: model.config().kv_width()?,

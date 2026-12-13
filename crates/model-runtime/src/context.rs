@@ -423,6 +423,9 @@ impl Context {
                         &self.adapters,
                         &mut cancelled,
                     )?,
+                    (Model::DomynEdge(model), SequenceMemory::Attention(cache)) => {
+                        model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
+                    }
                     (Model::Gpt2(model), SequenceMemory::Attention(cache)) => {
                         model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
                     }

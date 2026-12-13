@@ -211,7 +211,7 @@ pub(crate) fn bias(a: &mut [f32], bias: &Option<Vec<f32>>) {
         add(a, b);
     }
 }
-pub(crate) fn rms_norm(input: &[f32], weight: &[f32], epsilon: f32) -> Result<Vec<f32>> {
+fn rms_scale(input: &[f32], epsilon: f32) -> Result<f32> {
     // GGML scalar norm accumulates squares in ggml_float (double) and rounds
     // the mean to float before adding epsilon.
     let sum: f64 = input.iter().map(|x| (*x * *x) as f64).sum();
@@ -219,6 +219,17 @@ pub(crate) fn rms_norm(input: &[f32], weight: &[f32], epsilon: f32) -> Result<Ve
     if !scale.is_finite() || scale <= 0.0 {
         return Err(Error::NonFinite("RMS normalization scale".into()));
     }
+    Ok(scale)
+}
+pub(crate) fn rms_normalize_unweighted(input: &mut [f32], epsilon: f32) -> Result<()> {
+    let scale = rms_scale(input, epsilon)?;
+    for x in &mut *input {
+        *x *= scale;
+    }
+    finite(input, "unweighted RMS normalization")
+}
+pub(crate) fn rms_norm(input: &[f32], weight: &[f32], epsilon: f32) -> Result<Vec<f32>> {
+    let scale = rms_scale(input, epsilon)?;
     let output: Vec<f32> = input
         .iter()
         .zip(weight)
@@ -422,6 +433,8 @@ pub(crate) fn attention_with_layout(
 pub(crate) struct AttentionPolicy {
     pub window: Option<usize>,
     pub cap: Option<f32>,
+    /// Physical spacing between rows, at least the active KV width.
+    pub kv_stride: Option<usize>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -440,16 +453,18 @@ pub(crate) fn attention_with_policy(
         .checked_mul(head_dim)
         .filter(|&width| width != 0)
         .ok_or_else(|| Error::Shape("invalid attention KV width".into()))?;
+    let stride = policy.kv_stride.unwrap_or(kv_width);
     if heads == 0
+        || stride < kv_width
         || !heads.is_multiple_of(kv_heads)
         || heads.checked_mul(head_dim) != Some(query.len())
         || keys.len() != values.len()
-        || !keys.len().is_multiple_of(kv_width)
+        || !keys.len().is_multiple_of(stride)
         || !scale.is_finite()
     {
         return Err(Error::Shape("invalid attention tensor shape".into()));
     }
-    let count = keys.len() / kv_width;
+    let count = keys.len() / stride;
     layout.validate(count)?;
     let first = match policy.window {
         Some(0) => return Err(Error::Shape("empty sliding attention window".into())),
@@ -479,7 +494,7 @@ pub(crate) fn attention_with_policy(
         let kv_head = head / (heads / kv_heads);
         let q = &query[head * head_dim..(head + 1) * head_dim];
         for token in first..count {
-            let offset = token * kv_width + kv_head * head_dim;
+            let offset = token * stride + kv_head * head_dim;
             let dot = q
                 .iter()
                 .zip(&keys[offset..offset + head_dim])
@@ -500,7 +515,7 @@ pub(crate) fn attention_with_policy(
         softmax(&mut scores)?;
         for token in first..count {
             let probability = scores[layout.column(token)];
-            let offset = token * kv_width + kv_head * head_dim;
+            let offset = token * stride + kv_head * head_dim;
             for d in 0..head_dim {
                 output[head * head_dim + d] += f64::from(probability * values[offset + d]);
             }

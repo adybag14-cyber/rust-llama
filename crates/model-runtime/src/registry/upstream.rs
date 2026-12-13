@@ -122,7 +122,7 @@ pub static EXTENSIONS: [Architecture; 15] = [
         name: "domynedge",
         source_factory: Some("llama_model_domyn_edge"),
         source_files: &["src/models/domyn-edge.cpp"],
-        executable_slice: None,
+        executable_slice: Some(super::ExecutionSlice::DomynEdgeF32),
     },
 ];
 

@@ -11,6 +11,7 @@ pub enum ExecutionSlice {
     Qwen3DenseF32,
     Qwen2MoeF32,
     Qwen3MoeF32,
+    DomynEdgeF32,
     GemmaDenseF32,
     Gemma2DenseF32,
     Gemma3DenseF32,

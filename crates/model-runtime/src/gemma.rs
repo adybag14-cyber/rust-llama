@@ -343,6 +343,7 @@ impl GemmaModel {
                 math::AttentionPolicy {
                     window: window.map(|x| x.size),
                     cap: attention_cap,
+                    kv_stride: None,
                 },
             )?;
             let project = |name: &str, weight: &Matrix, input: &[f32]| {
