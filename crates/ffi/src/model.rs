@@ -347,6 +347,23 @@ pub(crate) unsafe fn load_set(
     vocab_only: bool,
     load_started: i64,
 ) -> Result<*mut ModelHandle> {
+    unsafe { load_source(files, p, vocab_only, load_started, false) }
+}
+pub(crate) unsafe fn load_virtual(
+    files: GgufSet,
+    p: LlamaModelParams,
+    vocab_only: bool,
+    load_started: i64,
+) -> Result<*mut ModelHandle> {
+    unsafe { load_source(files, p, vocab_only, load_started, true) }
+}
+unsafe fn load_source(
+    files: GgufSet,
+    p: LlamaModelParams,
+    vocab_only: bool,
+    load_started: i64,
+    virtual_model: bool,
+) -> Result<*mut ModelHandle> {
     // Vocabulary-only loading also validates every declared shard. Metadata is
     // taken only from the primary file; statistics cover the validated set.
     let m = files.metadata();
@@ -511,12 +528,27 @@ pub(crate) unsafe fn load_set(
             }
         }
     };
-    let bytes = files.tensor_bytes();
-    let parameters = files.tensor_elements();
+    // For user models these counters represent the original loader's
+    // file-backed weights map, not the virtual in-memory working set.
+    let bytes = if virtual_model {
+        0
+    } else {
+        files.tensor_bytes()
+    };
+    let parameters = if virtual_model {
+        0
+    } else {
+        files.tensor_elements()
+    };
     let ftype = if vocab_only {
         0
     } else {
-        integer(m, "general.file_type", guess_ftype(&files))?
+        let fallback = if virtual_model {
+            1024
+        } else {
+            guess_ftype(&files)
+        };
+        integer(m, "general.file_type", fallback)?
     };
     let family = match architecture {
         "llama" if m.get("llama.expert_count").and_then(Value::as_u64) == Some(8) => match layers {
@@ -559,7 +591,7 @@ pub(crate) unsafe fn load_set(
         .map(|tensor| tensor.name.clone())
         .collect();
     let architecture = architecture.to_owned();
-    let save_profile = if !vocab_only && architecture == "llama" {
+    let save_profile = if !virtual_model && !vocab_only && architecture == "llama" {
         crate::model_save::Profile::capture(&files)
     } else {
         None

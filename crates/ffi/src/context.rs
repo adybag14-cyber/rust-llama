@@ -228,7 +228,7 @@ unsafe fn create(
     };
     Ok(Box::into_raw(Box::new(ContextHandle {
         sampling: unsafe {
-            sampler::backend::Sampling::new(&p, data.vocab.texts.len(), is_encoder)?
+            sampler::backend::Sampling::new(&p, data.vocab.tokenizer.vocabulary_size(), is_encoder)?
         },
         perf: perf::Performance::new(data.load_started, data.load_elapsed, p.no_perf != 0),
         model_handle: Box::new(ModelHandle { data, owned: false }),
@@ -641,7 +641,7 @@ ffi!(
             return Ok(s.logits.as_mut_ptr());
         }
         let offset = row
-            .checked_mul(c.model_handle.data.vocab.texts.len())
+            .checked_mul(c.model_handle.data.vocab.tokenizer.vocabulary_size())
             .ok_or("logit offset overflow")?;
         if offset >= c.logits.len() {
             return Err("logits are unavailable".into());
@@ -708,7 +708,9 @@ pub(crate) unsafe fn sampling_values(
         }
         return Ok(SamplingInput::Candidates(s.candidates()));
     }
-    let width = c.model_handle.data.vocab.texts.len();
+    // NONE decoders still have a nonzero output width, though they have
+    // no text table. Use the same nominal size as llama_vocab_n_tokens.
+    let width = c.model_handle.data.vocab.tokenizer.vocabulary_size();
     let offset = row
         .checked_mul(width)
         .ok_or("sampling logit offset overflow")?;
@@ -775,7 +777,9 @@ sampled!(
 sampled!(llama_get_sampled_logits_count_ith, u32, 0, |c, row| c
     .sampling
     .row(row)
-    .map_or(c.model_handle.data.vocab.texts.len(), |s| s.logits.len())
+    .map_or(c.model_handle.data.vocab.tokenizer.vocabulary_size(), |s| s
+        .logits
+        .len())
     as u32);
 sampled!(
     llama_get_sampled_probs_ith,
@@ -831,7 +835,7 @@ impl ContextHandle {
         (
             self.n_batch as usize,
             self.n_seq_max as usize,
-            self.model_handle.data.vocab.texts.len(),
+            self.model_handle.data.vocab.tokenizer.vocabulary_size(),
             self.model_handle.data.width as usize,
             self.embeddings_enabled,
         )

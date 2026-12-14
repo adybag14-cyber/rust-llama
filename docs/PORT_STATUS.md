@@ -4,6 +4,15 @@ Updated 14 December 2026. The user objective remains a complete native Rust port
 
 ## December CPU additions
 
+The 14 December [CPU pool](../crates/ffi/THREADPOOLS.md) and
+[virtual model](../crates/ffi/USER_MODEL.md) changes cover scoped C
+scheduling, single-node NUMA initialization, and caller-defined dense
+Llama weights, including scalar projection factors. The
+[BF16 compute path](COMPUTE_TYPE.md) is a separate check against the
+newer source revision. Training entry points remain unavailable.
+
+### 13 December inventory
+
 [Scaled decoder follow-up](SCALED_DECODERS.md): the current inventory
 is **34 of 172** named frozen entries with at least one executable slice,
 plus Domyn Edge. Of the resulting 35, 33 bind to the native text-decoder
@@ -293,7 +302,7 @@ See [extended attention](../crates/tensor/ATTENTION_EXT.md), [optimizers](../cra
 
 | Track | Current implementation and evidence | Requirements still open |
 | --- | --- | --- |
-| T01: ABI/platform/integration | Shared workspace/loader contracts, real system symbol loading and 252/255 frozen C exports with independent header, ownership, raw-tokenizer and real-context sampler checks. | The remaining three exports, full semantics of every implemented export, all platform contracts and cross-platform ABI execution. |
+| T01: ABI/platform/integration | Shared workspace/loader contracts, real system symbol loading and 253/255 frozen C exports with independent header, ownership, raw-tokenizer and real-context sampler checks. | The remaining two exports, full semantics of every implemented export, all platform contracts and cross-platform ABI execution. |
 | T02: tensor engine | Four-dimensional GGML layouts and strides, block-aware views, immutable storage lifetime, scalar DAG execution, cancellation, 100 executable operation IDs plus NONE leaves, including the checked shared CPU FLASH_ATTN_EXT adapter, extended forward/backward RoPE, masked/sink/ALiBi softmax, owned optimizer state and custom callbacks, Lightning Indexer, gated delta/hyper-connections and vision/loss kernels; earlier corpora remain preserved. | Complete dtype/shape/parameter and numerical domains; writable/imported/device buffers; scheduler, allocation planning/reuse, events; autodiff and complete optimizer/training integration. |
 | T03: CPU/quantization | All 36 active dtype decoders; all 29 source model quantizers with required/optional weights; 32 non-integer codec formats including activation/F64 helpers; three checked integer setters; all 29 scalar CPU weight-dot types; bounded file quantization across 35 modes and eight admitted metadata families. | General CPU operators and all ISA implementations; dispatch, numerical and performance parity across ISAs. Source-undefined codec paths have documented safe behavior. |
 | T04: formats/conversion/tokenizers | Bounded shared raw/text GGUF v2/v3 reader, native byte/NUL alias and nonzero-boolean semantics, owned automatic/explicit shard sets, cumulative parser limits, tensor validation, byte-preserving ordered streaming little-endian writer, bounded split/merge executable, scalar endian conversion, raw/indexed Safetensors reading with retained capabilities, [native HF conversion](../crates/convert/README.md) with checked publication, raw primary model metadata and native scalar C ordering, SPM, WordPiece, BPE with all 64 metadata-selected profiles / 99 aliases, Unigram, RWKV, PLaMo2/PLaMo3, explicit no-vocabulary mode, native raw-byte behavior and exhaustive Unicode checks. | Other architecture checkpoint converters; remaining arbitrary-byte metadata semantics across model/vocabulary consumers; remaining metadata tools, file interfaces and quantization application semantics. Big-endian packed arithmetic and remaining platform-specific behavior. |

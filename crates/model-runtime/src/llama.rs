@@ -124,10 +124,50 @@ pub struct LlamaWeights {
     pub output: Option<Matrix>,
 }
 
+/// Scalar weights used by the frozen dense Llama decoder. The four
+/// attention factors apply before projection bias; FFN factors apply after.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LlamaProjectionScales {
+    pub query: f32,
+    pub key: f32,
+    pub value: f32,
+    pub attention_output: f32,
+    pub gate: f32,
+    pub down: f32,
+    pub up: f32,
+}
+impl Default for LlamaProjectionScales {
+    fn default() -> Self {
+        Self {
+            query: 1.,
+            key: 1.,
+            value: 1.,
+            attention_output: 1.,
+            gate: 1.,
+            down: 1.,
+            up: 1.,
+        }
+    }
+}
+impl LlamaProjectionScales {
+    fn values(self) -> [f32; 7] {
+        [
+            self.query,
+            self.key,
+            self.value,
+            self.attention_output,
+            self.gate,
+            self.down,
+            self.up,
+        ]
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct LlamaModel {
     config: LlamaConfig,
     weights: LlamaWeights,
+    projection_scales: Vec<LlamaProjectionScales>,
     pub(crate) rope: crate::rope::RopePlan,
     fingerprint: u64,
 }
@@ -157,7 +197,33 @@ impl LlamaModel {
         scaling: crate::RopeScaling,
         factors: Vec<f32>,
     ) -> Result<Self> {
+        Self::new_with_projection_scales(config, weights, scaling, factors, Vec::new())
+    }
+
+    /// Omit the scales for the ordinary identity graph, otherwise supply
+    /// every layer's factors. The state fingerprint distinguishes real changes.
+    pub fn new_with_projection_scales(
+        config: LlamaConfig,
+        weights: LlamaWeights,
+        scaling: crate::RopeScaling,
+        factors: Vec<f32>,
+        mut projection_scales: Vec<LlamaProjectionScales>,
+    ) -> Result<Self> {
         config.validate()?;
+        if !projection_scales.is_empty() {
+            if projection_scales.len() != weights.layers.len() {
+                return Err(Error::InvalidConfig("projection scale layer count".into()));
+            }
+            for scales in &projection_scales {
+                math::finite(&scales.values(), "Llama projection scales")?;
+            }
+            if projection_scales
+                .iter()
+                .all(|&x| x == LlamaProjectionScales::default())
+            {
+                projection_scales = Vec::new();
+            }
+        }
         check_positive(&[("layers", weights.layers.len())])?;
         weights
             .token_embedding
@@ -180,6 +246,7 @@ impl LlamaModel {
             rope,
             config,
             weights,
+            projection_scales,
             fingerprint: 0,
         };
         result.fingerprint = result.calculate_fingerprint();
@@ -346,11 +413,29 @@ impl LlamaModel {
             Error::InvalidState("Llama layer projection index is outside the model".into())
         })?;
         let norm = math::rms_norm(hidden, &layer.attention_norm, c.rms_epsilon)?;
-        let mut q =
-            adapters.multiply(&format!("blk.{index}.attn_q.weight"), &layer.query, &norm)?;
-        let mut k = adapters.multiply(&format!("blk.{index}.attn_k.weight"), &layer.key, &norm)?;
-        let mut v =
-            adapters.multiply(&format!("blk.{index}.attn_v.weight"), &layer.value, &norm)?;
+        let scale = self
+            .projection_scales
+            .get(index)
+            .copied()
+            .unwrap_or_default();
+        let mut q = adapters.multiply_scaled(
+            &format!("blk.{index}.attn_q.weight"),
+            &layer.query,
+            &norm,
+            scale.query,
+        )?;
+        let mut k = adapters.multiply_scaled(
+            &format!("blk.{index}.attn_k.weight"),
+            &layer.key,
+            &norm,
+            scale.key,
+        )?;
+        let mut v = adapters.multiply_scaled(
+            &format!("blk.{index}.attn_v.weight"),
+            &layer.value,
+            &norm,
+            scale.value,
+        )?;
         math::bias(&mut q, &layer.query_bias);
         math::bias(&mut k, &layer.key_bias);
         math::bias(&mut v, &layer.value_bias);
@@ -374,10 +459,16 @@ impl LlamaModel {
         let layer = self.weights.layers.get(index).ok_or_else(|| {
             Error::InvalidState("Llama layer finish index is outside the model".into())
         })?;
-        let mut projected = adapters.multiply(
+        let scale = self
+            .projection_scales
+            .get(index)
+            .copied()
+            .unwrap_or_default();
+        let mut projected = adapters.multiply_scaled(
             &format!("blk.{index}.attn_output.weight"),
             &layer.attention_output,
             attention,
+            scale.attention_output,
         )?;
         math::bias(&mut projected, &layer.attention_output_bias);
         math::add(&mut hidden, &projected);
@@ -387,6 +478,8 @@ impl LlamaModel {
         let mut up = adapters.multiply(&format!("blk.{index}.ffn_up.weight"), &layer.up, &norm)?;
         math::bias(&mut gate, &layer.gate_bias);
         math::bias(&mut up, &layer.up_bias);
+        math::scale_projection(&mut gate, scale.gate);
+        math::scale_projection(&mut up, scale.up);
         math::native_rows::silu_f32_in_place(&mut gate);
         for (gate, up) in gate.iter_mut().zip(up) {
             *gate *= up;
@@ -394,6 +487,7 @@ impl LlamaModel {
         let mut ffn =
             adapters.multiply(&format!("blk.{index}.ffn_down.weight"), &layer.down, &gate)?;
         math::bias(&mut ffn, &layer.down_bias);
+        math::scale_projection(&mut ffn, scale.down);
         math::add(&mut hidden, &ffn);
         adapters.control(index, &mut hidden);
         math::finite(&hidden, "Llama layer output")?;
@@ -465,6 +559,12 @@ impl LlamaModel {
                 if let Some(b) = b {
                     h.floats(b);
                 }
+            }
+        }
+        if !self.projection_scales.is_empty() {
+            h.bytes(b"llama-projection-scale-v1");
+            for scale in &self.projection_scales {
+                h.floats(&scale.values());
             }
         }
         h.finish()

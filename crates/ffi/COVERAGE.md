@@ -2,8 +2,8 @@
 
 The frozen header declares 255 llama C functions, and the original DLL contains
 those 255 unmangled symbols. Its 39 additional mangled C++ exports are outside
-this public C-header inventory. The Rust library implements **252**, leaves
-**3 unexported**, and adds **4 diagnostic/layout extensions**, **2 opt-in versioned context entry points** and
+this public C-header inventory. The Rust library implements **253**, leaves
+**2 unexported**, and adds **4 diagnostic/layout extensions**, **2 opt-in versioned context entry points** and
 **2 post-freeze upstream functions**. This is symbol
 coverage; see the [versioned context contract](../../docs/NATIVE_DECODERS.md)
 for the two new entry points. Accepted configurations and behavioral limits remain in README.md,
@@ -180,6 +180,7 @@ See [MODEL_SAVE.md](MODEL_SAVE.md) for the loaded dense-Llama save path, its two
 | `llama_model_get_vocab` |
 | `llama_model_has_decoder` |
 | `llama_model_has_encoder` |
+| `llama_model_init_from_user` |
 | `llama_model_is_diffusion` |
 | `llama_model_is_hybrid` |
 | `llama_model_is_recurrent` |
@@ -389,10 +390,48 @@ but the original libraries tested here did not export it.
 | `ggml_threadpool_pause` |
 | `ggml_threadpool_resume` |
 
+## User-model helpers
+
+[Callback-based model initialization](USER_MODEL.md) adds seven `ggml_`
+and 22 `gguf_` functions in addition to the ten CPU functions above.
+Tensor helpers apply only to live callback tensors on the invoking thread.
+These are outside the 255-symbol denominator.
+
+| Symbol |
+|---|
+| `ggml_backend_tensor_get` |
+| `ggml_backend_tensor_set` |
+| `ggml_fp16_to_fp32` |
+| `ggml_fp32_to_fp16` |
+| `ggml_get_name` |
+| `ggml_nbytes` |
+| `ggml_nelements` |
+| `gguf_find_key` |
+| `gguf_free` |
+| `gguf_get_n_kv` |
+| `gguf_init_empty` |
+| `gguf_init_from_buffer` |
+| `gguf_init_from_file` |
+| `gguf_remove_key` |
+| `gguf_set_arr_data` |
+| `gguf_set_arr_str` |
+| `gguf_set_tensor_type` |
+| `gguf_set_val_bool` |
+| `gguf_set_val_f32` |
+| `gguf_set_val_f64` |
+| `gguf_set_val_i16` |
+| `gguf_set_val_i32` |
+| `gguf_set_val_i64` |
+| `gguf_set_val_i8` |
+| `gguf_set_val_str` |
+| `gguf_set_val_u16` |
+| `gguf_set_val_u32` |
+| `gguf_set_val_u64` |
+| `gguf_set_val_u8` |
+
 ## Not implemented / not exported
 
 | Symbol |
 |---|
-| `llama_model_init_from_user` |
 | `llama_opt_epoch` |
 | `llama_opt_init` |

@@ -44,7 +44,7 @@ pub use fixtures::{SmokeReport, smoke_demo};
 pub use gemma::{GemmaLayer, GemmaModel, GemmaVariant, GemmaWeights, SlidingWindow};
 pub use gpt2::{Gpt2Config, Gpt2Layer, Gpt2Model, Gpt2Weights};
 pub use gptneox::{GptNeoXConfig, GptNeoXLayer, GptNeoXModel, GptNeoXWeights};
-pub use llama::{LlamaConfig, LlamaLayer, LlamaModel, LlamaWeights};
+pub use llama::{LlamaConfig, LlamaLayer, LlamaModel, LlamaProjectionScales, LlamaWeights};
 pub use mamba::{MambaConfig, MambaLayer, MambaModel, MambaWeights};
 pub use math::Matrix;
 pub use moe::{Expert, MoeConfig, MoeKind, MoeLayer, MoeModel, MoeWeights, SharedExpert};

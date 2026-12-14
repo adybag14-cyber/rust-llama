@@ -216,6 +216,14 @@ pub(crate) fn bias(a: &mut [f32], bias: &Option<Vec<f32>>) {
         add(a, b);
     }
 }
+pub(crate) fn scale_projection(values: &mut [f32], factor: f32) {
+    if factor != 1.0 {
+        for x in values {
+            *x *= factor;
+        }
+    }
+}
+
 fn rms_scale(input: &[f32], epsilon: f32) -> Result<f32> {
     // GGML scalar norm accumulates squares in ggml_float (double) and rounds
     // the mean to float before adding epsilon.

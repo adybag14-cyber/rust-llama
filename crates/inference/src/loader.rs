@@ -1,6 +1,8 @@
 use crate::{Error, Executor, LoadOptions, Model, Result};
 use llama_gguf::{GgufSet, Value};
-use llama_model_runtime::{LlamaConfig, LlamaLayer, LlamaModel, LlamaWeights, Matrix};
+use llama_model_runtime::{
+    LlamaConfig, LlamaLayer, LlamaModel, LlamaProjectionScales, LlamaWeights, Matrix,
+};
 use llama_tokenizer::Tokenizer;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -417,8 +419,39 @@ fn load_executor(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result<M
         None
     };
     let mut weights = Vec::with_capacity(layers);
+    let mut scales = Vec::with_capacity(layers);
     for i in 0..layers {
         let key = |s: &str| format!("blk.{i}.{s}");
+        let mut factor = |projection: &str| -> Result<f32> {
+            let mut scale = 1.0;
+            // Dense Llama constructs input_scale tensors but the frozen CPU
+            // graph does not multiply by them. Validate them even when inert.
+            for suffix in ["scale", "input_scale"] {
+                let name = key(&format!("{projection}.{suffix}"));
+                if let Some(t) = g.tensor(&name) {
+                    if t.dtype.id() != 0 {
+                        return Err(unsupported(format!("{name} must use F32 storage")));
+                    }
+                    let value = vector(&mut g, &mut used, &name, 1)?[0];
+                    if !value.is_finite() {
+                        return Err(Error::Invalid(format!("{name} must be finite")));
+                    }
+                    if suffix == "scale" {
+                        scale = value;
+                    }
+                }
+            }
+            Ok(scale)
+        };
+        scales.push(LlamaProjectionScales {
+            query: factor("attn_q")?,
+            key: factor("attn_k")?,
+            value: factor("attn_v")?,
+            attention_output: factor("attn_output")?,
+            gate: factor("ffn_gate")?,
+            down: factor("ffn_down")?,
+            up: factor("ffn_up")?,
+        });
         weights.push(LlamaLayer {
             attention_norm: vector(&mut g, &mut used, &key("attn_norm.weight"), width)?,
             query: matrix(&mut g, &mut used, &key("attn_q.weight"), width, width)?,
@@ -476,7 +509,7 @@ fn load_executor(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result<M
             unconsumed.join(", ")
         )));
     }
-    let llama = LlamaModel::new_with_rope(
+    let llama = LlamaModel::new_with_projection_scales(
         config,
         LlamaWeights {
             token_embedding,
@@ -486,6 +519,7 @@ fn load_executor(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result<M
         },
         scaling,
         factors,
+        scales,
     )?;
     Ok(Model {
         runtime: Executor::Decoder(Arc::new(llama_model_runtime::Model::Llama(llama))),

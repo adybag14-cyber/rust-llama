@@ -111,7 +111,19 @@ impl AdapterSet {
         Ok(output)
     }
     pub(crate) fn multiply(&self, name: &str, weight: &Matrix, input: &[f32]) -> Result<Vec<f32>> {
+        self.multiply_scaled(name, weight, input, 1.0)
+    }
+    /// The frozen build_lora_mm scales the base matrix product before
+    /// adding low-rank corrections. A projection bias, when present, follows.
+    pub(crate) fn multiply_scaled(
+        &self,
+        name: &str,
+        weight: &Matrix,
+        input: &[f32],
+        base_scale: f32,
+    ) -> Result<Vec<f32>> {
         let mut output = weight.multiply(input)?;
+        math::scale_projection(&mut output, base_scale);
         for adapter in self.lora.iter().filter(|x| x.target == name) {
             let intermediate = adapter.a.multiply(input)?;
             let correction = adapter.b.multiply(&intermediate)?;
@@ -148,5 +160,34 @@ impl AdapterSet {
             hash.floats(values);
         }
         hash.finish()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn base_projection_scale_precedes_lora_correction() {
+        let a = AdapterSet {
+            lora: vec![Lora {
+                target: "blk.0.attn_q.weight".into(),
+                a: Matrix::new(1, 2, vec![2., -1.]).unwrap(),
+                b: Matrix::new(2, 1, vec![1., 3.]).unwrap(),
+                alpha: 0.,
+                scale: 0.5,
+            }],
+            ..Default::default()
+        };
+        let base = Matrix::new(2, 2, vec![1., 2., 3., -2.]).unwrap();
+        // Base = [4,4], correction = [1.5,4.5]. A zero multiplier
+        // must not accidentally drop the trainable correction.
+        for (factor, expected) in [(0., [1.5, 4.5]), (-0.5, [-0.5, 2.5]), (1., [5.5, 8.5])] {
+            assert_eq!(
+                a.multiply_scaled("blk.0.attn_q.weight", &base, &[2., 1.], factor)
+                    .unwrap(),
+                expected
+            );
+        }
     }
 }

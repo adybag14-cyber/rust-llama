@@ -51,6 +51,8 @@ mod state;
 mod system;
 mod threadpool;
 pub use threadpool::GgmlThreadpoolParams;
+mod user_model;
+pub use user_model::{GgmlTensor, GgufInitParams, SetTensorData};
 mod vocab;
 pub use abi::*;
 pub use adapter::AdapterHandle;

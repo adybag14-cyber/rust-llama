@@ -57,6 +57,9 @@ impl Profile {
             || m.contains_key("tokenizer.ggml.precompiled_charsmap")
             || m.keys().any(|k| k.starts_with("general.tensor_extra."))
             || files.tensors().len() > 16384
+            // The original saver here has no projection-scale payload path.
+            // Do not silently emit a different model.
+            || files.tensors().iter().any(|t| t.name.ends_with(".scale") || t.name.ends_with(".input_scale"))
         {
             return None;
         }
