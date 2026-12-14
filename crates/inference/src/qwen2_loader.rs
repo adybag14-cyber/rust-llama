@@ -10,6 +10,12 @@ use std::{collections::BTreeSet, path::Path, sync::Arc};
 
 pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result<Model> {
     let metadata = g.metadata();
+    let arch = metadata
+        .get("general.architecture")
+        .and_then(Value::as_str)
+        .ok_or_else(|| Error::Invalid("missing architecture".into()))?;
+    let field = |key: &str| format!("{arch}.{key}");
+    let layout = crate::qwen_vl_loader::Layout::read(&g, arch)?;
     match metadata.get("general.type") {
         None => {}
         Some(Value::String(kind)) if kind == "model" => {}
@@ -17,50 +23,50 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
         Some(_) => return Err(Error::Invalid("general.type must be a string".into())),
     }
     let tokenizer = Tokenizer::from_metadata(metadata)?;
-    let layers = uint(metadata, "qwen2.block_count", None)?;
+    let layers = uint(metadata, &field("block_count"), None)?;
     if layers == 0 || layers > 512 {
         return Err(Error::Invalid("layer count must be 1..=512".into()));
     }
-    let train_context = uint(metadata, "qwen2.context_length", None)?;
-    if !metadata.contains_key("qwen2.attention.layer_norm_rms_epsilon") {
-        return Err(Error::Invalid(
-            "missing qwen2.attention.layer_norm_rms_epsilon".into(),
-        ));
+    let train_context = uint(metadata, &field("context_length"), None)?;
+    if !metadata.contains_key(&field("attention.layer_norm_rms_epsilon")) {
+        return Err(Error::Invalid(format!(
+            "missing {arch}.attention.layer_norm_rms_epsilon"
+        )));
     }
-    let heads = uint(metadata, "qwen2.attention.head_count", None)?;
+    let heads = uint(metadata, &field("attention.head_count"), None)?;
     let config = Qwen2Config {
         vocabulary: tokenizer.vocabulary_size(),
-        width: uint(metadata, "qwen2.embedding_length", None)?,
-        feed_forward: uint(metadata, "qwen2.feed_forward_length", None)?,
+        width: uint(metadata, &field("embedding_length"), None)?,
+        feed_forward: uint(metadata, &field("feed_forward_length"), None)?,
         heads,
-        kv_heads: uint(metadata, "qwen2.attention.head_count_kv", Some(heads))?,
+        kv_heads: uint(metadata, &field("attention.head_count_kv"), Some(heads))?,
         max_context: train_context.min(options.context_length),
-        rms_epsilon: float(metadata, "qwen2.attention.layer_norm_rms_epsilon", 1e-5)?,
-        rope_base: float(metadata, "qwen2.rope.freq_base", 10000.)?,
+        rms_epsilon: float(metadata, &field("attention.layer_norm_rms_epsilon"), 1e-5)?,
+        rope_base: float(metadata, &field("rope.freq_base"), 10000.)?,
     };
     config.validate()?;
     let head_dim = config.head_dim()?;
     let kv_width = config.kv_width()?;
     for key in [
-        "qwen2.rope.dimension_count",
-        "qwen2.attention.key_length",
-        "qwen2.attention.value_length",
+        &field("rope.dimension_count"),
+        &field("attention.key_length"),
+        &field("attention.value_length"),
     ] {
         if uint(metadata, key, Some(head_dim))? != head_dim {
             return Err(unsupported(format!("nonstandard {key}")));
         }
     }
     for key in [
-        "qwen2.attention.sliding_window",
-        "qwen2.expert_count",
-        "qwen2.expert_used_count",
+        &field("attention.sliding_window"),
+        &field("expert_count"),
+        &field("expert_used_count"),
     ] {
         if uint(metadata, key, Some(0))? != 0 {
             return Err(unsupported(format!("nonzero {key}")));
         }
     }
-    require_causal(metadata, "qwen2", true)?;
-    let scaling = rope_scaling(metadata, "qwen2")?;
+    require_causal(metadata, arch, true)?;
+    let scaling = rope_scaling(metadata, arch)?;
     let (id, template, decoded_weight_bytes) = details(&g, path, options)?;
     let mut used = BTreeSet::new();
     let token_embedding = matrix(
@@ -202,7 +208,9 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
         scaling,
     )?;
     Ok(Model {
-        runtime: Executor::Decoder(Arc::new(llama_model_runtime::Model::Qwen2(model))),
+        runtime: Executor::Decoder(Arc::new(
+            layout.bind(llama_model_runtime::Model::Qwen2(model))?,
+        )),
         tokenizer,
         id,
         template,

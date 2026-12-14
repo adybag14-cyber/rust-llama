@@ -14,6 +14,7 @@ pub enum ExecutionSlice {
     Qwen3DenseF32,
     Lfm2HybridF32,
     Lfm2MoeHybridF32,
+    QwenVlDecoderF32,
     Qwen35HybridF32,
     Qwen35MoeHybridF32,
     Qwen3NextHybridF32,
@@ -258,7 +259,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "qwen2vl",
         source_factory: Some("llama_model_qwen2vl"),
         source_files: &["src/models/qwen2vl.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::QwenVlDecoderF32),
     },
     Architecture {
         id: 27,
@@ -306,7 +307,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "qwen3vl",
         source_factory: Some("llama_model_qwen3vl"),
         source_files: &["src/models/qwen3vl.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::QwenVlDecoderF32),
     },
     Architecture {
         id: 33,
@@ -314,7 +315,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "qwen3vlmoe",
         source_factory: Some("llama_model_qwen3vlmoe"),
         source_files: &["src/models/qwen3vlmoe.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::QwenVlDecoderF32),
     },
     Architecture {
         id: 34,

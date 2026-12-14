@@ -183,6 +183,10 @@ impl MemoryShape {
                     ssm: multiply(c.inner, c.state_size)?,
                 }
             }
+            Model::QwenVl(model) => Self::Attention {
+                layers: model.language().layer_count(),
+                width: model.kv_width(),
+            },
             Model::Qwen3(model) => Self::Attention {
                 layers: model.layer_count(),
                 width: model.config().kv_width()?,

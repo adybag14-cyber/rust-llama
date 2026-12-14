@@ -36,9 +36,9 @@ impl MoeConfig {
     pub fn validate(&self) -> Result<()> {
         let c = &self.attention;
         c.validate()?;
-        if c.width != c.query_width()? {
+        if self.kind != MoeKind::Qwen3 && c.width != c.query_width()? {
             return Err(Error::Unsupported(
-                "MoE query width must equal embedding width".into(),
+                "Llama and Qwen2 MoE query width must equal embedding width".into(),
             ));
         }
         if self.experts == 0 || self.experts > 1024 || !(1..=self.experts).contains(&self.used) {
@@ -138,7 +138,7 @@ impl MoeLayer {
             math::vector(k, c.head_dim, "MoE key RMS")?;
         }
         self.attention_output
-            .shape(c.width, c.width, "MoE attention output")?;
+            .shape(c.width, c.query_width()?, "MoE attention output")?;
         if cfg.kind != MoeKind::Llama && self.attention_bias.is_some() {
             return Err(Error::Unsupported("Qwen MoE output bias".into()));
         }

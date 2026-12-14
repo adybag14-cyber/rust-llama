@@ -157,7 +157,11 @@ pub(super) fn layer(model: &Model, i: usize, capacity: usize) -> Result<Layer<'_
             spec.max_alibi_bias = 8.;
             spec
         }
-        Model::Mamba(_) | Model::Mamba2(_) | Model::Qwen35(_) | Model::Lfm2(_) => {
+        Model::Mamba(_)
+        | Model::Mamba2(_)
+        | Model::Qwen35(_)
+        | Model::Lfm2(_)
+        | Model::QwenVl(_) => {
             return Err(unsupported());
         }
     };
@@ -191,7 +195,11 @@ pub(super) fn geometry(model: &Model) -> Result<Geometry> {
         Model::GptNeoX(m) => m.config().feed_forward,
         Model::Gpt2(m) => m.config().feed_forward,
         Model::Bloom(m) => m.config().feed_forward,
-        Model::Mamba(_) | Model::Mamba2(_) | Model::Qwen35(_) | Model::Lfm2(_) => {
+        Model::Mamba(_)
+        | Model::Mamba2(_)
+        | Model::Qwen35(_)
+        | Model::Lfm2(_)
+        | Model::QwenVl(_) => {
             return Err(unsupported());
         }
     };
@@ -268,9 +276,11 @@ pub(super) fn finish(
         Model::GptNeoX(m) => m.finish_layer(index, input, attention, adapters),
         Model::Gpt2(m) => m.finish_layer(index, input, attention, adapters),
         Model::Bloom(m) => m.finish_layer(index, input, attention, adapters),
-        Model::Mamba(_) | Model::Mamba2(_) | Model::Qwen35(_) | Model::Lfm2(_) => {
-            Err(unsupported())
-        }
+        Model::Mamba(_)
+        | Model::Mamba2(_)
+        | Model::Qwen35(_)
+        | Model::Lfm2(_)
+        | Model::QwenVl(_) => Err(unsupported()),
     }
 }
 
@@ -290,8 +300,10 @@ pub(super) fn output(
         Model::GptNeoX(m) => m.finish_hidden(input, adapters),
         Model::Gpt2(m) => m.finish_hidden(input, adapters),
         Model::Bloom(m) => m.finish_hidden(input, adapters),
-        Model::Mamba(_) | Model::Mamba2(_) | Model::Qwen35(_) | Model::Lfm2(_) => {
-            Err(unsupported())
-        }
+        Model::Mamba(_)
+        | Model::Mamba2(_)
+        | Model::Qwen35(_)
+        | Model::Lfm2(_)
+        | Model::QwenVl(_) => Err(unsupported()),
     }
 }

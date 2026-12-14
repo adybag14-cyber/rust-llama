@@ -288,7 +288,7 @@ fn load_executor(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result<M
         .and_then(Value::as_str)
         .ok_or_else(|| Error::Invalid("missing general.architecture".into()))?;
     shared_metadata(m, architecture)?;
-    if matches!(architecture, "qwen2moe" | "qwen3moe")
+    if matches!(architecture, "qwen2moe" | "qwen3moe" | "qwen3vlmoe")
         || (architecture == "llama" && uint(m, "llama.expert_count", Some(0))? > 0)
     {
         return crate::moe_loader::load(g, path, options);
@@ -323,10 +323,10 @@ fn load_executor(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result<M
     if matches!(architecture, "qwen35" | "qwen35moe" | "qwen3next") {
         return crate::qwen35_loader::load(g, path, options);
     }
-    if architecture == "qwen3" {
+    if matches!(architecture, "qwen3" | "qwen3vl") {
         return crate::qwen3_loader::load(g, path, options);
     }
-    if architecture == "qwen2" {
+    if matches!(architecture, "qwen2" | "qwen2vl") {
         return crate::qwen2_loader::load(g, path, options);
     }
     if architecture == "mamba2" {

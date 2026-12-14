@@ -30,6 +30,8 @@ pub mod moe;
 pub mod qwen2;
 pub mod qwen3;
 pub mod qwen35;
+pub mod qwen_vl;
+pub use qwen_vl::QwenVlModel;
 pub mod registry;
 mod rope;
 mod state;
@@ -120,6 +122,7 @@ pub enum Model {
     Qwen3(Qwen3Model),
     Lfm2(Lfm2Model),
     Qwen35(Qwen35Model),
+    QwenVl(QwenVlModel),
     Moe(Box<MoeModel>),
     Transformer(Box<transformer::Transformer>),
     DomynEdge(Box<DomynEdgeModel>),
@@ -138,6 +141,7 @@ impl Model {
             Self::Qwen3(_) => &registry::ARCHITECTURES[28],
             Self::Lfm2(m) => m.config().architecture(),
             Self::Qwen35(m) => m.config().family.architecture(),
+            Self::QwenVl(m) => m.architecture(),
             Self::Moe(m) => m.kind().architecture(),
             Self::Transformer(m) => m.architecture(),
             Self::DomynEdge(_) => &registry::EXTENSIONS[14],
@@ -156,6 +160,7 @@ impl Model {
             Self::Qwen3(m) => m.config().width,
             Self::Lfm2(m) => m.config().dense.width,
             Self::Qwen35(m) => m.config().dense.width,
+            Self::QwenVl(m) => m.language().width(),
             Self::Moe(m) => m.config().width,
             Self::Transformer(m) => m.config().width,
             Self::DomynEdge(m) => m.config().width,
@@ -174,6 +179,7 @@ impl Model {
             Self::Qwen3(m) => m.config().vocabulary,
             Self::Lfm2(m) => m.config().dense.vocabulary,
             Self::Qwen35(m) => m.config().dense.vocabulary,
+            Self::QwenVl(m) => m.language().vocabulary(),
             Self::Moe(m) => m.config().vocabulary,
             Self::Transformer(m) => m.config().vocabulary,
             Self::DomynEdge(m) => m.config().vocabulary,
@@ -191,6 +197,7 @@ impl Model {
             Self::Qwen3(m) => m.rope.train_scale(),
             Self::Lfm2(m) => m.rope.train_scale(),
             Self::Qwen35(m) => m.rope.train_scale(),
+            Self::QwenVl(m) => m.language().rope_frequency_scale_train(),
             Self::Moe(m) => m.rope.train_scale(),
             Self::Transformer(m) => m.rope.train_scale(),
             Self::DomynEdge(m) => m.rope.train_scale(),
@@ -216,6 +223,7 @@ impl Model {
             Self::Qwen3(m) => m.config().max_context,
             Self::Lfm2(m) => m.config().dense.max_context,
             Self::Qwen35(m) => m.config().dense.max_context,
+            Self::QwenVl(m) => m.language().max_context(),
             Self::Moe(m) => m.config().max_context,
             Self::Transformer(m) => m.config().max_context,
             Self::DomynEdge(m) => m.config().max_context,
@@ -234,6 +242,7 @@ impl Model {
             Self::Qwen3(m) => m.layer_count(),
             Self::Lfm2(m) => m.layer_count(),
             Self::Qwen35(m) => m.layer_count(),
+            Self::QwenVl(m) => m.language().layer_count(),
             Self::Moe(m) => m.layer_count(),
             Self::Transformer(m) => m.layer_count(),
             Self::DomynEdge(m) => m.layer_count(),
@@ -252,6 +261,7 @@ impl Model {
             Self::Qwen3(m) => m.fingerprint(),
             Self::Lfm2(m) => m.fingerprint(),
             Self::Qwen35(m) => m.fingerprint(),
+            Self::QwenVl(m) => m.fingerprint(),
             Self::Moe(m) => m.fingerprint(),
             Self::Transformer(m) => m.fingerprint(),
             Self::DomynEdge(m) => m.fingerprint(),
@@ -270,6 +280,7 @@ impl Model {
             Self::Qwen3(m) => m.weight(name),
             Self::Lfm2(m) => m.weight(name),
             Self::Qwen35(m) => m.weight(name),
+            Self::QwenVl(m) => m.language().weight(name),
             Self::Moe(m) => m.weight(name),
             Self::Transformer(m) => m.weight(name),
             Self::DomynEdge(m) => m.weight(name),
@@ -288,6 +299,7 @@ impl Model {
             Self::Qwen3(m) => m.embedding(token),
             Self::Lfm2(m) => m.embedding(token),
             Self::Qwen35(m) => m.embedding(token),
+            Self::QwenVl(m) => m.language().embedding(token),
             Self::Moe(m) => m.embedding(token),
             Self::Transformer(m) => m.embedding(token),
             Self::DomynEdge(m) => m.embedding(token),

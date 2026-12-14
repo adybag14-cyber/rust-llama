@@ -12,6 +12,12 @@ use crate::dense_loader::{qkv, validate_active_vector_storage};
 
 pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result<Model> {
     let metadata = g.metadata();
+    let arch = metadata
+        .get("general.architecture")
+        .and_then(Value::as_str)
+        .ok_or_else(|| Error::Invalid("missing architecture".into()))?;
+    let field = |key: &str| format!("{arch}.{key}");
+    let layout = crate::qwen_vl_loader::Layout::read(&g, arch)?;
     match metadata.get("general.type") {
         None => {}
         Some(Value::String(kind)) if kind == "model" => {}
@@ -19,42 +25,46 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
         Some(_) => return Err(Error::Invalid("general.type must be a string".into())),
     }
     let tokenizer = Tokenizer::from_metadata(metadata)?;
-    let layers = uint(metadata, "qwen3.block_count", None)?;
+    let layers = uint(metadata, &field("block_count"), None)?;
     if layers == 0 || layers > 512 {
         return Err(Error::Invalid("layer count must be 1..=512".into()));
     }
-    let train_context = uint(metadata, "qwen3.context_length", None)?;
-    if !metadata.contains_key("qwen3.attention.layer_norm_rms_epsilon") {
-        return Err(Error::Invalid(
-            "missing qwen3.attention.layer_norm_rms_epsilon".into(),
-        ));
+    let train_context = uint(metadata, &field("context_length"), None)?;
+    if !metadata.contains_key(&field("attention.layer_norm_rms_epsilon")) {
+        return Err(Error::Invalid(format!(
+            "missing {arch}.attention.layer_norm_rms_epsilon"
+        )));
     }
     for key in [
-        "qwen3.attention.head_count",
-        "qwen3.attention.head_count_kv",
-        "qwen3.feed_forward_length",
+        &field("attention.head_count"),
+        &field("attention.head_count_kv"),
+        &field("feed_forward_length"),
     ] {
         if matches!(metadata.get(key), Some(Value::Array { .. })) {
             return Err(unsupported(format!("per-layer array {key}")));
         }
     }
-    let heads = uint(metadata, "qwen3.attention.head_count", None)?;
-    let width = uint(metadata, "qwen3.embedding_length", None)?;
+    let heads = uint(metadata, &field("attention.head_count"), None)?;
+    let width = uint(metadata, &field("embedding_length"), None)?;
     let default_head = width
         .checked_div(heads)
         .ok_or_else(|| Error::Invalid("qwen3 attention head count must be positive".into()))?;
-    let key_length = uint(metadata, "qwen3.attention.key_length", Some(default_head))?;
-    let value_length = uint(metadata, "qwen3.attention.value_length", Some(default_head))?;
+    let key_length = uint(metadata, &field("attention.key_length"), Some(default_head))?;
+    let value_length = uint(
+        metadata,
+        &field("attention.value_length"),
+        Some(default_head),
+    )?;
     let config = Qwen3Config {
         vocabulary: tokenizer.vocabulary_size(),
         width,
-        feed_forward: uint(metadata, "qwen3.feed_forward_length", None)?,
+        feed_forward: uint(metadata, &field("feed_forward_length"), None)?,
         heads,
         head_dim: key_length,
-        kv_heads: uint(metadata, "qwen3.attention.head_count_kv", Some(heads))?,
+        kv_heads: uint(metadata, &field("attention.head_count_kv"), Some(heads))?,
         max_context: train_context.min(options.context_length),
-        rms_epsilon: float(metadata, "qwen3.attention.layer_norm_rms_epsilon", 1e-5)?,
-        rope_base: float(metadata, "qwen3.rope.freq_base", 10000.)?,
+        rms_epsilon: float(metadata, &field("attention.layer_norm_rms_epsilon"), 1e-5)?,
+        rope_base: float(metadata, &field("rope.freq_base"), 10000.)?,
     };
     config.validate()?;
     let head_dim = config.head_dim()?;
@@ -64,20 +74,20 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
             "Qwen3 requires equal key and value head lengths",
         ));
     }
-    if uint(metadata, "qwen3.rope.dimension_count", Some(head_dim))? != head_dim {
+    if uint(metadata, &field("rope.dimension_count"), Some(head_dim))? != head_dim {
         return Err(unsupported("Qwen3 requires full-head NeoX RoPE"));
     }
     for key in [
-        "qwen3.attention.sliding_window",
-        "qwen3.expert_count",
-        "qwen3.expert_used_count",
+        &field("attention.sliding_window"),
+        &field("expert_count"),
+        &field("expert_used_count"),
     ] {
         if uint(metadata, key, Some(0))? != 0 {
             return Err(unsupported(format!("nonzero {key}")));
         }
     }
-    require_causal(metadata, "qwen3", true)?;
-    let scaling = rope_scaling(metadata, "qwen3")?;
+    require_causal(metadata, arch, true)?;
+    let scaling = rope_scaling(metadata, arch)?;
     for tensor in g.tensors() {
         if tensor.name.starts_with("cls.")
             || tensor.name.starts_with("dense_2.")
@@ -174,7 +184,9 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
         scaling,
     )?;
     Ok(Model {
-        runtime: Executor::Decoder(Arc::new(llama_model_runtime::Model::Qwen3(model))),
+        runtime: Executor::Decoder(Arc::new(
+            layout.bind(llama_model_runtime::Model::Qwen3(model))?,
+        )),
         tokenizer,
         id,
         template,

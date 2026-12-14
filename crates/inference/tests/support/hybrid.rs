@@ -17,16 +17,7 @@ pub fn context(m: &Model) -> Context {
 }
 
 pub fn check_reference(case: &str, gguf: &tiny::Tiny, references: &str) {
-    let provider = ssm_profile::host();
-    let host = provider.unwrap_or("gnu");
     let m = gguf.model();
-    let key = format!("{case}\t{host}\t");
-    let mut reference = references
-        .lines()
-        .filter_map(|line| line.strip_prefix(&key));
-    let (model_sha, hex) = reference.next().unwrap().split_once('\t').unwrap();
-    assert!(reference.next().is_none());
-    assert_eq!(model_sha, sha256(&gguf.bytes()));
     let mut c = context(&m);
     let batch = tiny::batch();
     let rows = c.decode_batch(&batch).unwrap();
@@ -39,6 +30,24 @@ pub fn check_reference(case: &str, gguf: &tiny::Tiny, references: &str) {
         assert_eq!(&token_row[0], row);
     }
     assert_eq!(c.save_state().unwrap(), one.save_state().unwrap());
+    check_rows(case, gguf, references, &rows);
+}
+
+pub fn check_rows(
+    case: &str,
+    gguf: &tiny::Tiny,
+    references: &str,
+    rows: &[llama_model_runtime::TokenOutput],
+) {
+    let provider = ssm_profile::host();
+    let host = provider.unwrap_or("gnu");
+    let key = format!("{case}\t{host}\t");
+    let mut reference = references
+        .lines()
+        .filter_map(|line| line.strip_prefix(&key));
+    let (model_sha, hex) = reference.next().unwrap().split_once('\t').unwrap();
+    assert!(reference.next().is_none());
+    assert_eq!(model_sha, sha256(&gguf.bytes()));
     let actual = rows
         .iter()
         .flat_map(|r| r.logits.as_ref().unwrap())

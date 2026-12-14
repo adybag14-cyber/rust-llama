@@ -85,9 +85,10 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
     let kind = match arch {
         "llama" => MoeKind::Llama,
         "qwen2moe" => MoeKind::Qwen2,
-        "qwen3moe" => MoeKind::Qwen3,
+        "qwen3moe" | "qwen3vlmoe" => MoeKind::Qwen3,
         _ => return Err(unsupported("unknown MoE architecture")),
     };
+    let layout = crate::qwen_vl_loader::Layout::read(&g, arch)?;
     let key = |suffix: &str| format!("{arch}.{suffix}");
     let read = |suffix: &str, default| uint(m, &key(suffix), default);
     let layers = read("block_count", None)?;
@@ -116,9 +117,14 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
     }
     let heads = read("attention.head_count", None)?;
     let width = read("embedding_length", None)?;
-    let head_dim = width
+    let default_head_dim = width
         .checked_div(heads)
         .ok_or_else(|| Error::Invalid("zero MoE attention heads".into()))?;
+    let head_dim = if kind == MoeKind::Qwen3 {
+        read("attention.key_length", Some(default_head_dim))?
+    } else {
+        default_head_dim
+    };
     for suffix in [
         "attention.key_length",
         "attention.value_length",
@@ -241,7 +247,13 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
             attention_norm: vector(&mut g, &mut used, &name("attn_norm"), width)?,
             qkv: qkv(&mut g, &mut used, &config.attention, i)?,
             query_key_norm,
-            attention_output: matrix(&mut g, &mut used, &name("attn_output"), width, width)?,
+            attention_output: matrix(
+                &mut g,
+                &mut used,
+                &name("attn_output"),
+                width,
+                config.attention.query_width()?,
+            )?,
             attention_bias: bias(
                 &mut g,
                 &mut used,
@@ -276,7 +288,9 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
     };
     let moe = MoeModel::new(config, weights, scaling, factors)?;
     Ok(Model {
-        runtime: Executor::Decoder(Arc::new(llama_model_runtime::Model::Moe(Box::new(moe)))),
+        runtime: Executor::Decoder(Arc::new(
+            layout.bind(llama_model_runtime::Model::Moe(Box::new(moe)))?,
+        )),
         tokenizer,
         id,
         template,
