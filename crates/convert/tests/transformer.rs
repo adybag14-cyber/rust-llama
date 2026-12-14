@@ -1,6 +1,8 @@
 //! Synthetic dense checkpoint conversions, independently hashed by the pinned upstream writer.
 use std::{collections::BTreeMap, fs, path::Path};
 use support::encode;
+#[path = "support/code_models.rs"]
+mod code_models;
 #[path = "support/gpt2.rs"]
 mod gpt2;
 #[path = "support/spm.rs"]

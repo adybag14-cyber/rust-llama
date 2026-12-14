@@ -59,7 +59,24 @@ pub struct Conversion {
 }
 impl Conversion {
     pub fn prepare(input: impl AsRef<Path>, options: Options, limits: Limits) -> Result<Self> {
-        let input = input.as_ref();
+        Self::prepare_inner(input.as_ref(), options, limits, false)
+    }
+    /// Like prepare, but export an explicitly configured Falcon RoPE base
+    /// after general.file_type as in the pinned December 2026 writer.
+    /// The frozen converter omits it even if configured.
+    pub fn prepare_with_falcon_rope(
+        input: impl AsRef<Path>,
+        options: Options,
+        limits: Limits,
+    ) -> Result<Self> {
+        Self::prepare_inner(input.as_ref(), options, limits, true)
+    }
+    fn prepare_inner(
+        input: &Path,
+        options: Options,
+        limits: Limits,
+        include_falcon_rope: bool,
+    ) -> Result<Self> {
         let path_text = input
             .to_str()
             .ok_or(Error::Invalid("input directory is not Unicode scalar text"))?;
@@ -124,6 +141,12 @@ impl Conversion {
         {
             metadata.float("phi3.rope.scaling.attn_factor", gain)?;
         }
+        if config.family == crate::config::Architecture::Jais && !options.vocab_only {
+            metadata.float(
+                "jais.attention.max_alibi_bias",
+                plan.jais_alibi.unwrap_or(8.),
+            )?;
+        }
         metadata.string("general.type", "model")?;
         let naming = crate::authorship::write(
             &mut source,
@@ -139,6 +162,14 @@ impl Conversion {
             &mut metadata,
         )?;
         config.metadata(&mut metadata, plan.output_type)?;
+        if include_falcon_rope {
+            if config.family != crate::config::Architecture::Falcon {
+                return Err(Error::Invalid("Falcon RoPE option requires Falcon"));
+            }
+            if let Some(base) = crate::util::present(config.rope()?.full("rope_theta")?) {
+                metadata.json_float("falcon.rope.freq_base", base)?;
+            }
+        }
         crate::qwen::pooling_metadata(&mut source, &config, &mut budget, &mut metadata)?;
         if config.family == crate::config::Architecture::Bert {
             crate::bert::labels(&config, &mut metadata)?;
@@ -460,7 +491,12 @@ fn extra_rope(
             }
         }));
     }
-    if !config.family.llama_style() && config.family != crate::config::Architecture::Exaone {
+    if !config.family.llama_style()
+        && !matches!(
+            config.family,
+            crate::config::Architecture::Exaone | crate::config::Architecture::Deci
+        )
+    {
         return Ok(None);
     }
     let fields = config.rope()?;

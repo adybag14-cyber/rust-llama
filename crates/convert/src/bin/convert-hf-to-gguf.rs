@@ -12,6 +12,7 @@ Options:
   --outtype TYPE          auto, f32, f16, bf16, q8_0, tq1_0 or tq2_0 (default: auto)
   --vocab-only            Emit the original unpadded vocabulary-only GGUF header
   --fuse-qkv              Fuse complete compatible Q/K/V projection groups
+  --include-falcon-rope   Write Falcon rope_theta as in the newer converter
   --model-name NAME       Override the generated model name
   --metadata RELATIVE     Authorship override relative to the retained input directory
   --dry-run              Validate and describe the conversion without creating output
@@ -29,7 +30,9 @@ StableLmForCausalLM, StableLMEpochForCausalLM, OlmoForCausalLM, OLMoForCausalLM,
 Olmo2ForCausalLM, Olmo3ForCausalLM, SmolLM3ForCausalLM, ExaoneForCausalLM,
 GraniteForCausalLM, MiniCPMForCausalLM, ArceeForCausalLM, OrionForCausalLM,
 MaincoderForCausalLM, SeedOssForCausalLM, NemotronForCausalLM,
-Ministral3ForCausalLM, XverseForCausalLM,
+Ministral3ForCausalLM, XverseForCausalLM, FalconForCausalLM, RWForCausalLM,
+CodeShellForCausalLM, GPTBigCodeForCausalLM, GPTRefactForCausalLM,
+MPTForCausalLM, JAISLMHeadModel, Jais2ForCausalLM, DeciLMForCausalLM,
 MixtralForCausalLM, Qwen2MoeForCausalLM, Qwen3MoeForCausalLM, GPT2LMHeadModel,
 GPTNeoXForCausalLM, BloomForCausalLM and BloomModel.
 See crates/convert/README.md for tokenizer, dtype and conversion boundaries.
@@ -42,6 +45,7 @@ struct Arguments {
     options: Options,
     limits: Limits,
     dry_run: bool,
+    falcon_rope: bool,
 }
 
 fn value(
@@ -70,6 +74,7 @@ fn size(value: OsString, flag: &str, shift: u32) -> Result<u64, String> {
 }
 fn arguments() -> Result<Option<Arguments>, String> {
     let mut args = std::env::args_os().skip(1);
+    let mut falcon_rope = false;
     let (mut input, mut output, mut dry_run) = (None, None, false);
     let mut options = Options::default();
     let mut limits = Limits::default();
@@ -101,6 +106,7 @@ fn arguments() -> Result<Option<Arguments>, String> {
                 }
                 "--vocab-only" if inline.is_none() => options.vocab_only = true,
                 "--fuse-qkv" if inline.is_none() => options.fuse_qkv = true,
+                "--include-falcon-rope" if inline.is_none() => falcon_rope = true,
                 "--dry-run" if inline.is_none() => dry_run = true,
                 "--model-name" => {
                     options.model_name = Some(string(value(inline, &mut args, flag)?, flag)?)
@@ -137,10 +143,15 @@ fn arguments() -> Result<Option<Arguments>, String> {
         options,
         limits,
         dry_run,
+        falcon_rope,
     }))
 }
 fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
-    let conversion = Conversion::prepare(&args.input, args.options, args.limits)?;
+    let conversion = if args.falcon_rope {
+        Conversion::prepare_with_falcon_rope(&args.input, args.options, args.limits)?
+    } else {
+        Conversion::prepare(&args.input, args.options, args.limits)?
+    };
     let destination = args.output.as_deref().unwrap_or(&args.input);
     let summary = conversion.summary();
     let path = conversion.output_path(destination)?;

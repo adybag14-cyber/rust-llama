@@ -112,6 +112,84 @@ impl Groups {
 
 pub(super) fn decoder_name(name: &str, config: &Config) -> Result<Option<super::Mapped>> {
     use super::{Architecture::*, TensorName, map_name};
+    if config.family.code_family() {
+        const EXTRA: &[TensorName] = &[
+            TensorName {
+                key: "transformer.wpe",
+                canonical: "position_embd",
+                kind: "POS_EMBD",
+                block: false,
+            },
+            TensorName {
+                key: "position_embd",
+                canonical: "position_embd",
+                kind: "POS_EMBD",
+                block: false,
+            },
+            TensorName {
+                key: "transformer.h.{bid}.ln_attn",
+                canonical: "blk.{bid}.attn_norm_2",
+                kind: "ATTN_NORM_2",
+                block: true,
+            },
+            TensorName {
+                key: "blk.{bid}.attn_norm_2",
+                canonical: "blk.{bid}.attn_norm_2",
+                kind: "ATTN_NORM_2",
+                block: true,
+            },
+            TensorName {
+                key: "transformer.h.{bid}.attn.q",
+                canonical: "blk.{bid}.attn_q",
+                kind: "ATTN_Q",
+                block: true,
+            },
+            TensorName {
+                key: "transformer.blocks.{bid}.attn.q_ln",
+                canonical: "blk.{bid}.attn_q_norm",
+                kind: "ATTN_Q_NORM",
+                block: true,
+            },
+            TensorName {
+                key: "transformer.blocks.{bid}.attn.k_ln",
+                canonical: "blk.{bid}.attn_k_norm",
+                kind: "ATTN_K_NORM",
+                block: true,
+            },
+        ];
+        if let Some(m) = map_name(name, config.layers, EXTRA)? {
+            let allowed = match m.kind {
+                "POS_EMBD" => matches!(config.family, StarCoder | Mpt),
+                "ATTN_NORM_2" => config.family == Falcon,
+                "ATTN_Q" => config.family == Refact,
+                "ATTN_Q_NORM" | "ATTN_K_NORM" => config.family == Mpt,
+                _ => false,
+            };
+            return Ok(allowed.then_some(m));
+        }
+        if config.family == Mpt
+            && let Some(base) = name.strip_suffix(".scales")
+        {
+            const ACT: &[TensorName] = &[
+                TensorName {
+                    key: "transformer.blocks.{bid}.ffn.act",
+                    canonical: "blk.{bid}.ffn.act.scales",
+                    kind: "FFN_ACT",
+                    block: true,
+                },
+                TensorName {
+                    key: "blk.{bid}.ffn",
+                    canonical: "blk.{bid}.ffn.act.scales",
+                    kind: "FFN_ACT",
+                    block: true,
+                },
+            ];
+            if base.ends_with(".bias") || base.ends_with(".weight") {
+                return Err(Error::Invalid("invalid MPT scale suffix"));
+            }
+            return map_name(base, config.layers, ACT);
+        }
+    }
     if matches!(config.family, Olmo2 | SeedOss) {
         const POST: &[TensorName] = &[
             TensorName {
@@ -159,9 +237,22 @@ pub(super) fn decoder_name(name: &str, config: &Config) -> Result<Option<super::
             | "FFN_UP" | "FFN_DOWN" => true,
             "OUTPUT_NORM" => config.family != Olmo,
             "ATTN_NORM" => !matches!(config.family, Olmo | Olmo2),
-            "FFN_NORM" => !matches!(config.family, Olmo | Olmo2 | SeedOss),
-            "ATTN_Q_NORM" | "ATTN_K_NORM" => matches!(config.family, Olmo2 | StableLm | MainCoder),
-            "FFN_GATE" => !matches!(config.family, Phi2 | Phi3 | StarCoder2 | Arcee | Nemotron),
+            "FFN_NORM" => !matches!(config.family, Olmo | Olmo2 | SeedOss | Falcon),
+            "ATTN_Q_NORM" | "ATTN_K_NORM" => {
+                matches!(config.family, Olmo2 | StableLm | MainCoder | Mpt)
+            }
+            "FFN_GATE" => !matches!(
+                config.family,
+                Phi2 | Phi3
+                    | StarCoder2
+                    | Arcee
+                    | Nemotron
+                    | StarCoder
+                    | Falcon
+                    | CodeShell
+                    | Mpt
+                    | Jais2
+            ),
             "ROPE_FREQS" => matches!(
                 config.family,
                 Exaone | StarCoder2 | StableLm | Granite | MiniCpm | Mistral3 | Arcee

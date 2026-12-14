@@ -23,6 +23,14 @@ pub(crate) enum Architecture {
     Phi3,
     StableLm,
     StarCoder2,
+    Falcon,
+    CodeShell,
+    StarCoder,
+    Refact,
+    Mpt,
+    Jais,
+    Jais2,
+    Deci,
     Olmo,
     Olmo2,
     SmolLm3,
@@ -50,20 +58,34 @@ impl Architecture {
             Self::Llama | Self::SmolLm3 | Self::Granite | Self::Arcee | Self::Mistral3
         )
     }
-    pub fn decoder_bpe(self) -> bool {
+    pub fn code_family(self) -> bool {
         matches!(
             self,
-            Self::Phi2
-                | Self::Phi3
-                | Self::StableLm
-                | Self::StarCoder2
-                | Self::Olmo
-                | Self::Olmo2
-                | Self::MainCoder
-                | Self::SeedOss
-                | Self::Xverse
-                | Self::Exaone
+            Self::Falcon
+                | Self::CodeShell
+                | Self::StarCoder
+                | Self::Refact
+                | Self::Mpt
+                | Self::Jais
+                | Self::Jais2
+                | Self::Deci
         )
+    }
+    pub fn decoder_bpe(self) -> bool {
+        self.code_family()
+            || matches!(
+                self,
+                Self::Phi2
+                    | Self::Phi3
+                    | Self::StableLm
+                    | Self::StarCoder2
+                    | Self::Olmo
+                    | Self::Olmo2
+                    | Self::MainCoder
+                    | Self::SeedOss
+                    | Self::Xverse
+                    | Self::Exaone
+            )
     }
     pub fn is_qwen_moe(self) -> bool {
         matches!(self, Self::Qwen2Moe | Self::Qwen3Moe)
@@ -85,6 +107,14 @@ impl Architecture {
             Self::Phi2 => "phi2",
             Self::Phi3 => "phi3",
             Self::StarCoder2 => "starcoder2",
+            Self::Falcon => "falcon",
+            Self::CodeShell => "codeshell",
+            Self::StarCoder => "starcoder",
+            Self::Refact => "refact",
+            Self::Mpt => "mpt",
+            Self::Jais => "jais",
+            Self::Jais2 => "jais2",
+            Self::Deci => "deci",
             Self::StableLm => "stablelm",
             Self::Olmo => "olmo",
             Self::Olmo2 => "olmo2",
@@ -124,6 +154,14 @@ impl Architecture {
             | Self::SeedOss
             | Self::Mistral3
             | Self::Xverse
+            | Self::Falcon
+            | Self::CodeShell
+            | Self::StarCoder
+            | Self::Refact
+            | Self::Mpt
+            | Self::Jais
+            | Self::Jais2
+            | Self::Deci
             | Self::Exaone => crate::frozen::TENSOR_NAMES,
             Self::MainCoder | Self::Olmo2 | Self::StableLm => {
                 crate::qwen_tables::QWEN3_TENSOR_NAMES
@@ -196,6 +234,15 @@ impl Config {
                     | "phi3"
                     | "stablelm"
                     | "starcoder2"
+                    | "gpt_bigcode"
+                    | "falcon"
+                    | "RefinedWeb"
+                    | "mpt"
+                    | "gpt_refact"
+                    | "codeshell"
+                    | "jais"
+                    | "jais2"
+                    | "deci"
                     | "olmo"
                     | "olmo2"
                     | "olmo3"
@@ -323,6 +370,14 @@ impl Config {
             "Phi3ForCausalLM" => Architecture::Phi3,
             "StableLmForCausalLM" | "StableLMEpochForCausalLM" => Architecture::StableLm,
             "Starcoder2ForCausalLM" => Architecture::StarCoder2,
+            "FalconForCausalLM" | "RWForCausalLM" => Architecture::Falcon,
+            "CodeShellForCausalLM" => Architecture::CodeShell,
+            "GPTBigCodeForCausalLM" => Architecture::StarCoder,
+            "GPTRefactForCausalLM" => Architecture::Refact,
+            "MPTForCausalLM" => Architecture::Mpt,
+            "JAISLMHeadModel" => Architecture::Jais,
+            "Jais2ForCausalLM" => Architecture::Jais2,
+            "DeciLMForCausalLM" => Architecture::Deci,
             "OlmoForCausalLM" | "OLMoForCausalLM" => Architecture::Olmo,
             "Olmo2ForCausalLM" | "Olmo3ForCausalLM" => Architecture::Olmo2,
             "SmolLM3ForCausalLM" => Architecture::SmolLm3,
@@ -567,6 +622,11 @@ impl Config {
             Architecture::Phi2 | Architecture::Phi3 | Architecture::StableLm
         ) {
             return crate::decoder::special_metadata(self, out, output);
+        }
+        if self.family.code_family()
+            && !matches!(self.family, Architecture::Jais2 | Architecture::Deci)
+        {
+            return crate::code::metadata(self, out, output);
         }
         if self.family == Architecture::Orion {
             return crate::decoder::orion_metadata(self, out, output);

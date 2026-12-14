@@ -61,6 +61,7 @@ A non-null sidecar tokenizer class takes precedence. An absent/null class uses t
 
 The original six dense converter families now have three Gemma text extensions, [Domyn Edge with per-layer head geometry](../../docs/DOMYN_EDGE.md#native-conversion-and-published-tokenizer) and [bounded Mixtral and Qwen2/3-MoE packing](../../docs/MOE_CPU.md#safetensors-to-gguf). Also supported within their respective limits:
 [additional dense decoder checkpoints](../../docs/TRANSFORMER_CPU.md),
+[the eight December code and dense families](../../docs/CODE_CONVERSION.md),
 [InternLM2 grouped projections](../../docs/INTERNLM2_CONVERT.md),
 [Mamba-1 and Falcon-Mamba](../../docs/MAMBA_CONVERT.md),
 [BERT with the audited BGE WordPiece files](../../docs/BERT_CONVERT.md),

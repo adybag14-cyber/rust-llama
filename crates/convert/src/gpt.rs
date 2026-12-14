@@ -102,10 +102,11 @@ impl Transform {
     /// Return a source-specific transform and replace the shape with the
     /// source's resulting shape. No tensor data is read while planning.
     pub(crate) fn plan(config: &Config, name: &str, shape: &mut Vec<u64>) -> Result<Self> {
-        if config.family == Architecture::Gpt2
+        if (matches!(config.family, Architecture::Gpt2 | Architecture::Jais)
             && [".c_attn.weight", ".c_proj.weight", ".c_fc.weight"]
                 .iter()
-                .any(|s| name.ends_with(s))
+                .any(|s| name.ends_with(s)))
+            || (config.family == Architecture::Jais && name.ends_with(".c_fc2.weight"))
         {
             if shape.len() < 2 {
                 return Err(Error::Invalid(

@@ -283,6 +283,31 @@ fn ministral_metadata(c: &Config, out: &mut Metadata) -> Result<()> {
 
 pub(crate) fn append_metadata(c: &Config, out: &mut Metadata) -> Result<()> {
     match c.family {
+        Deci | Jais2 => {
+            let (width, heads, _) = geometry(c)?;
+            if c.family == Deci {
+                if c.get("block_configs")?.is_some()
+                    || c.get("num_key_value_heads_per_layer")?.is_some()
+                {
+                    return Err(Error::Unsupported("heterogeneous Deci layer layout"));
+                }
+                let vocab = u32_value(c.required(&["vocab_size"])?)?;
+                if vocab != 128256 {
+                    return Err(Error::Unsupported(
+                        "Deci requires a 128256-token BPE vocabulary",
+                    ));
+                }
+                out.uint("deci.vocab_size", vocab)?;
+            }
+            let dim = present(c.get("head_dim")?)
+                .map(u32_value)
+                .transpose()?
+                .unwrap_or(width / heads);
+            if dim == 0 || !dim.is_multiple_of(2) {
+                return Err(Error::Invalid("invalid rotary head width"));
+            }
+            out.uint(&format!("{}.rope.dimension_count", c.family.name()), dim)?;
+        }
         Granite => granite_metadata(c, out)?,
         MiniCpm => minicpm_metadata(c, out)?,
         Mistral3 => ministral_metadata(c, out)?,

@@ -6,6 +6,7 @@ mod authorship;
 mod bert;
 mod bloom;
 mod bloom_tables;
+mod code;
 pub mod codec;
 mod config;
 mod decoder;

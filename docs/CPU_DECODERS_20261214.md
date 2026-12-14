@@ -5,6 +5,9 @@ implementations, or qualification of every variant. The baseline is the
 [previous inventory](SCALED_DECODERS.md). The small synthetic captures are separated
 from the two pretrained model runs below. None is a quality benchmark.
 
+[Local conversion evidence](CODE_CONVERSION.md) covers the eight families
+separately from these GGUF decoder checks.
+
 ## Rotary families
 
 | GGUF | Graph and storage | Deliberate boundary |

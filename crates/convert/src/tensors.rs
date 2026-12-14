@@ -8,6 +8,7 @@ use llama_checkpoint::{Checkpoint, DType as SourceType, TypedLayout};
 use llama_quant::DType;
 use std::borrow::Cow;
 use std::io::Read;
+mod code;
 mod experts;
 mod heads;
 mod internlm2;
@@ -26,6 +27,7 @@ pub(crate) struct Component {
     source: SourceType,
     stored_bytes: usize,
     input_bytes: usize,
+    scale: Option<f32>,
     shift_norm: bool,
     stripe: Option<experts::Stripe>,
     pub shape: Vec<u64>,
@@ -46,6 +48,7 @@ pub(crate) struct Plan {
     pub tensors: Vec<Tensor>,
     pub output_type: OutputType,
     pub parameters: u64,
+    pub jais_alibi: Option<f32>,
 }
 impl Plan {
     pub fn new(
@@ -83,6 +86,7 @@ impl Plan {
                 tensors: Vec::new(),
                 output_type,
                 parameters: 0,
+                jais_alibi: None,
             });
         }
         let mut fusion = Vec::new();
@@ -122,6 +126,7 @@ impl Plan {
                 return Err(Error::Limit("InternLM2 split tensor count"));
             }
         }
+        let mut jais_alibi = None;
         let mut embedding: Option<usize> = None;
         let mut head_norms = heads::Groups::default();
         let mut experts = experts::Experts::new(config, output_type, limits)?;
@@ -147,6 +152,10 @@ impl Plan {
                 return Err(Error::Unsupported("automatic preserved FP8 conversion"));
             }
             codec::working_type(layout.dtype)?;
+            if config.family == Architecture::Jais && value.name.ends_with("relative_pe.slopes") {
+                jais_alibi = Some(code::jais_alibi(checkpoint, &value, &layout, config)?);
+                continue;
+            }
             let raw_name = if matches!(config.architecture.as_str(), "LlamaModel" | "Qwen2Model") {
                 let mut name = string("model.")?;
                 name.try_reserve(value.name.len())
@@ -163,6 +172,7 @@ impl Plan {
                 string(&value.name)?
             };
             let permute = config.family.llama_style()
+                || config.family == Architecture::Deci
                 || (matches!(
                     config.family,
                     Architecture::Olmo | Architecture::MiniCpm | Architecture::Xverse
@@ -226,6 +236,7 @@ impl Plan {
             };
             let transform = crate::gpt::Transform::plan(config, &raw_name, &mut shape)?;
             let component = Component {
+                scale: None,
                 file: value.file,
                 tensor: value.tensor,
                 source: layout.dtype,
@@ -246,7 +257,19 @@ impl Plan {
                 internlm2::split(layer, component, config, output_type, limits, &mut tensors)?;
                 continue;
             }
-            let component = if let Some(experts) = &mut experts {
+            if config.family == Architecture::Refact
+                && code::refact(
+                    &raw_name,
+                    &component,
+                    config,
+                    output_type,
+                    limits,
+                    &mut tensors,
+                )?
+            {
+                continue;
+            }
+            let mut component = if let Some(experts) = &mut experts {
                 let Some(component) = experts.consume(&raw_name, component, &mut tensors)? else {
                     continue;
                 };
@@ -265,6 +288,20 @@ impl Plan {
             let mapped = heads::decoder_name(&raw_name, config)?.ok_or(Error::Invalid(
                 "source tensor has no mapping for this architecture",
             ))?;
+            if config.family == Architecture::Falcon && raw_name.contains("query_key_value") {
+                let parts = code::falcon(component, config)?;
+                tensors.push(make_tensor(
+                    mapped.name,
+                    mapped.kind,
+                    parts,
+                    output_type,
+                    limits,
+                )?);
+                continue;
+            }
+            if config.family == Architecture::Jais {
+                component.scale = code::jais_scale(config, &mapped)?
+            }
             if mapped.kind.contains("EXP")
                 || raw_name.ends_with(".lora_a")
                 || raw_name.ends_with(".lora_b")
@@ -331,6 +368,9 @@ impl Plan {
                 limits,
             )?);
         }
+        if tensors.len() > limits.checkpoint.max_tensors {
+            return Err(Error::Limit("split tensor count"));
+        }
         head_norms.finish()?;
         if let Some(experts) = experts {
             experts.finish()?;
@@ -365,6 +405,7 @@ impl Plan {
             tensors,
             output_type,
             parameters,
+            jais_alibi,
         })
     }
 }
@@ -465,6 +506,9 @@ fn filter_name(raw: &[u8], family: Architecture, max: usize) -> Result<Option<St
         return crate::bert::filter(raw, max);
     }
     if matches!(family, Architecture::Gemma | Architecture::Gemma2) && raw == b"lm_head.weight" {
+        return Ok(None);
+    }
+    if family == Architecture::Jais && raw.ends_with(b".attn.bias") {
         return Ok(None);
     }
     // Only the frozen Llama subclass strips this wrapper, before TextModel's
@@ -842,6 +886,9 @@ impl Tensor {
             drop(raw);
             if self.name.ends_with(".ssm_a") {
                 crate::mamba::decay(&mut prepared, kind)?;
+            }
+            if let Some(scale) = part.scale {
+                crate::code::scale(&mut prepared, kind, scale)?;
             }
             if part.shift_norm {
                 crate::gemma::shift_norm(&mut prepared, kind)?;
