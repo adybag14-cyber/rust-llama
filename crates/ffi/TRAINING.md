@@ -140,3 +140,71 @@ which does not evaluate the training tape.
   elements per foreign tensor/result. Unsupported shapes and parameters
   fail through `llama_rust_last_error`. This is not a general-purpose
   autograd, accelerator, distributed or large-model trainer.
+
+## Command-line example
+
+The `llama-finetune` executable uses the same Rust trainer, tokenizer and
+GGUF writer without creating foreign handles. It implements the local
+dense CPU subset of `examples/training/finetune.cpp`. Both the input GGUF
+and the final checkpoint are self-contained. This is full-parameter
+training, not LoRA.
+
+```sh
+cargo run --release --offline --locked -p llama-ffi --bin llama-finetune -- \
+  -m stories260K.gguf -f corpus.txt -c 256 -b 256 -ub 256 \
+  -opt adamw -epochs 1 -lr 0.0005 -o new.gguf --dry-run
+```
+
+Remove `--dry-run` to train. The output **must not exist**, even if it
+names the input, a link or a path created by another process during the
+run. The writer syncs a temporary file, checks its size, then creates a
+hard link in the destination directory without replacement. A filesystem
+that cannot create hard links fails rather than overwriting a path. The
+C save API retains the original replace behavior.
+
+* `-f` reads UTF-8, follows native text-mode CRLF handling on Windows and
+  strips one trailing newline. `-p` supplies the text literally. Choose one.
+  Both insert vocabulary-specified special tokens and leave special-looking
+  strings inside the text literal. Empty text, NUL, DOS EOF and input over
+  65,536 bytes are rejected.
+* `-c 0` selects the model context. The context rounds up to 256-token
+  multiples. Both `-b` (default 2048) and `-ub` (default 512) must cover it.
+  Each example contains one context, with labels shifted by one token.
+  For context `C` and `N` tokens the stride is `C/2` and the count is
+  `floor((N-C-1)/(C/2))`, without an extra final window, just like
+  `common_opt_dataset_init`. Short corpora fail before any subtraction can
+  wrap. The first `floor(count × (1 - val_split))` windows train and must
+  contain at least one example. At `C=256` the default split needs at least
+  513 tokens; `-val-split 0` needs 385. Adjacent windows overlap, so this
+  validation split is **not** an independent quality benchmark.
+* `-opt adamw` or `-opt sgd`. Rate defaults to `1e-5`. Optional `-lr-min`
+  and `-decay-epochs` reproduce the epoch-start exponential schedule.
+  `-wd` defaults to zero. The two optimizer states are distinct; gradients
+  persist as noted above. Loss is the mean per window in each phase.
+* Single regular GGUF only. In addition to the trainer limits, the CLI
+  checks the 32 MiB header budget, 64 MiB owned metadata budget, up to
+  4,096 tensors and four million source F32 scalars before loading weights.
+  At most 1,024 epochs and 4,096 train-plus-validation windows across all
+  epochs. One CPU thread, no flash, no offload and no network. The exposed
+  flags are documented by `--help`; unimplemented options are errors.
+
+### CLI checks
+
+```sh
+cargo test --release --locked --offline -p llama-ffi --lib finetune::
+cargo test --release --locked --offline -p llama-ffi --test finetune
+# With LLAMA_RUST_TRAIN_REFERENCE set to the pretrained file above:
+cargo test --release --locked --offline -p llama-ffi --test finetune -- --ignored
+```
+
+The [integration checks](tests/finetune.rs) launch the actual Rust
+executable. The [per-host output hashes](../../fixtures/ffi/training/cli.tsv) come from separately compiled
+original `llama-finetune` binaries at
+[2b4e7f6](../../docs/UPSTREAM_20261214.md#follow-up-reference-2b4e7f6).
+Use Release, the same CPU flags as in the pin report, enable common and
+examples, and build the `llama-finetune` target. Each capture uses the exact
+arguments in the test, a fresh output path and the bytes `river run fox 12`
+followed by LF repeated 64 times. File and literal prompt cases differ on
+the trailing newline. Four synthetic cases cover default AdamW, SGD with
+decay, learning-rate decay and the literal prompt. The optional fifth
+case uses the pretrained file. Compare full GGUFs, not a rounded loss.

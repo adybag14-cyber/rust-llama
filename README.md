@@ -76,6 +76,18 @@ cargo run --release --offline --locked -p rust-llama-cli -- inspect --model /pat
 cargo run --release --offline --locked -p rust-llama-cli -- tokenize --model /path/to/model.gguf --prompt "Hello"
 ```
 
+## Fine-tune a small dense F32 Llama model
+
+```sh
+cargo run --release --offline --locked -p llama-ffi --bin llama-finetune -- \
+  -m stories260K.gguf -f corpus.txt -c 256 -epochs 1 -o trained.gguf --dry-run
+```
+
+The [CPU trainer](crates/ffi/TRAINING.md#command-line-example) updates all
+weights using AdamW or SGD. It requires a supported F32 Llama model of up
+to four million scalars, sufficient local UTF-8 text and a new filename.
+Remove `--dry-run` to train. This is not a large-model or LoRA trainer.
+
 ## Split and merge GGUF files
 
 The native Rust llama-gguf-split executable streams tensor payloads through a

@@ -353,7 +353,7 @@ fn refused_save_and_late_write_failure_preserve_destination() {
         );
     }
     assert!(
-        publish(&output, |w| {
+        publish(&output, Destination::Replace, |w| {
             w.write_all(b"incomplete").unwrap();
             Err("injected after first write".into())
         })
@@ -361,6 +361,20 @@ fn refused_save_and_late_write_failure_preserve_destination() {
     );
     assert_eq!(fs::read(&output).unwrap(), b"original");
     assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 2);
+}
+
+#[test]
+fn cli_publish_cannot_replace_a_competing_output() {
+    let dir = Directory::new();
+    let output = dir.0.join("result.gguf");
+    let result = publish(&output, Destination::CreateNew, |w| {
+        w.write_all(b"trained").unwrap();
+        fs::write(&output, b"competitor").unwrap();
+        Ok(7)
+    });
+    assert!(result.is_err());
+    assert_eq!(fs::read(&output).unwrap(), b"competitor");
+    assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 1);
 }
 
 /// Independent scalar heads from the archive and 4a32c88f. This exercises

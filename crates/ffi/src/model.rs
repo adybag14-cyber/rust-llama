@@ -380,6 +380,25 @@ unsafe fn load_source(
     load_started: i64,
     virtual_model: bool,
 ) -> Result<*mut ModelHandle> {
+    let model = build_model(files, vocab_only, load_started, virtual_model, || {
+        // SAFETY: the FFI caller keeps this callback and its userdata alive through load.
+        unsafe { progress(&p, 1.0) }
+    })?;
+    Ok(Box::into_raw(Box::new(model)))
+}
+
+/// No C pointers or callbacks are involved in the native fine-tuning CLI.
+pub(crate) fn load_for_training(files: GgufSet) -> Result<ModelHandle> {
+    build_model(files, false, monotonic_time_us(), false, || Ok(()))
+}
+
+fn build_model(
+    files: GgufSet,
+    vocab_only: bool,
+    load_started: i64,
+    virtual_model: bool,
+    on_complete: impl FnOnce() -> Result<()>,
+) -> Result<ModelHandle> {
     // Vocabulary-only loading also validates every declared shard. Metadata is
     // taken only from the primary file; statistics cover the validated set.
     let m = files.metadata();
@@ -634,9 +653,7 @@ unsafe fn load_source(
             .map_err(|e| e.to_string())?,
         )
     };
-    unsafe {
-        progress(&p, 1.0)?;
-    }
+    on_complete()?;
     let (rope_train_scale, sliding_window) = match &model {
         None => (0.0, 0),
         Some(_) if architecture == "bert" => (1.0, 0),
@@ -681,7 +698,7 @@ unsafe fn load_source(
         adapters: std::sync::Mutex::new(BTreeMap::new()),
         tensor_names,
     });
-    Ok(Box::into_raw(Box::new(ModelHandle { data, owned: true })))
+    Ok(ModelHandle { data, owned: true })
 }
 
 ffi!(

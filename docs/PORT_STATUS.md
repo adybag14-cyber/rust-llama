@@ -9,7 +9,10 @@ The 14 December [CPU pool](../crates/ffi/THREADPOOLS.md) and
 scheduling, single-node NUMA initialization, and caller-defined dense
 Llama weights, including scalar projection factors. The
 [BF16 compute path](COMPUTE_TYPE.md) is a separate check against the
-newer source revision. Training entry points remain unavailable.
+newer source revision. [Dense F32 Llama training](../crates/ffi/TRAINING.md)
+now covers both frozen training entry points and a local CPU CLI. This
+accounts for all 255 frozen function names, not all ABI behaviors.
+The [PTQ1_0 supplement](PTQ1_0.md) adds a 128-element ternary format.
 
 The [14 December decoder checks](CPU_DECODERS_20261214.md) bring the
 inventory to **42 of 172** frozen entries with executable slices, plus

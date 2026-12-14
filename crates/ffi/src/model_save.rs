@@ -29,7 +29,7 @@ impl ModelHandle {
         path: &Path,
         dialect: SaveDialect,
     ) -> std::result::Result<(), String> {
-        save(&self.data, path, dialect)
+        save(&self.data, path, dialect, Destination::Replace)
     }
 }
 
@@ -263,8 +263,15 @@ impl Drop for Temp {
     }
 }
 
+#[derive(Clone, Copy)]
+enum Destination {
+    Replace,
+    CreateNew,
+}
+
 fn publish(
     path: &Path,
+    destination: Destination,
     encode: impl FnOnce(&mut BufWriter<&mut fs::File>) -> Result<u64>,
 ) -> Result<()> {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -297,15 +304,40 @@ fn publish(
         }
         file.sync_all().map_err(|e| e.to_string())?;
         drop(file);
-        fs::rename(guard.0.as_ref().expect("created model-save path"), &target)
-            .map_err(|e| e.to_string())?;
-        guard.0 = None;
+        let tmp = guard.0.as_ref().expect("created model-save path");
+        match destination {
+            Destination::Replace => {
+                fs::rename(tmp, &target).map_err(|e| e.to_string())?;
+                guard.0 = None;
+            }
+            Destination::CreateNew => {
+                // The CLI never overwrites files, even if a competing process
+                // creates the target during training. A preflight existence
+                // test alone cannot guarantee that. Temp drops the extra name.
+                fs::hard_link(tmp, &target)
+                    .map_err(|e| format!("could not publish a new GGUF via hard link: {e}"))?;
+            }
+        }
         return Ok(());
     }
     Err("model-save temporary name limit".into())
 }
 
-fn save(data: &ModelData, path: &Path, dialect: SaveDialect) -> Result<()> {
+pub(crate) fn save_new(data: &ModelData, path: &Path) -> Result<()> {
+    save(
+        data,
+        path,
+        SaveDialect::Upstream4a32c88f,
+        Destination::CreateNew,
+    )
+}
+
+fn save(
+    data: &ModelData,
+    path: &Path,
+    dialect: SaveDialect,
+    destination: Destination,
+) -> Result<()> {
     let profile = data
         .save_profile
         .as_ref()
@@ -318,7 +350,7 @@ fn save(data: &ModelData, path: &Path, dialect: SaveDialect) -> Result<()> {
     let pairs: Vec<_> = fields.iter().map(|(k, v)| (*k, v)).collect();
     let items = tensors(llama, profile)?;
     let descriptions: Vec<_> = items.iter().map(Tensor::descriptor).collect();
-    publish(path, |w| {
+    publish(path, destination, |w| {
         let layout = llama_gguf::write_header(w, &pairs, &descriptions, &Limits::default())
             .map_err(|e| e.to_string())?;
         for (item, &bytes) in items.iter().zip(&layout.tensor_bytes) {

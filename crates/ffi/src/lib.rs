@@ -32,6 +32,7 @@ mod enum_names;
     )
 ))]
 mod file_stream;
+pub mod finetune;
 mod logging;
 mod memory;
 mod model;
