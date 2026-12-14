@@ -1,5 +1,5 @@
 //! Bounded, seekable GGUF v2/v3 I/O, derived from the frozen `ggml/src/gguf.cpp`.
-//! Tensor payloads remain on disk until explicitly requested. No native code is linked.
+//! File-backed tensor payloads remain on disk until explicitly requested. No native code is linked.
 #![forbid(unsafe_code)]
 
 mod model_metadata;
