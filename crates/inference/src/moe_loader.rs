@@ -16,7 +16,7 @@ use std::{collections::BTreeSet, path::Path, sync::Arc};
 
 /// Read one expert at a time. Preserve the source storage and activation
 /// conversion instead of conflating the whole rank-three tensor with a matvec.
-fn expert_stack(
+pub(super) fn expert_stack<const PARTS: usize>(
     g: &mut GgufSet,
     used: &mut BTreeSet<String>,
     name: &str,
@@ -27,32 +27,46 @@ fn expert_stack(
     let t = g
         .tensor(name)
         .ok_or_else(|| Error::Invalid(format!("missing expert tensor {name}")))?;
-    if !same_shape(&t.dimensions, &[cols as u64, rows as u64, count as u64]) {
+    // Merged gate/up tensors store two consecutive projection panels
+    // inside each expert. Split on row boundaries, never packed blocks.
+    const {
+        assert!(PARTS == 1 || PARTS == 2);
+    }
+    let total_rows = rows
+        .checked_mul(PARTS)
+        .ok_or_else(|| Error::Invalid("expert panel height overflow".into()))?;
+    if !same_shape(
+        &t.dimensions,
+        &[cols as u64, total_rows as u64, count as u64],
+    ) {
         return Err(Error::Invalid(format!(
-            "{name} expected [{cols}, {rows}, {count}], found {:?}",
+            "{name} expected [{cols}, {total_rows}, {count}], found {:?}",
             t.dimensions
         )));
     }
     let dtype = t.dtype;
-    let per_expert = dtype
+    let panels = count
+        .checked_mul(PARTS)
+        .ok_or_else(|| Error::Invalid("expert panel count overflow".into()))?;
+    let per_panel = dtype
         .row_bytes(cols)
         .map_err(|e| Error::Invalid(e.to_string()))?
         .checked_mul(rows)
         .ok_or_else(|| Error::Invalid("expert byte count overflow".into()))?;
-    if per_expert == 0 || per_expert.checked_mul(count).map(|n| n as u64) != Some(t.byte_len) {
+    if per_panel == 0 || per_panel.checked_mul(panels).map(|n| n as u64) != Some(t.byte_len) {
         return Err(Error::Invalid(format!(
             "invalid expert storage span for {name}"
         )));
     }
     let swap = g.tensor_endian(name) == Some(Endian::Big);
-    let mut matrices = Vec::with_capacity(count);
-    for expert in 0..count {
+    let mut matrices = Vec::with_capacity(panels);
+    for panel in 0..panels {
         let mut raw = Vec::new();
-        raw.try_reserve_exact(per_expert)
+        raw.try_reserve_exact(per_panel)
             .map_err(|_| Error::Invalid("expert allocation failed".into()))?;
-        raw.resize(per_expert, 0);
+        raw.resize(per_panel, 0);
         // The complete span was checked before any read.
-        g.read_tensor_range(name, (expert * per_expert) as u64, &mut raw)?;
+        g.read_tensor_range(name, (panel * per_panel) as u64, &mut raw)?;
         if swap {
             llama_gguf::endian::swap_blocks(dtype, &mut raw)?;
         }
@@ -192,7 +206,7 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
     for i in 0..layers {
         let name = |suffix: &str| format!("blk.{i}.{suffix}.weight");
         let mut stack = |key: &str, rows, cols| {
-            expert_stack(&mut g, &mut used, &name(key), experts, rows, cols)
+            expert_stack::<1>(&mut g, &mut used, &name(key), experts, rows, cols)
         };
         let gates = stack("ffn_gate_exps", hidden, width)?;
         let ups = stack("ffn_up_exps", hidden, width)?;

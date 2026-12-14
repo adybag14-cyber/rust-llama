@@ -1,19 +1,19 @@
-//! Dense text-only Qwen3.5 GGUF loading. No MTP, visual input, experts or per-layer head counts.
+//! Hybrid Qwen3.5, Qwen3.5-MoE and Qwen3-Next text GGUF loading.
 use crate::loader::{details, float, matrix, require_causal, uint, unsupported, vector};
 use crate::mamba_loader::scalar_matrix;
 use crate::{Error, Executor, LoadOptions, Model, Result};
 use llama_gguf::{GgufSet, Value};
 use llama_model_runtime::{
-    Qwen3Config, Qwen35Config, Qwen35Layer, Qwen35Model, Qwen35Weights,
-    qwen35::{DeltaAttention, FullAttention, Mixer},
+    Expert, Qwen3Config, Qwen35Config, Qwen35Layer, Qwen35Model, Qwen35Weights, SharedExpert,
+    qwen35::{DeltaAttention, Family, FeedForward, FullAttention, Mixer, Rates, Routing},
 };
 use llama_tokenizer::Tokenizer;
 use std::{collections::BTreeSet, path::Path, sync::Arc};
 
-fn recurrent_layers(g: &GgufSet, count: usize) -> Result<Vec<bool>> {
+fn recurrent_layers(g: &GgufSet, arch: &str, count: usize) -> Result<Vec<bool>> {
     let m = g.metadata();
-    let key = "qwen35.attention.recurrent_layers";
-    if let Some(v) = m.get(key) {
+    let key = format!("{arch}.attention.recurrent_layers");
+    if let Some(v) = m.get(&key) {
         let bad = || Error::Invalid(format!("expected {count} boolean flags for {key}"));
         let Value::Array {
             element_type: 7,
@@ -33,19 +33,19 @@ fn recurrent_layers(g: &GgufSet, count: usize) -> Result<Vec<bool>> {
             })
             .collect();
     }
-    let interval = uint(m, "qwen35.full_attention_interval", Some(4))?;
+    let interval = uint(m, &format!("{arch}.full_attention_interval"), Some(4))?;
     if interval == 0 {
         return Err(Error::Invalid("zero full attention interval".into()));
     }
     Ok((1..=count).map(|i| i % interval != 0).collect())
 }
 
-fn check_rotary(g: &GgufSet, rotary_width: usize) -> Result<()> {
+fn check_rotary(g: &GgufSet, arch: &str, rotary_width: usize) -> Result<()> {
     let bad = || Error::Invalid("Qwen3.5 requires four valid interleaved RoPE sections".into());
     let Some(Value::Array {
         element_type: 5,
         values,
-    }) = g.metadata().get("qwen35.rope.dimension_sections")
+    }) = g.metadata().get(&format!("{arch}.rope.dimension_sections"))
     else {
         return Err(bad());
     };
@@ -68,65 +68,178 @@ fn check_rotary(g: &GgufSet, rotary_width: usize) -> Result<()> {
     Ok(())
 }
 
+fn load_ffn(
+    g: &mut GgufSet,
+    used: &mut BTreeSet<String>,
+    i: usize,
+    c: &Qwen35Config,
+) -> Result<FeedForward> {
+    let w = c.dense.width;
+    let name = |key: &str| format!("blk.{i}.ffn_{key}.weight");
+    let Some(r) = c.family.routing() else {
+        let n = c.dense.feed_forward;
+        return Ok(FeedForward::Dense(Expert {
+            gate: matrix(g, used, &name("gate"), n, w)?,
+            up: matrix(g, used, &name("up"), n, w)?,
+            down: matrix(g, used, &name("down"), w, n)?,
+        }));
+    };
+    use crate::moe_loader::expert_stack;
+    let n = r.expert_width;
+    let count = r.experts;
+    let combined = name("gate_up_exps");
+    let (gates, ups) = if g.tensor(&combined).is_some() {
+        let mut panels = expert_stack::<2>(g, used, &combined, count, n, w)?.into_iter();
+        let mut next = || {
+            panels
+                .next()
+                .ok_or_else(|| Error::Invalid("incomplete hybrid gate/up pair".into()))
+        };
+        let mut gates = Vec::with_capacity(count);
+        let mut ups = Vec::with_capacity(count);
+        for _ in 0..count {
+            gates.push(next()?);
+            ups.push(next()?);
+        }
+        (gates, ups)
+    } else {
+        (
+            expert_stack::<1>(g, used, &name("gate_exps"), count, n, w)?,
+            expert_stack::<1>(g, used, &name("up_exps"), count, n, w)?,
+        )
+    };
+    let downs = expert_stack::<1>(g, used, &name("down_exps"), count, w, n)?;
+    let experts = gates
+        .into_iter()
+        .zip(ups)
+        .zip(downs)
+        .map(|((gate, up), down)| Expert { gate, up, down })
+        .collect();
+    let shared = Box::new(SharedExpert {
+        router: matrix(g, used, &name("gate_inp_shexp"), 1, w)?,
+        expert: Expert {
+            gate: matrix(g, used, &name("gate_shexp"), r.shared_width, w)?,
+            up: matrix(g, used, &name("up_shexp"), r.shared_width, w)?,
+            down: matrix(g, used, &name("down_shexp"), w, r.shared_width)?,
+        },
+    });
+    Ok(FeedForward::Routed {
+        router: matrix(g, used, &name("gate_inp"), r.experts, w)?,
+        experts,
+        shared,
+    })
+}
+
 pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result<Model> {
     let m = g.metadata();
-    require_causal(m, "qwen35", true)?;
-    let count = uint(m, "qwen35.block_count", None)?;
+    let arch = m
+        .get("general.architecture")
+        .and_then(Value::as_str)
+        .ok_or_else(|| Error::Invalid("missing architecture".into()))?;
+    let name = |key: &str| format!("{arch}.{key}");
+    let read = |key: &str, default| uint(m, &name(key), default);
+    require_causal(m, arch, true)?;
+    let count = read("block_count", None)?;
     if !(2..=512).contains(&count) {
-        return Err(Error::Invalid("Qwen3.5 layer count must be 2..=512".into()));
+        return Err(Error::Invalid("hybrid layer count must be 2..=512".into()));
     }
     for key in [
-        "qwen35.expert_count",
-        "qwen35.expert_used_count",
-        "qwen35.attention.sliding_window",
+        "expert_group_count",
+        "expert_group_used_count",
+        "attention.sliding_window",
     ] {
-        if uint(m, key, Some(0))? != 0 {
-            return Err(unsupported(format!("nonzero {key}")));
+        if read(key, Some(0))? != 0 {
+            return Err(unsupported(format!("nonzero {}", name(key))));
         }
     }
-    for key in m.keys() {
-        if key.starts_with("qwen35.rope.scaling.")
+    let prefix = format!("{arch}.");
+    for key in m.keys().filter_map(|k| k.strip_prefix(&prefix)) {
+        if key.starts_with("rope.scaling.")
             || matches!(
-                key.as_str(),
-                "qwen35.attention.scale"
-                    | "qwen35.attention.logit_softcapping"
-                    | "qwen35.final_logit_softcapping"
+                key,
+                "attention.scale"
+                    | "attention.logit_softcapping"
+                    | "final_logit_softcapping"
+                    | "expert_group_scale"
+                    | "expert_weights_norm"
+                    | "expert_gating_func"
             )
         {
-            return Err(unsupported(format!("unsupported Qwen3.5 scaling {key}")));
+            return Err(unsupported(format!(
+                "hybrid scaling or routing {}",
+                name(key)
+            )));
         }
     }
-    let eps = "qwen35.attention.layer_norm_rms_epsilon";
-    if !m.contains_key(eps) {
+    let eps = name("attention.layer_norm_rms_epsilon");
+    if !m.contains_key(&eps) {
         return Err(Error::Invalid(format!("missing {eps}")));
     }
+    let experts = read("expert_count", Some(0))?;
+    let used = read("expert_used_count", Some(0))?;
+    let ffn = read("feed_forward_length", Some(0))?;
+    let family = match arch {
+        "qwen35" if experts == 0 && used == 0 => Family::Dense,
+        "qwen35moe" | "qwen3next" => {
+            let scale = float(m, &name("expert_weights_scale"), 1.)?;
+            if scale != 1.0 && scale != 0.0 {
+                return Err(unsupported("hybrid expert weight rescaling"));
+            }
+            let hidden = read("expert_feed_forward_length", Some(0))?;
+            let shared = read("expert_shared_feed_forward_length", Some(0))?;
+            let r = Routing {
+                experts,
+                used,
+                expert_width: if hidden == 0 {
+                    ffn.checked_div(used)
+                        .ok_or_else(|| Error::Invalid("zero used experts".into()))?
+                } else {
+                    hidden
+                },
+                shared_width: if shared == 0 { ffn } else { shared },
+            };
+            if arch == "qwen3next" {
+                Family::Next(r)
+            } else {
+                Family::Moe(r)
+            }
+        }
+        _ => return Err(unsupported("hybrid model type or experts")),
+    };
     let tokenizer = Tokenizer::from_metadata(m)?;
     let c = Qwen35Config {
+        family,
         dense: Qwen3Config {
             vocabulary: tokenizer.vocabulary_size(),
-            width: uint(m, "qwen35.embedding_length", None)?,
-            feed_forward: uint(m, "qwen35.feed_forward_length", None)?,
-            heads: uint(m, "qwen35.attention.head_count", None)?,
-            head_dim: uint(m, "qwen35.attention.key_length", None)?,
-            kv_heads: uint(m, "qwen35.attention.head_count_kv", None)?,
-            max_context: uint(m, "qwen35.context_length", None)?.min(options.context_length),
-            rms_epsilon: float(m, eps, 1e-6)?,
-            rope_base: float(m, "qwen35.rope.freq_base", 10000.)?,
+            width: read("embedding_length", None)?,
+            feed_forward: family.routing().map_or(ffn, |r| r.expert_width),
+            heads: read("attention.head_count", None)?,
+            head_dim: read("attention.key_length", None)?,
+            kv_heads: read("attention.head_count_kv", None)?,
+            max_context: read("context_length", None)?.min(options.context_length),
+            rms_epsilon: float(m, &eps, 1e-6)?,
+            rope_base: float(m, &name("rope.freq_base"), 10000.)?,
         },
-        rotary_width: uint(m, "qwen35.rope.dimension_count", None)?,
-        kernel: uint(m, "qwen35.ssm.conv_kernel", None)?,
-        state_size: uint(m, "qwen35.ssm.state_size", None)?,
-        key_heads: uint(m, "qwen35.ssm.group_count", None)?,
-        value_heads: uint(m, "qwen35.ssm.time_step_rank", None)?,
-        inner: uint(m, "qwen35.ssm.inner_size", None)?,
+        rotary_width: read("rope.dimension_count", None)?,
+        kernel: read("ssm.conv_kernel", None)?,
+        state_size: read("ssm.state_size", None)?,
+        key_heads: read("ssm.group_count", None)?,
+        value_heads: read("ssm.time_step_rank", None)?,
+        inner: read("ssm.inner_size", None)?,
     };
     c.validate()?;
     let d = &c.dense;
-    if uint(m, "qwen35.attention.value_length", Some(d.head_dim))? != d.head_dim {
-        return Err(unsupported("unequal Qwen3.5 key/value dimensions"));
+    if read("attention.value_length", Some(d.head_dim))? != d.head_dim {
+        return Err(unsupported("unequal hybrid key/value dimensions"));
     }
-    check_rotary(&g, c.rotary_width)?;
-    let recurrent = recurrent_layers(&g, count)?;
+    if matches!(family, Family::Next(_)) {
+        if m.contains_key(&name("rope.dimension_sections")) {
+            return Err(unsupported("Qwen3-Next multi-axis rotary"));
+        }
+    } else {
+        check_rotary(&g, arch, c.rotary_width)?;
+    }
+    let recurrent = recurrent_layers(&g, arch, count)?;
     crate::dense_loader::validate_active_vector_storage(&g, count)?;
     for (i, delta) in recurrent.iter().enumerate() {
         if *delta {
@@ -182,20 +295,34 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
                     c.channels()?,
                     c.kernel,
                 )?,
-                beta: matrix(
-                    &mut g,
-                    &mut used,
-                    &key("ssm_beta.weight"),
-                    c.value_heads,
-                    d.width,
-                )?,
-                alpha: matrix(
-                    &mut g,
-                    &mut used,
-                    &key("ssm_alpha.weight"),
-                    c.value_heads,
-                    d.width,
-                )?,
+                rates: if matches!(family, Family::Next(_)) {
+                    Rates::Grouped(matrix(
+                        &mut g,
+                        &mut used,
+                        &key("ssm_ba.weight"),
+                        c.value_heads
+                            .checked_mul(2)
+                            .ok_or_else(|| Error::Invalid("grouped projection overflow".into()))?,
+                        d.width,
+                    )?)
+                } else {
+                    Rates::Split {
+                        beta: matrix(
+                            &mut g,
+                            &mut used,
+                            &key("ssm_beta.weight"),
+                            c.value_heads,
+                            d.width,
+                        )?,
+                        alpha: matrix(
+                            &mut g,
+                            &mut used,
+                            &key("ssm_alpha.weight"),
+                            c.value_heads,
+                            d.width,
+                        )?,
+                    }
+                },
                 dt_bias: vector(&mut g, &mut used, &key("ssm_dt.bias"), c.value_heads)?,
                 a: vector(&mut g, &mut used, &key("ssm_a"), c.value_heads)?,
                 norm: vector(&mut g, &mut used, &key("ssm_norm.weight"), c.state_size)?,
@@ -244,31 +371,11 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
                 &key("post_attention_norm.weight"),
                 d.width,
             )?,
-            gate: matrix(
-                &mut g,
-                &mut used,
-                &key("ffn_gate.weight"),
-                d.feed_forward,
-                d.width,
-            )?,
-            up: matrix(
-                &mut g,
-                &mut used,
-                &key("ffn_up.weight"),
-                d.feed_forward,
-                d.width,
-            )?,
-            down: matrix(
-                &mut g,
-                &mut used,
-                &key("ffn_down.weight"),
-                d.width,
-                d.feed_forward,
-            )?,
+            ffn: load_ffn(&mut g, &mut used, i, &c)?,
         });
     }
     if let Some(t) = g.tensors().iter().find(|t| !used.contains(&t.name)) {
-        return Err(unsupported(format!("unconsumed Qwen3.5 tensor {}", t.name)));
+        return Err(unsupported(format!("unconsumed hybrid tensor {}", t.name)));
     }
     let context_limit = d.max_context;
     let model = Qwen35Model::new(

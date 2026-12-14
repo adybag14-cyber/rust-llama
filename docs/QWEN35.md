@@ -1,4 +1,4 @@
-# Qwen3.5 dense text on the Rust CPU runtime
+# Qwen3.5, Qwen3.5-MoE and Qwen3-Next text on the Rust CPU runtime
 
 The `qwen35` GGUF loader, high-level `generate`, `logits` and `embed` commands
 and strict Rust `Context` can run a dense hybrid model without loading
@@ -41,8 +41,42 @@ cargo run --locked --release -p llama-inference --example verify_ssm_models -- /
   transactional rollback. Restoring a checkpoint, not trimming the KV
   alone, is necessary to rewind recurrent state.
 
-No NextN/MTP, MoE, vision, nonstandard scale, cache quantization, native
+No NextN/MTP, vision, nonstandard scale, cache quantization, native
 C scheduler, flash or GPU parity is claimed for this path.
+
+## Sparse variants
+
+The high-level Rust context also accepts `qwen35moe` and `qwen3next`
+text checkpoints with the same hybrid state contract. For both, rank
+the softmax probabilities, select and renormalize the top k, and
+accumulate the selected expert outputs in order. A separate shared
+SwiGLU branch is scaled by its own sigmoid, including a well-defined
+gain of 0.5 at zero. This is distinct from the original Qwen2-MoE gate.
+The loader accepts expert-major rank-three projections with either
+separate gate and up tensors or a merged gate-then-up panel per expert.
+Both layouts preserve packed storage. Per-expert adapters and
+nonstandard expert grouping or rescaling are outside this slice.
+
+The two sparse architectures are not aliases. Qwen3-Next splits the
+`ssm_ba` rows by key group before extracting beta/alpha, explicitly
+repeats each key head contiguously and applies ordinary partial NeoX
+rotary attention. Qwen3.5-MoE projects alpha and beta separately, uses
+cyclic key repetition and has the same interleaved text rotary contract
+as dense Qwen3.5. Legacy Qwen3-Next `ssm_in` (unsplit QKVZ) is not
+supported. The checkpoint fingerprint distinguishes architectures and
+routing parameters, but equivalent gate/up panel layouts yield the
+same state.
+
+[Twelve additional synthetic cases](../crates/inference/tests/qwen35.rs)
+test four experts with one, two or three active, nonuniform shared and
+routed widths, a zero shared gate, explicit layer flags and F32, F16 and
+Q8_0 projections. Repeat the two original capture procedures below on
+each generated file. The [split](../fixtures/inference/qwen35/routed.tsv)
+and [merged](../fixtures/inference/qwen35/fused.tsv) rows cover 1,536
+logits and 2,816 embedding values per CPU profile. The F16 and Q8_0 pairs
+were also checked for exact equivalence under both original revisions.
+This is synthetic evidence, **not** a trained large MoE quality,
+throughput or memory test.
 
 ## Independent comparison
 

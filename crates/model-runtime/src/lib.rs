@@ -133,7 +133,7 @@ impl Model {
             Self::Mamba2(_) => &registry::ARCHITECTURES[61],
             Self::Qwen2(_) => &registry::ARCHITECTURES[24],
             Self::Qwen3(_) => &registry::ARCHITECTURES[28],
-            Self::Qwen35(_) => &registry::ARCHITECTURES[34],
+            Self::Qwen35(m) => m.config().family.architecture(),
             Self::Moe(m) => m.kind().architecture(),
             Self::Transformer(m) => m.architecture(),
             Self::DomynEdge(_) => &registry::EXTENSIONS[14],

@@ -1,5 +1,6 @@
-//! Dense text-only Qwen3.5. The full-attention and gated-delta blocks
+//! Text-only Qwen3.5 (dense or MoE) and Qwen3-Next. The full-attention and gated-delta blocks
 //! share a residual stream but own different kinds of persistent state.
+mod hybrid;
 use crate::{
     AdapterSet, Error, Fingerprint, Matrix, Qwen3Config, Result, RopeScaling, check_positive,
     context::HybridLayer,
@@ -9,10 +10,12 @@ use crate::{
     math,
     rope::{Angles, LayerScale, RopePlan},
 };
+pub use hybrid::{Family, FeedForward, Rates, Routing};
 
 #[derive(Debug, Clone)]
 pub struct Qwen35Config {
     pub dense: Qwen3Config,
+    pub family: Family,
     pub rotary_width: usize,
     pub kernel: usize,
     pub state_size: usize,
@@ -28,6 +31,7 @@ fn overflow() -> Error {
 impl Qwen35Config {
     pub fn validate(&self) -> Result<()> {
         self.dense.validate()?;
+        self.family.validate(self.dense.width)?;
         check_positive(&[
             ("rotary dimensions", self.rotary_width),
             ("conv kernel", self.kernel),
@@ -93,8 +97,7 @@ pub struct DeltaAttention {
     pub qkv: Matrix,
     pub gate: Matrix,
     pub convolution: Matrix,
-    pub beta: Matrix,
-    pub alpha: Matrix,
+    pub rates: Rates,
     pub dt_bias: Vec<f32>,
     pub a: Vec<f32>,
     pub norm: Vec<f32>,
@@ -112,9 +115,7 @@ pub struct Qwen35Layer {
     pub input_norm: Vec<f32>,
     pub mixer: Mixer,
     pub post_norm: Vec<f32>,
-    pub gate: Matrix,
-    pub up: Matrix,
-    pub down: Matrix,
+    pub ffn: FeedForward,
 }
 
 impl Qwen35Layer {
@@ -122,9 +123,7 @@ impl Qwen35Layer {
         let d = &c.dense;
         math::vector(&self.input_norm, d.width, "attention norm")?;
         math::vector(&self.post_norm, d.width, "post-attention norm")?;
-        self.gate.shape(d.feed_forward, d.width, "FFN gate")?;
-        self.up.shape(d.feed_forward, d.width, "FFN up")?;
-        self.down.shape(d.width, d.feed_forward, "FFN down")?;
+        self.ffn.validate(c)?;
         match &self.mixer {
             Mixer::Full(m) => {
                 m.query_gate
@@ -146,8 +145,7 @@ impl Qwen35Layer {
                         "Qwen3.5 convolution requires F32".into(),
                     ));
                 }
-                m.beta.shape(c.value_heads, d.width, "delta beta")?;
-                m.alpha.shape(c.value_heads, d.width, "delta alpha")?;
+                m.rates.validate(c)?;
                 m.output.shape(d.width, c.inner, "delta output")?;
                 math::vector(&m.norm, c.state_size, "delta output norm")?;
                 math::vector(&m.dt_bias, c.value_heads, "delta bias")?;
@@ -157,28 +155,21 @@ impl Qwen35Layer {
         Ok(())
     }
     fn weight(&self, key: &str) -> Option<&Matrix> {
-        match key {
-            "ffn_gate.weight" => Some(&self.gate),
-            "ffn_up.weight" => Some(&self.up),
-            "ffn_down.weight" => Some(&self.down),
-            _ => match &self.mixer {
-                Mixer::Full(m) => match key {
-                    "attn_q.weight" => Some(&m.query_gate),
-                    "attn_k.weight" => Some(&m.key),
-                    "attn_v.weight" => Some(&m.value),
-                    "attn_output.weight" => Some(&m.output),
-                    _ => None,
-                },
-                Mixer::Delta(m) => match key {
-                    "attn_qkv.weight" => Some(&m.qkv),
-                    "attn_gate.weight" => Some(&m.gate),
-                    "ssm_alpha.weight" => Some(&m.alpha),
-                    "ssm_beta.weight" => Some(&m.beta),
-                    "ssm_out.weight" => Some(&m.output),
-                    _ => None,
-                },
+        self.ffn.weight(key).or_else(|| match &self.mixer {
+            Mixer::Full(m) => match key {
+                "attn_q.weight" => Some(&m.query_gate),
+                "attn_k.weight" => Some(&m.key),
+                "attn_v.weight" => Some(&m.value),
+                "attn_output.weight" => Some(&m.output),
+                _ => None,
             },
-        }
+            Mixer::Delta(m) => match key {
+                "attn_qkv.weight" => Some(&m.qkv),
+                "attn_gate.weight" => Some(&m.gate),
+                "ssm_out.weight" => Some(&m.output),
+                _ => m.rates.weight(key),
+            },
+        })
     }
 }
 
@@ -323,13 +314,7 @@ impl Qwen35Model {
             };
             math::add(&mut hidden, &mixed);
             let x = math::rms_norm(&hidden, &layer.post_norm, d.rms_epsilon)?;
-            let mut gate = ops.mm("ffn_gate", &layer.gate, &x)?;
-            let up = ops.mm("ffn_up", &layer.up, &x)?;
-            math::native_rows::silu_f32_in_place(&mut gate);
-            for (g, u) in gate.iter_mut().zip(up) {
-                *g *= u;
-            }
-            math::add(&mut hidden, &ops.mm("ffn_down", &layer.down, &gate)?);
+            math::add(&mut hidden, &ops.feed_forward(&layer.ffn, &x, cancel)?);
             adapters.control(i, &mut hidden);
             math::finite(&hidden, "Qwen3.5 layer output")?;
         }
@@ -341,7 +326,7 @@ impl Qwen35Model {
 
     fn calculate_fingerprint(&self) -> u64 {
         let mut h = Fingerprint::new();
-        h.bytes(b"qwen35-hybrid-text-v1");
+        self.config.family.fingerprint(&mut h);
         self.rope.fingerprint(&mut h);
         let c = &self.config;
         let d = &c.dense;
@@ -383,25 +368,18 @@ impl Qwen35Model {
                 }
                 Mixer::Delta(m) => {
                     h.bytes(b"delta");
-                    for v in [
-                        &m.qkv,
-                        &m.gate,
-                        &m.convolution,
-                        &m.alpha,
-                        &m.beta,
-                        &m.output,
-                    ] {
+                    for v in [&m.qkv, &m.gate, &m.convolution] {
                         h.matrix(v);
                     }
+                    m.rates.fingerprint(&mut h);
+                    h.matrix(&m.output);
                     h.floats(&m.dt_bias);
                     h.floats(&m.a);
                     h.floats(&m.norm);
                 }
             }
             h.floats(&layer.post_norm);
-            for v in [&layer.gate, &layer.up, &layer.down] {
-                h.matrix(v);
-            }
+            layer.ffn.fingerprint(&mut h);
         }
         h.finish()
     }
@@ -484,8 +462,7 @@ impl LayerOps<'_> {
         }
         let mut qkv = self.mm("attn_qkv", &m.qkv, x)?;
         let mut z = self.mm("attn_gate", &m.gate, x)?;
-        let alpha = self.mm("ssm_alpha", &m.alpha, x)?;
-        let beta = self.mm("ssm_beta", &m.beta, x)?;
+        let (alpha, beta) = self.rates(&m.rates, x)?;
         for (channel, sample) in qkv.iter_mut().enumerate() {
             let old = &mut memory.convolution[channel * prior..(channel + 1) * prior];
             let kernel = m.convolution.row(channel)?;
@@ -516,8 +493,13 @@ impl LayerOps<'_> {
             if cancel() {
                 return Err(Error::Cancelled);
             }
-            // The fused kernel repeats Q/K cyclically, not contiguously.
-            let i = (head % c.key_heads) * width;
+            // Qwen3-Next explicitly interleaves repeats before the delta
+            // kernel. Qwen3.5 delegates cyclic repetition to the kernel.
+            let key_head = match c.family {
+                Family::Next(_) => head / (c.value_heads / c.key_heads),
+                _ => head % c.key_heads,
+            };
+            let i = key_head * width;
             let key = &k[i..i + width];
             let query = &q[i..i + width];
             let value = &mut v[head * width..(head + 1) * width];

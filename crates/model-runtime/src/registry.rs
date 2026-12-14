@@ -13,6 +13,8 @@ pub enum ExecutionSlice {
     Qwen2DenseF32,
     Qwen3DenseF32,
     Qwen35HybridF32,
+    Qwen35MoeHybridF32,
+    Qwen3NextHybridF32,
     Qwen2MoeF32,
     Qwen3MoeF32,
     DomynEdgeF32,
@@ -294,7 +296,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "qwen3next",
         source_factory: Some("llama_model_qwen3next"),
         source_files: &["src/models/qwen3next.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::Qwen3NextHybridF32),
     },
     Architecture {
         id: 32,
@@ -326,7 +328,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "qwen35moe",
         source_factory: Some("llama_model_qwen35moe"),
         source_files: &["src/models/qwen35moe.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::Qwen35MoeHybridF32),
     },
     Architecture {
         id: 36,

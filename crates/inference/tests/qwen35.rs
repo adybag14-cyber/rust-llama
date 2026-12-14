@@ -8,7 +8,36 @@ use llama_quant::DType;
 use tiny::Tiny;
 
 const CASES: [&str; 5] = ["pair", "groups", "flags", "half", "q8"];
-fn tiny_model(case: &str) -> Tiny {
+const ROUTED: [&str; 12] = [
+    "moe-groups",
+    "moe-flags",
+    "moe-half",
+    "moe-q8",
+    "next-groups",
+    "next-flags",
+    "next-half",
+    "next-q8",
+    "next-fused",
+    "moe-fused",
+    "next-q8f",
+    "moe-q8f",
+];
+fn tiny_model(label: &str) -> Tiny {
+    let (arch, case) = if let Some(k) = label.strip_prefix("moe-") {
+        ("qwen35moe", k)
+    } else if let Some(k) = label.strip_prefix("next-") {
+        ("qwen3next", k)
+    } else {
+        ("qwen35", label)
+    };
+    let fused = matches!(case, "fused" | "q8f");
+    let case = match case {
+        "fused" => "half",
+        "q8f" => "q8",
+        name => name,
+    };
+    let next = arch == "qwen3next";
+    let routed = arch != "qwen35";
     let (width, heads, groups, state, kernel, format, tied, recurrent) = match case {
         "pair" => (
             16u64,
@@ -55,7 +84,23 @@ fn tiny_model(case: &str) -> Tiny {
     };
     let inner = heads * state;
     let channels = inner + 2 * groups * state;
-    let mut metadata = tiny::metadata(&format!("qwen35-{case}"));
+    let mut metadata = tiny::metadata(&format!("{arch}-{case}"));
+    let active = match case {
+        "flags" => 1,
+        "half" => 3,
+        _ => 2,
+    };
+    let expert_width = if case == "half" { 2 * width } else { width };
+    if routed {
+        for (key, n) in [
+            ("expert_count", 4),
+            ("expert_used_count", active),
+            ("expert_feed_forward_length", expert_width),
+            ("expert_shared_feed_forward_length", width),
+        ] {
+            metadata.insert(format!("{arch}.{key}"), Value::U32(n as u32));
+        }
+    }
     for (name, n) in [
         ("context_length", 512),
         ("embedding_length", width),
@@ -72,11 +117,11 @@ fn tiny_model(case: &str) -> Tiny {
         ("ssm.time_step_rank", heads),
         ("ssm.group_count", groups),
     ] {
-        metadata.insert(format!("qwen35.{name}"), Value::U32(n as u32));
+        metadata.insert(format!("{arch}.{name}"), Value::U32(n as u32));
     }
     if case == "flags" {
         metadata.insert(
-            "qwen35.attention.recurrent_layers".into(),
+            format!("{arch}.attention.recurrent_layers"),
             Value::Array {
                 element_type: 7,
                 values: recurrent.iter().copied().map(Value::Bool).collect(),
@@ -84,22 +129,25 @@ fn tiny_model(case: &str) -> Tiny {
         );
     } else if case != "groups" {
         metadata.insert(
-            "qwen35.full_attention_interval".into(),
+            format!("{arch}.full_attention_interval"),
             Value::U32(if case == "q8" { 3 } else { 2 }),
         );
     }
+    if !next {
+        metadata.insert(
+            format!("{arch}.rope.dimension_sections"),
+            Value::Array {
+                element_type: 5,
+                values: [2, 1, 1, 0].into_iter().map(Value::I32).collect(),
+            },
+        );
+    }
+    metadata.insert(format!("{arch}.rope.freq_base"), Value::F32(10_000_000.));
     metadata.insert(
-        "qwen35.rope.dimension_sections".into(),
-        Value::Array {
-            element_type: 5,
-            values: [2, 1, 1, 0].into_iter().map(Value::I32).collect(),
-        },
-    );
-    metadata.insert("qwen35.rope.freq_base".into(), Value::F32(10_000_000.));
-    metadata.insert(
-        "qwen35.attention.layer_norm_rms_epsilon".into(),
+        format!("{arch}.attention.layer_norm_rms_epsilon"),
         Value::F32(1e-6),
     );
+    let recurrent_count = recurrent.len();
     let mut tensors = Vec::new();
     {
         let mut gen_tensor = tiny::generator(&mut tensors, false);
@@ -112,9 +160,24 @@ fn tiny_model(case: &str) -> Tiny {
             let mut add = |name: &str, dims: &[u64]| gen_tensor(format!("blk.{i}.{name}"), dims);
             add("attn_norm.weight", &[width]);
             add("post_attention_norm.weight", &[width]);
-            add("ffn_gate.weight", &[width, 2 * width]);
-            add("ffn_up.weight", &[width, 2 * width]);
-            add("ffn_down.weight", &[2 * width, width]);
+            if routed {
+                add("ffn_gate_inp.weight", &[width, 4]);
+                add("ffn_gate_exps.weight", &[width, expert_width, 4]);
+                add("ffn_up_exps.weight", &[width, expert_width, 4]);
+                add("ffn_down_exps.weight", &[expert_width, width, 4]);
+                add("ffn_gate_inp_shexp.weight", &[width]);
+                for key in [
+                    "ffn_gate_shexp.weight",
+                    "ffn_up_shexp.weight",
+                    "ffn_down_shexp.weight",
+                ] {
+                    add(key, &[width, width]);
+                }
+            } else {
+                add("ffn_gate.weight", &[width, 2 * width]);
+                add("ffn_up.weight", &[width, 2 * width]);
+                add("ffn_down.weight", &[2 * width, width]);
+            }
             if delta {
                 add("attn_qkv.weight", &[width, channels]);
                 add("attn_gate.weight", &[width, inner]);
@@ -122,8 +185,12 @@ fn tiny_model(case: &str) -> Tiny {
                 add("ssm_dt.bias", &[heads]);
                 add("ssm_a", &[heads]);
                 add("ssm_norm.weight", &[state]);
-                add("ssm_alpha.weight", &[width, heads]);
-                add("ssm_beta.weight", &[width, heads]);
+                if next {
+                    add("ssm_ba.weight", &[width, 2 * heads]);
+                } else {
+                    add("ssm_alpha.weight", &[width, heads]);
+                    add("ssm_beta.weight", &[width, heads]);
+                }
                 add("ssm_out.weight", &[inner, width]);
             } else {
                 add("attn_q.weight", &[width, 128]);
@@ -147,24 +214,56 @@ fn tiny_model(case: &str) -> Tiny {
             t.data = floats().flat_map(|v| (v - 0.5).to_le_bytes()).collect();
         } else if t.name.ends_with(".ssm_dt.bias") {
             t.data = floats().flat_map(|v| (v - 2.0).to_le_bytes()).collect();
+        } else if case == "flags" && t.name.ends_with(".ffn_gate_inp_shexp.weight") {
+            t.data.fill(0);
         } else if format != DType::F32
-            && t.dimensions.len() == 2
+            && t.dimensions.len() >= 2
             && !t.name.ends_with(".ssm_conv1d.weight")
+            && !t.name.ends_with(".ffn_gate_inp.weight")
         {
             t.data = llama_quant::quantize(format, &floats().collect::<Vec<_>>()).unwrap();
             t.dtype = format;
         }
     }
+    if fused {
+        for i in 0..recurrent_count {
+            let up = tensors.remove(
+                tensors
+                    .iter()
+                    .position(|t| t.name == format!("blk.{i}.ffn_up_exps.weight"))
+                    .unwrap(),
+            );
+            let gate = tensors
+                .iter_mut()
+                .find(|t| t.name == format!("blk.{i}.ffn_gate_exps.weight"))
+                .unwrap();
+            assert_eq!(gate.dimensions, up.dimensions);
+            assert_eq!(gate.dtype, up.dtype);
+            gate.name = format!("blk.{i}.ffn_gate_up_exps.weight");
+            gate.dimensions[1] *= 2;
+            let stride = up.data.len() / 4;
+            gate.data = gate
+                .data
+                .chunks_exact(stride)
+                .zip(up.data.chunks_exact(stride))
+                .flat_map(|(g, u)| g.iter().chain(u))
+                .copied()
+                .collect();
+        }
+    }
     Tiny { metadata, tensors }
 }
-
 #[path = "support/ssm_profile.rs"]
 mod ssm_profile;
 use llama_conformance::digest::sha256;
 use llama_inference::Model;
 use llama_model_runtime::{Context, ContextOptions};
 
-const REFERENCES: &str = include_str!("../../../fixtures/inference/qwen35/logits.tsv");
+const REFERENCES: &str = concat!(
+    include_str!("../../../fixtures/inference/qwen35/logits.tsv"),
+    include_str!("../../../fixtures/inference/qwen35/routed.tsv"),
+    include_str!("../../../fixtures/inference/qwen35/fused.tsv")
+);
 
 fn context(m: &Model) -> Context {
     Context::new(
@@ -181,7 +280,7 @@ fn context(m: &Model) -> Context {
 fn gated_attention_matches_original() {
     let provider = ssm_profile::host();
     let host = provider.unwrap_or("gnu");
-    for case in CASES {
+    for case in CASES.into_iter().chain(ROUTED) {
         let gguf = tiny_model(case);
         let m = gguf.model();
         let key = format!("{case}\t{host}\t");
@@ -385,4 +484,57 @@ fn incompatible_geometry_or_weights_fail_closed() {
     t.dtype = DType::F16;
     t.data.truncate(t.data.len() / 2);
     assert!(Model::load(&g.file().0).is_err());
+}
+
+#[test]
+fn routed_geometry_and_checkpoint_boundaries() {
+    let batch = tiny::batch();
+    for (prefix, arch) in [("moe", "qwen35moe"), ("next", "qwen3next")] {
+        let split = tiny_model(&format!("{prefix}-q8")).model();
+        assert_eq!(split.runtime_model().unwrap().architecture().name, arch);
+        let fused = tiny_model(&format!("{prefix}-q8f")).model();
+        let mut a = context(&split);
+        let mut b = context(&fused);
+        a.decode_batch(&batch[..3]).unwrap();
+        b.restore_state(&a.save_state().unwrap()).unwrap();
+        assert_eq!(
+            a.decode_batch(&batch[3..]).unwrap(),
+            b.decode_batch(&batch[3..]).unwrap()
+        );
+        for (suffix, n) in [
+            ("expert_count", 0),
+            ("expert_count", 1025),
+            ("expert_used_count", 0),
+            ("expert_used_count", 5),
+            ("expert_feed_forward_length", u32::MAX),
+            ("expert_shared_feed_forward_length", 1),
+            ("expert_group_count", 2),
+        ] {
+            let mut g = tiny_model(&format!("{prefix}-groups"));
+            g.metadata.insert(format!("{arch}.{suffix}"), Value::U32(n));
+            assert!(Model::load(&g.file().0).is_err(), "{arch} {suffix}={n}");
+        }
+        let mut g = tiny_model(&format!("{prefix}-fused"));
+        let duplicate = tiny_model(&format!("{prefix}-half"))
+            .tensors
+            .into_iter()
+            .find(|t| t.name == "blk.0.ffn_gate_exps.weight")
+            .unwrap();
+        g.tensors.push(duplicate);
+        assert!(Model::load(&g.file().0).is_err());
+        let mut g = tiny_model(&format!("{prefix}-groups"));
+        let stale = if prefix == "next" {
+            "blk.0.ssm_ba.weight"
+        } else {
+            "blk.0.ssm_alpha.weight"
+        };
+        g.tensors.retain(|t| t.name != stale);
+        assert!(Model::load(&g.file().0).is_err());
+    }
+    let mut a = context(&tiny_model("next-flags").model());
+    let mut b = context(&tiny_model("moe-flags").model());
+    a.decode_batch(&batch).unwrap();
+    let empty = b.save_state().unwrap();
+    assert!(b.restore_state(&a.save_state().unwrap()).is_err());
+    assert_eq!(empty, b.save_state().unwrap());
 }

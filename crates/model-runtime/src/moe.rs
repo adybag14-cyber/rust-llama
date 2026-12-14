@@ -65,17 +65,21 @@ pub struct Expert {
     pub down: Matrix,
 }
 impl Expert {
-    fn validate(&self, width: usize, hidden: usize) -> Result<()> {
+    pub(crate) fn validate(&self, width: usize, hidden: usize) -> Result<()> {
         self.gate.shape(hidden, width, "expert gate")?;
         self.up.shape(hidden, width, "expert up")?;
         self.down.shape(width, hidden, "expert down")
     }
-    fn fingerprint(&self, hash: &mut Fingerprint) {
+    pub(crate) fn fingerprint(&self, hash: &mut Fingerprint) {
         hash.matrix(&self.gate);
         hash.matrix(&self.up);
         hash.matrix(&self.down);
     }
-    fn project(&self, input: &[f32], shared: Option<(&AdapterSet, usize)>) -> Result<Vec<f32>> {
+    pub(crate) fn project(
+        &self,
+        input: &[f32],
+        shared: Option<(&AdapterSet, usize)>,
+    ) -> Result<Vec<f32>> {
         // A stacked expert tensor has no 2-D LoRA interpretation. Shared
         // projections are ordinary named matrices and use the adapter path.
         let multiply = |field: &str, matrix: &Matrix, x: &[f32]| match shared {
@@ -170,23 +174,14 @@ impl MoeLayer {
             &self.router,
             input,
         )?;
-        let selected = route(logits, cfg.used, cfg.kind != MoeKind::Qwen2)?;
-        let mut result: Option<Vec<f32>> = None;
-        for (id, probability) in selected {
-            if cancel() {
-                return Err(Error::Cancelled);
-            }
-            let mut branch = self.experts[id].project(input, None)?;
-            for y in &mut branch {
-                *y *= probability;
-            }
-            match &mut result {
-                None => result = Some(branch),
-                Some(y) => math::add(y, &branch),
-            }
-        }
-        let mut result =
-            result.ok_or_else(|| Error::InvalidConfig("empty MoE routing result".into()))?;
+        let mut result = mixture(
+            logits,
+            &self.experts,
+            cfg.used,
+            cfg.kind != MoeKind::Qwen2,
+            input,
+            cancel,
+        )?;
         if let Some(shared) = &self.shared {
             if cancel() {
                 return Err(Error::Cancelled);
@@ -212,6 +207,37 @@ impl MoeLayer {
         math::finite(&result, "MoE routed FFN")?;
         Ok(result)
     }
+}
+
+// Share the routed projection only. The shared-expert gate is
+// architecture-specific and applied by each caller separately.
+pub(crate) fn mixture(
+    logits: Vec<f32>,
+    experts: &[Expert],
+    used: usize,
+    normalize: bool,
+    input: &[f32],
+    cancel: &mut impl FnMut() -> bool,
+) -> Result<Vec<f32>> {
+    if logits.len() != experts.len() {
+        return Err(Error::Shape("MoE router width".into()));
+    }
+    let selected = route(logits, used, normalize)?;
+    let mut result: Option<Vec<f32>> = None;
+    for (id, probability) in selected {
+        if cancel() {
+            return Err(Error::Cancelled);
+        }
+        let mut branch = experts[id].project(input, None)?;
+        for y in &mut branch {
+            *y *= probability;
+        }
+        match &mut result {
+            None => result = Some(branch),
+            Some(y) => math::add(y, &branch),
+        }
+    }
+    result.ok_or_else(|| Error::InvalidConfig("empty MoE routing result".into()))
 }
 
 // Rank the probabilities, NOT the original logits. Underflow can create
