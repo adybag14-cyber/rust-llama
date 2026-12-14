@@ -269,17 +269,18 @@ impl BertModel {
                 return Err(Error::Cancelled);
             }
             let mut embedding = match &item.input {
-                Input::Token(token) => copy(self.weights.token_embedding.row(*token as usize)?)?,
+                Input::Token(token) => self.weights.token_embedding.read_row(*token as usize)?,
                 Input::Embedding(values) => copy(values)?,
             };
             if let Some(types) = &self.weights.token_type_embedding {
-                math::add(&mut embedding, types.row(0)?);
+                math::add(&mut embedding, &types.read_row(0)?);
             }
             math::add(
                 &mut embedding,
-                self.weights
+                &self
+                    .weights
                     .position_embedding
-                    .row(item.position as usize)?,
+                    .read_row(item.position as usize)?,
             );
             hidden.push(math::layer_norm(
                 &embedding,

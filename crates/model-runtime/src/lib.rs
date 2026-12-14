@@ -335,7 +335,18 @@ impl Fingerprint {
     pub fn matrix(&mut self, matrix: &Matrix) {
         self.usize(matrix.rows());
         self.usize(matrix.cols());
-        self.floats(matrix.values());
+        // Preserve the existing state format byte for byte. Each matrix
+        // contributes one element count followed by all decoded words;
+        // there is no per-chunk framing.
+        self.usize(matrix.rows() * matrix.cols());
+        matrix
+            .visit_values(|values| {
+                for value in values {
+                    self.bytes(&value.to_bits().to_le_bytes());
+                }
+                Ok(())
+            })
+            .expect("immutable matrix was validated at construction");
         // Packed storage changes activation conversion and therefore execution.
         // Distinguish it from identical decoded values in model/state identity.
         if let Some((dtype, bytes)) = matrix.storage_identity() {

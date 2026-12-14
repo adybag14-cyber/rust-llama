@@ -236,7 +236,7 @@ pub(super) fn details(
     }
     if decoded_weight_bytes > options.max_decoded_weight_bytes {
         return Err(Error::Invalid(format!(
-            "decoded model requires {decoded_weight_bytes} bytes, exceeding configured budget {}; the decoded F32 row cache exceeds the limit (packed bytes are additional)",
+            "decoded model requires {decoded_weight_bytes} bytes, exceeding configured budget {}; the logical decoded F32 size exceeds the limit (not a resident-memory estimate)",
             options.max_decoded_weight_bytes
         )));
     }

@@ -37,7 +37,7 @@ the set. The decoded-weight allowance covers every tensor before decoding.
 Missing or malformed siblings fail transactionally. The [GGUF documentation](../gguf/README.md)
 describes filename rules, safe input bounds and the remaining converter/writer work.
 
-Matrices retain decoded F32 values for row access. Supported non-F32 matrices also retain their packed representation so multiplication preserves the original activation conversion and scaling order. The decoded-weight budget does not include packed bytes, activations, KV state, tokenizer data or other allocations. Loading is into host memory; there is no mmap or GPU model placement claim.
+[Packed matrices](../../docs/PACKED_MEMORY.md) retain the original representation for multiplication and decode individual token rows as needed. The decoded-weight budget is still computed using the full F32-equivalent size, not measured resident memory. The decoded-weight budget does not include packed bytes, activations, KV state, tokenizer data or other allocations. Loading is into host memory; there is no mmap or GPU model placement claim.
 
 The GGUF reader handles little- and big-endian scalar values. F16 and BF16 packed matrix words are converted to the Rust kernel's byte order; F8 requires no word swap. Other big-endian packed arithmetic remains unsupported.
 

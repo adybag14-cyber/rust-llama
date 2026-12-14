@@ -92,7 +92,7 @@ impl AdapterSet {
     /// Source token-embedding LoRA uses a gathered A row and an untransposed B.
     pub(crate) fn embedding(&self, token: u32, mut output: Vec<f32>) -> Result<Vec<f32>> {
         for adapter in self.lora.iter().filter(|x| x.target == "token_embd.weight") {
-            let correction = adapter.b.multiply(adapter.a.row(token as usize)?)?;
+            let correction = adapter.b.multiply(&adapter.a.read_row(token as usize)?)?;
             let factor = if adapter.alpha != 0.0 {
                 adapter.scale * adapter.alpha / adapter.b.cols() as f32
             } else {

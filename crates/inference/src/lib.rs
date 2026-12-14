@@ -90,7 +90,8 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Debug, Clone)]
 pub struct LoadOptions {
-    /// Decoded F32 weight budget, checked before reading/allocating the weights.
+    /// Logical F32-equivalent weight budget, checked before payload reads.
+    /// It is not an RSS limit: packed projections are not expanded in RAM.
     pub max_decoded_weight_bytes: usize,
     /// Requested context, capped at the model's training context. No scaling.
     pub context_length: usize,

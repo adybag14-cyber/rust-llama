@@ -211,7 +211,7 @@ impl DomynEdgeModel {
                 vocabulary: self.config().vocabulary,
             });
         }
-        Ok(self.weights.token_embedding.row(token as usize)?.to_vec())
+        self.weights.token_embedding.read_row(token as usize)
     }
     pub(crate) fn step(
         &self,

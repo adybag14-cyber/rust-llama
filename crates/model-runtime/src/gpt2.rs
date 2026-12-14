@@ -181,7 +181,7 @@ impl Gpt2Model {
                 vocabulary: self.config.vocabulary,
             });
         }
-        Ok(self.weights.token_embedding.row(token as usize)?.to_vec())
+        self.weights.token_embedding.read_row(token as usize)
     }
     pub(crate) fn step(
         &self,
@@ -221,7 +221,7 @@ impl Gpt2Model {
     pub(crate) fn prepare_input(&self, hidden: &mut [f32], position: usize) -> Result<()> {
         // Positions remain a separate input in the native graph, including
         // callers that provide an embedding vector instead of a token ID.
-        math::add(hidden, self.weights.position_embedding.row(position)?);
+        math::add(hidden, &self.weights.position_embedding.read_row(position)?);
         Ok(())
     }
     pub(crate) fn project_layer(
