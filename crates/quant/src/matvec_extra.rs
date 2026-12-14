@@ -10,6 +10,7 @@ pub(crate) fn dot(t: DType, x: &[u8], y: &[u8]) -> f32 {
         Q1_0 | Q2_0 => dot_q12(t, x, y),
         MXFP4 | NVFP4 | IQ4_NL => dot_small_codebook(t, x, y),
         TQ1_0 | TQ2_0 => dot_ternary(t, x, y),
+        PTQ1_0 => dot_ptq(x, y),
         Q2_K => dot_q2k(x, y),
         Q3_K | Q4_K | Q5_K | Q6_K => dot_k_lanes(t, x, y),
         IQ2_XXS | IQ2_XS | IQ2_S | IQ3_XXS | IQ3_S => dot_iq23(t, x, y),
@@ -128,6 +129,26 @@ fn dot_small_codebook(t: DType, x: &[u8], y: &[u8]) -> f32 {
     sum
 }
 
+// Unlike TQ1_0, PTQ1_0 uses four separately scaled Q8_0 activations per
+// block. Match the scalar dc93509 reduction order; applying the weight
+// scale inside the activation-block loop changes rounding.
+fn dot_ptq(x: &[u8], y: &[u8]) -> f32 {
+    let mut sum = 0.0;
+    for (xb, yb) in x.as_chunks::<28>().0.iter().zip(y.as_chunks::<136>().0) {
+        let mut dots = [0_i32; 4];
+        crate::decode::trits(xb, |i, value| {
+            let group = i / 32;
+            dots[group] += value * i32::from(yb[group * 34 + 2 + i % 32] as i8);
+        });
+        let mut lane = 0.0;
+        for (group, dot) in dots.into_iter().enumerate() {
+            lane += half(yb, group * 34) * dot as f32;
+        }
+        sum += half(xb, 26) * lane;
+    }
+    sum
+}
+
 fn dot_ternary(t: DType, x: &[u8], y: &[u8]) -> f32 {
     let mut sum = 0.0;
     for (xb, yb) in x
@@ -136,26 +157,7 @@ fn dot_ternary(t: DType, x: &[u8], y: &[u8]) -> f32 {
     {
         let mut isum = 0;
         if t == DType::TQ1_0 {
-            let powers = [1u8, 3, 9, 27, 81];
-            let mut index = 0;
-            for (start, length) in [(0, 32), (32, 16)] {
-                for power in powers {
-                    for j in 0..length {
-                        let code = xb[start + j].wrapping_mul(power);
-                        let value = ((code as u16 * 3) >> 8) as i32 - 1;
-                        isum += value * q8k(yb, index);
-                        index += 1;
-                    }
-                }
-            }
-            for power in &powers[..4] {
-                for j in 0..4 {
-                    let code = xb[48 + j].wrapping_mul(*power);
-                    let value = ((code as u16 * 3) >> 8) as i32 - 1;
-                    isum += value * q8k(yb, index);
-                    index += 1;
-                }
-            }
+            crate::decode::trits(xb, |index, value| isum += value * q8k(yb, index));
             sum += isum as f32 * (half(xb, 52) * f32le(yb, 0));
         } else {
             for j in 0..256 {

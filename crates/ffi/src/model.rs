@@ -197,6 +197,7 @@ fn file_type_name(ftype: i32) -> String {
         40 => "Q1_0",
         41 => "Q2_0",
         42 => "F8_E4M3",
+        143 => "PTQ1_0 - 1.75 bpw ternary",
         _ => "unknown, may not work",
     };
     format!(
@@ -247,6 +248,7 @@ fn guess_ftype(files: &GgufSet) -> i32 {
         41 => 40,
         42 => 41,
         43 => 42,
+        143 => 143,
         _ => 0,
     };
     ty | 1024

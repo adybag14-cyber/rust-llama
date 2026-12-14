@@ -69,6 +69,7 @@ pub(crate) const FILE_TYPES: &[(&str, u32)] = &[
     ("IQ1_S", 24),
     ("IQ1_M", 31),
     ("TQ1_0", 36),
+    ("PTQ1_0", 143),
     ("TQ2_0", 37),
     ("Q2_K", 10),
     ("Q2_K_S", 21),
@@ -114,8 +115,7 @@ pub fn parse_file_type(text: &str) -> Result<(FileType, &'static str)> {
 }
 pub fn parse_dtype(text: &str) -> Result<DType> {
     let text = checked_text(text)?;
-    DType::ALL
-        .into_iter()
+    DType::supported()
         .find(|dtype| format!("{dtype:?}").eq_ignore_ascii_case(text))
         .ok_or_else(|| invalid(format!("invalid ggml_type {text:?}")))
 }

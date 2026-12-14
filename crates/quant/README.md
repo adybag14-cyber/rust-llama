@@ -1,5 +1,8 @@
 # GGML codecs and scalar matrix-vector kernels in Rust
 
+[Supplement: PTQ1_0](../../docs/PTQ1_0.md) adds one CPU format beyond
+the frozen inventory counted below.
+
 This crate implements checked, little-endian codecs for the **36 active dtype IDs** in the frozen source ZIP (`2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122`). It is a quantization foundation, not a claim of complete GGML CPU/backend parity.
 
 ## Implemented

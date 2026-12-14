@@ -83,7 +83,9 @@ fn dtype(value: i32) -> Result<DType> {
     DType::from_id(id).map_err(|e| e.to_string())
 }
 fn optional_dtype(value: i32) -> Result<Option<DType>> {
-    if value >= 44 {
+    // Retain the frozen out-of-range sentinel except for the explicitly
+    // supported PTQ1_0 extension. This does not change the struct layout.
+    if value >= 44 && value != DType::PTQ1_0.id() as i32 {
         Ok(None)
     } else {
         dtype(value).map(Some)
@@ -282,6 +284,14 @@ mod tests {
                 && p.tt_overrides.is_null()
                 && p.prune_layers.is_null()
         );
+    }
+    #[test]
+    fn optional_quantization_tensors_recognize_ptq_without_moving_frozen_default() {
+        for id in [44, 129, 142, 144, i32::MAX] {
+            assert_eq!(optional_dtype(id).unwrap(), None);
+        }
+        assert_eq!(optional_dtype(143).unwrap(), Some(DType::PTQ1_0));
+        assert!(optional_dtype(-1).is_err());
     }
     #[test]
     fn typed_arrays_are_owned_and_duplicate_importance_names_keep_first() {

@@ -95,6 +95,7 @@ fn guessed_ftype(set: &GgufSet, indices: &[usize], p: &QuantizeParams) -> Result
         Q5_K => 17,
         Q6_K => 18,
         TQ1_0 => 36,
+        PTQ1_0 => 143,
         TQ2_0 => 37,
         IQ2_XXS => 19,
         IQ2_XS => 20,

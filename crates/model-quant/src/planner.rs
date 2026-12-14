@@ -294,7 +294,7 @@ impl State<'_> {
                 Q2_K
             } else if matches!(f, 28 | 29 | 23) {
                 IQ3_S
-            } else if matches!(f, 36 | 37 | 41) {
+            } else if matches!(f, 36 | 37 | 41 | 143) {
                 Q4_K
             } else {
                 ty
@@ -493,7 +493,7 @@ fn fallback(t: DType, width: u64) -> Result<DType> {
     }
     let other = match t {
         IQ1_S | IQ1_M | IQ2_XXS | IQ2_XS | IQ2_S | IQ3_XXS | IQ3_S | IQ4_XS => IQ4_NL,
-        Q2_0 | Q2_K | Q3_K | TQ1_0 | TQ2_0 => Q4_0,
+        Q2_0 | Q2_K | Q3_K | TQ1_0 | PTQ1_0 | TQ2_0 => Q4_0,
         Q4_K => Q5_0,
         Q5_K => Q5_1,
         Q6_K => Q8_0,

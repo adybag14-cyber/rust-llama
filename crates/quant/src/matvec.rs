@@ -7,7 +7,7 @@ use crate::{DType, QuantError, dequantize, half, quantize, u32le};
 pub fn matvec_activation_dtype(weights: DType) -> Result<DType, QuantError> {
     use DType::*;
     match weights {
-        Q1_0 | Q2_0 | Q4_0 | Q5_0 | Q8_0 | MXFP4 | NVFP4 | IQ4_NL => Ok(Q8_0),
+        PTQ1_0 | Q1_0 | Q2_0 | Q4_0 | Q5_0 | Q8_0 | MXFP4 | NVFP4 | IQ4_NL => Ok(Q8_0),
         Q4_1 | Q5_1 => Ok(Q8_1),
         Q2_K | Q3_K | Q4_K | Q5_K | Q6_K | IQ2_XXS | IQ2_XS | IQ2_S | IQ3_XXS | IQ3_S | IQ1_S
         | IQ1_M | IQ4_XS | TQ1_0 | TQ2_0 => Ok(Q8_K),

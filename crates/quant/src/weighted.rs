@@ -36,6 +36,7 @@ pub fn quantize_with_weights(
         | DType::Q2_0
         | DType::Q8_0
         | DType::TQ1_0
+        | DType::PTQ1_0
         | DType::TQ2_0
         | DType::MXFP4
         | DType::NVFP4

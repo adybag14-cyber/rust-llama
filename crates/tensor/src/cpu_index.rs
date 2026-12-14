@@ -129,6 +129,7 @@ fn has_cpu_encoder(dtype: DType) -> bool {
             | DType::I32
             | DType::BF16
             | DType::TQ1_0
+            | DType::PTQ1_0
             | DType::TQ2_0
             | DType::MXFP4
             | DType::NVFP4

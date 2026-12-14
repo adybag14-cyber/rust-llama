@@ -47,7 +47,10 @@ pub(crate) fn block(t: DType, b: &[u8], y: &mut [f32]) {
                 y[j] = d * b[4 + j] as i8 as f32;
             }
         }
-        TQ1_0 => tq1(b, y),
+        TQ1_0 | PTQ1_0 => {
+            let d = half(b, t.type_size() - 2);
+            trits(b, |i, value| y[i] = value as f32 * d);
+        }
         TQ2_0 => {
             let d = half(b, 64);
             for group in 0..2 {
@@ -256,25 +259,23 @@ fn q6k(b: &[u8], y: &mut [f32]) {
     }
 }
 
-fn tq1(b: &[u8], y: &mut [f32]) {
-    let d = half(b, 52);
+/// Both five-trit encodings store two stripes (32+16 or 16+8 bytes)
+/// followed by a four-trit tail (4 or 2 bytes) and one f16 scale.
+/// The multiplication wraps before high-byte extraction, even on raw codes.
+pub(crate) fn trits(b: &[u8], mut visit: impl FnMut(usize, i32)) {
     let powers = [1u8, 3, 9, 27, 81];
+    let width = if b.len() == 28 { 16 } else { 32 };
+    let mut start = 0;
     let mut out = 0;
-    for (start, len) in [(0, 32), (32, 16)] {
-        for &pow in &powers {
-            for j in 0..len {
-                let q = b[start + j].wrapping_mul(pow);
-                y[out] = (((q as u16 * 3) >> 8) as i32 - 1) as f32 * d;
+    for (len, count) in [(width, 5), (width / 2, 5), (width / 8, 4)] {
+        for &power in &powers[..count] {
+            for &byte in &b[start..start + len] {
+                let code = byte.wrapping_mul(power);
+                visit(out, ((code as u16 * 3) >> 8) as i32 - 1);
                 out += 1;
             }
         }
-    }
-    for &pow in &powers[..4] {
-        for j in 0..4 {
-            let q = b[48 + j].wrapping_mul(pow);
-            y[out] = (((q as u16 * 3) >> 8) as i32 - 1) as f32 * d;
-            out += 1;
-        }
+        start += len;
     }
 }
 

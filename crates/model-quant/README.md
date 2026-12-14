@@ -1,5 +1,8 @@
 # Model-file quantization
 
+[Supplement: PTQ1_0](../../docs/PTQ1_0.md) adds one CPU format beyond
+the frozen inventory counted below.
+
 This crate implements native Rust model-file quantization from the frozen
 `src/llama-quant.cpp` contract. It uses the Rust GGUF reader and scalar
 quantization codecs; it does not load or call the original llama/ggml library.

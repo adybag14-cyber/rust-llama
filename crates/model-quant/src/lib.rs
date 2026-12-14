@@ -62,8 +62,8 @@ fn invalid(s: impl Into<String>) -> Error {
     Error::Invalid(s.into())
 }
 
-/// Frozen llama_ftype ID. Construction accepts only types implemented by the
-/// frozen model-file quantizer; declared-but-rejected NVFP4/F8 IDs stay rejected.
+/// Supported llama_ftype ID. Includes the supplemental PTQ1_0 quantizer;
+/// declared-but-rejected NVFP4/F8 IDs stay rejected.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct FileType(u32);
 impl FileType {
@@ -71,6 +71,8 @@ impl FileType {
     pub const F16: Self = Self(1);
     pub const Q8_0: Self = Self(7);
     pub const BF16: Self = Self(32);
+    pub const PTQ1_0: Self = Self(143);
+    /// Quantizers accepted by the frozen snapshot (see `supported` for extensions).
     pub const ALL: [Self; 35] = [
         Self(0),
         Self(1),
@@ -108,9 +110,11 @@ impl FileType {
         Self(40),
         Self(41),
     ];
+    pub fn supported() -> impl Iterator<Item = Self> {
+        Self::ALL.into_iter().chain([Self::PTQ1_0])
+    }
     pub fn from_id(id: u32) -> Result<Self> {
-        Self::ALL
-            .into_iter()
+        Self::supported()
             .find(|f| f.0 == id)
             .ok_or_else(|| invalid(format!("invalid output file type {id}")))
     }
@@ -143,6 +147,7 @@ impl FileType {
             31 => IQ1_M,
             32 => BF16,
             36 => TQ1_0,
+            143 => PTQ1_0,
             37 => TQ2_0,
             38 => MXFP4,
             40 => Q1_0,
@@ -183,6 +188,7 @@ impl FileType {
             31 => "IQ1_M",
             32 => "BF16",
             36 => "TQ1_0",
+            143 => "PTQ1_0",
             37 => "TQ2_0",
             38 => "MXFP4_MOE",
             40 => "Q1_0",
@@ -198,7 +204,7 @@ impl FileType {
             "Q5_K" => "Q5_K_M",
             n => n,
         };
-        if let Some(v) = Self::ALL.into_iter().find(|f| f.name() == alias) {
+        if let Some(v) = Self::supported().find(|f| f.name() == alias) {
             return Ok(v);
         }
         if let Ok(id) = name.parse() {
