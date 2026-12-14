@@ -317,6 +317,9 @@ fn load_executor(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result<M
     if architecture == "bert" {
         return crate::bert_loader::load(g, path, options);
     }
+    if architecture == "qwen35" {
+        return crate::qwen35_loader::load(g, path, options);
+    }
     if architecture == "qwen3" {
         return crate::qwen3_loader::load(g, path, options);
     }

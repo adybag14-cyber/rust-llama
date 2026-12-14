@@ -74,6 +74,30 @@ impl Default for ContextOptions {
 pub(crate) enum SequenceMemory {
     Attention(Vec<KvLayer>),
     Recurrent(Vec<RecurrentLayer>),
+    Hybrid(Vec<HybridLayer>),
+}
+
+/// Serialize all growing KV blocks first, then fixed-size delta blocks.
+/// Within each group the order is the model's layer order. The model
+/// fingerprint binds the original interleaving.
+#[derive(Debug, PartialEq)]
+pub(crate) enum HybridLayer {
+    Full(KvLayer),
+    Delta(RecurrentLayer),
+}
+impl HybridLayer {
+    pub(crate) fn buffers(&self) -> (&Vec<f32>, &Vec<f32>) {
+        match self {
+            Self::Full(layer) => (&layer.keys, &layer.values),
+            Self::Delta(layer) => (&layer.convolution, &layer.ssm),
+        }
+    }
+    pub(crate) fn buffers_mut(&mut self) -> (&mut Vec<f32>, &mut Vec<f32>) {
+        match self {
+            Self::Full(layer) => (&mut layer.keys, &mut layer.values),
+            Self::Delta(layer) => (&mut layer.convolution, &mut layer.ssm),
+        }
+    }
 }
 #[derive(Debug, PartialEq)]
 pub(crate) struct SequenceState {
@@ -231,12 +255,13 @@ impl Context {
                 state.position = position;
                 Ok(())
             }
-            (MemoryShape::Recurrent { .. }, SequenceMemory::Recurrent(_)) => {
+            (MemoryShape::Recurrent { .. }, SequenceMemory::Recurrent(_))
+            | (MemoryShape::Hybrid { .. }, SequenceMemory::Hybrid(_)) => {
                 if position == state.position {
                     Ok(())
                 } else {
                     Err(Error::Unsupported(
-                        "arbitrary Mamba rewind; restore a ContextCheckpoint instead".into(),
+                        "arbitrary recurrent rewind; restore a ContextCheckpoint instead".into(),
                     ))
                 }
             }
@@ -436,6 +461,9 @@ impl Context {
                         model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
                     }
                     (Model::GptNeoX(model), SequenceMemory::Attention(cache)) => {
+                        model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
+                    }
+                    (Model::Qwen35(model), SequenceMemory::Hybrid(cache)) => {
                         model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
                     }
                     (Model::Mamba2(model), SequenceMemory::Recurrent(cache)) => {

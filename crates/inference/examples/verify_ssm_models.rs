@@ -1,4 +1,4 @@
-//! Optional full checkpoint receipts. See docs/MAMBA2.md for provenance.
+//! Optional full checkpoint receipts. See docs/{MAMBA2,QWEN35}.md for provenance.
 #[path = "../tests/support/ssm_profile.rs"]
 mod ssm_profile;
 use llama_conformance::digest::{hash_reader, sha256};
@@ -9,12 +9,18 @@ use std::{env, error::Error, fs::File, path::Path};
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 const REFERENCES: &str = include_str!("../../../fixtures/inference/mamba2/pretrained.tsv");
 
-fn capture(m: &Model, expected: [i32; 5]) -> Result<Vec<u8>> {
+fn capture(
+    m: &Model,
+    expected: [i32; 5],
+    width: usize,
+    ids: &[i32],
+    fixed: [i32; 5],
+) -> Result<Vec<u8>> {
     let prompt = m.tokenize("def fibonacci(n):", true)?;
-    assert_eq!(prompt, [1545, 5713, 251, 42401, 9, 79, 2262]);
+    assert_eq!(prompt, ids);
     let mut bytes = Vec::new();
     for (mut ids, want, embeddings) in [
-        (vec![1, 4, 5, 11, 3, 7, 4, 15], [187, 187, 4, 5, 11], true),
+        (vec![1, 4, 5, 11, 3, 7, 4, 15], fixed, true),
         (prompt, expected, false),
     ] {
         let mut c = Context::new(
@@ -42,7 +48,7 @@ fn capture(m: &Model, expected: [i32; 5]) -> Result<Vec<u8>> {
                 let logits = row.logits.ok_or("missing logits")?;
                 assert_eq!(logits.len(), m.vocabulary_size());
                 let e = row.embedding.ok_or("missing embedding")?;
-                assert_eq!(e.len(), 768);
+                assert_eq!(e.len(), width);
                 for (i, &v) in logits.iter().enumerate() {
                     assert!(v.is_finite());
                     if i == 0 || v > logits[next] {
@@ -59,13 +65,53 @@ fn capture(m: &Model, expected: [i32; 5]) -> Result<Vec<u8>> {
             ids = vec![greedy];
         }
     }
-    assert_eq!(bytes.len(), 4 * (23 * m.vocabulary_size() + 8 * 768));
+    assert_eq!(
+        bytes.len(),
+        4 * ((16 + ids.len()) * m.vocabulary_size() + 8 * width)
+    );
     Ok(bytes)
+}
+
+fn qwen35(dir: &Path, host: &str) -> Result<()> {
+    const QWEN35: &str = include_str!("../../../fixtures/inference/qwen35/pretrained.tsv");
+    let name = "Qwen3.5-0.8B-Q4_K_M.gguf";
+    let path = dir.join(name);
+    let (size, digest) = hash_reader(File::open(&path)?)?;
+    let key = format!("{name}\t{size}\t{digest}\t{host}\t");
+    let mut records = QWEN35.lines().filter_map(|line| line.strip_prefix(&key));
+    let expected = records
+        .next()
+        .ok_or_else(|| format!("unrecognized model/host: {key}"))?;
+    assert!(records.next().is_none());
+    let m = Model::load_with_options(
+        &path,
+        &LoadOptions {
+            context_length: 512,
+            max_decoded_weight_bytes: 3 * 1024 * 1024 * 1024,
+        },
+    )?;
+    assert_eq!(m.vocabulary_size(), 248320);
+    let bytes = capture(
+        &m,
+        [198, 262, 4071, 198, 262],
+        1024,
+        &[727, 73111, 1393, 1590],
+        [15; 5],
+    )?;
+    assert_eq!(sha256(&bytes), expected, "{key}");
+    println!("{name} {host}: 4966400 logits and 8192 embedding values exact");
+    Ok(())
 }
 
 fn main() -> Result<()> {
     let dir = env::args_os().nth(1).ok_or("expected model directory")?;
     let host = ssm_profile::host().ok_or("no exact capture for this host")?;
+    if let Some(mode) = env::args_os().nth(2) {
+        if mode != "--qwen35-only" {
+            return Err("unknown mode".into());
+        }
+        return qwen35(Path::new(&dir), host);
+    }
     for (name, vocab, next) in [
         (
             "mamba-130m-hf.f16.gguf",
@@ -98,7 +144,13 @@ fn main() -> Result<()> {
         assert_eq!(m.vocabulary_size(), vocab);
         for (math, profile, key, expected) in profiles {
             m.set_ssm_math(profile)?;
-            let bytes = capture(&m, next)?;
+            let bytes = capture(
+                &m,
+                next,
+                768,
+                &[1545, 5713, 251, 42401, 9, 79, 2262],
+                [187, 187, 4, 5, 11],
+            )?;
             assert_eq!(sha256(&bytes), expected, "{key}");
             println!(
                 "{name} {host} {math}: {} logits and 6144 embeddings exact",

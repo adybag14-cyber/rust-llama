@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 // Validate these descriptors before decoding any weights. Partial fused bias
 // groups are deliberately ignored by the original graph, so their stored types
 // remain admissible and are decoded only for checked model ownership/identity.
-fn require_f32_if_present(g: &GgufSet, name: &str) -> Result<()> {
+pub(super) fn require_f32_if_present(g: &GgufSet, name: &str) -> Result<()> {
     if let Some(tensor) = g.tensor(name)
         && tensor.dtype.id() != 0
     {

@@ -8,6 +8,7 @@ This crate connects checked GGUF loading, native tokenizers and the Rust model r
 | --- | --- | --- |
 | `llama` | Llama SentencePiece or native BPE | Dense autoregressive generation and complete per-token logits, adjacent-pair RoPE including [bounded scaling](../../docs/ROPE_SCALING.md), F32 KV state. |
 | `qwen2` | Native BPE | Dense generation and complete logits, half-pair NeoX RoPE with supported scaling modes, separate or fused Q/K/V with source bias rules, F32 KV state. |
+| `qwen35` | Native BPE | [Dense text](../../docs/QWEN35.md), partial rotary grouped attention and gated-delta blocks, hybrid state, no MTP. |
 | `qwen3` | Native BPE | Dense generation with independent full head width, learned per-head Q/K RMS, full-head NeoX RoPE with supported scaling modes, separate or fused Q/K/V and F32 KV state. |
 | `llama` (Mixtral), `qwen2moe`, `qwen3moe` | Native SPM or BPE per checkpoint | [Routed experts](../../docs/MOE_CPU.md), including a shared Qwen2 branch where present. |
 | `gemma`, `gemma2`, `gemma3` | Native tokenizer metadata | [Text decoders](../../docs/GEMMA_CPU.md), including interleaved local/global layers where specified. |
