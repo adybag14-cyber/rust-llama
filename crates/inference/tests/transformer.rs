@@ -1,4 +1,4 @@
-//! Independent current upstream captures for twenty-one dense causal decoder graphs.
+//! Independent current upstream captures for dense causal decoder graphs.
 use llama_gguf::Value;
 use llama_inference::Model;
 use llama_model_runtime::{Context, ContextOptions};
@@ -112,6 +112,38 @@ const ADDITIONAL: [&str; 53] = [
     "mistral3-short",
 ];
 
+const ROTARY: [&str; 29] = [
+    "falcon-base",
+    "falcon-full",
+    "falcon-half",
+    "falcon-tied",
+    "falcon-dual",
+    "falcon-dual-no-bias",
+    "falcon-linear",
+    "codeshell-full",
+    "codeshell-fused",
+    "codeshell-reverse",
+    "codeshell-half",
+    "codeshell-linear",
+    "jais2-full",
+    "jais2-fused",
+    "jais2-biased",
+    "jais2-half",
+    "jais2-tied",
+    "jais2-wide",
+    "deci-full",
+    "deci-fused",
+    "deci-tied",
+    "deci-half",
+    "deci-wide",
+    "deci-biased",
+    "deci-scaled",
+    "deci-freq",
+    "deci-linear",
+    "deci-long",
+    "deci-short",
+];
+
 fn make(case: &str) -> Tiny {
     let (arch, mode) = case.split_once('-').unwrap();
     let mut metadata = tiny::metadata(case);
@@ -133,15 +165,20 @@ fn make(case: &str) -> Tiny {
     } else {
         1
     };
-    let gelu = matches!(arch, "phi2" | "starcoder2");
-    let ln = gelu || matches!(arch, "stablelm" | "orion" | "nemotron");
-    let relu2 = matches!(arch, "arcee" | "nemotron");
+    let gelu = matches!(arch, "phi2" | "starcoder2" | "codeshell" | "falcon");
+    let ln = gelu || matches!(arch, "stablelm" | "orion" | "nemotron" | "jais2");
+    let relu2 = matches!(arch, "arcee" | "nemotron" | "jais2");
     let wide = mode == "wide";
     let dim = if wide { 16u64 } else { 8 };
-    let with_bias =
-        gelu || mode == "biased" && matches!(arch, "nemotron" | "mistral3" | "minicpm" | "granite");
-    let biased = gelu || mode == "biased" || arch == "qwen";
-    let fused = mode.contains("fused") || arch == "qwen";
+    let with_bias = gelu && arch != "falcon"
+        || arch == "jais2"
+        || mode == "biased"
+            && matches!(
+                arch,
+                "nemotron" | "mistral3" | "minicpm" | "granite" | "deci"
+            );
+    let biased = gelu && arch != "falcon" || mode == "biased" || arch == "qwen";
+    let fused = mode.contains("fused") || matches!(arch, "qwen" | "falcon");
     let epsilon =
         if ln || arch == "olmo" || ((arch == "exaone" || arch == "qwen") && mode == "half") {
             "layer_norm_epsilon"
@@ -192,6 +229,9 @@ fn make(case: &str) -> Tiny {
                 );
             }
         }
+    }
+    if arch == "deci" && mode == "scaled" {
+        metadata.insert("deci.attention.scale".into(), Value::F32(0.6125));
     }
     if mode.starts_with("temp") {
         metadata.insert(
@@ -273,7 +313,9 @@ fn make(case: &str) -> Tiny {
     let mut tensors = Vec::new();
     {
         let mut add = tiny::generator(&mut tensors, mode == "half");
-        add("token_embd.weight".into(), &[16, 16]);
+        if mode != "reverse" {
+            add("token_embd.weight".into(), &[16, 16]);
+        }
         if arch != "olmo" {
             add("output_norm.weight".into(), &[16]);
         }
@@ -311,6 +353,9 @@ fn make(case: &str) -> Tiny {
                     ln,
                 );
             }
+            if arch == "falcon" && mode.starts_with("dual") {
+                push("attn_norm_2", &[16], mode == "dual");
+            }
             if fused {
                 push("attn_qkv", &[16, (2 + 2 * kv) * dim], biased);
             } else {
@@ -335,7 +380,7 @@ fn make(case: &str) -> Tiny {
                 push("attn_k_norm", &[dim], false);
             }
             push("attn_output", &[2 * dim, 16], with_bias);
-            if !matches!(arch, "phi2" | "plamo" | "olmo") && mode != "parallel" {
+            if !matches!(arch, "phi2" | "plamo" | "olmo" | "falcon") && mode != "parallel" {
                 push(
                     if arch == "olmo2" {
                         "post_ffw_norm"
@@ -408,6 +453,7 @@ fn family_registry_and_cache_rollback() {
         let case = CASES
             .iter()
             .chain(&ADDITIONAL)
+            .chain(&ROTARY)
             .find(|case| case.split_once('-').unwrap().0 == arch)
             .unwrap();
         let runtime = make(case).model().runtime_model().unwrap();
@@ -548,8 +594,44 @@ fn phi3_chooses_divisors_per_requested_context() {
 }
 
 #[test]
+fn asymmetric_tying_and_family_specific_layouts_are_checked() {
+    for (case, remove) in [
+        ("codeshell-full", "output.weight"),
+        ("codeshell-reverse", "output.weight"),
+        ("falcon-dual", "blk.1.attn_norm_2.weight"),
+        ("jais2-fused", "blk.0.ffn_down.bias"),
+        ("deci-biased", "blk.0.ffn_gate.weight"),
+    ] {
+        let mut m = make(case);
+        let before = m.tensors.len();
+        m.tensors.retain(|t| t.name != remove);
+        assert_eq!(m.tensors.len() + 1, before);
+        assert!(Model::load(&m.file().0).is_err(), "{case}");
+    }
+    // Original Falcon declares fused, unbiased QKV only. A permissive
+    // loader would incorrectly treat these as generic dense attention.
+    for mode in ["biased", "separate"] {
+        let mut m = make("falcon-base");
+        if mode == "biased" {
+            tiny::generator(&mut m.tensors, false)("blk.1.attn_qkv.bias".into(), &[32]);
+        } else {
+            m.tensors.retain(|t| t.name != "blk.0.attn_qkv.weight");
+            let mut add = tiny::generator(&mut m.tensors, false);
+            for (suffix, width) in [("q", 16), ("k", 8), ("v", 8)] {
+                add(format!("blk.0.attn_{suffix}.weight"), &[16, width]);
+            }
+        }
+        assert!(Model::load(&m.file().0).is_err(), "falcon-{mode}");
+    }
+    let mut deci = make("deci-full");
+    deci.metadata
+        .insert("deci.attention.head_count_kv".into(), Value::U32(0));
+    assert!(Model::load(&deci.file().0).is_err());
+}
+
+#[test]
 fn scaled_decoder_longrope_binds_to_each_sequence_capacity() {
-    for arch in ["minicpm", "mistral3", "granite"] {
+    for arch in ["minicpm", "mistral3", "granite", "deci"] {
         longrope_divisors(arch);
     }
 }
@@ -626,16 +708,33 @@ fn prediction_bytes(rows: &[llama_model_runtime::TokenOutput]) -> Vec<u8> {
 /// across all eight positions. Both controls run without consulting Rust values.
 #[test]
 fn additional_decoders_match_independent_cpu_profiles() {
+    check_profiles(
+        &ADDITIONAL,
+        native_profile::source_profile(
+            include_str!("../../../fixtures/inference/transformer/additional-msvc.tsv"),
+            include_str!("../../../fixtures/inference/transformer/additional-gnu.tsv"),
+        ),
+    );
+}
+
+#[test]
+fn rotary_families_match_independent_cpu_profiles() {
+    check_profiles(
+        &ROTARY,
+        native_profile::source_profile(
+            include_str!("../../../fixtures/inference/transformer/rotary-msvc.tsv"),
+            include_str!("../../../fixtures/inference/transformer/rotary-gnu.tsv"),
+        ),
+    );
+}
+
+fn check_profiles(cases: &[&str], capture: &str) {
     use llama_conformance::digest::sha256;
     use llama_model_runtime::{
         Input, NativeBatchToken, NativeContext, NativeContextOptions, NativeExecutionOptions,
         NativeKvType::{F16, F32},
         NativeProfile::Upstream4a32c88f,
     };
-    let capture = native_profile::source_profile(
-        include_str!("../../../fixtures/inference/transformer/additional-msvc.tsv"),
-        include_str!("../../../fixtures/inference/transformer/additional-gnu.tsv"),
-    );
     let profiles = [
         (F32, false),
         (F16, false),
@@ -643,9 +742,9 @@ fn additional_decoders_match_independent_cpu_profiles() {
         (F32, false),
         (F32, false),
     ];
-    assert_eq!(capture.lines().count(), ADDITIONAL.len() + 1);
+    assert_eq!(capture.lines().count(), cases.len() + 1);
     let mut total = 0;
-    for (&case, line) in ADDITIONAL.iter().zip(capture.lines().skip(1)) {
+    for (&case, line) in cases.iter().zip(capture.lines().skip(1)) {
         let fields: Vec<_> = line.split('\t').collect();
         assert_eq!(fields.len(), profiles.len() + 3);
         assert_eq!(fields[0], case);
@@ -739,10 +838,10 @@ fn additional_decoders_match_independent_cpu_profiles() {
             total += bytes.len() / 4;
         }
     }
-    assert_eq!(total, ADDITIONAL.len() * 5 * 8 * 32);
+    assert_eq!(total, cases.len() * 5 * 8 * 32);
     println!(
         "Additional CPU: {total} values across {} models and five profiles",
-        ADDITIONAL.len()
+        cases.len()
     );
 }
 

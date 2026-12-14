@@ -4,9 +4,10 @@ A native Rust implementation of the functionality in the supplied `llama.cpp-mas
 
 **This is an active, incomplete port.** The repository builds and runs real pretrained Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM and Mamba-1 generation plus BERT embedding models on its Rust CPU runtime, including packed Q4 inference. The full frozen-source contract still includes all model architectures, tensor operations, backends, converters, multimodal models, tools, browser features and native clients. Those requirements remain tracked; this checkpoint is not a complete replacement for llama.cpp.
 
-The [scaled-decoder follow-up](docs/SCALED_DECODERS.md) to the
-[13 December checks](docs/CPU_VERIFICATION_20261213.md) brings the count
-to **34 frozen architecture entries with executable slices**, separate from
+The [14 December CPU checks](docs/CPU_DECODERS_20261214.md) add Falcon,
+CodeShell, Jais2 and uniform Deci on top of the
+[13 December checks](docs/CPU_VERIFICATION_20261213.md). There are now
+**38 frozen architecture entries with executable slices**, separate from
 [Domyn Edge](docs/DOMYN_EDGE.md), a later upstream addition. The native
 C surface implements [253 of 255 frozen symbols](crates/ffi/COVERAGE.md).
 The CPU library also supports [attached workers](crates/ffi/THREADPOOLS.md)

@@ -34,13 +34,18 @@ pub enum Family {
     MainCoder,
     SeedOss,
     Xverse,
+    Falcon,
+    CodeShell,
+    Jais2,
+    Deci,
 }
 use Family::*;
 
 impl Family {
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 25] = [
         Phi2, Phi3, StarCoder2, StableLm, InternLm2, Qwen, Exaone, Plamo, SmolLm3, Olmo, Olmo2,
         Baichuan, Granite, MiniCpm, Mistral3, Orion, Nemotron, Arcee, MainCoder, SeedOss, Xverse,
+        Falcon, CodeShell, Jais2, Deci,
     ];
     pub fn name(self) -> &'static str {
         match self {
@@ -65,18 +70,34 @@ impl Family {
             MainCoder => "maincoder",
             SeedOss => "seed_oss",
             Xverse => "xverse",
+            Falcon => "falcon",
+            CodeShell => "codeshell",
+            Jais2 => "jais2",
+            Deci => "deci",
         }
     }
     pub fn uses_layer_norm(self) -> bool {
-        matches!(self, Phi2 | StarCoder2 | StableLm | Olmo | Orion | Nemotron)
+        matches!(
+            self,
+            Phi2 | StarCoder2 | StableLm | Olmo | Orion | Nemotron | Falcon | CodeShell | Jais2
+        )
     }
     pub fn gelu(self) -> bool {
-        matches!(self, Phi2 | StarCoder2)
+        matches!(self, Phi2 | StarCoder2 | CodeShell | Falcon)
+    }
+    /// Mandatory output-projection and feed-forward biases. This cannot be
+    /// inferred from the FFN activation (Falcon and Jais2 are opposites).
+    pub fn requires_bias(self) -> bool {
+        matches!(self, Phi2 | StarCoder2 | CodeShell | Jais2)
     }
     pub fn can_tie(self) -> bool {
         matches!(
             self,
             Phi3 | StarCoder2
+                | Falcon
+                | CodeShell
+                | Jais2
+                | Deci
                 | Exaone
                 | SmolLm3
                 | Olmo
@@ -100,17 +121,17 @@ impl Family {
     pub fn variable_head_width(self) -> bool {
         matches!(
             self,
-            Granite | MiniCpm | Mistral3 | Arcee | MainCoder | SeedOss | Nemotron
+            Granite | MiniCpm | Mistral3 | Arcee | MainCoder | SeedOss | Nemotron | Deci | Jais2
         )
     }
     pub fn optional_bias(self) -> bool {
-        matches!(self, Granite | MiniCpm | Mistral3 | Nemotron)
+        matches!(self, Granite | MiniCpm | Mistral3 | Nemotron | Deci)
     }
     pub fn frequency_factors(self) -> bool {
-        matches!(self, Exaone | Granite | MiniCpm | Mistral3 | Arcee)
+        matches!(self, Exaone | Granite | MiniCpm | Mistral3 | Arcee | Deci)
     }
     fn relu_squared(self) -> bool {
-        matches!(self, Nemotron | Arcee)
+        matches!(self, Nemotron | Arcee | Jais2)
     }
     /// Equivalent of llama_model_rope_type for this dense family.
     /// This classifies the layout, even when the graph disables rotation.
@@ -131,6 +152,7 @@ impl Family {
                 | Arcee
                 | MainCoder
                 | Xverse
+                | Deci
         )
     }
 }
@@ -182,7 +204,7 @@ impl Modifiers {
                 .yarn_log_multiplier
                 .is_some_and(|m| !m.is_finite() || m < 0.)
             || (!self.gate_biases.is_empty()
-                && (!matches!(family, Granite | MiniCpm | Mistral3)
+                && (!matches!(family, Granite | MiniCpm | Mistral3 | Deci)
                     || self.gate_biases.len() != layers))
         {
             return Err(Error::InvalidConfig(
@@ -368,6 +390,20 @@ impl Block {
     fn validate(&self, c: &DenseConfig, kind: Family) -> Result<()> {
         self.attention_norm.validate(kind, c.width)?;
         self.qkv.validate(c)?;
+        if kind == Falcon
+            && !matches!(
+                self.qkv,
+                DenseQkv::Fused {
+                    bias: None,
+                    query_bias: None,
+                    key_bias: None,
+                    value_bias: None,
+                    ..
+                }
+            )
+        {
+            return Err(Error::Shape("Falcon requires bias-free fused QKV".into()));
+        }
         if kind == Qwen && !matches!(self.qkv, DenseQkv::Fused { bias: Some(_), .. }) {
             return Err(Error::Shape(
                 "original Qwen requires a biased fused QKV".into(),
@@ -397,8 +433,9 @@ impl Block {
                 "non-invertible post-rotary K gain".into(),
             ));
         }
-        let biased =
-            |linear: &Linear| kind.gelu() || (kind.optional_bias() && linear.bias.is_some());
+        let biased = |linear: &Linear| {
+            kind.requires_bias() || (kind.optional_bias() && linear.bias.is_some())
+        };
         self.attention_output.validate(
             c.width,
             c.query_width()?,
@@ -406,7 +443,7 @@ impl Block {
         )?;
         match &self.ffn_norm {
             Some(norm) if !kind.single_norm() => norm.validate(kind, c.width)?,
-            None if kind.single_norm() || kind == StableLm => {}
+            None if kind.single_norm() || matches!(kind, StableLm | Falcon) => {}
             _ => {
                 return Err(Error::InvalidConfig(
                     "incorrect FFN normalization policy".into(),
@@ -602,7 +639,7 @@ impl Transformer {
             None
         };
         let alternate = if let Some((threshold, long, other)) = alternate {
-            if !matches!(kind, Phi3 | Granite | MiniCpm | Mistral3) || threshold == 0 {
+            if !matches!(kind, Phi3 | Granite | MiniCpm | Mistral3 | Deci) || threshold == 0 {
                 return Err(Error::InvalidConfig("invalid LongRoPE alternate".into()));
             }
             Some((
@@ -714,7 +751,7 @@ impl Transformer {
         let c = &self.config;
         h.bytes(b"dense-decoder-v1");
         h.bytes(self.policy.family.name().as_bytes());
-        if matches!(self.policy.family, Granite | MiniCpm | Mistral3) {
+        if matches!(self.policy.family, Granite | MiniCpm | Mistral3 | Deci) {
             self.modifiers.fingerprint(&mut h);
         }
         for n in [
@@ -982,9 +1019,15 @@ impl Transformer {
                 self.modifiers.gate_bias(index),
             )
         };
-        if kind.single_norm() {
-            let input = layer.attention_norm.apply(&hidden, eps)?;
-            // Parentheses matter here: Phi-2 and PLaMo add the branches
+        if kind.single_norm() || kind == Falcon {
+            // The dual-norm Falcon variant applies two different norms to
+            // the original residual. Neither one sees the attention result.
+            let input = layer
+                .ffn_norm
+                .as_ref()
+                .unwrap_or(&layer.attention_norm)
+                .apply(&hidden, eps)?;
+            // Parentheses matter here: Phi-2, Falcon and PLaMo add the branches
             // together first, unlike StableLM with a parallel residual.
             math::add(&mut projected, &ffn(&input)?);
             math::add(&mut hidden, &projected);

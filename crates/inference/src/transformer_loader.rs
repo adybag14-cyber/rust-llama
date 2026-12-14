@@ -36,10 +36,9 @@ impl Reader {
         )?;
         if self.kind.uses_layer_norm() {
             let b = format!("{name}.bias");
-            let bias = if self.kind == StableLm
-                && name.ends_with(".ffn_norm")
-                && self.g.tensor(&b).is_none()
-            {
+            let optional = self.kind == StableLm && name.ends_with(".ffn_norm")
+                || self.kind == Falcon && name.ends_with(".attn_norm_2");
+            let bias = if optional && self.g.tensor(&b).is_none() {
                 vec![0.; width]
             } else {
                 vector(&mut self.g, &mut self.used, &b, width)?
@@ -100,8 +99,18 @@ impl Reader {
         } else {
             ("attn_norm", "ffn_norm")
         };
-        let biased = self.kind.gelu();
+        let biased = self.kind.requires_bias();
+        // In Falcon-40B and related GGUFs, attn_norm is the FFN input
+        // while attn_norm_2 is the QKV input. The common variant has only
+        // the former and shares it between branches.
+        let dual = self.kind == Falcon && self.g.tensor(&name("attn_norm_2.weight")).is_some();
+        let (attn, ffn) = if dual {
+            ("attn_norm_2", "attn_norm")
+        } else {
+            (attn, ffn)
+        };
         let ffn_norm = if self.kind.single_norm()
+            || self.kind == Falcon && !dual
             || (self.kind == StableLm && self.g.tensor(&name("ffn_norm.weight")).is_none())
         {
             None
@@ -146,7 +155,7 @@ impl Reader {
     }
     fn factors(&mut self, rot: usize, long: bool) -> Result<(Vec<f32>, Option<Vec<f32>>)> {
         let paired = self.kind == Phi3
-            || matches!(self.kind, Granite | MiniCpm | Mistral3)
+            || matches!(self.kind, Granite | MiniCpm | Mistral3 | Deci)
                 && matches!(self.g.metadata().get(&format!("{}.rope.scaling.type",self.kind.name())),
                 Some(llama_gguf::Value::String(kind)) if kind=="longrope");
         let mut selected = Vec::new();
@@ -313,6 +322,8 @@ pub(super) fn load(g: GgufSet, path: &Path, options: &LoadOptions, kind: Family)
             }
         }
     }
+    // Deci's graph checks hparams.f_attention_scale but neither source
+    // loader reads deci.attention.scale. Keep the default scale here too.
     let clamp = float(m, &key("attention.clamp_kqv"), 0.)?;
     let policy = Policy {
         family: kind,
@@ -337,20 +348,29 @@ pub(super) fn load(g: GgufSet, path: &Path, options: &LoadOptions, kind: Family)
     let threshold = scaling.original_context.unwrap_or(config.max_context);
     let long = context_limit > threshold;
     let (factors, alternate) = r.factors(rot, long)?;
+    // The original CodeShell loader duplicates output.weight in the
+    // embedding slot when token_embd.weight is absent, not vice versa.
+    let reverse_tie = kind == CodeShell && r.g.tensor("token_embd.weight").is_none();
     let token_embedding = matrix(
         &mut r.g,
         &mut r.used,
-        "token_embd.weight",
+        if reverse_tie {
+            "output.weight"
+        } else {
+            "token_embd.weight"
+        },
         config.vocabulary,
         width,
     )?;
     let output_norm = r.norm("output_norm", width)?;
-    let output = if kind.can_tie() && r.g.tensor("output.weight").is_none() {
+    let output = if reverse_tie
+        || (kind != CodeShell && kind.can_tie() && r.g.tensor("output.weight").is_none())
+    {
         None
     } else {
         Some(r.linear("output", config.vocabulary, width, kind == Phi2)?)
     };
-    if matches!(kind, Granite | MiniCpm | Mistral3) {
+    if matches!(kind, Granite | MiniCpm | Mistral3 | Deci) {
         for i in 0..layers {
             let name = format!("blk.{i}.ffn_gate.bias");
             modifiers.gate_biases.push(

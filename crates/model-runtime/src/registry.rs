@@ -68,7 +68,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "deci",
         source_factory: Some("llama_model_deci"),
         source_files: &["src/models/deci.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::TransformerF32),
     },
     Architecture {
         id: 4,
@@ -76,7 +76,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "falcon",
         source_factory: Some("llama_model_falcon"),
         source_files: &["src/models/falcon.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::TransformerF32),
     },
     Architecture {
         id: 5,
@@ -412,7 +412,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "codeshell",
         source_factory: Some("llama_model_codeshell"),
         source_files: &["src/models/codeshell.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::TransformerF32),
     },
     Architecture {
         id: 47,
@@ -784,7 +784,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "jais2",
         source_factory: Some("llama_model_jais2"),
         source_files: &["src/models/jais2.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::TransformerF32),
     },
     Architecture {
         id: 93,

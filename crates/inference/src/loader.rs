@@ -56,7 +56,12 @@ pub(super) fn rope_scaling(
         Some(Value::String(kind)) => match kind.as_str() {
             "none" => RopeMode::None,
             "linear" => RopeMode::Linear,
-            "longrope" if matches!(architecture, "phi3" | "minicpm" | "granite" | "mistral3") => {
+            "longrope"
+                if matches!(
+                    architecture,
+                    "phi3" | "minicpm" | "granite" | "mistral3" | "deci"
+                ) =>
+            {
                 RopeMode::Linear
             }
             "yarn" => RopeMode::Yarn,

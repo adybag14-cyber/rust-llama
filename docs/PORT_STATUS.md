@@ -11,10 +11,14 @@ Llama weights, including scalar projection factors. The
 [BF16 compute path](COMPUTE_TYPE.md) is a separate check against the
 newer source revision. Training entry points remain unavailable.
 
+The [14 December decoder checks](CPU_DECODERS_20261214.md) bring the
+inventory to **38 of 172** frozen entries with executable slices, plus
+Domyn Edge. Of these 39, 37 support native decoder contexts.
+
 ### 13 December inventory
 
-[Scaled decoder follow-up](SCALED_DECODERS.md): the current inventory
-is **34 of 172** named frozen entries with at least one executable slice,
+[Scaled decoder follow-up](SCALED_DECODERS.md): the inventory then
+was **34 of 172** named frozen entries with at least one executable slice,
 plus Domyn Edge. Of the resulting 35, 33 bind to the native text-decoder
 scheduler; the others are BERT encoding and Mamba-1 recurrent execution.
 The nine new families have independent synthetic CPU and HF writer

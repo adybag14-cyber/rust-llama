@@ -67,6 +67,11 @@ fn nul_bytes(value: &str) -> Vec<u8> {
 // not measured parameter counts (llama_model_n_params reports the latter).
 fn size_label(arch: &str, layers: i32, width: i32, heads: i32, ff: Option<u64>) -> &'static str {
     match (arch, layers) {
+        ("falcon" | "deci", 32) | ("codeshell", 42) => "7B",
+        ("falcon", 60) => "40B",
+        ("deci", 80) | ("jais2", 68) => "70B",
+        ("deci", 162) => "405B",
+        ("jais2", 32) => "8B",
         ("granite", 32) => "3B",
         ("granite", 40) => match width {
             2048 => "2B",
