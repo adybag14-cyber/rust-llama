@@ -288,8 +288,10 @@ fn load_executor(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result<M
         .and_then(Value::as_str)
         .ok_or_else(|| Error::Invalid("missing general.architecture".into()))?;
     shared_metadata(m, architecture)?;
-    if matches!(architecture, "qwen2moe" | "qwen3moe" | "qwen3vlmoe")
-        || (architecture == "llama" && uint(m, "llama.expert_count", Some(0))? > 0)
+    if matches!(
+        architecture,
+        "qwen2moe" | "qwen3moe" | "qwen3vlmoe" | "olmoe" | "granitemoe"
+    ) || (architecture == "llama" && uint(m, "llama.expert_count", Some(0))? > 0)
     {
         return crate::moe_loader::load(g, path, options);
     }

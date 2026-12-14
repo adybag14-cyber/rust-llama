@@ -54,7 +54,9 @@ pub use llama::{LlamaConfig, LlamaLayer, LlamaModel, LlamaProjectionScales, Llam
 pub use mamba::{MambaConfig, MambaLayer, MambaModel, MambaWeights, SsmMath};
 pub use mamba2::{Mamba2Config, Mamba2Layer, Mamba2Model, Mamba2Weights};
 pub use math::Matrix;
-pub use moe::{Expert, MoeConfig, MoeKind, MoeLayer, MoeModel, MoeWeights, SharedExpert};
+pub use moe::{
+    Expert, GraniteMoe, MoeConfig, MoeKind, MoeLayer, MoeModel, MoeWeights, SharedExpert,
+};
 pub use qwen2::{Qwen2Config, Qwen2Layer, Qwen2Model, Qwen2Qkv, Qwen2Weights};
 pub use qwen3::{Qwen3Config, Qwen3Layer, Qwen3Model, Qwen3Qkv, Qwen3Weights};
 pub use qwen35::{Qwen35Config, Qwen35Layer, Qwen35Model, Qwen35Weights};

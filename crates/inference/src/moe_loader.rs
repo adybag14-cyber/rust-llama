@@ -1,4 +1,4 @@
-//! Three causal sparse FFN families, using GGUF's expert-major third axis.
+//! Causal sparse FFN families, using GGUF's expert-major third axis.
 use crate::{
     Error, Executor, LoadOptions, Model, Result,
     dense_loader::{qkv, validate_active_vector_storage},
@@ -9,7 +9,8 @@ use crate::{
 };
 use llama_gguf::{Endian, GgufSet, Value};
 use llama_model_runtime::{
-    DenseConfig, Expert, Matrix, MoeConfig, MoeKind, MoeLayer, MoeModel, MoeWeights, SharedExpert,
+    DenseConfig, Expert, GraniteMoe, Matrix, MoeConfig, MoeKind, MoeLayer, MoeModel, MoeWeights,
+    SharedExpert,
 };
 use llama_tokenizer::Tokenizer;
 use std::{collections::BTreeSet, path::Path, sync::Arc};
@@ -84,6 +85,8 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
         .ok_or_else(|| Error::Invalid("missing architecture".into()))?;
     let kind = match arch {
         "llama" => MoeKind::Llama,
+        "granitemoe" => MoeKind::Granite,
+        "olmoe" => MoeKind::OlmoE,
         "qwen2moe" => MoeKind::Qwen2,
         "qwen3moe" | "qwen3vlmoe" => MoeKind::Qwen3,
         _ => return Err(unsupported("unknown MoE architecture")),
@@ -105,8 +108,36 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
             return Err(unsupported(format!("nonzero {}", key(suffix))));
         }
     }
-    if float(m, &key("attention.scale"), 0.0)? != 0.0 {
-        return Err(unsupported("custom MoE attention scale"));
+    let att_scale = float(m, &key("attention.scale"), 0.0)?;
+    let mut granite = if kind == MoeKind::Granite {
+        if !m.contains_key(&key("logit_scale")) {
+            return Err(Error::Invalid("missing granitemoe.logit_scale".into()));
+        }
+        Some(GraniteMoe {
+            embedding_scale: float(m, &key("embedding_scale"), 0.)?,
+            residual_scale: float(m, &key("residual_scale"), 0.)?,
+            attention_scale: att_scale,
+            logit_divisor: float(m, &key("logit_scale"), 0.)?,
+            shared: Vec::new(),
+        })
+    } else {
+        if att_scale != 0.0 {
+            return Err(unsupported("custom MoE attention scale"));
+        }
+        None
+    };
+    if matches!(kind, MoeKind::Granite | MoeKind::OlmoE) {
+        if float(m, &key("expert_weights_scale"), 1.)? != 1.
+            || read("leading_dense_block_count", Some(0))? != 0
+            || m.contains_key(&key("deepstack_mapping"))
+        {
+            return Err(unsupported(
+                "unsupported MoE scaling, dense prefix or DeepStack",
+            ));
+        }
+        if read("expert_count", Some(0))? == 0 {
+            return Err(unsupported("expected a routed MoE graph"));
+        }
     }
     for suffix in ["attention.qk_norm", "attention.qk_norm_rms"] {
         if m.get(&key(suffix))
@@ -120,7 +151,7 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
     let default_head_dim = width
         .checked_div(heads)
         .ok_or_else(|| Error::Invalid("zero MoE attention heads".into()))?;
-    let head_dim = if kind == MoeKind::Qwen3 {
+    let head_dim = if matches!(kind, MoeKind::Qwen3 | MoeKind::Granite) {
         read("attention.key_length", Some(default_head_dim))?
     } else {
         default_head_dim
@@ -138,9 +169,9 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
     let active = read("expert_used_count", None)?;
     let ffn = read("feed_forward_length", None)?;
     let explicit = read("expert_feed_forward_length", Some(0))?;
-    let hidden = if kind == MoeKind::Llama {
+    let hidden = if matches!(kind, MoeKind::Llama | MoeKind::Granite | MoeKind::OlmoE) {
         if explicit != 0 && explicit != ffn {
-            return Err(unsupported("different Llama expert FFN widths"));
+            return Err(unsupported("incompatible expert FFN widths"));
         }
         ffn
     } else if explicit != 0 {
@@ -152,7 +183,8 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
     let shared = read("expert_shared_feed_forward_length", Some(0))?;
     let shared_width = match kind {
         MoeKind::Qwen2 => Some(if shared == 0 { ffn } else { shared }),
-        _ if shared != 0 => return Err(unsupported("shared expert outside Qwen2 MoE")),
+        MoeKind::Granite if shared != 0 => Some(shared),
+        _ if shared != 0 => return Err(unsupported("unexpected shared expert")),
         _ => None,
     };
     let epsilon = key("attention.layer_norm_rms_epsilon");
@@ -197,17 +229,18 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
         width,
     )?;
     let output_norm = vector(&mut g, &mut used, "output_norm.weight", width)?;
-    let output = if kind == MoeKind::Qwen2 || g.tensor("output.weight").is_some() {
-        Some(matrix(
-            &mut g,
-            &mut used,
-            "output.weight",
-            tokenizer.vocabulary_size(),
-            width,
-        )?)
-    } else {
-        None
-    };
+    let output =
+        if matches!(kind, MoeKind::Qwen2 | MoeKind::OlmoE) || g.tensor("output.weight").is_some() {
+            Some(matrix(
+                &mut g,
+                &mut used,
+                "output.weight",
+                tokenizer.vocabulary_size(),
+                width,
+            )?)
+        } else {
+            None
+        };
     let mut blocks = Vec::with_capacity(layers);
     for i in 0..layers {
         let name = |suffix: &str| format!("blk.{i}.{suffix}.weight");
@@ -224,21 +257,32 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
             .map(|((gate, up), down)| Expert { gate, up, down })
             .collect();
         let shared = if let Some(n) = shared_width {
-            Some(SharedExpert {
-                router: matrix(&mut g, &mut used, &name("ffn_gate_inp_shexp"), 1, width)?,
-                expert: Expert {
-                    gate: matrix(&mut g, &mut used, &name("ffn_gate_shexp"), n, width)?,
-                    up: matrix(&mut g, &mut used, &name("ffn_up_shexp"), n, width)?,
-                    down: matrix(&mut g, &mut used, &name("ffn_down_shexp"), width, n)?,
-                },
-            })
+            let expert = Expert {
+                gate: matrix(&mut g, &mut used, &name("ffn_gate_shexp"), n, width)?,
+                up: matrix(&mut g, &mut used, &name("ffn_up_shexp"), n, width)?,
+                down: matrix(&mut g, &mut used, &name("ffn_down_shexp"), width, n)?,
+            };
+            if let Some(granite) = &mut granite {
+                granite.shared.push(expert);
+                None
+            } else {
+                Some(SharedExpert {
+                    router: matrix(&mut g, &mut used, &name("ffn_gate_inp_shexp"), 1, width)?,
+                    expert,
+                })
+            }
         } else {
             None
         };
-        let query_key_norm = if kind == MoeKind::Qwen3 {
+        let query_key_norm = if matches!(kind, MoeKind::Qwen3 | MoeKind::OlmoE) {
+            let n = if kind == MoeKind::OlmoE {
+                width
+            } else {
+                head_dim
+            };
             Some((
-                vector(&mut g, &mut used, &name("attn_q_norm"), head_dim)?,
-                vector(&mut g, &mut used, &name("attn_k_norm"), head_dim)?,
+                vector(&mut g, &mut used, &name("attn_q_norm"), n)?,
+                vector(&mut g, &mut used, &name("attn_k_norm"), n)?,
             ))
         } else {
             None
@@ -272,7 +316,9 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
             shared,
         });
     }
-    let factors = if kind == MoeKind::Llama && g.tensor("rope_freqs.weight").is_some() {
+    let factors = if matches!(kind, MoeKind::Llama | MoeKind::Granite)
+        && g.tensor("rope_freqs.weight").is_some()
+    {
         vector(&mut g, &mut used, "rope_freqs.weight", head_dim / 2)?
     } else {
         Vec::new()
@@ -286,7 +332,11 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
         output_norm,
         output,
     };
-    let moe = MoeModel::new(config, weights, scaling, factors)?;
+    let moe = if let Some(granite) = granite {
+        MoeModel::new_granite(config, weights, scaling, factors, granite)?
+    } else {
+        MoeModel::new(config, weights, scaling, factors)?
+    };
     Ok(Model {
         runtime: Executor::Decoder(Arc::new(
             layout.bind(llama_model_runtime::Model::Moe(Box::new(moe)))?,

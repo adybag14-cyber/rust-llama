@@ -19,6 +19,8 @@ pub enum ExecutionSlice {
     Qwen35MoeHybridF32,
     Qwen3NextHybridF32,
     Qwen2MoeF32,
+    GraniteMoeF32,
+    OlmoeF32,
     Qwen3MoeF32,
     DomynEdgeF32,
     TransformerF32,
@@ -627,7 +629,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "olmoe",
         source_factory: Some("llama_model_olmoe"),
         source_files: &["src/models/olmoe.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::OlmoeF32),
     },
     Architecture {
         id: 73,
@@ -895,7 +897,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "granitemoe",
         source_factory: Some("llama_model_granite_moe"),
         source_files: &["src/models/granite-moe.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::GraniteMoeF32),
     },
     Architecture {
         id: 106,

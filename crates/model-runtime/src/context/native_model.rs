@@ -3,7 +3,7 @@
 //! weights. The native scheduler owns physical layout and microbatch order.
 use super::invalid;
 use crate::{
-    AdapterSet, DenseConfig, Error, Model, MoeKind, Result, llama::LayerProjection, rope::RopePlan,
+    AdapterSet, DenseConfig, Error, Model, Result, llama::LayerProjection, rope::RopePlan,
     transformer::Family,
 };
 
@@ -96,7 +96,8 @@ pub(super) fn layer(model: &Model, i: usize, capacity: usize) -> Result<Layer<'_
         Model::Qwen3(m) => Layer::dense(m.config(), &m.rope),
         Model::Moe(m) => {
             let mut spec = Layer::dense(m.config(), &m.rope);
-            spec.adjacent = m.kind() == MoeKind::Llama;
+            spec.adjacent = m.kind().adjacent();
+            spec.scale = m.attention_scale();
             spec
         }
         Model::Transformer(m) => {

@@ -19,10 +19,11 @@ Packed matrices and routed FFNs normalize supported big-endian weights
 without expanding the complete model to F32.
 
 The [14 December decoder checks](CPU_DECODERS_20261214.md),
-[Mamba-2](MAMBA2.md), [Qwen3.5 family](QWEN35.md), [LFM2](LFM2.md)
-and [Qwen-VL language backbones](QWEN_VL.md) bring the inventory to
-**51 of 172** frozen entries with executable slices, plus Domyn Edge.
-Of these 52, 41 support native decoder contexts. The Qwen-VL rows are
+[Mamba-2](MAMBA2.md), [Qwen3.5 family](QWEN35.md), [LFM2](LFM2.md),
+[Qwen-VL language backbones](QWEN_VL.md) and [Granite MoE and
+OLMoE](ROUTED_CPU.md) bring the inventory to **53 of 172** frozen entries
+with executable slices, plus Domyn Edge. Of these 54, 43 support native
+decoder contexts. The Qwen-VL rows are
 text or externally projected embeddings, not raw image input. Independent
 pretrained StarCoder and Refact comparisons now include full prompt and
 continuation logits, not only token choices.

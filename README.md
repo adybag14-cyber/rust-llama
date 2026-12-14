@@ -2,7 +2,7 @@
 
 A native Rust implementation of the functionality in the supplied `llama.cpp-master.zip`.
 
-**This is an active, incomplete port.** The repository builds and runs real pretrained Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, StarCoder, Refact, Qwen3.5, LFM2, Qwen2-VL and Qwen3-VL text, Mamba-1 and Mamba-2 generation plus BERT embedding models on its Rust CPU runtime, including packed Q4 inference. The full frozen-source contract still includes all model architectures, tensor operations, backends, converters, multimodal models, tools, browser features and native clients. Those requirements remain tracked; this checkpoint is not a complete replacement for llama.cpp.
+**This is an active, incomplete port.** The repository builds and runs real pretrained Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, StarCoder, Refact, Granite MoE, Qwen3.5, LFM2, Qwen2-VL and Qwen3-VL text, Mamba-1 and Mamba-2 generation plus BERT embedding models on its Rust CPU runtime, including packed Q4 inference. The full frozen-source contract still includes all model architectures, tensor operations, backends, converters, multimodal models, tools, browser features and native clients. Those requirements remain tracked; this checkpoint is not a complete replacement for llama.cpp.
 
 The [14 December CPU checks](docs/CPU_DECODERS_20261214.md) add Falcon,
 CodeShell, Jais2, uniform Deci, StarCoder, Refact, Jais and MPT on top of the
@@ -13,7 +13,8 @@ including separate synthetic checks for Qwen3.5-MoE and Qwen3-Next.
 [LFM2 and LFM2-MoE](docs/LFM2.md) use short-convolution and attention
 layers. [Qwen2-VL and Qwen3-VL](docs/QWEN_VL.md) decode text and
 already-projected rows; there is no raw image frontend.
-There are now **51 frozen architecture entries with executable slices**, separate from
+[Granite MoE and OLMoE](docs/ROUTED_CPU.md) add two routed CPU decoders.
+There are now **53 frozen architecture entries with executable slices**, separate from
 [Domyn Edge](docs/DOMYN_EDGE.md), a later upstream addition. The native
 C surface exports [all 255 frozen C names](crates/ffi/COVERAGE.md).
 [Dense F32 Llama training](crates/ffi/TRAINING.md) fills the last two names,

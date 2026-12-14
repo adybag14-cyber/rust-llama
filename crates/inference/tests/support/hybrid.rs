@@ -1,7 +1,7 @@
 //! One-token, batched, cancellation and state checks shared by hybrid CPU models.
 use super::tiny;
 #[path = "ssm_profile.rs"]
-mod ssm_profile;
+pub(super) mod ssm_profile;
 use llama_conformance::digest::sha256;
 use llama_inference::Model;
 use llama_model_runtime::{Context, ContextOptions};

@@ -81,6 +81,9 @@ fn size_label(arch: &str, layers: i32, width: i32, heads: i32, ff: Option<u64>) 
         ("mpt", 48) => "30B",
         ("jais", 24) => "1.3B",
         ("jais", 40) => "13B",
+        ("granitemoe", 24) => "1B.A400M",
+        ("granitemoe", 32) => "3B.A800M",
+        ("olmoe", 16) => "A1.7B",
         ("granite", 32) => "3B",
         ("granite", 40) => match width {
             2048 => "2B",
@@ -416,6 +419,8 @@ fn build_model(
         Some(
             Qwen2DenseF32
                 | Qwen3DenseF32
+                | GraniteMoeF32
+                | OlmoeF32
                 | Qwen2MoeF32
                 | Qwen3MoeF32
                 | DomynEdgeF32
@@ -805,11 +810,10 @@ ffi!(
         Ok(
             match unsafe { reference(model)? }.data.architecture.as_str() {
                 "gpt2" | "mpt" | "refact" | "bloom" => -1,
-                "llama" | "command-r" => 0,
-                "bert" | "gptneox" | "falcon" | "qwen2" | "gemma4" | "gemma" | "gemma2"
-                | "gemma3" | "domynedge" | "qwen2moe" | "qwen3" | "qwen3moe" | "nomic-bert-moe" => {
-                    2
-                }
+                "llama" | "command-r" | "granitemoe" => 0,
+                "olmoe" | "bert" | "gptneox" | "falcon" | "qwen2" | "gemma4" | "gemma"
+                | "gemma2" | "gemma3" | "domynedge" | "qwen2moe" | "qwen3" | "qwen3moe"
+                | "nomic-bert-moe" => 2,
                 arch => Family::ALL
                     .into_iter()
                     .find(|family| family.name() == arch)

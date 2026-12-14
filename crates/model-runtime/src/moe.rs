@@ -1,4 +1,4 @@
-//! Strict, CPU-only sparse FFNs for the Llama and Qwen 2/3 MoE text graphs.
+//! Strict CPU sparse FFNs for Llama, Qwen, OLMoE and Granite MoE.
 //! Route first, then multiply just the selected matrices. This does not reduce
 //! model residency: all checked weights belong to the loaded model.
 use crate::{
@@ -11,13 +11,20 @@ pub enum MoeKind {
     Llama,
     Qwen2,
     Qwen3,
+    OlmoE,
+    Granite,
 }
 impl MoeKind {
+    pub(crate) fn adjacent(self) -> bool {
+        matches!(self, Self::Llama | Self::Granite)
+    }
     pub fn architecture(self) -> &'static registry::Architecture {
         &registry::ARCHITECTURES[match self {
             Self::Llama => 1,
             Self::Qwen2 => 25,
             Self::Qwen3 => 29,
+            Self::OlmoE => 72,
+            Self::Granite => 105,
         }]
     }
 }
@@ -29,16 +36,19 @@ pub struct MoeConfig {
     pub attention: DenseConfig,
     pub experts: usize,
     pub used: usize,
-    /// Qwen2-MoE's extra gated branch; absent for the other two graphs.
+    /// Gated Qwen2-MoE branch or the optional ungated Granite branch.
     pub shared_width: Option<usize>,
 }
 impl MoeConfig {
     pub fn validate(&self) -> Result<()> {
         let c = &self.attention;
         c.validate()?;
-        if self.kind != MoeKind::Qwen3 && c.width != c.query_width()? {
+        if self.kind == MoeKind::OlmoE && c.heads != c.kv_heads {
+            return Err(Error::Unsupported("OLMoE requires full-width keys".into()));
+        }
+        if !matches!(self.kind, MoeKind::Qwen3 | MoeKind::Granite) && c.width != c.query_width()? {
             return Err(Error::Unsupported(
-                "Llama and Qwen2 MoE query width must equal embedding width".into(),
+                "this MoE query width must equal the embedding width".into(),
             ));
         }
         if self.experts == 0 || self.experts > 1024 || !(1..=self.experts).contains(&self.used) {
@@ -46,7 +56,9 @@ impl MoeConfig {
                 "MoE requires 1 <= used <= experts <= 1024".into(),
             ));
         }
-        if (self.kind == MoeKind::Qwen2) != self.shared_width.is_some() {
+        if self.kind != MoeKind::Granite
+            && (self.kind == MoeKind::Qwen2) != self.shared_width.is_some()
+        {
             return Err(Error::InvalidConfig(
                 "only Qwen2 MoE needs the gated shared branch".into(),
             ));
@@ -128,19 +140,26 @@ impl MoeLayer {
         let c = &cfg.attention;
         math::vector(&self.attention_norm, c.width, "MoE attention RMS")?;
         self.qkv.validate(c)?;
-        if self.query_key_norm.is_some() != (cfg.kind == MoeKind::Qwen3) {
+        if self.query_key_norm.is_some() != matches!(cfg.kind, MoeKind::Qwen3 | MoeKind::OlmoE) {
             return Err(Error::InvalidConfig(
-                "only Qwen3 MoE needs head Q/K RMS".into(),
+                "Qwen3 MoE and OLMoE require Q/K RMS weights".into(),
             ));
         }
         if let Some((q, k)) = &self.query_key_norm {
-            math::vector(q, c.head_dim, "MoE query RMS")?;
-            math::vector(k, c.head_dim, "MoE key RMS")?;
+            let n = if cfg.kind == MoeKind::OlmoE {
+                c.width
+            } else {
+                c.head_dim
+            };
+            math::vector(q, n, "MoE query RMS")?;
+            math::vector(k, n, "MoE key RMS")?;
         }
         self.attention_output
             .shape(c.width, c.query_width()?, "MoE attention output")?;
-        if cfg.kind != MoeKind::Llama && self.attention_bias.is_some() {
-            return Err(Error::Unsupported("Qwen MoE output bias".into()));
+        if !matches!(cfg.kind, MoeKind::Llama | MoeKind::Granite) && self.attention_bias.is_some() {
+            return Err(Error::Unsupported(
+                "attention output bias for this MoE graph".into(),
+            ));
         }
         math::optional_bias(&self.attention_bias, c.width, "MoE attention bias")?;
         math::vector(&self.feed_forward_norm, c.width, "MoE FFN RMS")?;
@@ -153,7 +172,8 @@ impl MoeLayer {
         }
         match (&self.shared, cfg.shared_width) {
             (None, None) => Ok(()),
-            (Some(shared), Some(width)) => {
+            (None, Some(_)) if cfg.kind == MoeKind::Granite => Ok(()),
+            (Some(shared), Some(width)) if cfg.kind == MoeKind::Qwen2 => {
                 shared.router.shape(1, c.width, "MoE shared router")?;
                 shared.expert.validate(c.width, width)
             }
@@ -178,7 +198,7 @@ impl MoeLayer {
             logits,
             &self.experts,
             cfg.used,
-            cfg.kind != MoeKind::Qwen2,
+            !matches!(cfg.kind, MoeKind::Qwen2 | MoeKind::OlmoE),
             input,
             cancel,
         )?;
@@ -276,7 +296,57 @@ pub(crate) fn normalize_selected(choices: &mut [(usize, f32)]) {
 }
 
 #[derive(Clone, Debug)]
+pub struct GraniteMoe {
+    /// Zero embedding/residual multipliers mean no scaling. A zero
+    /// attention multiplier resolves to the usual inverse square root.
+    pub embedding_scale: f32,
+    pub residual_scale: f32,
+    pub attention_scale: f32,
+    /// Granite divides final logits by the GGUF logit_scale.
+    pub logit_divisor: f32,
+    /// A separate *ungated* shared expert per layer, or none.
+    pub shared: Vec<Expert>,
+}
+
+impl GraniteMoe {
+    fn validate(&self, cfg: &MoeConfig, layers: usize) -> Result<()> {
+        let values = [
+            self.embedding_scale,
+            self.residual_scale,
+            self.attention_scale,
+            self.logit_divisor,
+            self.logit_divisor.recip(),
+        ];
+        if !values.into_iter().all(f32::is_finite) {
+            return Err(Error::InvalidConfig(
+                "invalid Granite MoE multiplier or divisor".into(),
+            ));
+        }
+        if let Some(width) = cfg.shared_width {
+            if self.shared.len() != layers {
+                return Err(Error::Shape("Granite shared expert count".into()));
+            }
+            for expert in &self.shared {
+                expert.validate(cfg.attention.width, width)?;
+            }
+        } else if !self.shared.is_empty() {
+            return Err(Error::Shape("undeclared Granite shared experts".into()));
+        }
+        Ok(())
+    }
+}
+
+fn scale_nonzero(values: &mut [f32], factor: f32) {
+    if factor != 0.0 {
+        for v in values {
+            *v *= factor;
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
 pub struct MoeModel {
+    granite: Option<GraniteMoe>,
     config: MoeConfig,
     weights: MoeWeights,
     pub(crate) rope: rope::RopePlan,
@@ -289,8 +359,34 @@ impl MoeModel {
         scaling: RopeScaling,
         factors: Vec<f32>,
     ) -> Result<Self> {
+        Self::build(config, weights, scaling, factors, None)
+    }
+    pub fn new_granite(
+        config: MoeConfig,
+        weights: MoeWeights,
+        scaling: RopeScaling,
+        factors: Vec<f32>,
+        granite: GraniteMoe,
+    ) -> Result<Self> {
+        Self::build(config, weights, scaling, factors, Some(granite))
+    }
+    fn build(
+        config: MoeConfig,
+        weights: MoeWeights,
+        scaling: RopeScaling,
+        factors: Vec<f32>,
+        granite: Option<GraniteMoe>,
+    ) -> Result<Self> {
         config.validate()?;
         check_positive(&[("layers", weights.layers.len())])?;
+        if (config.kind == MoeKind::Granite) != granite.is_some() {
+            return Err(Error::InvalidConfig(
+                "Granite MoE requires its own scaling parameters".into(),
+            ));
+        }
+        if let Some(g) = &granite {
+            g.validate(&config, weights.layers.len())?;
+        }
         let c = &config.attention;
         weights
             .token_embedding
@@ -298,14 +394,14 @@ impl MoeModel {
         math::vector(&weights.output_norm, c.width, "MoE output RMS")?;
         if let Some(output) = &weights.output {
             output.shape(c.vocabulary, c.width, "MoE output")?;
-        } else if config.kind == MoeKind::Qwen2 {
+        } else if matches!(config.kind, MoeKind::Qwen2 | MoeKind::OlmoE) {
             return Err(Error::InvalidConfig(
-                "Qwen2 MoE requires output weights".into(),
+                "this MoE graph requires output weights".into(),
             ));
         }
-        if config.kind != MoeKind::Llama && !factors.is_empty() {
+        if !matches!(config.kind, MoeKind::Llama | MoeKind::Granite) && !factors.is_empty() {
             return Err(Error::Unsupported(
-                "Qwen MoE rotary frequency tensor".into(),
+                "rotary frequency tensor for this MoE graph".into(),
             ));
         }
         for layer in &weights.layers {
@@ -319,6 +415,7 @@ impl MoeModel {
             factors,
         )?;
         let mut model = Self {
+            granite,
             config,
             weights,
             rope,
@@ -357,13 +454,18 @@ impl MoeModel {
             return None;
         }
         let layer = self.weights.layers.get(i)?;
+        let shared = layer
+            .shared
+            .as_ref()
+            .map(|s| &s.expert)
+            .or_else(|| self.granite.as_ref()?.shared.get(i));
         layer.qkv.weight(field).or_else(|| match field {
             "attn_output.weight" => Some(&layer.attention_output),
             "ffn_gate_inp.weight" => Some(&layer.router),
             "ffn_gate_inp_shexp.weight" => Some(&layer.shared.as_ref()?.router),
-            "ffn_gate_shexp.weight" => Some(&layer.shared.as_ref()?.expert.gate),
-            "ffn_up_shexp.weight" => Some(&layer.shared.as_ref()?.expert.up),
-            "ffn_down_shexp.weight" => Some(&layer.shared.as_ref()?.expert.down),
+            "ffn_gate_shexp.weight" => Some(&shared?.gate),
+            "ffn_up_shexp.weight" => Some(&shared?.up),
+            "ffn_down_shexp.weight" => Some(&shared?.down),
             _ => None,
         })
     }
@@ -376,6 +478,20 @@ impl MoeModel {
         }
         self.weights.token_embedding.read_row(token as usize)
     }
+    pub(crate) fn prepare_input(&self, values: &mut [f32]) -> Result<()> {
+        if let Some(g) = &self.granite {
+            scale_nonzero(values, g.embedding_scale);
+            math::finite(values, "Granite MoE input")?;
+        }
+        Ok(())
+    }
+    pub(crate) fn attention_scale(&self) -> f32 {
+        self.granite
+            .as_ref()
+            .map(|g| g.attention_scale)
+            .filter(|&s| s != 0.0)
+            .unwrap_or_else(|| (self.config().head_dim as f32).sqrt().recip())
+    }
     pub(crate) fn step(
         &self,
         mut hidden: Vec<f32>,
@@ -386,7 +502,8 @@ impl MoeModel {
     ) -> Result<(Vec<f32>, Vec<f32>)> {
         let c = self.config();
         let head = c.head_dim;
-        let scale = (head as f32).sqrt().recip();
+        self.prepare_input(&mut hidden)?;
+        let scale = self.attention_scale();
         let angles = self.rope.at(position as f32)?;
         for (i, kv) in cache.iter_mut().enumerate() {
             if cancel() {
@@ -419,10 +536,17 @@ impl MoeModel {
         let norm = math::rms_norm(hidden, &layer.attention_norm, c.rms_epsilon)?;
         let (mut q, mut k, v) = layer.qkv.project(c, i, &norm, adapters)?;
         if let Some((qn, kn)) = &layer.query_key_norm {
-            normalize_heads(&mut q, qn, head, c.rms_epsilon)?;
-            normalize_heads(&mut k, kn, head, c.rms_epsilon)?;
+            // OLMoE normalizes the full projected vectors before splitting
+            // into heads; Qwen3 instead normalizes each head independently.
+            let n = if self.kind() == MoeKind::OlmoE {
+                c.width
+            } else {
+                head
+            };
+            normalize_heads(&mut q, qn, n, c.rms_epsilon)?;
+            normalize_heads(&mut k, kn, n, c.rms_epsilon)?;
         }
-        if self.kind() == MoeKind::Llama {
+        if self.kind().adjacent() {
             angles.adjacent(&mut q);
             angles.adjacent(&mut k);
         } else {
@@ -451,9 +575,22 @@ impl MoeModel {
             attention,
         )?;
         math::bias(&mut projected, &layer.attention_bias);
+        if let Some(g) = &self.granite {
+            scale_nonzero(&mut projected, g.residual_scale);
+        }
         math::add(&mut hidden, &projected);
         let norm = math::rms_norm(&hidden, &layer.feed_forward_norm, c.rms_epsilon)?;
-        let output = layer.feed_forward(&self.config, i, &norm, adapters, cancel)?;
+        let mut output = layer.feed_forward(&self.config, i, &norm, adapters, cancel)?;
+        if let Some(g) = &self.granite {
+            if let Some(expert) = g.shared.get(i) {
+                if cancel() {
+                    return Err(Error::Cancelled);
+                }
+                let shared = expert.project(&norm, Some((adapters, i)))?;
+                math::add(&mut output, &shared);
+            }
+            scale_nonzero(&mut output, g.residual_scale);
+        }
         math::add(&mut hidden, &output);
         adapters.control(i, &mut hidden);
         math::finite(&hidden, "MoE layer output")?;
@@ -471,7 +608,13 @@ impl MoeModel {
             .output
             .as_ref()
             .unwrap_or(&self.weights.token_embedding);
-        let logits = adapters.multiply("output.weight", output, &embedding)?;
+        let mut logits = adapters.multiply("output.weight", output, &embedding)?;
+        if let Some(g) = &self.granite {
+            let gain = g.logit_divisor.recip();
+            for v in &mut logits {
+                *v *= gain;
+            }
+        }
         math::finite(&logits, "MoE logits")?;
         Ok((embedding, logits))
     }
@@ -498,6 +641,17 @@ impl MoeModel {
             h.usize(x);
         }
         h.floats(&[c.rms_epsilon, c.rope_base]);
+        if let Some(g) = &self.granite {
+            h.floats(&[
+                g.embedding_scale,
+                g.residual_scale,
+                g.attention_scale,
+                g.logit_divisor,
+            ]);
+            for expert in &g.shared {
+                expert.fingerprint(&mut h);
+            }
+        }
         h.matrix(&self.weights.token_embedding);
         h.floats(&self.weights.output_norm);
         h.usize(usize::from(self.weights.output.is_some()));
