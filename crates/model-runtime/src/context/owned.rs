@@ -1,7 +1,7 @@
 //! Owned strict-context state. Every payload allocation is reserved against a
 //! shared per-context budget before a fallible Vec reservation. Checkpoints keep
 //! their reservations alive; the ledger is not a total-process memory measure.
-use super::{SequenceMemory, SequenceState};
+use super::{HybridLayer, SequenceMemory, SequenceState};
 use crate::{Error, Model, Result, llama::KvLayer, mamba::RecurrentLayer};
 use std::{
     mem::size_of,
@@ -135,6 +135,13 @@ fn floats(source: Option<&[f32]>, capacity: usize, initialized: usize) -> Result
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum MemoryShape {
+    Hybrid {
+        layers: usize,
+        full_layers: usize,
+        width: usize,
+        convolution: usize,
+        ssm: usize,
+    },
     Attention {
         layers: usize,
         width: usize,
@@ -156,9 +163,49 @@ impl MemoryShape {
                 layers: model.layer_count(),
                 width: model.config().kv_width()?,
             },
+            Model::Lfm2(model) => {
+                let c = model.config();
+                Self::Hybrid {
+                    layers: model.layer_count(),
+                    full_layers: model.full_layer_count(),
+                    width: c.dense.kv_width()?,
+                    convolution: multiply(c.dense.width, c.kernel - 1)?,
+                    ssm: 0,
+                }
+            }
+            Model::Qwen35(model) => {
+                let c = model.config();
+                Self::Hybrid {
+                    layers: model.layer_count(),
+                    full_layers: model.full_layer_count(),
+                    width: c.dense.kv_width()?,
+                    convolution: multiply(c.channels()?, c.kernel - 1)?,
+                    ssm: multiply(c.inner, c.state_size)?,
+                }
+            }
+            Model::QwenVl(model) => Self::Attention {
+                layers: model.language().layer_count(),
+                width: model.kv_width(),
+            },
             Model::Qwen3(model) => Self::Attention {
                 layers: model.layer_count(),
                 width: model.config().kv_width()?,
+            },
+            Model::Moe(model) => Self::Attention {
+                layers: model.layer_count(),
+                width: model.config().kv_width()?,
+            },
+            Model::Transformer(model) => Self::Attention {
+                layers: model.layer_count(),
+                width: model.config().kv_width()?,
+            },
+            Model::Gemma(model) => Self::Attention {
+                layers: model.layer_count(),
+                width: model.config().kv_width()?,
+            },
+            Model::DomynEdge(model) => Self::Attention {
+                layers: model.layer_count(),
+                width: model.kv_stride(),
             },
             Model::Gpt2(model) => Self::Attention {
                 layers: model.layer_count(),
@@ -172,6 +219,14 @@ impl MemoryShape {
                 layers: model.layer_count(),
                 width: model.config().kv_width()?,
             },
+            Model::Mamba2(model) => {
+                let c = model.config();
+                Self::Recurrent {
+                    layers: model.layer_count(),
+                    convolution: multiply(c.convolution_channels()?, c.convolution_width - 1)?,
+                    ssm: multiply(c.inner, c.state_size)?,
+                }
+            }
             Model::Mamba(model) => {
                 let config = model.config();
                 Self::Recurrent {
@@ -184,17 +239,34 @@ impl MemoryShape {
     }
     pub(crate) fn layers(self) -> usize {
         match self {
-            Self::Attention { layers, .. } | Self::Recurrent { layers, .. } => layers,
+            Self::Attention { layers, .. }
+            | Self::Recurrent { layers, .. }
+            | Self::Hybrid { layers, .. } => layers,
         }
     }
     pub(crate) fn kind(self) -> u8 {
         match self {
             Self::Attention { .. } => 0,
             Self::Recurrent { .. } => 1,
+            Self::Hybrid { .. } => 2,
         }
     }
-    pub(crate) fn lengths(self, position: usize) -> Result<(usize, usize)> {
+    pub(crate) fn lengths(self, position: usize, layer: usize) -> Result<(usize, usize)> {
         match self {
+            Self::Hybrid {
+                full_layers,
+                width,
+                convolution,
+                ssm,
+                ..
+            } => {
+                if layer < full_layers {
+                    let n = multiply(width, position)?;
+                    Ok((n, n))
+                } else {
+                    Ok((convolution, ssm))
+                }
+            }
             Self::Attention { width, .. } => {
                 let length = multiply(width, position)?;
                 Ok((length, length))
@@ -205,11 +277,25 @@ impl MemoryShape {
         }
     }
     fn bytes(self, position: usize) -> Result<usize> {
-        let (first, second) = self.lengths(position)?;
+        let (first, second) = self.lengths(position, 0)?;
         let floats = multiply(add(first, second)?, size_of::<f32>())?;
         let header = match self {
             Self::Attention { .. } => size_of::<KvLayer>(),
             Self::Recurrent { .. } => size_of::<RecurrentLayer>(),
+            Self::Hybrid {
+                layers,
+                full_layers,
+                convolution,
+                ssm,
+                ..
+            } => {
+                let fixed = multiply(add(convolution, ssm)?, size_of::<f32>())?;
+                let data = add(
+                    multiply(full_layers, floats)?,
+                    multiply(layers - full_layers, fixed)?,
+                )?;
+                return add(multiply(layers, size_of::<HybridLayer>())?, data);
+            }
         };
         multiply(self.layers(), add(header, floats)?)
     }
@@ -218,7 +304,7 @@ impl MemoryShape {
         source: Option<&SequenceState>,
         capacity_position: usize,
     ) -> Result<SequenceMemory> {
-        let (first, second) = self.lengths(capacity_position)?;
+        let (first, second) = self.lengths(capacity_position, 0)?;
         match self {
             Self::Attention { layers, .. } => {
                 let previous = match source.map(|state| &state.memory) {
@@ -259,6 +345,39 @@ impl MemoryShape {
                     });
                 }
                 Ok(SequenceMemory::Recurrent(result))
+            }
+            Self::Hybrid {
+                layers,
+                full_layers,
+                ..
+            } => {
+                let previous = match source.map(|state| &state.memory) {
+                    Some(SequenceMemory::Hybrid(v)) if v.len() == layers => Some(v),
+                    None => None,
+                    _ => return Err(invalid("hybrid state layout mismatch")),
+                };
+                let mut result = allocate(layers, "hybrid layer records")?;
+                for i in 0..layers {
+                    let (a, b) = self.lengths(capacity_position, i)?;
+                    let prior = previous.map(|v| v[i].buffers());
+                    let fixed = i >= full_layers;
+                    let first =
+                        floats(prior.map(|t| t.0.as_slice()), a, if fixed { a } else { 0 })?;
+                    let second =
+                        floats(prior.map(|t| t.1.as_slice()), b, if fixed { b } else { 0 })?;
+                    result.push(if fixed {
+                        HybridLayer::Delta(RecurrentLayer {
+                            convolution: first,
+                            ssm: second,
+                        })
+                    } else {
+                        HybridLayer::Full(KvLayer {
+                            keys: first,
+                            values: second,
+                        })
+                    });
+                }
+                Ok(SequenceMemory::Hybrid(result))
             }
         }
     }
@@ -434,6 +553,19 @@ impl StateStorage {
                                 add(layer.keys.capacity(), layer.values.capacity())?,
                                 size_of::<f32>(),
                             )?,
+                        )?;
+                    }
+                }
+                SequenceMemory::Hybrid(layers) => {
+                    bytes = add(
+                        bytes,
+                        multiply(layers.capacity(), size_of::<HybridLayer>())?,
+                    )?;
+                    for layer in layers {
+                        let (a, b) = layer.buffers();
+                        bytes = add(
+                            bytes,
+                            multiply(add(a.capacity(), b.capacity())?, size_of::<f32>())?,
                         )?;
                     }
                 }

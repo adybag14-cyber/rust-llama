@@ -120,10 +120,18 @@ pub struct GptNeoXWeights {
 pub struct GptNeoXModel {
     config: GptNeoXConfig,
     weights: GptNeoXWeights,
+    pub(crate) rope: crate::rope::RopePlan,
     fingerprint: u64,
 }
 impl GptNeoXModel {
     pub fn new(config: GptNeoXConfig, weights: GptNeoXWeights) -> Result<Self> {
+        Self::new_with_rope(config, weights, crate::RopeScaling::default())
+    }
+    pub fn new_with_rope(
+        config: GptNeoXConfig,
+        weights: GptNeoXWeights,
+        scaling: crate::RopeScaling,
+    ) -> Result<Self> {
         config.validate()?;
         check_positive(&[("layers", weights.layers.len())])?;
         weights.token_embedding.shape(
@@ -143,7 +151,15 @@ impl GptNeoXModel {
         for layer in &weights.layers {
             layer.validate(&config)?;
         }
+        let rope = scaling.plan(
+            config.rope_dimensions,
+            config.rope_base,
+            config.max_context,
+            crate::rope::LayerScale::Global,
+            Vec::new(),
+        )?;
         let mut model = Self {
+            rope,
             config,
             weights,
             fingerprint: 0,
@@ -188,7 +204,7 @@ impl GptNeoXModel {
                 vocabulary: self.config.vocabulary,
             });
         }
-        Ok(self.weights.token_embedding.row(token as usize)?.to_vec())
+        self.weights.token_embedding.read_row(token as usize)
     }
     pub(crate) fn step(
         &self,
@@ -205,85 +221,120 @@ impl GptNeoXModel {
             });
         }
         let head_dim = c.head_dim()?;
-        let kv_width = c.kv_width()?;
         let scale = (head_dim as f32).sqrt().recip();
-        for (index, (layer, kv)) in self.weights.layers.iter().zip(cache).enumerate() {
+        let angles = self.rope.at(position as f32)?;
+        for (index, kv) in cache.iter_mut().enumerate() {
             if cancel() {
                 return Err(Error::Cancelled);
             }
-            let normalized = math::layer_norm(
-                &hidden,
-                &layer.attention_norm,
-                &layer.attention_norm_bias,
-                c.norm_epsilon,
-            )?;
-            let mut qkv = adapters.multiply(
-                &format!("blk.{index}.attn_qkv.weight"),
-                &layer.qkv,
-                &normalized,
-            )?;
-            math::add(&mut qkv, &layer.qkv_bias);
-            let (q, rest) = qkv.split_at_mut(c.width);
-            let (k, v) = rest.split_at_mut(kv_width);
-            // Native NEOX rotation pairs the two halves of the rotary prefix.
-            // The rest of each head is copied unchanged.
-            for values in [&mut *q, &mut *k] {
-                for head in values.chunks_exact_mut(head_dim) {
-                    math::rope_neox(
-                        &mut head[..c.rope_dimensions],
-                        c.rope_dimensions,
-                        position,
-                        c.rope_base,
-                    );
-                }
-            }
-            kv.keys.extend_from_slice(k);
-            kv.values.extend_from_slice(v);
+            let crate::llama::LayerProjection {
+                query: q,
+                key: k,
+                value: v,
+            } = self.project_layer(index, &hidden, &angles, adapters)?;
+            kv.keys.extend(k);
+            kv.values.extend(v);
             let attention = math::attention(
-                q, &kv.keys, &kv.values, c.heads, c.kv_heads, head_dim, scale,
+                &q, &kv.keys, &kv.values, c.heads, c.kv_heads, head_dim, scale,
             )?;
-            let mut projected = adapters.multiply(
-                &format!("blk.{index}.attn_output.weight"),
-                &layer.attention_output,
-                &attention,
-            )?;
-            math::add(&mut projected, &layer.attention_output_bias);
-            let ffn_input = if c.parallel_residual {
-                &hidden
-            } else {
-                // Source order: attn_out + input before the second LayerNorm.
-                math::add(&mut projected, &hidden);
-                &projected
-            };
-            let normalized = math::layer_norm(
-                ffn_input,
-                &layer.feed_forward_norm,
-                &layer.feed_forward_norm_bias,
-                c.norm_epsilon,
-            )?;
-            let mut up = adapters.multiply(
-                &format!("blk.{index}.ffn_up.weight"),
-                &layer.up,
-                &normalized,
-            )?;
-            math::add(&mut up, &layer.up_bias);
-            for value in &mut up {
-                *value = math::gelu(*value);
-            }
-            let mut output =
-                adapters.multiply(&format!("blk.{index}.ffn_down.weight"), &layer.down, &up)?;
-            math::add(&mut output, &layer.down_bias);
-            // In parallel mode source rounding is (ffn_out + input) + attn_out.
-            math::add(&mut output, ffn_input);
-            if c.parallel_residual {
-                math::add(&mut output, &projected);
-            }
-            hidden = output;
-            adapters.control(index, &mut hidden);
-            math::finite(&hidden, "GPT-NeoX layer output")?;
+            hidden = self.finish_layer(index, hidden, &attention, adapters)?;
         }
+        self.finish_hidden(&hidden, adapters)
+    }
+    pub(crate) fn project_layer(
+        &self,
+        index: usize,
+        hidden: &[f32],
+        angles: &crate::rope::Angles,
+        adapters: &AdapterSet,
+    ) -> Result<crate::llama::LayerProjection> {
+        let c = self.config();
+        let kv_width = c.kv_width()?;
+        let layer = &self.weights.layers[index];
+        let normalized = math::layer_norm(
+            hidden,
+            &layer.attention_norm,
+            &layer.attention_norm_bias,
+            c.norm_epsilon,
+        )?;
+        let mut qkv = adapters.multiply(
+            &format!("blk.{index}.attn_qkv.weight"),
+            &layer.qkv,
+            &normalized,
+        )?;
+        math::add(&mut qkv, &layer.qkv_bias);
+        let (q, rest) = qkv.split_at_mut(c.width);
+        let (k, _) = rest.split_at_mut(kv_width);
+        let head_dim = c.head_dim()?;
+        angles.neox(q, head_dim);
+        angles.neox(k, head_dim);
+
+        let value = qkv.split_off(c.width + kv_width);
+        let key = qkv.split_off(c.width);
+        Ok(crate::llama::LayerProjection {
+            query: qkv,
+            key,
+            value,
+        })
+    }
+    pub(crate) fn finish_layer(
+        &self,
+        index: usize,
+        mut hidden: Vec<f32>,
+        attention: &[f32],
+        adapters: &AdapterSet,
+    ) -> Result<Vec<f32>> {
+        let c = self.config();
+        let layer = &self.weights.layers[index];
+        let mut projected = adapters.multiply(
+            &format!("blk.{index}.attn_output.weight"),
+            &layer.attention_output,
+            attention,
+        )?;
+        math::add(&mut projected, &layer.attention_output_bias);
+        let ffn_input = if c.parallel_residual {
+            &hidden
+        } else {
+            // Source order: attn_out + input before the second LayerNorm.
+            math::add(&mut projected, &hidden);
+            &projected
+        };
+        let normalized = math::layer_norm(
+            ffn_input,
+            &layer.feed_forward_norm,
+            &layer.feed_forward_norm_bias,
+            c.norm_epsilon,
+        )?;
+        let mut up = adapters.multiply(
+            &format!("blk.{index}.ffn_up.weight"),
+            &layer.up,
+            &normalized,
+        )?;
+        math::add(&mut up, &layer.up_bias);
+        for value in &mut up {
+            *value = math::gelu(*value);
+        }
+        let mut output =
+            adapters.multiply(&format!("blk.{index}.ffn_down.weight"), &layer.down, &up)?;
+        math::add(&mut output, &layer.down_bias);
+        // In parallel mode source rounding is (ffn_out + input) + attn_out.
+        math::add(&mut output, ffn_input);
+        if c.parallel_residual {
+            math::add(&mut output, &projected);
+        }
+        hidden = output;
+        adapters.control(index, &mut hidden);
+        math::finite(&hidden, "GPT-NeoX layer output")?;
+        Ok(hidden)
+    }
+    pub(crate) fn finish_hidden(
+        &self,
+        hidden: &[f32],
+        adapters: &AdapterSet,
+    ) -> Result<(Vec<f32>, Vec<f32>)> {
+        let c = self.config();
         let embedding = math::layer_norm(
-            &hidden,
+            hidden,
             &self.weights.output_norm,
             &self.weights.output_norm_bias,
             c.norm_epsilon,
@@ -294,6 +345,7 @@ impl GptNeoXModel {
     }
     fn calculate_fingerprint(&self) -> u64 {
         let mut hash = Fingerprint::new();
+        self.rope.fingerprint(&mut hash);
         hash.bytes(b"gptneox-rope-affine-parallel-v1");
         let c = &self.config;
         for value in [

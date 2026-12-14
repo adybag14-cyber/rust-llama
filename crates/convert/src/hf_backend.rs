@@ -77,10 +77,17 @@ pub(crate) fn id(value: &Json) -> Result<u32> {
     }
 }
 #[derive(Clone, Copy, Debug)]
+enum SplitProfile {
+    Qwen,
+    Qwen35,
+    Llama3,
+}
+
+#[derive(Clone, Copy, Debug)]
 enum Stage {
     Byte { prefix: bool, regex: bool },
     Digits { individual: bool },
-    QwenSplit,
+    Split(SplitProfile),
     BloomSplit,
 }
 #[derive(Clone, Copy)]
@@ -668,11 +675,11 @@ impl<'a> Backend<'a> {
             let mut next = Vec::new();
             for piece in pieces {
                 match stage {
-                    Stage::QwenSplit => {
+                    Stage::Split(profile) => {
                         self.charge(piece.len())?;
                         let mut start = 0;
                         while start < piece.len() {
-                            let end = qwen_regex_end(&piece, start);
+                            let end = piece_end(&piece, start, profile);
                             self.push_piece(&mut next, &piece[start..end])?;
                             start = end;
                         }
@@ -1069,7 +1076,9 @@ fn parse_stages(value: Option<&Json>, stages: &mut Vec<Stage>, depth: usize) -> 
                 return Ok(false);
             }
             let stage = match expression {
-                Some(crate::hf_schema::QWEN_PATTERN) => Stage::QwenSplit,
+                Some(crate::hf_schema::QWEN_PATTERN) => Stage::Split(SplitProfile::Qwen),
+                Some(crate::hf_schema::QWEN35_PATTERN) => Stage::Split(SplitProfile::Qwen35),
+                Some(crate::hf_schema::LLAMA3_PATTERN) => Stage::Split(SplitProfile::Llama3),
                 Some(crate::hf_schema::BLOOM_PATTERN) => Stage::BloomSplit,
                 _ => return Ok(false),
             };
@@ -1157,7 +1166,12 @@ fn byte_regex_end(text: &str, start: usize) -> usize {
 
 /// Exact reviewed Qwen Oniguruma alternative order. The native casefold
 /// capture over every Unicode scalar adds U+017F to ASCII S/s only.
+#[cfg(test)]
 pub(crate) fn qwen_regex_end(text: &str, start: usize) -> usize {
+    piece_end(text, start, SplitProfile::Qwen)
+}
+fn piece_end(text: &str, start: usize, profile: SplitProfile) -> usize {
+    let marks = matches!(profile, SplitProfile::Qwen35);
     let rest = &text[start..];
     if let Some(tail) = rest.strip_prefix('\'') {
         for suffix in ["s", "t", "re", "ve", "m", "ll", "d"] {
@@ -1192,7 +1206,8 @@ pub(crate) fn qwen_regex_end(text: &str, start: usize) -> usize {
     let mut end = start + prefix;
     let begin = end;
     for ch in text[end..].chars() {
-        if unicode::flags(ch as u32) & unicode::LETTER == 0 {
+        if unicode::flags(ch as u32) & unicode::LETTER == 0 && !(marks && unicode::mark(ch as u32))
+        {
             break;
         }
         end += ch.len_utf8();
@@ -1201,12 +1216,25 @@ pub(crate) fn qwen_regex_end(text: &str, start: usize) -> usize {
         return end;
     }
     if flags & unicode::NUMBER != 0 {
-        return start + first.len_utf8();
+        let mut end = start + first.len_utf8();
+        // LFM2 uses the Llama-3 expression: count up to three Unicode
+        // Number scalars, not three ASCII digits or three UTF-8 bytes.
+        if matches!(profile, SplitProfile::Llama3) {
+            for next in text[end..].chars().take(2) {
+                if unicode::flags(next as u32) & unicode::NUMBER == 0 {
+                    break;
+                }
+                end += next.len_utf8();
+            }
+        }
+        return end;
     }
     let mut end = start + usize::from(first == ' ');
     let begin = end;
     for ch in text[end..].chars() {
-        if unicode::flags(ch as u32) & (unicode::SPACE | unicode::LETTER | unicode::NUMBER) != 0 {
+        if unicode::flags(ch as u32) & (unicode::SPACE | unicode::LETTER | unicode::NUMBER) != 0
+            || (marks && unicode::mark(ch as u32))
+        {
             break;
         }
         end += ch.len_utf8();
@@ -1284,4 +1312,57 @@ fn bloom_regex_end(text: &str, start: usize) -> Option<usize> {
         end += ch.len_utf8();
     }
     (end > begin).then_some(end)
+}
+
+/// UTF-8 piece lengths captured by tokenizers 0.22.2 Split(Isolated)
+/// with the Qwen3.5 expression, before normalization or byte remapping.
+#[test]
+fn qwen35_native_mark_boundaries() {
+    for (input, lens) in [
+        ("\u{301}abc\u{64e}\u{650}", &[9][..]),
+        (" \u{1f61c}\u{fe0f}\u{34f}", &[5, 5]),
+        ("7\u{301}!\u{301}\u{35f}1", &[1, 2, 5, 1]),
+        ("x'\u{17f}\u{301} \r\n\u{301}", &[1, 3, 2, 3, 2]),
+        ("\u{65b0}\u{3099} \u{20dd}!\u{1fad3}\u{fe0f}", &[6, 4, 5, 3]),
+        (" \u{301}\u{301}a123 \u{732b}\u{3099}", &[6, 1, 1, 1, 7]),
+        (
+            "\u{93f}\u{939}\u{93f}\u{928}\u{94d}\u{926}\u{940}\n\u{21b5}",
+            &[21, 1, 3],
+        ),
+        ("\u{301}\r\n\u{301}", &[2, 2, 2]),
+        ("AA\u{36f}':~\u{34f}2\u{20e3}", &[4, 3, 2, 1, 3]),
+        ("\u{5b0}\u{5b1}? \u{5b2}", &[4, 1, 3]),
+    ] {
+        let mut start = 0;
+        for &len in lens {
+            let end = piece_end(input, start, SplitProfile::Qwen35);
+            assert_eq!(end - start, len, "{input:?} at {start}");
+            start = end;
+        }
+        assert_eq!(start, input.len());
+    }
+}
+
+/// Byte lengths from tokenizers 0.22.2 Split(Isolated) over the exact
+/// pretokenizer regex stored by LiquidAI/LFM2-350M.
+#[test]
+fn llama3_unicode_number_boundaries() {
+    for (input, lens) in [
+        ("1234567", &[3, 3, 1][..]),
+        ("a42b00000c", &[1, 2, 1, 3, 2, 1]),
+        ("\u{663}\u{2463}\u{2162}8", &[8, 1]),
+        (" \u{1d7d9}\u{1d7da}\u{1d7db}\u{1d7dc}!", &[1, 12, 4, 1]),
+        ("e\u{301} 0123", &[1, 2, 1, 3, 1]),
+        (" \t\r\n2345678th", &[4, 3, 3, 1, 2]),
+        ("123.45678", &[3, 1, 3, 2]),
+        ("hi\u{301}AB00001", &[2, 4, 3, 2]),
+    ] {
+        let mut start = 0;
+        for &len in lens {
+            let end = piece_end(input, start, SplitProfile::Llama3);
+            assert_eq!(end - start, len, "{input:?}, offset {start}");
+            start = end;
+        }
+        assert_eq!(start, input.len());
+    }
 }

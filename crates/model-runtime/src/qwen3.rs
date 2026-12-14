@@ -2,252 +2,10 @@
 //! Independent attention width and learned per-head Q/K RMS precede full-head NeoX RoPE.
 //! The bounded causal LM slice uses the frozen scalar CPU arithmetic profiles.
 use crate::llama::KvLayer;
-use crate::{AdapterSet, Error, Fingerprint, Matrix, Result, check_epsilon, check_positive, math};
+use crate::{AdapterSet, Error, Fingerprint, Matrix, Result, check_positive, math};
 
-#[derive(Debug, Clone)]
-pub struct Qwen3Config {
-    pub vocabulary: usize,
-    pub width: usize,
-    pub feed_forward: usize,
-    pub heads: usize,
-    /// Key/value width per head; independent of embedding width divided by heads.
-    pub head_dim: usize,
-    pub kv_heads: usize,
-    pub max_context: usize,
-    pub rms_epsilon: f32,
-    pub rope_base: f32,
-}
-impl Qwen3Config {
-    pub fn validate(&self) -> Result<()> {
-        check_positive(&[
-            ("vocabulary", self.vocabulary),
-            ("width", self.width),
-            ("feed_forward", self.feed_forward),
-            ("heads", self.heads),
-            ("head_dim", self.head_dim),
-            ("kv_heads", self.kv_heads),
-            ("max_context", self.max_context),
-        ])?;
-        check_epsilon(self.rms_epsilon)?;
-        if !self.head_dim()?.is_multiple_of(2) {
-            return Err(Error::InvalidConfig(
-                "Qwen3 full-head NeoX RoPE requires an even head dimension".into(),
-            ));
-        }
-        if !self.rope_base.is_finite() || self.rope_base <= 0.0 {
-            return Err(Error::InvalidConfig(
-                "RoPE base must be finite and positive".into(),
-            ));
-        }
-        self.kv_width()?
-            .checked_mul(self.max_context)
-            .ok_or_else(|| Error::InvalidConfig("Qwen3 KV size overflow".into()))?;
-        self.qkv_width()?
-            .checked_mul(std::mem::size_of::<f32>())
-            .filter(|bytes| *bytes <= isize::MAX as usize)
-            .ok_or_else(|| Error::InvalidConfig("Qwen3 projection byte size overflow".into()))?;
-        Ok(())
-    }
-    pub fn head_dim(&self) -> Result<usize> {
-        check_positive(&[("head_dim", self.head_dim)])?;
-        Ok(self.head_dim)
-    }
-    pub fn query_width(&self) -> Result<usize> {
-        check_positive(&[("heads", self.heads)])?;
-        self.heads
-            .checked_mul(self.head_dim()?)
-            .ok_or_else(|| Error::InvalidConfig("Qwen3 query width overflow".into()))
-    }
-    pub fn kv_width(&self) -> Result<usize> {
-        check_positive(&[("heads", self.heads), ("kv_heads", self.kv_heads)])?;
-        if !self.heads.is_multiple_of(self.kv_heads) {
-            return Err(Error::InvalidConfig(
-                "Qwen3 attention heads must divide evenly into KV groups".into(),
-            ));
-        }
-        self.kv_heads
-            .checked_mul(self.head_dim()?)
-            .ok_or_else(|| Error::InvalidConfig("Qwen3 KV width overflow".into()))
-    }
-    pub fn qkv_width(&self) -> Result<usize> {
-        let query = self.query_width()?;
-        self.kv_width()?
-            .checked_mul(2)
-            .and_then(|n| n.checked_add(query))
-            .ok_or_else(|| Error::InvalidConfig("Qwen3 QKV size overflow".into()))
-    }
-}
-
-#[derive(Debug, Clone)]
-pub enum Qwen3Qkv {
-    Separate {
-        query: Matrix,
-        key: Matrix,
-        value: Matrix,
-        query_bias: Option<Vec<f32>>,
-        key_bias: Option<Vec<f32>>,
-        value_bias: Option<Vec<f32>>,
-    },
-    /// The original loader prefers a fused bias when present. Separate biases
-    /// are applied only when the fused bias is absent and all three exist.
-    Fused {
-        projection: Matrix,
-        bias: Option<Vec<f32>>,
-        query_bias: Option<Vec<f32>>,
-        key_bias: Option<Vec<f32>>,
-        value_bias: Option<Vec<f32>>,
-    },
-}
-impl Qwen3Qkv {
-    fn validate(&self, c: &Qwen3Config) -> Result<()> {
-        let kv = c.kv_width()?;
-        let (q_bias, k_bias, v_bias) = match self {
-            Self::Separate {
-                query,
-                key,
-                value,
-                query_bias,
-                key_bias,
-                value_bias,
-            } => {
-                query.shape(c.query_width()?, c.width, "Qwen3 query")?;
-                key.shape(kv, c.width, "Qwen3 key")?;
-                value.shape(kv, c.width, "Qwen3 value")?;
-                (query_bias, key_bias, value_bias)
-            }
-            Self::Fused {
-                projection,
-                bias,
-                query_bias,
-                key_bias,
-                value_bias,
-            } => {
-                projection.shape(c.qkv_width()?, c.width, "Qwen3 fused QKV")?;
-                math::optional_bias(bias, c.qkv_width()?, "Qwen3 fused QKV bias")?;
-                if bias.is_some()
-                    && (query_bias.is_some() || key_bias.is_some() || value_bias.is_some())
-                {
-                    return Err(Error::InvalidConfig(
-                        "Qwen3 fused and separate QKV biases cannot both be active".into(),
-                    ));
-                }
-                (query_bias, key_bias, value_bias)
-            }
-        };
-        math::optional_bias(q_bias, c.query_width()?, "Qwen3 query bias")?;
-        math::optional_bias(k_bias, kv, "Qwen3 key bias")?;
-        math::optional_bias(v_bias, kv, "Qwen3 value bias")?;
-        Ok(())
-    }
-    fn project(
-        &self,
-        c: &Qwen3Config,
-        index: usize,
-        input: &[f32],
-        adapters: &AdapterSet,
-    ) -> Result<(Vec<f32>, Vec<f32>, Vec<f32>)> {
-        let (mut q, mut k, mut v, q_bias, k_bias, v_bias, apply_separate_bias) = match self {
-            Self::Separate {
-                query,
-                key,
-                value,
-                query_bias,
-                key_bias,
-                value_bias,
-            } => (
-                adapters.multiply(&format!("blk.{index}.attn_q.weight"), query, input)?,
-                adapters.multiply(&format!("blk.{index}.attn_k.weight"), key, input)?,
-                adapters.multiply(&format!("blk.{index}.attn_v.weight"), value, input)?,
-                query_bias,
-                key_bias,
-                value_bias,
-                true,
-            ),
-            Self::Fused {
-                projection,
-                bias,
-                query_bias,
-                key_bias,
-                value_bias,
-            } => {
-                let mut qkv = adapters.multiply(
-                    &format!("blk.{index}.attn_qkv.weight"),
-                    projection,
-                    input,
-                )?;
-                math::bias(&mut qkv, bias);
-                let kv = c.kv_width()?;
-                let query_width = c.query_width()?;
-                (
-                    qkv[..query_width].to_vec(),
-                    qkv[query_width..query_width + kv].to_vec(),
-                    qkv[query_width + kv..].to_vec(),
-                    query_bias,
-                    key_bias,
-                    value_bias,
-                    query_bias.is_some() && key_bias.is_some() && value_bias.is_some(),
-                )
-            }
-        };
-        // The source fused graph enables separate Q/K/V biases as one group.
-        // Its separate-projection graph applies each optional bias independently.
-        if apply_separate_bias {
-            math::bias(&mut q, q_bias);
-            math::bias(&mut k, k_bias);
-            math::bias(&mut v, v_bias);
-        }
-        Ok((q, k, v))
-    }
-    fn weight(&self, name: &str) -> Option<&Matrix> {
-        match (self, name) {
-            (Self::Separate { query, .. }, "attn_q.weight") => Some(query),
-            (Self::Separate { key, .. }, "attn_k.weight") => Some(key),
-            (Self::Separate { value, .. }, "attn_v.weight") => Some(value),
-            (Self::Fused { projection, .. }, "attn_qkv.weight") => Some(projection),
-            _ => None,
-        }
-    }
-    fn fingerprint(&self, hash: &mut Fingerprint) {
-        let (biases, matrices) = match self {
-            Self::Separate {
-                query,
-                key,
-                value,
-                query_bias,
-                key_bias,
-                value_bias,
-            } => {
-                hash.bytes(b"separate");
-                (
-                    vec![query_bias, key_bias, value_bias],
-                    vec![query, key, value],
-                )
-            }
-            Self::Fused {
-                projection,
-                bias,
-                query_bias,
-                key_bias,
-                value_bias,
-            } => {
-                hash.bytes(b"fused");
-                (
-                    vec![bias, query_bias, key_bias, value_bias],
-                    vec![projection],
-                )
-            }
-        };
-        for matrix in matrices {
-            hash.matrix(matrix);
-        }
-        for bias in biases {
-            hash.usize(usize::from(bias.is_some()));
-            if let Some(bias) = bias {
-                hash.floats(bias);
-            }
-        }
-    }
-}
+use crate::dense::normalize_heads;
+pub use crate::dense::{DenseConfig as Qwen3Config, DenseQkv as Qwen3Qkv};
 
 #[derive(Debug, Clone)]
 pub struct Qwen3Layer {
@@ -296,10 +54,18 @@ pub struct Qwen3Weights {
 pub struct Qwen3Model {
     config: Qwen3Config,
     weights: Qwen3Weights,
+    pub(crate) rope: crate::rope::RopePlan,
     fingerprint: u64,
 }
 impl Qwen3Model {
     pub fn new(config: Qwen3Config, weights: Qwen3Weights) -> Result<Self> {
+        Self::new_with_rope(config, weights, crate::RopeScaling::default())
+    }
+    pub fn new_with_rope(
+        config: Qwen3Config,
+        weights: Qwen3Weights,
+        scaling: crate::RopeScaling,
+    ) -> Result<Self> {
         config.validate()?;
         check_positive(&[("layers", weights.layers.len())])?;
         weights
@@ -312,7 +78,15 @@ impl Qwen3Model {
         for layer in &weights.layers {
             layer.validate(&config)?;
         }
+        let rope = scaling.plan(
+            config.head_dim()?,
+            config.rope_base,
+            config.max_context,
+            crate::rope::LayerScale::Global,
+            Vec::new(),
+        )?;
         let mut result = Self {
+            rope,
             config,
             weights,
             fingerprint: 0,
@@ -362,7 +136,7 @@ impl Qwen3Model {
                 vocabulary: self.config.vocabulary,
             });
         }
-        Ok(self.weights.token_embedding.row(token as usize)?.to_vec())
+        self.weights.token_embedding.read_row(token as usize)
     }
     pub(crate) fn step(
         &self,
@@ -375,49 +149,92 @@ impl Qwen3Model {
         let c = &self.config;
         let head_dim = c.head_dim()?;
         let scale = (head_dim as f32).sqrt().recip();
-        for (index, (layer, kv)) in self.weights.layers.iter().zip(cache).enumerate() {
+        let angles = self.rope.at(position as f32)?;
+        for (index, kv) in cache.iter_mut().enumerate() {
             if cancel() {
                 return Err(Error::Cancelled);
             }
-            let normalized = math::rms_norm(&hidden, &layer.attention_norm, c.rms_epsilon)?;
-            let (mut q, mut k, v) = layer.qkv.project(c, index, &normalized, adapters)?;
-            normalize_heads(&mut q, &layer.query_norm, head_dim, c.rms_epsilon)?;
-            normalize_heads(&mut k, &layer.key_norm, head_dim, c.rms_epsilon)?;
-            math::rope_neox(&mut q, head_dim, position, c.rope_base);
-            math::rope_neox(&mut k, head_dim, position, c.rope_base);
+            let crate::llama::LayerProjection {
+                query: q,
+                key: k,
+                value: v,
+            } = self.project_layer(index, &hidden, &angles, adapters)?;
             kv.keys.extend(k);
             kv.values.extend(v);
             let attention = math::attention(
                 &q, &kv.keys, &kv.values, c.heads, c.kv_heads, head_dim, scale,
             )?;
-            let projected = adapters.multiply(
-                &format!("blk.{index}.attn_output.weight"),
-                &layer.attention_output,
-                &attention,
-            )?;
-            math::add(&mut hidden, &projected);
-            let normalized = math::rms_norm(&hidden, &layer.feed_forward_norm, c.rms_epsilon)?;
-            let mut gate = adapters.multiply(
-                &format!("blk.{index}.ffn_gate.weight"),
-                &layer.gate,
-                &normalized,
-            )?;
-            let up = adapters.multiply(
-                &format!("blk.{index}.ffn_up.weight"),
-                &layer.up,
-                &normalized,
-            )?;
-            math::native_rows::silu_f32_in_place(&mut gate);
-            for (gate, up) in gate.iter_mut().zip(up) {
-                *gate *= up;
-            }
-            let output =
-                adapters.multiply(&format!("blk.{index}.ffn_down.weight"), &layer.down, &gate)?;
-            math::add(&mut hidden, &output);
-            adapters.control(index, &mut hidden);
-            math::finite(&hidden, "Qwen3 layer output")?;
+            hidden = self.finish_layer(index, hidden, &attention, adapters)?;
         }
-        let embedding = math::rms_norm(&hidden, &self.weights.output_norm, c.rms_epsilon)?;
+        self.finish_hidden(&hidden, adapters)
+    }
+
+    pub(crate) fn project_layer(
+        &self,
+        index: usize,
+        hidden: &[f32],
+        angles: &crate::rope::Angles,
+        adapters: &AdapterSet,
+    ) -> Result<crate::llama::LayerProjection> {
+        let c = self.config();
+        let layer = &self.weights.layers[index];
+        let head_dim = c.head_dim()?;
+        let normalized = math::rms_norm(hidden, &layer.attention_norm, c.rms_epsilon)?;
+        let (mut q, mut k, v) = layer.qkv.project(c, index, &normalized, adapters)?;
+        normalize_heads(&mut q, &layer.query_norm, head_dim, c.rms_epsilon)?;
+        normalize_heads(&mut k, &layer.key_norm, head_dim, c.rms_epsilon)?;
+        angles.neox(&mut q, head_dim);
+        angles.neox(&mut k, head_dim);
+        Ok(crate::llama::LayerProjection {
+            query: q,
+            key: k,
+            value: v,
+        })
+    }
+    pub(crate) fn finish_layer(
+        &self,
+        index: usize,
+        mut hidden: Vec<f32>,
+        attention: &[f32],
+        adapters: &AdapterSet,
+    ) -> Result<Vec<f32>> {
+        let c = self.config();
+        let layer = &self.weights.layers[index];
+        let projected = adapters.multiply(
+            &format!("blk.{index}.attn_output.weight"),
+            &layer.attention_output,
+            attention,
+        )?;
+        math::add(&mut hidden, &projected);
+        let normalized = math::rms_norm(&hidden, &layer.feed_forward_norm, c.rms_epsilon)?;
+        let mut gate = adapters.multiply(
+            &format!("blk.{index}.ffn_gate.weight"),
+            &layer.gate,
+            &normalized,
+        )?;
+        let up = adapters.multiply(
+            &format!("blk.{index}.ffn_up.weight"),
+            &layer.up,
+            &normalized,
+        )?;
+        math::native_rows::silu_f32_in_place(&mut gate);
+        for (gate, up) in gate.iter_mut().zip(up) {
+            *gate *= up;
+        }
+        let output =
+            adapters.multiply(&format!("blk.{index}.ffn_down.weight"), &layer.down, &gate)?;
+        math::add(&mut hidden, &output);
+        adapters.control(index, &mut hidden);
+        math::finite(&hidden, "Qwen3 layer output")?;
+        Ok(hidden)
+    }
+    pub(crate) fn finish_hidden(
+        &self,
+        hidden: &[f32],
+        adapters: &AdapterSet,
+    ) -> Result<(Vec<f32>, Vec<f32>)> {
+        let c = self.config();
+        let embedding = math::rms_norm(hidden, &self.weights.output_norm, c.rms_epsilon)?;
         let output = self
             .weights
             .output
@@ -429,6 +246,7 @@ impl Qwen3Model {
     }
     fn calculate_fingerprint(&self) -> u64 {
         let mut hash = Fingerprint::new();
+        self.rope.fingerprint(&mut hash);
         hash.bytes(b"qwen3-dense-neox-v1");
         let c = &self.config;
         for value in [
@@ -462,22 +280,4 @@ impl Qwen3Model {
         }
         hash.finish()
     }
-}
-
-/// Q/K are shaped [head_dim, heads, token] by the frozen build_qkv graph.
-/// Normalize each contiguous head row with the same learned vector.
-fn normalize_heads(
-    values: &mut [f32],
-    weights: &[f32],
-    head_dim: usize,
-    epsilon: f32,
-) -> Result<()> {
-    if head_dim == 0 || !values.len().is_multiple_of(head_dim) {
-        return Err(Error::Shape("Qwen3 head normalization shape".into()));
-    }
-    for head in values.chunks_mut(head_dim) {
-        let normalized = math::rms_norm(head, weights, epsilon)?;
-        head.copy_from_slice(&normalized);
-    }
-    Ok(())
 }

@@ -1,6 +1,14 @@
-# Native dense HF to GGUF conversion
+# Native HF to GGUF conversion
 
-`llama-convert` converts local Hugging Face dense Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX and BLOOM Safetensors checkpoints into the frozen converter's GGUF bytes. The library owns and bounds its inputs, plans the output before publication, and streams one output tensor at a time. The `convert-hf-to-gguf` binary exposes this implemented path.
+`llama-convert` converts local Hugging Face dense Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX and BLOOM Safetensors checkpoints into the frozen converter's GGUF bytes. Text-only Gemma 1/2/3 with SentencePiece and explicit model geometry are also supported against the [pinned current converter](../../docs/GEMMA_CPU.md#safetensors-to-gguf). The library owns and bounds its inputs, plans the output before publication, and streams one output tensor at a time. The `convert-hf-to-gguf` binary exposes this implemented path.
+
+[Additional conversion profiles](../../docs/SCALED_DECODERS.md) cover
+Granite, Arcee, MiniCPM, Maincoder, Ministral3, Nemotron, Orion, SeedOss
+and Xverse text checkpoints with explicit geometry. The tests compare
+the complete GGUF files to an external HF writer and the resulting
+logits and embeddings to independent native CPU builds. The inference
+and model-runtime crates are **test-only** dependencies; the converter
+does not execute a model during conversion.
 
 The authority is the user-provided llama.cpp archive with SHA-256
 `2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122`.
@@ -51,9 +59,18 @@ A non-null sidecar tokenizer class takes precedence. An absent/null class uses t
 
 ## Deliberate boundaries
 
-These are six dense architecture conversion paths in the larger port. Other architecture families, mixture-of-experts conversion, multimodal projectors, adapters, PyTorch pickle input, remote model acquisition, source prequantization layouts, big-endian output, output sharding, executable remote tokenizer code, and general upstream CLI option compatibility remain outside this crate's admitted path. The converter rejects these when selected; completion of this crate does not close the project's full conversion or release gates.
+The original six dense converter families now have three Gemma text extensions, [Domyn Edge with per-layer head geometry](../../docs/DOMYN_EDGE.md#native-conversion-and-published-tokenizer) and [bounded Mixtral and Qwen2/3-MoE packing](../../docs/MOE_CPU.md#safetensors-to-gguf). Also supported within their respective limits:
+[additional dense decoder checkpoints](../../docs/TRANSFORMER_CPU.md),
+[the eight December code and dense families](../../docs/CODE_CONVERSION.md),
+[InternLM2 grouped projections](../../docs/INTERNLM2_CONVERT.md),
+[Mamba-1 and Falcon-Mamba](../../docs/MAMBA_CONVERT.md),
+[Mamba-2](../../docs/MAMBA2.md#native-safetensors-conversion),
+[BERT with the audited BGE WordPiece files](../../docs/BERT_CONVERT.md),
+and [the MiniMind-3 BPE profile](../../docs/MINIMIND.md).
 
-Qwen HybridDNA tokenizers, InternS1 specialized vocabulary, reranker head extraction, the `linear.weight` embedding projection rewrite, Qwen mixture-of-experts and recurrent/Next/MTP variants remain outside the admitted dense path. Nested wrapper architectures retain their origin when checking these boundaries; a Qwen3 text config does not silently erase a reranker or InternS1 origin. Supported sentence-transformer sidecars select mean, CLS or last-token pooling with the frozen precedence. Conversion support for this metadata does not establish an embedding or reranking inference implementation.
+Other architecture families, unlisted mixture-of-experts layouts, multimodal projectors, adapters, PyTorch pickle input, remote model acquisition, source prequantization layouts, big-endian output, output sharding, executable remote tokenizer code, and general upstream CLI option compatibility remain outside this crate's admitted path. The converter rejects these when selected; completion of this crate does not close the project's full conversion or release gates.
+
+Qwen HybridDNA tokenizers, InternS1 specialized vocabulary, reranker head extraction, the `linear.weight` embedding projection rewrite, and Qwen recurrent/Next/MTP variants remain outside the admitted path. Nested wrapper architectures retain their origin when checking these boundaries; a Qwen3 text config does not silently erase a reranker or InternS1 origin. Supported sentence-transformer sidecars select mean, CLS or last-token pooling with the frozen precedence. Conversion support for this metadata does not establish an embedding or reranking inference implementation.
 
 The named source-conversion writer can reproduce original Python nested-array metadata. Strict GGUF writers and readers still reject nested arrays; those original-compatible outputs are not thereby valid inputs to the native GGUF reader.
 

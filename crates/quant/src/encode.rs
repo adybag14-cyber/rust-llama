@@ -106,8 +106,8 @@ fn supported(t: DType) -> Result<(), QuantError> {
     }
     match t {
         IQ1_M | IQ2_S | IQ3_XXS | IQ3_S | IQ4_NL | IQ4_XS | F32 | F16 | BF16 | F64 | Q2_K
-        | Q3_K | Q4_K | Q5_K | Q6_K | F8_E4M3 | TQ1_0 | TQ2_0 | MXFP4 | NVFP4 | Q8_K | Q1_0
-        | Q2_0 | Q4_0 | Q4_1 | Q5_0 | Q5_1 | Q8_0 | Q8_1 => Ok(()),
+        | Q3_K | Q4_K | Q5_K | Q6_K | F8_E4M3 | TQ1_0 | PTQ1_0 | TQ2_0 | MXFP4 | NVFP4 | Q8_K
+        | Q1_0 | Q2_0 | Q4_0 | Q4_1 | Q5_0 | Q5_1 | Q8_0 | Q8_1 => Ok(()),
         _ => Err(QuantError::UnsupportedQuantization(t)),
     }
 }
@@ -119,7 +119,7 @@ fn scales(t: DType, x: &[f32]) -> (f32, f32) {
             x.iter().fold(0.0, |sum, v| sum + v.abs()) / x.len() as f32,
             0.0,
         ),
-        TQ1_0 | TQ2_0 => (x.iter().fold(0.0_f32, |a, v| a.max(v.abs())), 0.0),
+        TQ1_0 | PTQ1_0 | TQ2_0 => (x.iter().fold(0.0_f32, |a, v| a.max(v.abs())), 0.0),
         Q2_0 | Q8_0 | Q8_1 => {
             let amax = x.iter().fold(0.0_f32, |a, v| a.max(v.abs()));
             (if t == Q2_0 { amax } else { amax / 127.0 }, 0.0)
@@ -152,7 +152,7 @@ fn block(t: DType, x: &[f32], b: &mut [u8]) {
     use DType::*;
     match t {
         Q8_K => crate::activation::encode_q8k(x, b),
-        TQ1_0 | TQ2_0 => crate::encode_simple::ternary(t, x, b),
+        TQ1_0 | PTQ1_0 | TQ2_0 => crate::encode_simple::ternary(t, x, b),
         MXFP4 | NVFP4 => crate::encode_simple::fp4(t, x, b),
         F8_E4M3 => b[0] = crate::f32_to_f8_e4m3(x[0]),
         F32 => b.copy_from_slice(&x[0].to_le_bytes()),

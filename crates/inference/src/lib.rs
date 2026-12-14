@@ -1,17 +1,27 @@
 //! Native Rust GGUF -> tokenizer -> model -> sampler integration.
-//! Model paths: dense Llama/Qwen2/Qwen3/GPT-2/GPT-NeoX, Mamba-1 and BERT.
+//! Model paths: dense Llama/Domyn Edge/Gemma 1–3/Qwen2/Qwen3/GPT-2/GPT-NeoX/BLOOM, Mamba-1/2, BERT and routed Llama/Qwen2/Qwen3.
 //! Unsupported architectures and configuration modes fail before generation.
 #![forbid(unsafe_code)]
 
 mod bert_loader;
 mod bloom_loader;
+mod dense_loader;
+mod domyn_edge_loader;
+mod gemma_loader;
 mod gpt2_loader;
 mod gptneox_loader;
 mod loader;
+mod mamba2_loader;
 mod mamba_loader;
+pub use llama_model_runtime::SsmMath;
+mod lfm2_loader;
+mod moe_loader;
 mod qwen2_loader;
+mod qwen35_loader;
 mod qwen3_loader;
+mod qwen_vl_loader;
 mod stream;
+mod transformer_loader;
 use llama_behavior::{
     chat,
     sampling::{Chain, Config},
@@ -85,7 +95,8 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Debug, Clone)]
 pub struct LoadOptions {
-    /// Decoded F32 weight budget, checked before reading/allocating the weights.
+    /// Logical F32-equivalent weight budget, checked before payload reads.
+    /// It is not an RSS limit: packed projections are not expanded in RAM.
     pub max_decoded_weight_bytes: usize,
     /// Requested context, capped at the model's training context. No scaling.
     pub context_length: usize,
@@ -167,6 +178,21 @@ impl Model {
         let path = files.primary_path().to_path_buf();
         loader::load_files(files, &path, options)
     }
+    /// Choose the SSM softplus arithmetic before creating any shared context.
+    /// Fail rather than invalidate the fingerprint of an active context.
+    pub fn set_ssm_math(&mut self, profile: SsmMath) -> Result<()> {
+        let Executor::Decoder(runtime) = &mut self.runtime else {
+            return Err(Error::Unsupported("not a Mamba decoder".into()));
+        };
+        let view = Arc::get_mut(runtime)
+            .ok_or_else(|| Error::Invalid("select SSM math before sharing the model".into()))?;
+        match view {
+            llama_model_runtime::Model::Mamba(m) => m.set_ssm_math(profile),
+            llama_model_runtime::Model::Mamba2(m) => m.set_ssm_math(profile),
+            _ => return Err(Error::Unsupported("not a Mamba decoder".into())),
+        }
+        Ok(())
+    }
     pub fn model_id(&self) -> &str {
         &self.id
     }
@@ -180,8 +206,12 @@ impl Model {
     pub fn supports_generation(&self) -> bool {
         matches!(self.runtime, Executor::Decoder(_))
     }
+    /// Every admitted executor emits final normalized hidden states. This
+    /// does not mean a decoder was trained as a semantic embedding model.
     pub fn supports_embeddings(&self) -> bool {
-        matches!(self.runtime, Executor::Bert(_))
+        match self.runtime {
+            Executor::Bert(_) | Executor::Decoder(_) => true,
+        }
     }
     pub fn embedding_dimensions(&self) -> usize {
         match &self.runtime {
@@ -203,22 +233,80 @@ impl Model {
         if cancel() {
             return Err(Error::Cancelled);
         }
-        let Executor::Bert(model) = &self.runtime else {
-            return Err(Error::Unsupported(
-                "embedding API currently requires a dense BERT model".into(),
-            ));
-        };
         if tokens.len() > self.context_length() {
             return Err(Error::Invalid(
                 "token sequence exceeds model context".into(),
             ));
         }
+        if let Executor::Decoder(_) = &self.runtime {
+            return self.causal_embeddings(tokens, pooling, cancel);
+        }
+        let model = self.bert_model()?;
         let ids: Vec<u32> = tokens
             .iter()
             .map(|&id| u32::try_from(id).map_err(|_| Error::Invalid("negative token ID".into())))
             .collect::<Result<_>>()?;
         let positions: Vec<usize> = (0..ids.len()).collect();
         Ok(model.encode_positions_with_cancel(&ids, &positions, pooling, cancel)?)
+    }
+    fn causal_embeddings(
+        &self,
+        tokens: &[i32],
+        pooling: Pooling,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<Encoded> {
+        if tokens.is_empty()
+            || tokens
+                .iter()
+                .any(|&id| id < 0 || id as usize >= self.vocabulary_size())
+        {
+            return Err(Error::Invalid(
+                "expected nonempty, in-vocabulary decoder tokens".into(),
+            ));
+        }
+        if pooling == Pooling::Rank {
+            return Err(Error::Unsupported(
+                "decoder classification requires a ranking head".into(),
+            ));
+        }
+        // This is the complete response, not just the context's KV storage.
+        if tokens
+            .len()
+            .checked_mul(self.embedding_dimensions())
+            .is_none_or(|elements| elements > 64 * 1024 * 1024)
+        {
+            return Err(Error::Unsupported(
+                "decoder embedding output exceeds 256 MiB".into(),
+            ));
+        }
+        let mut context = self.context()?;
+        let mut vectors = Vec::new();
+        vectors
+            .try_reserve_exact(tokens.len())
+            .map_err(|_| Error::Unsupported("decoder embedding allocation failed".into()))?;
+        // Preserve one causal history while bounding the temporary rows.
+        for chunk in tokens.chunks(512) {
+            let batch: Vec<_> = chunk
+                .iter()
+                .enumerate()
+                .map(|(offset, &id)| BatchToken {
+                    sequence: 0,
+                    position: vectors.len() + offset,
+                    input: Input::Token(id as u32),
+                    output: OutputSelection::Embedding,
+                })
+                .collect();
+            for row in context.decode_batch_with_cancel(&batch, cancel)? {
+                vectors.push(
+                    row.embedding
+                        .ok_or_else(|| Error::Internal("missing decoder embedding".into()))?,
+                );
+            }
+        }
+        if cancel() {
+            return Err(Error::Cancelled);
+        }
+        Ok(Encoded::from_causal_tokens(vectors, pooling)?)
     }
     pub fn embed(
         &self,

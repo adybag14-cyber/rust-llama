@@ -285,15 +285,15 @@ impl BertModel {
                     maximum: c.max_positions,
                 });
             }
-            let mut embedding = self.weights.token_embedding.row(token as usize)?.to_vec();
+            let mut embedding = self.weights.token_embedding.read_row(token as usize)?;
             // Preserve the frozen graph's grouping: token + type, then position.
             // Reordering three F32 additions can change a pretrained model output.
             if let Some(types) = &self.weights.token_type_embedding {
-                math::add(&mut embedding, types.row(0)?);
+                math::add(&mut embedding, &types.read_row(0)?);
             }
             math::add(
                 &mut embedding,
-                self.weights.position_embedding.row(position)?,
+                &self.weights.position_embedding.read_row(position)?,
             );
             hidden.push(math::layer_norm(
                 &embedding,

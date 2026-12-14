@@ -11,6 +11,7 @@ pub(crate) struct Piece<'a> {
 #[derive(Debug)]
 pub(crate) struct Model<'a> {
     pub pieces: Vec<Piece<'a>>,
+    pub add_dummy_prefix: bool,
     pub special_ids: [i32; 4], // unknown, bos, eos, pad
 }
 #[derive(Clone, Copy)]
@@ -160,11 +161,14 @@ fn parse_normalizer<'a>(
     bytes: &'a [u8],
     budget: &mut Budget,
     charsmap: &mut &'a [u8],
+    prefix: &mut bool,
 ) -> Result<()> {
     let mut input = cursor(bytes);
     while let Some((number, wire)) = input.next(budget, 1, None)? {
-        if let (2, Wire::Bytes(value)) = (number, wire) {
-            *charsmap = value;
+        match (number, wire) {
+            (2, Wire::Bytes(value)) => *charsmap = value,
+            (3, Wire::Varint(v)) => *prefix = v != 0,
+            _ => {}
         }
     }
     Ok(())
@@ -216,6 +220,8 @@ impl<'a> Model<'a> {
         let defaults: [&[u8]; 4] = [b"<unk>", b"<s>", b"</s>", b"<pad>"];
         let mut names = defaults;
         let mut charsmap: &[u8] = &[];
+        let mut add_dummy_prefix = true;
+        let mut ignored_prefix = true;
         let mut denormalizer: &[u8] = &[];
         while let Some((number, wire)) = input.next(&mut budget, 0, None)? {
             match (number, wire) {
@@ -229,9 +235,13 @@ impl<'a> Model<'a> {
                 (2, Wire::Bytes(value)) => {
                     parse_trainer(value, &mut budget, &mut byte_fallback, &mut names)?
                 }
-                (3, Wire::Bytes(value)) => parse_normalizer(value, &mut budget, &mut charsmap)?,
+                (3, Wire::Bytes(value)) => {
+                    parse_normalizer(value, &mut budget, &mut charsmap, &mut add_dummy_prefix)?
+                }
                 (4, Wire::Bytes(value)) => parse_self_test(value, &mut budget)?,
-                (5, Wire::Bytes(value)) => parse_normalizer(value, &mut budget, &mut denormalizer)?,
+                (5, Wire::Bytes(value)) => {
+                    parse_normalizer(value, &mut budget, &mut denormalizer, &mut ignored_prefix)?
+                }
                 _ => {}
             }
         }
@@ -310,6 +320,7 @@ impl<'a> Model<'a> {
         Ok(Self {
             pieces,
             special_ids,
+            add_dummy_prefix,
         })
     }
 }

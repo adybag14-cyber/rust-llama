@@ -74,6 +74,30 @@ impl Default for ContextOptions {
 pub(crate) enum SequenceMemory {
     Attention(Vec<KvLayer>),
     Recurrent(Vec<RecurrentLayer>),
+    Hybrid(Vec<HybridLayer>),
+}
+
+/// Serialize all growing KV blocks first, then fixed-size delta blocks.
+/// Within each group the order is the model's layer order. The model
+/// fingerprint binds the original interleaving.
+#[derive(Debug, PartialEq)]
+pub(crate) enum HybridLayer {
+    Full(KvLayer),
+    Delta(RecurrentLayer),
+}
+impl HybridLayer {
+    pub(crate) fn buffers(&self) -> (&Vec<f32>, &Vec<f32>) {
+        match self {
+            Self::Full(layer) => (&layer.keys, &layer.values),
+            Self::Delta(layer) => (&layer.convolution, &layer.ssm),
+        }
+    }
+    pub(crate) fn buffers_mut(&mut self) -> (&mut Vec<f32>, &mut Vec<f32>) {
+        match self {
+            Self::Full(layer) => (&mut layer.keys, &mut layer.values),
+            Self::Delta(layer) => (&mut layer.convolution, &mut layer.ssm),
+        }
+    }
 }
 #[derive(Debug, PartialEq)]
 pub(crate) struct SequenceState {
@@ -221,9 +245,9 @@ impl Context {
                 actual: position,
             });
         }
-        match (&self.model.as_ref(), &mut state.memory) {
-            (Model::Llama(model), SequenceMemory::Attention(layers)) => {
-                let length = owned::multiply(position, model.config().kv_width()?)?;
+        match (MemoryShape::for_model(&self.model)?, &mut state.memory) {
+            (MemoryShape::Attention { width, .. }, SequenceMemory::Attention(layers)) => {
+                let length = owned::multiply(position, width)?;
                 for layer in layers {
                     layer.keys.truncate(length);
                     layer.values.truncate(length);
@@ -231,57 +255,13 @@ impl Context {
                 state.position = position;
                 Ok(())
             }
-            (Model::Qwen2(model), SequenceMemory::Attention(layers)) => {
-                let length = owned::multiply(position, model.config().kv_width()?)?;
-                for layer in layers {
-                    layer.keys.truncate(length);
-                    layer.values.truncate(length);
-                }
-                state.position = position;
-                Ok(())
-            }
-            (Model::Qwen3(model), SequenceMemory::Attention(layers)) => {
-                let length = owned::multiply(position, model.config().kv_width()?)?;
-                for layer in layers {
-                    layer.keys.truncate(length);
-                    layer.values.truncate(length);
-                }
-                state.position = position;
-                Ok(())
-            }
-            (Model::Gpt2(model), SequenceMemory::Attention(layers)) => {
-                let length = owned::multiply(position, model.config().kv_width()?)?;
-                for layer in layers {
-                    layer.keys.truncate(length);
-                    layer.values.truncate(length);
-                }
-                state.position = position;
-                Ok(())
-            }
-            (Model::Bloom(model), SequenceMemory::Attention(layers)) => {
-                let length = owned::multiply(position, model.config().kv_width()?)?;
-                for layer in layers {
-                    layer.keys.truncate(length);
-                    layer.values.truncate(length);
-                }
-                state.position = position;
-                Ok(())
-            }
-            (Model::GptNeoX(model), SequenceMemory::Attention(layers)) => {
-                let length = owned::multiply(position, model.config().kv_width()?)?;
-                for layer in layers {
-                    layer.keys.truncate(length);
-                    layer.values.truncate(length);
-                }
-                state.position = position;
-                Ok(())
-            }
-            (Model::Mamba(_), SequenceMemory::Recurrent(_)) => {
+            (MemoryShape::Recurrent { .. }, SequenceMemory::Recurrent(_))
+            | (MemoryShape::Hybrid { .. }, SequenceMemory::Hybrid(_)) => {
                 if position == state.position {
                     Ok(())
                 } else {
                     Err(Error::Unsupported(
-                        "arbitrary Mamba rewind; restore a ContextCheckpoint instead".into(),
+                        "arbitrary recurrent rewind; restore a ContextCheckpoint instead".into(),
                     ))
                 }
             }
@@ -334,6 +314,34 @@ impl Context {
     pub fn decode_batch_with_cancel(
         &mut self,
         batch: &[BatchToken],
+        cancelled: impl FnMut() -> bool,
+    ) -> Result<Vec<TokenOutput>> {
+        self.decode_rows(batch, None, cancelled)
+    }
+
+    /// Decode projected Qwen-VL rows transactionally. Each batch entry
+    /// must be an embedding of QwenVlModel::projected_width() floats.
+    /// Coordinates are [time, y, x, z] per row. This causal slice requires
+    /// strictly sequential time; repeated frame times are not supported.
+    /// Text before or after these rows uses decode_batch().
+    pub fn decode_projected_batch(
+        &mut self,
+        batch: &[BatchToken],
+        coordinates: &[[usize; 4]],
+        cancelled: impl FnMut() -> bool,
+    ) -> Result<Vec<TokenOutput>> {
+        if !matches!(self.model.as_ref(), Model::QwenVl(_)) || coordinates.len() != batch.len() {
+            return Err(Error::InvalidConfig(
+                "projected rows need Qwen-VL and one position per row".into(),
+            ));
+        }
+        self.decode_rows(batch, Some(coordinates), cancelled)
+    }
+
+    fn decode_rows(
+        &mut self,
+        batch: &[BatchToken],
+        coordinates: Option<&[[usize; 4]]>,
         mut cancelled: impl FnMut() -> bool,
     ) -> Result<Vec<TokenOutput>> {
         if batch.len() > self.options.maximum_batch_tokens {
@@ -359,7 +367,18 @@ impl Context {
         let available = self.options.maximum_sequences - self.sequences.len();
         let capacity = owned::add(self.sequences.len(), batch.len().min(available))?;
         let mut plan = self.sequences.plan(capacity)?;
-        for item in batch {
+        for (index, item) in batch.iter().enumerate() {
+            if let Some(coords) = coordinates {
+                let axes = coords[index];
+                if !matches!(item.input, Input::Embedding(_))
+                    || axes[0] != item.position
+                    || axes.into_iter().any(|n| n >= self.model.max_context())
+                {
+                    return Err(Error::InvalidConfig(
+                        "expected a sequential, in-context projected embedding".into(),
+                    ));
+                }
+            }
             if item.sequence < 0 {
                 return Err(Error::InvalidSequence(item.sequence));
             }
@@ -410,7 +429,16 @@ impl Context {
                     });
                 }
                 Input::Embedding(values) => {
-                    math::vector(values, self.model.width(), "external embedding")?
+                    let width = match self.model.as_ref() {
+                        Model::QwenVl(m) if coordinates.is_some() => m.projected_width(),
+                        Model::QwenVl(_) => {
+                            return Err(Error::InvalidConfig(
+                                "Qwen-VL embeddings require explicit coordinates".into(),
+                            ));
+                        }
+                        _ => self.model.width(),
+                    };
+                    math::vector(values, width, "external embedding")?
                 }
                 Input::Token(_) => {}
             }
@@ -437,17 +465,35 @@ impl Context {
                     .get_mut(&item.sequence)
                     .expect("complete batch was validated before allocation");
                 debug_assert_eq!(state.position, item.position);
-                let input = match &item.input {
-                    Input::Token(token) => self
-                        .adapters
-                        .embedding(*token, self.model.embedding(*token)?)?,
+                let (input, residuals) = match &item.input {
+                    Input::Token(token) => (
+                        self.adapters
+                            .embedding(*token, self.model.embedding(*token)?)?,
+                        &[][..],
+                    ),
                     Input::Embedding(values) => {
-                        let mut copy = owned::allocate(values.len(), "external embedding copy")?;
-                        copy.extend_from_slice(values);
-                        copy
+                        // Validation above permits a tail only for DeepStack rows.
+                        // Borrow those residuals rather than copying several layers.
+                        let (base, residuals) = values.split_at(self.model.width());
+                        let mut copy = owned::allocate(base.len(), "external embedding copy")?;
+                        copy.extend_from_slice(base);
+                        (copy, residuals)
                     }
                 };
+                let batch_index = chunk_index * self.options.microbatch_tokens + within;
                 let (embedding, logits) = match (self.model.as_ref(), &mut state.memory) {
+                    (Model::QwenVl(model), SequenceMemory::Attention(cache)) => {
+                        let p = state.position;
+                        let position = coordinates.map_or([p, p, p, 0], |rows| rows[batch_index]);
+                        model.step(
+                            input,
+                            residuals,
+                            position,
+                            cache,
+                            &self.adapters,
+                            &mut cancelled,
+                        )?
+                    }
                     (Model::Llama(model), SequenceMemory::Attention(cache)) => {
                         model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
                     }
@@ -455,6 +501,23 @@ impl Context {
                         model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
                     }
                     (Model::Qwen3(model), SequenceMemory::Attention(cache)) => {
+                        model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
+                    }
+                    (Model::Moe(model), SequenceMemory::Attention(cache)) => {
+                        model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
+                    }
+                    (Model::Gemma(model), SequenceMemory::Attention(cache)) => model.step(
+                        input,
+                        matches!(item.input, Input::Token(_)),
+                        state.position,
+                        cache,
+                        &self.adapters,
+                        &mut cancelled,
+                    )?,
+                    (Model::Transformer(model), SequenceMemory::Attention(cache)) => {
+                        model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
+                    }
+                    (Model::DomynEdge(model), SequenceMemory::Attention(cache)) => {
                         model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
                     }
                     (Model::Gpt2(model), SequenceMemory::Attention(cache)) => {
@@ -466,6 +529,15 @@ impl Context {
                     (Model::GptNeoX(model), SequenceMemory::Attention(cache)) => {
                         model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
                     }
+                    (Model::Lfm2(model), SequenceMemory::Hybrid(cache)) => {
+                        model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
+                    }
+                    (Model::Qwen35(model), SequenceMemory::Hybrid(cache)) => {
+                        model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
+                    }
+                    (Model::Mamba2(model), SequenceMemory::Recurrent(cache)) => {
+                        model.step(input, cache, &self.adapters, &mut cancelled)?
+                    }
                     (Model::Mamba(model), SequenceMemory::Recurrent(cache)) => {
                         model.step(input, cache, &self.adapters, &mut cancelled)?
                     }
@@ -474,7 +546,7 @@ impl Context {
                 state.position += 1;
                 if item.output != OutputSelection::None {
                     outputs.push(TokenOutput {
-                        batch_index: chunk_index * self.options.microbatch_tokens + within,
+                        batch_index,
                         sequence: item.sequence,
                         position: item.position,
                         logits: matches!(
@@ -516,5 +588,6 @@ mod allocation_tests;
 mod native;
 pub use native::{
     NativeBatchToken, NativeContext, NativeContextOptions, NativeExecutionOptions,
-    NativeExecutionStats, NativeKvType, NativeState,
+    NativeExecutionStats, NativeGraphStats, NativeKvType, NativePooledOutputs, NativeProfile,
+    NativeState,
 };

@@ -95,13 +95,15 @@ tiled, split and negative-row arithmetic, including exceptional raw bits.
 The microbatch's actual token count selects threads or threads_batch.
 Generation and batch values are independently bounded to 1..=256. A single
 worker executes on the caller; multiple workers execute source partitions on
-actual scoped OS threads. The coordinator joins every started worker and
-combines split partials in source order.
+actual scoped OS threads by default. With an [attached pool](THREADPOOLS.md)
+the caller runs partition zero and persistent workers run the others, up
+to pool capacity. The coordinator waits for all worker results and combines
+split partials in source order. Attached dispatch separately charges copied
+input spans, including padding and the owned row map, before execution.
 
 NativeExecutionStats reports executed microbatches, layer flash graphs,
 completed worker partitions and distinct threads executing those partitions,
-summed over the call. It does not claim to reproduce the original persistent
-threadpool or scheduling overhead. Worker changes are validated before
+summed over the call. This is not an estimate of scheduling overhead. Worker changes are validated before
 mutation. Invalid changes preserve the prior configuration.
 
 ## Owned working-set accounting

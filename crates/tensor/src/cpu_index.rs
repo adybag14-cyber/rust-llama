@@ -1,13 +1,12 @@
 //! Source-compatible indexed CPU operations. Inputs remain immutable.
 use crate::graph::check_cancel;
-use crate::{DType, Op, Result, SortOrder, Tensor, TensorDesc, TensorError, reserved, zeros};
+use crate::{DType, Op, Result, SortOrder, Tensor, TensorDesc, TensorError, reserved};
 use std::sync::atomic::AtomicBool;
 
 pub(super) fn evaluate(op: &Op, src: &[&Tensor], cancel: &AtomicBool) -> Option<Result<Tensor>> {
     use Op::*;
     Some(match op {
         AddId => add_id(src[0], src[1], src[2], cancel),
-        MatMulId => matmul_id(src[0], src[1], src[2], cancel),
         SetRows => set_rows(src[0], src[1], src[2], cancel),
         Argsort { order } => select(src[0], *order, None, cancel),
         TopK { count } => select(src[0], SortOrder::Descending, Some(*count), cancel),
@@ -130,6 +129,7 @@ fn has_cpu_encoder(dtype: DType) -> bool {
             | DType::I32
             | DType::BF16
             | DType::TQ1_0
+            | DType::PTQ1_0
             | DType::TQ2_0
             | DType::MXFP4
             | DType::NVFP4
@@ -165,85 +165,6 @@ fn encode_rows(
         }
     }
     Tensor::from_bytes(desc, bytes)
-}
-
-fn matmul_id(a: &Tensor, b: &Tensor, ids: &Tensor, cancel: &AtomicBool) -> Result<Tensor> {
-    let an = a.shape();
-    let bn = b.shape();
-    let inn = ids.shape();
-    let activation = llama_quant::matvec_activation_dtype(a.dtype())?;
-    contiguous_rows(a)?;
-    contiguous_rows(b)?;
-    if a.desc.nb[0] > a.desc.nb[1] {
-        return Err(TensorError::Layout(
-            "MUL_MAT_ID does not accept a transposed matrix",
-        ));
-    }
-    if an[0] == 0
-        || an[2] == 0
-        || bn[1] == 0
-        || an[0] != bn[0]
-        || an[3] != 1
-        || bn[3] != 1
-        || inn[2] != 1
-        || inn[3] != 1
-        || inn[1] != bn[2]
-        || !inn[0].is_multiple_of(bn[1])
-    {
-        return Err(TensorError::Shape(
-            "MUL_MAT_ID expert, slot or token dimensions are incompatible",
-        ));
-    }
-    if b.dtype() != DType::F32 && b.dtype() != activation {
-        return Err(TensorError::Unsupported(
-            "MUL_MAT_ID RHS must be F32 or the exact native activation dtype",
-        ));
-    }
-    let indices = ids.to_i32()?;
-    for &id in &indices {
-        if id < -1 || (id >= 0 && id as usize >= an[2]) {
-            return Err(TensorError::Bounds);
-        }
-    }
-    let shape = [an[1], inn[0], inn[1], 1];
-    let mut out = zeros(count(shape)?)?;
-    if out.is_empty() {
-        return Tensor::from_f32(shape, &out);
-    }
-    // Native MUL_MAT_ID quantizes every activation row once before expert work.
-    let conversion;
-    let right = if b.dtype() != activation {
-        conversion = encode_rows(activation, bn, &b.to_f32()?, cancel)?;
-        &conversion
-    } else {
-        b
-    };
-    let left_desc = TensorDesc::with_strides(a.dtype(), [an[0], an[1], 1, 1], a.desc.nb)?;
-    let right_desc = TensorDesc::with_strides(right.dtype(), [bn[0], 1, 1, 1], right.desc.nb)?;
-    for token in 0..inn[1] {
-        for slot in 0..inn[0] {
-            check_cancel(cancel)?;
-            let id = indices[slot + token * inn[0]];
-            if id == -1 {
-                continue;
-            }
-            let left = a.view(left_desc, id as usize * a.desc.nb[2])?;
-            // Selection uses the slot, not the selected expert, for RHS broadcasting.
-            let rhs = right.view(
-                right_desc,
-                (slot % bn[1]) * right.desc.nb[1] + token * right.desc.nb[2],
-            )?;
-            let values = crate::cpu_extra::matmul(&left, &rhs, cancel)?;
-            let base = an[1] * (slot + inn[0] * token);
-            for (dst, bytes) in out[base..base + an[1]]
-                .iter_mut()
-                .zip(values.data.as_chunks::<4>().0.iter())
-            {
-                *dst = f32::from_le_bytes(*bytes);
-            }
-        }
-    }
-    Tensor::from_f32(shape, &out)
 }
 
 fn set_rows(base: &Tensor, values: &Tensor, ids: &Tensor, cancel: &AtomicBool) -> Result<Tensor> {

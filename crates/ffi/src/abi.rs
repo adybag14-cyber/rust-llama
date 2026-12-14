@@ -52,9 +52,38 @@ impl Default for LlamaModelParams {
     }
 }
 
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
-pub struct LlamaContextParams {
+// Keep two real repr(C) definitions. At the pinned upstream revision the
+// defrag field became padding on 64-bit hosts. Reading that padding as an
+// initialized float (even when offsets still agree) is not ABI compatible.
+macro_rules! context_layouts {
+    ($(pub $a:ident:$t:ty,)* ; $(pub $b:ident:$u:ty,)*)=>{
+        #[repr(C)]
+        #[derive(Clone, Copy, Debug)]
+        pub struct LlamaContextParams {
+            $(pub $a:$t,)*
+            pub defrag_thold:f32,
+            $(pub $b:$u,)*
+        }
+        #[repr(C)]
+        #[derive(Clone, Copy, Debug)]
+        pub struct LlamaContextParams4a32c88f {
+            $(pub $a:$t,)*
+            $(pub $b:$u,)*
+        }
+        impl Default for LlamaContextParams4a32c88f {
+            fn default()->Self {
+                let p=LlamaContextParams::default();
+                Self{$($a:p.$a,)*$($b:p.$b,)*}
+            }
+        }
+        impl From<LlamaContextParams4a32c88f> for LlamaContextParams {
+            fn from(p:LlamaContextParams4a32c88f)->Self{
+                Self{$($a:p.$a,)*defrag_thold:-1.,$($b:p.$b,)*}
+            }
+        }
+    }
+}
+context_layouts! {
     pub n_ctx: u32,
     pub n_batch: u32,
     pub n_ubatch: u32,
@@ -76,7 +105,7 @@ pub struct LlamaContextParams {
     pub yarn_beta_fast: f32,
     pub yarn_beta_slow: f32,
     pub yarn_orig_ctx: u32,
-    pub defrag_thold: f32,
+    ;
     pub cb_eval: *const c_void,
     pub cb_eval_user_data: *mut c_void,
     pub type_k: i32,
@@ -260,6 +289,10 @@ mod tests {
             assert_eq!(size_of::<LlamaContextParams>(), 176);
             assert_eq!(offset_of!(LlamaContextParams, type_k), 104);
             assert_eq!(offset_of!(LlamaContextParams, samplers), 152);
+            assert_eq!(size_of::<LlamaContextParams4a32c88f>(), 176);
+            assert_eq!(offset_of!(LlamaContextParams4a32c88f, cb_eval), 88);
+            assert_eq!(offset_of!(LlamaContextParams4a32c88f, type_k), 104);
+            assert_eq!(offset_of!(LlamaContextParams4a32c88f, samplers), 152);
             assert_eq!(size_of::<LlamaBatch>(), 56);
             assert_eq!(offset_of!(LlamaBatch, seq_id), 40);
         }

@@ -174,7 +174,7 @@ impl BloomModel {
                 vocabulary: self.config.vocabulary,
             });
         }
-        Ok(self.weights.token_embedding.row(token as usize)?.to_vec())
+        self.weights.token_embedding.read_row(token as usize)
     }
     pub(crate) fn step(
         &self,
@@ -203,69 +203,123 @@ impl BloomModel {
         {
             return Err(Error::InvalidState("BLOOM cache position mismatch".into()));
         }
-        // This affine input normalization is also required for explicit embeddings.
-        hidden = math::layer_norm(
-            &hidden,
-            &self.weights.embedding_norm,
-            &self.weights.embedding_norm_bias,
-            c.norm_epsilon,
-        )?;
+        hidden = self.prepare_input(&hidden)?;
         let head_dim = c.head_dim()?;
-        let kv_width = c.kv_width()?;
         let scale = (head_dim as f32).sqrt().recip();
-        for (index, (layer, kv)) in self.weights.layers.iter().zip(cache).enumerate() {
+        for (index, kv) in cache.iter_mut().enumerate() {
             if cancel() {
                 return Err(Error::Cancelled);
             }
-            let normalized = math::layer_norm(
-                &hidden,
-                &layer.attention_norm,
-                &layer.attention_norm_bias,
-                c.norm_epsilon,
-            )?;
-            let mut qkv = adapters.multiply(
-                &format!("blk.{index}.attn_qkv.weight"),
-                &layer.qkv,
-                &normalized,
-            )?;
-            math::add(&mut qkv, &layer.qkv_bias);
-            let q = &qkv[..c.width];
-            kv.keys.extend_from_slice(&qkv[c.width..c.width + kv_width]);
-            kv.values.extend_from_slice(&qkv[c.width + kv_width..]);
+            let crate::llama::LayerProjection {
+                query: q,
+                key: k,
+                value: v,
+            } = self.project_layer(index, &hidden, adapters)?;
+            kv.keys.extend(k);
+            kv.values.extend(v);
             let attention = alibi_attention(
-                q, &kv.keys, &kv.values, c.heads, c.kv_heads, head_dim, scale,
+                &q,
+                &kv.keys,
+                &kv.values,
+                c.heads,
+                c.kv_heads,
+                head_dim,
+                Alibi {
+                    scale,
+                    max_bias: 8.,
+                },
             )?;
-            let mut projected = adapters.multiply(
-                &format!("blk.{index}.attn_output.weight"),
-                &layer.attention_output,
-                &attention,
-            )?;
-            math::add(&mut projected, &layer.attention_output_bias);
-            math::add(&mut hidden, &projected);
-            let normalized = math::layer_norm(
-                &hidden,
-                &layer.feed_forward_norm,
-                &layer.feed_forward_norm_bias,
-                c.norm_epsilon,
-            )?;
-            let mut up = adapters.multiply(
-                &format!("blk.{index}.ffn_up.weight"),
-                &layer.up,
-                &normalized,
-            )?;
-            math::add(&mut up, &layer.up_bias);
-            for value in &mut up {
-                *value = math::gelu(*value);
-            }
-            let mut output =
-                adapters.multiply(&format!("blk.{index}.ffn_down.weight"), &layer.down, &up)?;
-            math::add(&mut output, &layer.down_bias);
-            math::add(&mut hidden, &output);
-            adapters.control(index, &mut hidden);
-            math::finite(&hidden, "BLOOM layer output")?;
+            hidden = self.finish_layer(index, hidden, &attention, adapters)?;
         }
-        let embedding = math::layer_norm(
+        self.finish_hidden(&hidden, adapters)
+    }
+    pub(crate) fn prepare_input(&self, hidden: &[f32]) -> Result<Vec<f32>> {
+        let c = self.config();
+        // This affine input normalization is also required for explicit embeddings.
+        math::layer_norm(
+            hidden,
+            &self.weights.embedding_norm,
+            &self.weights.embedding_norm_bias,
+            c.norm_epsilon,
+        )
+    }
+    pub(crate) fn project_layer(
+        &self,
+        index: usize,
+        hidden: &[f32],
+        adapters: &AdapterSet,
+    ) -> Result<crate::llama::LayerProjection> {
+        let c = self.config();
+        let kv_width = c.kv_width()?;
+        let layer = &self.weights.layers[index];
+        let normalized = math::layer_norm(
+            hidden,
+            &layer.attention_norm,
+            &layer.attention_norm_bias,
+            c.norm_epsilon,
+        )?;
+        let mut qkv = adapters.multiply(
+            &format!("blk.{index}.attn_qkv.weight"),
+            &layer.qkv,
+            &normalized,
+        )?;
+        math::add(&mut qkv, &layer.qkv_bias);
+
+        let value = qkv.split_off(c.width + kv_width);
+        let key = qkv.split_off(c.width);
+        Ok(crate::llama::LayerProjection {
+            query: qkv,
+            key,
+            value,
+        })
+    }
+    pub(crate) fn finish_layer(
+        &self,
+        index: usize,
+        mut hidden: Vec<f32>,
+        attention: &[f32],
+        adapters: &AdapterSet,
+    ) -> Result<Vec<f32>> {
+        let c = self.config();
+        let layer = &self.weights.layers[index];
+        let mut projected = adapters.multiply(
+            &format!("blk.{index}.attn_output.weight"),
+            &layer.attention_output,
+            attention,
+        )?;
+        math::add(&mut projected, &layer.attention_output_bias);
+        math::add(&mut hidden, &projected);
+        let normalized = math::layer_norm(
             &hidden,
+            &layer.feed_forward_norm,
+            &layer.feed_forward_norm_bias,
+            c.norm_epsilon,
+        )?;
+        let mut up = adapters.multiply(
+            &format!("blk.{index}.ffn_up.weight"),
+            &layer.up,
+            &normalized,
+        )?;
+        math::add(&mut up, &layer.up_bias);
+        for value in &mut up {
+            *value = math::gelu(*value);
+        }
+        let mut output =
+            adapters.multiply(&format!("blk.{index}.ffn_down.weight"), &layer.down, &up)?;
+        math::add(&mut output, &layer.down_bias);
+        math::add(&mut hidden, &output);
+        adapters.control(index, &mut hidden);
+        math::finite(&hidden, "BLOOM layer output")?;
+        Ok(hidden)
+    }
+    pub(crate) fn finish_hidden(
+        &self,
+        hidden: &[f32],
+        adapters: &AdapterSet,
+    ) -> Result<(Vec<f32>, Vec<f32>)> {
+        let c = self.config();
+        let embedding = math::layer_norm(
+            hidden,
             &self.weights.output_norm,
             &self.weights.output_norm_bias,
             c.norm_epsilon,
@@ -325,17 +379,22 @@ impl BloomModel {
     }
 }
 
+pub(crate) struct Alibi {
+    pub scale: f32,
+    pub max_bias: f32,
+}
+
 /// Source nonflash QK -> separate F32 scale -> F32 slope*mask addition ->
 /// native-profile softmax over the full padded row -> F32 products / F64 sum.
 /// The fixed bias is an architecture constant in bloom.cpp, not a GGUF override.
-fn alibi_attention(
+pub(crate) fn alibi_attention(
     query: &[f32],
     keys: &[f32],
     values: &[f32],
     heads: usize,
     kv_heads: usize,
     head_dim: usize,
-    scale: f32,
+    Alibi { scale, max_bias }: Alibi,
 ) -> Result<Vec<f32>> {
     let kv_width = kv_heads
         .checked_mul(head_dim)
@@ -368,16 +427,9 @@ fn alibi_attention(
         .try_reserve_exact(query.len())
         .map_err(|_| Error::InvalidState("BLOOM attention output allocation".into()))?;
     output.resize(query.len(), 0.0f64);
-    let head_power = 1usize << heads.ilog2();
-    let m0 = 2.0f32.powf(-8.0 / head_power as f32);
-    let m1 = 2.0f32.powf(-4.0 / head_power as f32);
     for head in 0..heads {
         scores.fill(f32::NEG_INFINITY);
-        let slope = if head < head_power {
-            m0.powf((head + 1) as f32)
-        } else {
-            m1.powf((2 * (head - head_power) + 1) as f32)
-        };
+        let slope = alibi_slope(heads, head, max_bias);
         let kv_head = head / (heads / kv_heads);
         let q = &query[head * head_dim..(head + 1) * head_dim];
         for (token, destination) in scores.iter_mut().take(count).enumerate() {
@@ -412,4 +464,16 @@ fn alibi_attention(
     result.extend(output.into_iter().map(|v| v as f32));
     math::finite(&result, "BLOOM attention output")?;
     Ok(result)
+}
+
+/// Per-head slope with a model-specific maximum (8 for BLOOM).
+pub(crate) fn alibi_slope(heads: usize, head: usize, max_bias: f32) -> f32 {
+    let head_power = 1usize << heads.ilog2();
+    let m0 = 2.0f32.powf(-max_bias / head_power as f32);
+    let m1 = 2.0f32.powf(-(max_bias / 2.) / head_power as f32);
+    if head < head_power {
+        m0.powf((head + 1) as f32)
+    } else {
+        m1.powf((2 * (head - head_power) + 1) as f32)
+    }
 }

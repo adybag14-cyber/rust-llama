@@ -53,6 +53,12 @@ pub(super) struct Bpe {
     ranks: HashMap<(Vec<u8>, Vec<u8>), usize>,
 }
 impl Bpe {
+    pub(super) fn merge_ranks(&self) -> impl Iterator<Item = (usize, &[u8], &[u8])> {
+        self.ranks
+            .iter()
+            .map(|((a, b), &rank)| (rank, a.as_slice(), b.as_slice()))
+    }
+
     pub(super) fn from_metadata(metadata: &BTreeMap<String, Value>, model: &str) -> Result<Self> {
         let pre = if model == "gemma4" {
             "gemma4"
@@ -199,6 +205,16 @@ impl Bpe {
                 "<\u{200c}".as_bytes(),
                 b"<",
             );
+            normalized.as_slice()
+        } else if self.config.pre == Pre::Raon {
+            // Raon normalizes only ordinary fragments, after special-token
+            // partitioning and before Unicode pre-tokenization.
+            normalized = unicode::normalize_nfc(&unicode::from_utf8(text))
+                .into_iter()
+                .try_fold(Vec::new(), |mut bytes, cp| {
+                    bytes.extend(unicode::encode_utf8(cp).map_err(|e| invalid(e.to_string()))?);
+                    Ok::<_, Error>(bytes)
+                })?;
             normalized.as_slice()
         } else if self.config.pre == Pre::Soprano {
             let mut result = Vec::new();
@@ -610,4 +626,59 @@ fn normalize_spaced_dna(text: &[u8]) -> Vec<u8> {
         position += 1;
     }
     output
+}
+
+// Independently generated with unicode_regex_split in the 261cd49c tree.
+// This checks pre-merge boundaries directly: a missing vocabulary merge
+// can otherwise conceal a different split. NFC is a separate, earlier step.
+#[test]
+fn current_profiles_split_every_three_symbol_combination() {
+    use llama_conformance::digest::sha256;
+    const ALPHABET: [u32; 20] = [
+        0x20, 0x0a, 0x0d, 0x09, 0x27, 0x2f, 0x61, 0x54, 0x65, 0x301, 0x4e00, 0x9fa6, 0x3040,
+        0x30ff, 0x31, 0x662, 0x1f600, 0xa0, 0x41, 0x21,
+    ];
+    for (profile, expected) in [
+        (
+            "inkling2",
+            "5faddce5ea7d4bb914e930ec41e318d5fc91d6feda606d95b605bb127c4e7f46",
+        ),
+        (
+            "bilge",
+            "9a5fe5651a7bfe2a23e69e99472e5482c55a76da709592deb847da02649f4ec8",
+        ),
+        (
+            "raon",
+            "33c4ed0b3fbc269c983b836c9dcab377b3357865fbbdb795842241073b853d34",
+        ),
+    ] {
+        let config = Config::profile(profile).unwrap();
+        assert!(!config.clean_spaces);
+        assert_eq!(config.bos_null, profile == "inkling2");
+        assert_eq!(config.ignore_merges, profile == "inkling2");
+        let (expressions, byte_encode) = config.pre.expressions();
+        let patterns: Vec<_> = expressions
+            .iter()
+            .map(|s| unicode_regex::Pattern::compile(s).unwrap())
+            .collect();
+        let mut capture = Vec::new();
+        for i in ALPHABET {
+            for j in ALPHABET {
+                for k in ALPHABET {
+                    let input: String = [i, j, k]
+                        .map(|c| char::from_u32(c).unwrap())
+                        .into_iter()
+                        .collect();
+                    let pieces =
+                        unicode_regex::split(input.as_bytes(), &patterns, byte_encode).unwrap();
+                    capture.extend((pieces.len() as u32).to_le_bytes());
+                    for piece in pieces {
+                        capture.extend((piece.len() as u32).to_le_bytes());
+                        capture.extend(piece);
+                    }
+                }
+            }
+        }
+        assert_eq!(sha256(&capture), expected, "{profile}");
+    }
 }

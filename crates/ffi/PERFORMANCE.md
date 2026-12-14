@@ -1,10 +1,9 @@
-# Sampler performance and logging
+# Sampler and context performance and logging
 
 The native Rust C facade implements llama_perf_sampler,
 llama_perf_sampler_reset, llama_perf_sampler_print, llama_log_get and
 llama_log_set. These exports are backed by actual sampler-chain work and global
-callback state. Context/graph performance and backend-attached sampling remain
-unimplemented.
+callback state. Context counters are described separately below.
 
 ## Counts and elapsed time
 
@@ -93,4 +92,64 @@ platform's actual newline encoding.
 Fixtures and source/build identities are in fixtures/ffi/sampler-perf. Final
 debug/release test, Clippy, native-client and export receipts are under
 evidence/2026-11-11/c-sampler-perf. These checks qualify the described CPU subset;
-they do not close context-performance, backend or full release gates.
+they do not close backend or full release gates.
+
+## Context performance and synchronization
+
+The previous [prerequisite audit](../../evidence/2026-11-11/context-perf-prerequisite/)
+is the independent, pre-implementation reference. It diagnosed why merely
+noticing runs of equal token counts was insufficient. Dense native decoding
+now dispatches a retained row-bound execution graph. It binds hidden/query
+spans, projection, attention and output operations, and reuses its two live
+matrices. It rebinds token values, positions, row maps and KV slots per call.
+A different row width, KV extent, stream geometry, input kind, output selection,
+kernel or embedding mode requires a new plan. Adapter replacement invalidates
+the plan. A restored state keeps the scheduler, not its old KV contents.
+Cancelled execution cannot publish partial KV writes; the scheduler can still
+record work performed before cancellation.
+
+The accumulated reuse count reflects actual plan reuse. First allocation is
+not reallocation. Subsequent arena/descriptor growth records whether the
+number of scheduled input, layer and output nodes changed. Those two counts
+are lifetime totals. Allocator policy and graph topology in Rust are not
+identical to arbitrary GGML backends: do not extrapolate matching tiny-case
+counts to other allocators, stream layouts or devices. BERT executes directly
+without this graph cache and has no dense scheduler events.
+
+- The model load start and elapsed time are inherited by each new context.
+  The first synchronization with pending work records the true load-plus-first
+  evaluation time, measured from the then-current start.
+- CPU execution completes synchronously but successful work is queued for
+  accounting. Explicit synchronization, output reads, sampler reads and state
+  transfers drain that queue. Exactly one token counts as generation; multiple
+  pending tokens, even from separate calls, count as prompt work. Size-only
+  state queries and performance getters/printing do not drain the queue.
+- `llama_perf_context` returns milliseconds from a monotonic microsecond
+  clock. Non-null prompt and generation counts are floored at one. Passing
+  null returns a zeroed result. `no_perf` disables only prompt/generation
+  duration accumulation, not the queue, first load or scheduler accounting.
+- `llama_perf_context_reset` changes the start and clears evaluation times
+  and counts and the observable reuse count. It preserves pending work,
+  evaluated-once state, load duration, the graph and lifetime growth counters.
+- `llama_perf_context_print` emits the six measured logger messages.
+  The deprecated `llama_set_warmup` validates and stores a boolean and emits
+  the frozen debug message. The native dense graph has no routed experts;
+  this is not a routed warmup, parallel backend or training implementation.
+
+Run `cargo test -p llama-model-runtime --lib native` and
+`cargo test -p llama-ffi --lib context_perf_reference_tests`. The latter
+replays the appropriate original capture on Windows/MSVC or Linux/GNU. It
+checks 11 ABI measurements, null results, four no-perf × flash cases,
+80 snapshots, queue/reset behavior and 32 logger records. Timings themselves
+are measured, not golden; compare their units and ordering, fixed counts,
+non-timing text and lifecycle. Additional tests force both kinds of arena
+growth, cancellation, changed input, state restoration and pending reset.
+
+The original frozen-header caller (SHA-256
+`20b6718c553f70ad6d4c2b7878a991b3885eb8af8be3e6f9b8f28e172fcc85e3`,
+identified in both audit reports) was rebuilt externally against verified
+frozen headers. It loaded all four new Rust libraries (MSVC/GNU, debug and
+release), using the tracked native-context-model GGUF. All four sets of ABI
+values, statuses, counts, normalized timing messages and exact fixed logger
+messages matched. This measures the historical audit scenarios, not all
+possible cancellation timings, callback schedules or model configurations.

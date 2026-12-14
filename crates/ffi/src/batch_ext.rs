@@ -1,4 +1,4 @@
-//! Owned extended batches for the admitted native Llama contexts.
+//! Owned extended batches for the admitted native CPU decoder contexts.
 //! The setters follow frozen llama-batch.cpp ordering, including the retained
 //! empty entry when add_token/add_embd fails after the entry was appended.
 use crate::*;

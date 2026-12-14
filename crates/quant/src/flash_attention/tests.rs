@@ -326,3 +326,116 @@ fn selected_tiled_row_charges_packed_scratch_for_every_idle_worker() {
         Err(Error::WorkLimit { .. })
     ));
 }
+
+#[test]
+fn attached_thread_limits_snapshot_preflight_and_fault_recovery() {
+    for count in [0, MAX_WORKERS + 1] {
+        assert!(ThreadPool::new(count, 0, false).is_err());
+    }
+    assert!(ThreadPool::new(1, 101, false).is_err());
+    let pool = ThreadPool::new(2, 50, true).unwrap();
+    let inputs = small_inputs(&[0.0, 0.0], &[1.0, 1.0], &[1.0, 3.0]);
+    let plan = Plan::new(
+        inputs,
+        Params {
+            workers: 4,
+            ..Params::default()
+        },
+    )
+    .unwrap();
+    let required = plan.pooled_requirements(Selection::All, &pool).unwrap();
+    assert!(required.copied_input_bytes >= 24);
+    assert_eq!(required.requested_thread_stack_bytes, WORKER_STACK_BYTES);
+    let reject = Limits {
+        max_bytes: required.peak_bytes - 1,
+        ..Limits::default()
+    };
+    assert!(matches!(
+        plan.execute_with_pool(Selection::All, reject, Some(&pool)),
+        Err(Error::ResourceLimit { .. })
+    ));
+    let reject = Limits {
+        max_scalar_work: required.scalar_work_items - 1,
+        ..Limits::default()
+    };
+    assert!(matches!(
+        plan.execute_with_pool(Selection::All, reject, Some(&pool)),
+        Err(Error::WorkLimit { .. })
+    ));
+    assert!(pool.is_paused());
+    assert_eq!(pool.completed_graphs(), 0);
+    let faults = Faults {
+        panic_at: Some(1),
+        fail_spawn_at: None,
+    };
+    assert!(matches!(
+        plan.for_pool(&pool).unwrap().dispatch(
+            Selection::All,
+            Limits::default(),
+            ExecutionMode::PooledWorkers,
+            faults,
+            Some(&pool)
+        ),
+        Err(Error::WorkerPanic)
+    ));
+    assert_eq!(pool.completed_graphs(), 0);
+    let limit = Limits {
+        max_bytes: required.peak_bytes,
+        max_scalar_work: required.scalar_work_items,
+    };
+    let out = plan
+        .execute_with_pool(Selection::All, limit, Some(&pool))
+        .unwrap();
+    assert_eq!(out.values, [2., 2.]);
+    assert_eq!(out.stats.worker_threads, 2);
+    assert_eq!(out.stats.configured_workers, 2);
+    assert_eq!(out.stats.completed_partitions, 2);
+    assert_eq!(out.requirements, required);
+    assert!(!pool.is_paused());
+    pool.pause();
+    assert!(pool.is_paused());
+    pool.resume();
+    assert!(!pool.is_paused());
+    let single = ThreadPool::new(1, 0, true).unwrap();
+    let only = plan
+        .execute_with_pool(Selection::All, Limits::default(), Some(&single))
+        .unwrap();
+    assert_eq!(only.values, out.values);
+    assert_eq!(only.requirements.copied_input_bytes, 0);
+    assert_eq!(only.stats.worker_threads, 1);
+    assert_eq!(single.completed_graphs(), 1);
+}
+
+#[test]
+fn concurrent_pool_users_do_not_share_input_or_completion_queues() {
+    let pool = ThreadPool::new(3, 0, true).unwrap();
+    thread::scope(|scope| {
+        for user in 0..3 {
+            let pool = &pool;
+            scope.spawn(move || {
+                let val = user as f32;
+                for i in 0..12 {
+                    if i % 3 == 0 {
+                        pool.pause();
+                    }
+                    let data = [123., val, -4., val + 2., 99.];
+                    let mut inputs = small_inputs(&[0., 0.], &[1., 1.], &[0., 0.]);
+                    inputs.v = View4::from_f32(&data, [1, 2, 1, 1], [4, 8, 16, 16], 4).unwrap();
+                    let plan = Plan::new(
+                        inputs,
+                        Params {
+                            workers: 3,
+                            ..Params::default()
+                        },
+                    )
+                    .unwrap();
+                    let output = plan
+                        .execute_with_pool(Selection::All, Limits::default(), Some(pool))
+                        .unwrap();
+                    assert_eq!(output.values, [val + 1., val + 1.]);
+                }
+            });
+        }
+    });
+    assert_eq!(pool.completed_graphs(), 36);
+}

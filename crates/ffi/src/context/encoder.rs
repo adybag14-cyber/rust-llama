@@ -37,7 +37,7 @@ pub(super) fn pooling_id(pooling: Pooling) -> i32 {
         Pooling::Rank => 4,
     }
 }
-fn pooling(value: i32) -> Result<Pooling> {
+pub(super) fn pooling(value: i32) -> Result<Pooling> {
     match value {
         0 => Ok(Pooling::None),
         1 => Ok(Pooling::Mean),
@@ -52,6 +52,7 @@ pub(crate) struct BertEncoderContext {
     pub(super) pooling_id: i32,
     pub(super) causal: bool,
     pub(super) execution: NativeExecutionOptions,
+    pub(crate) pools: llama_quant::flash_attention::ThreadPools,
     maximum_sequences: usize,
     storage: Vec<f32>,
     logits_len: usize,
@@ -84,6 +85,7 @@ impl BertEncoderContext {
             pooling_id,
             causal,
             execution,
+            pools: Default::default(),
             maximum_sequences,
             storage: Vec::new(),
             logits_len: 0,
@@ -320,6 +322,7 @@ unsafe fn legacy_batch(
 
 pub(super) unsafe fn encode(context: &mut ContextHandle, batch: LlamaBatch) -> Result<i32> {
     let batch = unsafe { legacy_batch(context, batch)? };
+    let started = monotonic_time_us();
     let ContextRuntime::Encoder(encoder) = &mut context.runtime else {
         return Err("llama_encode currently requires a native BERT encoder model".into());
     };
@@ -354,11 +357,12 @@ pub(super) unsafe fn encode(context: &mut ContextHandle, batch: LlamaBatch) -> R
     context.output_count = outputs;
     let callback = context.abort;
     let data = context.abort_data;
-    let result = encoder
-        .model
-        .encode_native_with_cancel(&batch, pooling, options, || {
-            callback.is_some_and(|callback| unsafe { callback(data) })
-        });
+    let result =
+        encoder
+            .model
+            .encode_native_with_pools(&batch, pooling, options, &encoder.pools, || {
+                callback.is_some_and(|callback| unsafe { callback(data) })
+            });
     let result = match result {
         Ok(output) => output,
         Err(error) => {
@@ -394,6 +398,7 @@ pub(super) unsafe fn encode(context: &mut ContextHandle, batch: LlamaBatch) -> R
             encoder.sequences = result.sequences;
         }
     }
+    context.perf.queue(batch.len(), started);
     Ok(0)
 }
 
@@ -413,12 +418,16 @@ ffi!(
     ptr::null_mut(),
     {
         let context = unsafe { reference_mut(context)? };
+        context.perf.sync();
         Ok(match &mut context.runtime {
             ContextRuntime::Encoder(encoder) => encoder
                 .sequences
                 .get_mut(&sequence)
                 .map_or(ptr::null_mut(), |values| values.as_mut_ptr()),
-            ContextRuntime::Decoder(_) => ptr::null_mut(),
+            ContextRuntime::Decoder(_) => context
+                .decoder_sequences
+                .get_mut(&sequence)
+                .map_or(ptr::null_mut(), |values| values.as_mut_ptr()),
         })
     }
 );

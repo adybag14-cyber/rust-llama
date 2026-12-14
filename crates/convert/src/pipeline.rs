@@ -24,10 +24,22 @@ pub struct Summary {
     pub bytes: u64,
     pub vocab_only: bool,
 }
+enum FactorSource {
+    Frequencies(crate::rope::Parameters),
+    Paired(crate::decoder::LongRope),
+}
 struct ExtraRope {
-    parameters: crate::rope::Parameters,
+    source: FactorSource,
     bytes: usize,
     shape: [u64; 1],
+}
+impl ExtraRope {
+    fn names(&self) -> &'static [&'static [u8]] {
+        match self.source {
+            FactorSource::Frequencies(_) => &[b"rope_freqs.weight"],
+            FactorSource::Paired(_) => &[b"rope_factors_long.weight", b"rope_factors_short.weight"],
+        }
+    }
 }
 /// Retains the validated checkpoint/sidecar owners for the entire conversion.
 /// Input tensor contents must remain stable on Unix. No Python/reference runtime
@@ -47,7 +59,34 @@ pub struct Conversion {
 }
 impl Conversion {
     pub fn prepare(input: impl AsRef<Path>, options: Options, limits: Limits) -> Result<Self> {
-        let input = input.as_ref();
+        Self::prepare_inner(input.as_ref(), options, limits, false, false)
+    }
+    /// Like prepare, but export an explicitly configured Falcon RoPE base
+    /// after general.file_type as in the pinned December 2026 writer.
+    /// The frozen converter omits it even if configured.
+    pub fn prepare_with_falcon_rope(
+        input: impl AsRef<Path>,
+        options: Options,
+        limits: Limits,
+    ) -> Result<Self> {
+        Self::prepare_inner(input.as_ref(), options, limits, true, false)
+    }
+    /// Text-only Qwen3.5. Explicit opt-in because the model may also contain
+    /// multi-token prediction weights that are *not* in the output GGUF.
+    pub fn prepare_without_mtp(
+        input: impl AsRef<Path>,
+        options: Options,
+        limits: Limits,
+    ) -> Result<Self> {
+        Self::prepare_inner(input.as_ref(), options, limits, false, true)
+    }
+    fn prepare_inner(
+        input: &Path,
+        options: Options,
+        limits: Limits,
+        include_falcon_rope: bool,
+        no_mtp: bool,
+    ) -> Result<Self> {
         let path_text = input
             .to_str()
             .ok_or(Error::Invalid("input directory is not Unicode scalar text"))?;
@@ -63,6 +102,14 @@ impl Conversion {
         let mut budget = JsonBudget::new(limits.json.clone());
         let raw = budget.parse(source.read_required("config.json")?)?;
         let config = Config::new(raw, path_text, &mut budget, &limits)?;
+        if no_mtp != (config.family == crate::config::Architecture::Qwen35) {
+            return Err(Error::Unsupported(
+                "dense Qwen3.5 text conversion requires --no-mtp, only valid for that family",
+            ));
+        }
+        if no_mtp && options.fuse_qkv {
+            return Err(Error::Unsupported("Qwen3.5 full-attention Q/K/V fusion"));
+        }
         crate::qwen::validate_variant(&mut source, &config, folder, &mut budget, profile)?;
         if !options.vocab_only && source.read_optional("hf_quant_config.json")?.is_some() {
             return Err(Error::Unsupported(
@@ -83,20 +130,41 @@ impl Conversion {
         } else {
             extra_rope(&config, profile, &limits)?
         };
+        let added = extra.as_ref().map_or(0, |e| e.names().len());
         let count = plan
             .tensors
             .len()
-            .checked_add(usize::from(extra.is_some()))
+            .checked_add(added)
             .ok_or(Error::Limit("output tensor count"))?;
         if count > limits.gguf.max_tensors {
             return Err(Error::Limit("output tensor count"));
         }
         let parameters = plan
             .parameters
-            .checked_add(extra.as_ref().map_or(0, |e| e.shape[0]))
+            .checked_add(
+                extra
+                    .as_ref()
+                    .map_or(0, |e| e.shape[0])
+                    .checked_mul(added as u64)
+                    .ok_or(Error::Limit("factor parameter count"))?,
+            )
             .ok_or(Error::Limit("parameter total"))?;
         let mut metadata = Metadata::default();
         metadata.string("general.architecture", config.family.name())?;
+        if let Some(ExtraRope {
+            source: FactorSource::Paired(factors),
+            ..
+        }) = &extra
+            && let Some(gain) = factors.gain
+        {
+            metadata.float("phi3.rope.scaling.attn_factor", gain)?;
+        }
+        if config.family == crate::config::Architecture::Jais && !options.vocab_only {
+            metadata.float(
+                "jais.attention.max_alibi_bias",
+                plan.jais_alibi.unwrap_or(8.),
+            )?;
+        }
         metadata.string("general.type", "model")?;
         let naming = crate::authorship::write(
             &mut source,
@@ -105,13 +173,25 @@ impl Conversion {
             options.model_name.as_deref(),
             options.metadata_override.as_deref(),
             parameters,
+            plan.routed_size(parameters)?,
             &mut budget,
             &limits,
             profile,
             &mut metadata,
         )?;
         config.metadata(&mut metadata, plan.output_type)?;
+        if include_falcon_rope {
+            if config.family != crate::config::Architecture::Falcon {
+                return Err(Error::Invalid("Falcon RoPE option requires Falcon"));
+            }
+            if let Some(base) = crate::util::present(config.rope()?.full("rope_theta")?) {
+                metadata.json_float("falcon.rope.freq_base", base)?;
+            }
+        }
         crate::qwen::pooling_metadata(&mut source, &config, &mut budget, &mut metadata)?;
+        if config.family == crate::config::Architecture::Bert {
+            crate::bert::labels(&config, &mut metadata)?;
+        }
         metadata.uint("general.quantization_version", 2)?;
         crate::vocab::write(
             &mut source,
@@ -151,9 +231,11 @@ impl Conversion {
         if expected_bytes > limits.max_output_bytes {
             return Err(Error::Limit("total output bytes"));
         }
-        let offset = usize::from(extra.is_some());
+        let offset = added;
         if let Some(extra) = &extra
-            && layout.tensor_bytes[0] != extra.bytes as u64
+            && layout.tensor_bytes[..offset]
+                .iter()
+                .any(|&n| n != extra.bytes as u64)
         {
             return Err(Error::Invalid("RoPE planned byte count"));
         }
@@ -222,23 +304,36 @@ impl Conversion {
         }
         let mut total = layout.data_offset;
         if let Some(extra) = &self.extra {
-            let mut data = Vec::new();
-            data.try_reserve_exact(extra.bytes)
-                .map_err(|_| Error::Limit("RoPE factor output"))?;
-            data.resize(extra.bytes, 0);
-            crate::rope::generate_into_with_profile(
-                &extra.parameters,
-                self.summary.source_profile,
-                &mut data,
-            )?;
-            output.write_all(&data)?;
-            total = write_padding(output, total, data.len() as u64, layout.alignment)?;
+            match &extra.source {
+                FactorSource::Paired(factors) => {
+                    for data in &factors.values {
+                        output.write_all(data)?;
+                        total = write_padding(output, total, data.len() as u64, layout.alignment)?;
+                    }
+                }
+                FactorSource::Frequencies(parameters) => {
+                    let mut data = Vec::new();
+                    data.try_reserve_exact(extra.bytes)
+                        .map_err(|_| Error::Limit("RoPE factor output"))?;
+                    data.resize(extra.bytes, 0);
+                    crate::rope::generate_into_with_profile(
+                        parameters,
+                        self.summary.source_profile,
+                        &mut data,
+                    )?;
+                    output.write_all(&data)?;
+                    total = write_padding(output, total, data.len() as u64, layout.alignment)?;
+                }
+            }
         }
         for tensor in &self.plan.tensors {
-            let data =
-                tensor.encode(&self.checkpoint, self.summary.source_profile, &self.limits)?;
-            output.write_all(&data)?;
-            total = write_padding(output, total, data.len() as u64, layout.alignment)?;
+            tensor.write_payload(
+                output,
+                &self.checkpoint,
+                self.summary.source_profile,
+                &self.limits,
+            )?;
+            total = write_padding(output, total, tensor.encoded_bytes as u64, layout.alignment)?;
         }
         if total != self.summary.bytes {
             return Err(Error::Invalid("written byte total differs from plan"));
@@ -404,7 +499,25 @@ fn extra_rope(
     profile: SourceProfile,
     limits: &Limits,
 ) -> Result<Option<ExtraRope>> {
-    if config.family != crate::config::Architecture::Llama {
+    if matches!(
+        config.family,
+        crate::config::Architecture::Phi3 | crate::config::Architecture::MiniCpm
+    ) {
+        return Ok(crate::decoder::paired_factors(config, limits)?.map(|v| {
+            let bytes = v.values[0].len();
+            ExtraRope {
+                source: FactorSource::Paired(v),
+                bytes,
+                shape: [(bytes / 4) as u64],
+            }
+        }));
+    }
+    if !config.family.llama_style()
+        && !matches!(
+            config.family,
+            crate::config::Architecture::Exaone | crate::config::Architecture::Deci
+        )
+    {
         return Ok(None);
     }
     let fields = config.rope()?;
@@ -445,7 +558,7 @@ fn extra_rope(
         return Err(Error::Limit("generated RoPE tensor bytes"));
     }
     Ok(Some(ExtraRope {
-        parameters,
+        source: FactorSource::Frequencies(parameters),
         bytes,
         shape: [(bytes / 4) as u64],
     }))
@@ -469,15 +582,20 @@ fn descriptors<'a>(
     let mut result = Vec::new();
     reserve(
         &mut result,
-        plan.tensors.len() + usize::from(extra.is_some()),
+        plan.tensors
+            .len()
+            .checked_add(extra.map_or(0, |e| e.names().len()))
+            .ok_or(Error::Limit("output tensor count"))?,
         "output tensor references",
     )?;
     if let Some(extra) = extra {
-        result.push(RawTensorDescriptor {
-            name: b"rope_freqs.weight",
-            dimensions: &extra.shape,
-            dtype: DType::F32,
-        });
+        for &name in extra.names() {
+            result.push(RawTensorDescriptor {
+                name,
+                dimensions: &extra.shape,
+                dtype: DType::F32,
+            });
+        }
     }
     for (tensor, shape) in plan.tensors.iter().zip(dimensions) {
         result.push(RawTensorDescriptor {

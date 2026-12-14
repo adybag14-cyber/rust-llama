@@ -403,3 +403,70 @@ fn json_numeric_conversions_match_original_embedding_server() {
         metrics.requests, metrics.numbers, metrics.maximum_error,
     );
 }
+
+/// Independent 261cd49c llama_get_embeddings_seq words (single stream,
+/// F32 cache, flash disabled). Keep the wire test independent of Rust logits.
+#[test]
+fn causal_qwen2_embedding_words_over_real_tcp() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/inference/tiny-qwen2-separate.gguf");
+    let expected = if cfg!(all(target_os = "linux", target_env = "gnu")) {
+        [
+            "bf69f8ddbf3c271dbecf07de3f24a752bc7db0663fb5199a3f734c153f1df430",
+            "3f87385d3f2a01ae3f0874763f9057a93fb6c3b73fa8fc773f9a4715be9cffb5",
+            "bfc5713ebecd4ebebe4e5d4fbf181cb5be72ab293fe7c2453fc050dfbe35becc",
+        ]
+    } else {
+        [
+            "bf69f8debf3c271dbecf07e03f24a751bc7db0803fb5199a3f734c143f1df430",
+            "3f87385d3f2a01ae3f0874763f9057a93fb6c3b83fa8fc763f9a4715be9cffb8",
+            "bfc5713fbecd4ebebe4e5d5cbf181cb7be72ab363fe7c2453fc050dfbe35bed1",
+        ]
+    };
+    for (mode, want) in [Pooling::Mean, Pooling::First, Pooling::Last]
+        .into_iter()
+        .zip(expected)
+    {
+        let provider = RuntimeProvider::load(&path)
+            .unwrap()
+            .with_embeddings(EmbeddingOptions {
+                pooling: Some(mode),
+                normalization: -1,
+            })
+            .unwrap();
+        let server = Server::new(
+            ServerConfig {
+                bind: "127.0.0.1:0".parse().unwrap(),
+                ..ServerConfig::default()
+            },
+            Arc::new(provider),
+        )
+        .unwrap()
+        .spawn()
+        .unwrap();
+        let response = post(
+            server.local_addr(),
+            "/v1/embeddings",
+            &json::parse(r#"{"input":[1,4,5,11,3,7,4,15],"encoding_format":"base64"}"#).unwrap(),
+        );
+        server.shutdown().unwrap();
+        assert_eq!(response.status, 200, "{:?}", response.body);
+        let rows = response.body.get("data").unwrap().as_array().unwrap();
+        assert_eq!(rows.len(), 1);
+        let bytes = base64_bytes(rows[0].get("embedding").unwrap().as_str().unwrap());
+        assert_eq!(bytes.len(), 32);
+        assert_eq!(want.len(), 64);
+        for (word, digits) in bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(want.as_bytes().as_chunks::<8>().0)
+        {
+            assert_eq!(
+                u32::from_le_bytes(*word),
+                u32::from_str_radix(std::str::from_utf8(digits).unwrap(), 16).unwrap(),
+                "{mode:?}"
+            );
+        }
+    }
+}

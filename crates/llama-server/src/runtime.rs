@@ -70,6 +70,11 @@ impl RuntimeProvider {
                 "Embedding execution is not implemented for this model architecture",
             ));
         }
+        if self.model.supports_generation() && options.pooling == Some(Pooling::Rank) {
+            return Err(ProviderError::unsupported(
+                "A decoder ranking head is unavailable",
+            ));
+        }
         self.embedding = Some(options);
         Ok(self)
     }

@@ -14,9 +14,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        # The historical flash/row corpora capture a specific libm profile.
+        # Keep the complete, unfiltered suite and its original exact words.
+        # A separate job checks the newer glibc against independent oracles.
+        os: [ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 90 || 60 }}
     env:
       CARGO_TERM_COLOR: always
       RUST_BACKTRACE: 1
@@ -91,6 +94,28 @@ jobs:
 
   # Each model gets a fresh runner: its checkpoint and three complete outputs
   # remain separate from the inference cache and the other converter model.
+  gnu-current-models:
+    name: CPU model and system math / ubuntu-26.04
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: always
+      RUST_BACKTRACE: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned compiler
+        run: rustup toolchain install 1.99.1 --profile minimal
+      - name: Fetch checksum-pinned reviewed dependencies
+        run: cargo fetch --locked
+      - name: Record current GNU math provider
+        run: |
+          getconf GNU_LIBC_VERSION
+          sha256sum /lib/x86_64-linux-gnu/libm.so.6
+      - name: Full debug inference and platform test targets
+        run: cargo test --offline --locked --no-fail-fast -p llama-inference -p llama-platform-loader --tests
+      - name: Full release inference and platform test targets
+        run: cargo test --release --offline --locked --no-fail-fast -p llama-inference -p llama-platform-loader --tests
+
   qwen-conversion:
     name: Qwen conversion / ${{ matrix.os }} / ${{ matrix.model.name }}
     strategy:

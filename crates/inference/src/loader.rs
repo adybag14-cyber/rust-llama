@@ -1,6 +1,8 @@
 use crate::{Error, Executor, LoadOptions, Model, Result};
 use llama_gguf::{GgufSet, Value};
-use llama_model_runtime::{LlamaConfig, LlamaLayer, LlamaModel, LlamaWeights, Matrix};
+use llama_model_runtime::{
+    LlamaConfig, LlamaLayer, LlamaModel, LlamaProjectionScales, LlamaWeights, Matrix,
+};
 use llama_tokenizer::Tokenizer;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -41,36 +43,57 @@ pub(super) fn require_causal(
         Some(_) => Err(Error::Invalid(format!("{key} must be a boolean"))),
     }
 }
-/// Resolve the source's new/legacy frequency-factor precedence, including its
-/// zero default and explicit NONE override. Gain and scaled modes stay explicit.
-pub(super) fn require_unscaled_rope(m: &BTreeMap<String, Value>, architecture: &str) -> Result<()> {
-    let key = format!("{architecture}.rope.scaling.type");
-    let kind = match m.get(&key) {
-        None => "linear",
-        Some(Value::String(value)) => value.as_str(),
-        Some(_) => return Err(Error::Invalid(format!("{key} must be a string"))),
+/// Resolve GGUF precedence before applying the caller's context limit.
+/// Unknown modes and unsupported LongRoPE tensors never fall back to linear.
+pub(super) fn rope_scaling(
+    m: &BTreeMap<String, Value>,
+    architecture: &str,
+) -> Result<llama_model_runtime::RopeScaling> {
+    use llama_model_runtime::{RopeMode, RopeScaling};
+    let key = |suffix: &str| format!("{architecture}.rope.scaling.{suffix}");
+    let mode = match m.get(&key("type")) {
+        None => RopeMode::Linear,
+        Some(Value::String(kind)) => match kind.as_str() {
+            "none" => RopeMode::None,
+            "linear" => RopeMode::Linear,
+            "longrope"
+                if matches!(
+                    architecture,
+                    "phi3" | "minicpm" | "granite" | "mistral3" | "deci"
+                ) =>
+            {
+                RopeMode::Linear
+            }
+            "yarn" => RopeMode::Yarn,
+            _ => {
+                return Err(unsupported(format!(
+                    "{architecture} RoPE scaling mode {kind}"
+                )));
+            }
+        },
+        Some(_) => return Err(Error::Invalid(format!("{} must be a string", key("type")))),
     };
-    if !matches!(kind, "none" | "linear") {
-        return Err(unsupported(format!(
-            "{architecture} RoPE scaling mode {kind}"
-        )));
-    }
-    let new_key = format!("{architecture}.rope.scaling.factor");
-    let old_key = format!("{architecture}.rope.scale_linear");
-    let factor = if m.contains_key(&new_key) {
-        float(m, &new_key, 0.0)?
+    let factor = if m.contains_key(&key("factor")) {
+        float(m, &key("factor"), 0.0)?
     } else {
-        float(m, &old_key, 0.0)?
+        float(m, &format!("{architecture}.rope.scale_linear"), 0.0)?
     };
-    if kind != "none" && factor != 0.0 && factor != 1.0 {
-        return Err(unsupported(format!(
-            "{architecture} scaled RoPE frequencies"
-        )));
-    }
-    if float(m, &format!("{architecture}.rope.scaling.attn_factor"), 1.0)? != 1.0 {
-        return Err(unsupported(format!("{architecture} RoPE attention gain")));
-    }
-    Ok(())
+    let original = uint(
+        m,
+        &key("original_context_length"),
+        Some(uint(m, &format!("{architecture}.context_length"), None)?),
+    )?;
+    let extension = float(m, &key("yarn_ext_factor"), -1.0)?;
+    Ok(RopeScaling {
+        mode,
+        factor,
+        original_context: Some(original),
+        extension_factor: (extension >= 0.0).then_some(extension),
+        attention_factor: float(m, &key("attn_factor"), 1.0)?,
+        yarn_attention_factor: float(m, &key("yarn_attn_factor"), 1.0)?,
+        beta_fast: float(m, &key("yarn_beta_fast"), 32.0)?,
+        beta_slow: float(m, &key("yarn_beta_slow"), 1.0)?,
+    })
 }
 fn shared_metadata(m: &BTreeMap<String, Value>, architecture: &str) -> Result<()> {
     match m.get("general.type") {
@@ -93,7 +116,7 @@ pub(super) fn unsupported(s: impl Into<String>) -> Error {
 
 // GGML tensor shapes have four dimensions, with unspecified trailing axes
 // equal to one. The source splitter may canonicalize those serialized axes.
-fn same_shape(actual: &[u64], expected: &[u64]) -> bool {
+pub(super) fn same_shape(actual: &[u64], expected: &[u64]) -> bool {
     actual.len() <= 4
         && expected.len() <= 4
         && (0..4).all(|axis| {
@@ -140,16 +163,7 @@ pub(super) fn matrix(
     if dtype.id() == 0 {
         return Ok(Matrix::new(rows, cols, g.read_f32(name)?)?);
     }
-    let mut bytes = g.read_tensor(name)?;
-    if g.tensor_endian(name) == Some(llama_gguf::Endian::Big) {
-        if matches!(dtype.id(), 1 | 30) {
-            for word in bytes.as_chunks_mut::<2>().0 {
-                word.reverse();
-            }
-        } else if dtype.id() != 43 {
-            return Err(unsupported("big-endian packed matrix arithmetic"));
-        }
-    }
+    let bytes = g.read_tensor_le(name)?;
     Ok(Matrix::from_quantized(rows, cols, dtype, bytes)?)
 }
 pub(super) fn bias(
@@ -209,7 +223,7 @@ pub(super) fn details(
     }
     if decoded_weight_bytes > options.max_decoded_weight_bytes {
         return Err(Error::Invalid(format!(
-            "decoded model requires {decoded_weight_bytes} bytes, exceeding configured budget {}; the decoded F32 row cache exceeds the limit (packed bytes are additional)",
+            "decoded model requires {decoded_weight_bytes} bytes, exceeding configured budget {}; the logical decoded F32 size exceeds the limit (not a resident-memory estimate)",
             options.max_decoded_weight_bytes
         )));
     }
@@ -239,14 +253,60 @@ fn validate_options(options: &LoadOptions) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result<Model> {
+pub(crate) fn load_files(g: GgufSet, path: &Path, options: &LoadOptions) -> Result<Model> {
+    use crate::Pooling;
     validate_options(options)?;
+    let metadata = g.metadata();
+    let architecture = metadata
+        .get("general.architecture")
+        .and_then(Value::as_str)
+        .ok_or_else(|| Error::Invalid("missing general.architecture".into()))?;
+    let decoder_pooling = if architecture == "bert" {
+        None // The encoder has a separate classifier and default policy.
+    } else {
+        let key = format!("{architecture}.pooling_type");
+        match uint(metadata, &key, Some(u32::MAX as usize))? {
+            n if n == u32::MAX as usize => None,
+            0 => Some(Pooling::None),
+            1 => Some(Pooling::Mean),
+            2 => Some(Pooling::First),
+            3 => Some(Pooling::Last),
+            _ => return Err(unsupported(format!("unsupported decoder {key}"))),
+        }
+    };
+    let mut model = load_executor(g, path, options)?;
+    if model.supports_generation() {
+        model.embedding_pooling = decoder_pooling;
+    }
+    Ok(model)
+}
+
+fn load_executor(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result<Model> {
     let m = g.metadata();
     let architecture = m
         .get("general.architecture")
         .and_then(Value::as_str)
         .ok_or_else(|| Error::Invalid("missing general.architecture".into()))?;
     shared_metadata(m, architecture)?;
+    if matches!(
+        architecture,
+        "qwen2moe" | "qwen3moe" | "qwen3vlmoe" | "olmoe" | "granitemoe"
+    ) || (architecture == "llama" && uint(m, "llama.expert_count", Some(0))? > 0)
+    {
+        return crate::moe_loader::load(g, path, options);
+    }
+    if let Some(kind) = llama_model_runtime::transformer::Family::ALL
+        .into_iter()
+        .find(|x| x.name() == architecture)
+    {
+        return crate::transformer_loader::load(g, path, options, kind);
+    }
+    if architecture == "domynedge" {
+        return crate::domyn_edge_loader::load(g, path, options);
+    }
+    if matches!(architecture, "gemma" | "gemma2" | "gemma3") {
+        return crate::gemma_loader::load(g, path, options);
+    }
     if architecture == "gptneox" {
         return crate::gptneox_loader::load(g, path, options);
     }
@@ -259,18 +319,27 @@ pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> 
     if architecture == "bert" {
         return crate::bert_loader::load(g, path, options);
     }
-    if architecture == "qwen3" {
+    if matches!(architecture, "lfm2" | "lfm2moe") {
+        return crate::lfm2_loader::load(g, path, options);
+    }
+    if matches!(architecture, "qwen35" | "qwen35moe" | "qwen3next") {
+        return crate::qwen35_loader::load(g, path, options);
+    }
+    if matches!(architecture, "qwen3" | "qwen3vl") {
         return crate::qwen3_loader::load(g, path, options);
     }
-    if architecture == "qwen2" {
+    if matches!(architecture, "qwen2" | "qwen2vl") {
         return crate::qwen2_loader::load(g, path, options);
+    }
+    if architecture == "mamba2" {
+        return crate::mamba2_loader::load(g, path, options);
     }
     if architecture == "mamba" {
         return crate::mamba_loader::load(g, path, options);
     }
     if architecture != "llama" {
         return Err(unsupported(format!(
-            "model architecture {architecture}; this loader currently executes dense llama, qwen2, qwen3, gpt2, gptneox, bloom, bert and mamba"
+            "model architecture {architecture}; see the runtime architecture registry for supported execution slices"
         )));
     }
     if let Some(t) = m.get("general.type").and_then(Value::as_str)
@@ -310,7 +379,7 @@ pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> 
         }
     }
     require_causal(m, "llama", true)?;
-    require_unscaled_rope(m, "llama")?;
+    let scaling = rope_scaling(m, "llama")?;
     for key in ["llama.attention.qk_norm", "llama.attention.qk_norm_rms"] {
         if m.get(key).is_some_and(|v| v.as_bool() != Some(false)) {
             return Err(unsupported(key.to_string()));
@@ -353,8 +422,39 @@ pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> 
         None
     };
     let mut weights = Vec::with_capacity(layers);
+    let mut scales = Vec::with_capacity(layers);
     for i in 0..layers {
         let key = |s: &str| format!("blk.{i}.{s}");
+        let mut factor = |projection: &str| -> Result<f32> {
+            let mut scale = 1.0;
+            // Dense Llama constructs input_scale tensors but the frozen CPU
+            // graph does not multiply by them. Validate them even when inert.
+            for suffix in ["scale", "input_scale"] {
+                let name = key(&format!("{projection}.{suffix}"));
+                if let Some(t) = g.tensor(&name) {
+                    if t.dtype.id() != 0 {
+                        return Err(unsupported(format!("{name} must use F32 storage")));
+                    }
+                    let value = vector(&mut g, &mut used, &name, 1)?[0];
+                    if !value.is_finite() {
+                        return Err(Error::Invalid(format!("{name} must be finite")));
+                    }
+                    if suffix == "scale" {
+                        scale = value;
+                    }
+                }
+            }
+            Ok(scale)
+        };
+        scales.push(LlamaProjectionScales {
+            query: factor("attn_q")?,
+            key: factor("attn_k")?,
+            value: factor("attn_v")?,
+            attention_output: factor("attn_output")?,
+            gate: factor("ffn_gate")?,
+            down: factor("ffn_down")?,
+            up: factor("ffn_up")?,
+        });
         weights.push(LlamaLayer {
             attention_norm: vector(&mut g, &mut used, &key("attn_norm.weight"), width)?,
             query: matrix(&mut g, &mut used, &key("attn_q.weight"), width, width)?,
@@ -392,14 +492,14 @@ pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> 
             down_bias: bias(&mut g, &mut used, &key("ffn_down.bias"), width)?,
         });
     }
-    if let Some(t) = g.tensor("rope_freqs.weight") {
-        let n = t.elements()?;
-        let values = g.read_f32("rope_freqs.weight")?;
-        if n != head_dim / 2 || values.iter().any(|&x| x != 1.) {
-            return Err(unsupported("per-dimension RoPE frequency factors"));
+    let factors = if let Some(t) = g.tensor("rope_freqs.weight") {
+        if t.dtype.id() != 0 {
+            return Err(unsupported("RoPE frequency factors must use F32 storage"));
         }
-        used.insert("rope_freqs.weight".into());
-    }
+        vector(&mut g, &mut used, "rope_freqs.weight", head_dim / 2)?
+    } else {
+        Vec::new()
+    };
     let unconsumed: Vec<_> = g
         .tensors()
         .iter()
@@ -412,7 +512,7 @@ pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> 
             unconsumed.join(", ")
         )));
     }
-    let llama = LlamaModel::new(
+    let llama = LlamaModel::new_with_projection_scales(
         config,
         LlamaWeights {
             token_embedding,
@@ -420,6 +520,9 @@ pub(crate) fn load_files(mut g: GgufSet, path: &Path, options: &LoadOptions) -> 
             output_norm,
             output,
         },
+        scaling,
+        factors,
+        scales,
     )?;
     Ok(Model {
         runtime: Executor::Decoder(Arc::new(llama_model_runtime::Model::Llama(llama))),

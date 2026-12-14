@@ -455,10 +455,18 @@ pub(crate) fn write(
     )?;
     let gpt_family = matches!(
         config.family,
-        crate::config::Architecture::Gpt2
-            | crate::config::Architecture::GptNeoX
-            | crate::config::Architecture::Bloom
-    );
+        crate::config::Architecture::DomynEdge
+            | crate::config::Architecture::Mamba
+            | crate::config::Architecture::Mamba2
+            | crate::config::Architecture::Nemotron
+    ) || config.family.decoder_bpe()
+        || config.family.is_qwen_moe()
+        || matches!(
+            config.family,
+            crate::config::Architecture::Gpt2
+                | crate::config::Architecture::GptNeoX
+                | crate::config::Architecture::Bloom
+        );
     // These source subclasses directly use the GPT2 vocabulary routine,
     // whose native Tokenizers deserializer admits legacy untagged BPE.
     // Keep the existing mandatory-type boundary for other source paths.
@@ -479,7 +487,40 @@ pub(crate) fn write(
     let llama_hf = !gpt_family && bpe && fallback && sequence && !(ignore && !fallback);
     let (mut backend, specials) = prepare(files, map.as_ref(), limits, profile, Some(config))?;
     let (mut tokens, mut scores, mut types) = (Vec::new(), Vec::new(), Vec::new());
-    if llama_hf {
+    if config.family == crate::config::Architecture::Xverse {
+        // Xverse carries the HF token spellings without merges or scores.
+        // Its typed byte tokens are not a GPT-2 pre-tokenizer classification.
+        let bound = match config.get("vocab_size")? {
+            Some(n) => usize::try_from(integer(n)?)
+                .map_err(|_| Error::Invalid("negative Xverse vocabulary size"))?,
+            None => backend.by_id.len(),
+        };
+        if bound > limits.max_vocabulary || backend.by_id.len() != bound {
+            return Err(Error::Invalid("Xverse vocabulary size mismatch"));
+        }
+        reserve(&mut tokens, bound, "Xverse tokens")?;
+        reserve(&mut types, bound, "Xverse token types")?;
+        for (index, token) in backend.by_id.iter().enumerate() {
+            let token = token.ok_or(Error::Invalid("missing Xverse token ID"))?;
+            let mut piece = bytes(token.as_bytes())?;
+            let kind = if token == "\0" {
+                piece = bytes(br"<b'\x00'>")?;
+                6
+            } else if byte_tag(token, false) {
+                6
+            } else if let Some((_, added)) = backend.added.iter().find(|p| p.0 as usize == index) {
+                if added.special { 3 } else { 4 }
+            } else {
+                1
+            };
+            tokens.push(Value::String(piece));
+            types.push(Value::I32(kind));
+        }
+        out.string("tokenizer.ggml.model", "llama")?;
+        out.string("tokenizer.ggml.pre", "default")?;
+        arrays(out, tokens, None, types)?;
+        Ok((Some(bound), false))
+    } else if llama_hf {
         let added = backend
             .added
             .iter()
@@ -535,10 +576,17 @@ pub(crate) fn write(
         arrays(out, tokens, Some(scores), types)?;
         Ok((Some(bound), false))
     } else {
-        let bound = match config.get("vocab_size")? {
-            Some(value) => usize::try_from(integer(value)?)
-                .map_err(|_| Error::Invalid("negative GPT2 vocabulary size"))?,
-            None => backend.by_id.iter().filter(|v| v.is_some()).count(),
+        let bound = if matches!(
+            config.family,
+            crate::config::Architecture::Mamba | crate::config::Architecture::Mamba2
+        ) {
+            crate::mamba::padded_vocabulary(config, limits.max_vocabulary)?
+        } else {
+            match config.get("vocab_size")? {
+                Some(value) => usize::try_from(integer(value)?)
+                    .map_err(|_| Error::Invalid("negative GPT2 vocabulary size"))?,
+                None => backend.by_id.iter().filter(|v| v.is_some()).count(),
+            }
         };
         if bound > limits.max_vocabulary {
             return Err(Error::Limit("GPT2 vocabulary size"));
@@ -569,14 +617,9 @@ pub(crate) fn write(
         }
         list.push(']');
         let hash = llama_conformance::digest::sha256(list.as_bytes());
-        let kind = crate::hf_probe::HASHES
-            .iter()
-            .rev()
-            .find(|(digest, _)| *digest == hash)
-            .map(|(_, kind)| *kind)
-            .ok_or(Error::Unsupported(
-                "frozen converter does not recognize the HF tokenizer probe hash",
-            ))?;
+        let kind = probe_name(config.family, &hash).ok_or(Error::Unsupported(
+            "converter does not recognize the HF tokenizer probe hash",
+        ))?;
         reserve(&mut tokens, bound, "GPT2 output tokens")?;
         reserve(&mut types, bound, "GPT2 token types")?;
         for index in 0..bound {
@@ -610,6 +653,13 @@ pub(crate) fn write(
             if kind == 4 {
                 token = token.replace('▁', " ");
             }
+            let kind = if config.family == crate::config::Architecture::Nemotron
+                && byte_tag(&token, true)
+            {
+                6
+            } else {
+                kind
+            };
             tokens.push(Value::String(token.into_bytes()));
             types.push(Value::I32(kind));
         }
@@ -619,6 +669,11 @@ pub(crate) fn write(
         Ok((None, true))
     }
 }
+fn byte_tag(token: &str, uppercase_only: bool) -> bool {
+    let is_hex = |ch: u8| ch.is_ascii_hexdigit() && (!uppercase_only || !ch.is_ascii_lowercase());
+    matches!(token.as_bytes(),[b'<',b'0',b'x',a,b,b'>'] if is_hex(*a) && is_hex(*b))
+}
+
 fn arrays(
     out: &mut Metadata,
     tokens: Vec<Value>,
@@ -655,4 +710,54 @@ fn arrays(
         )?;
     }
     Ok(())
+}
+
+fn probe_name(family: crate::config::Architecture, hash: &str) -> Option<&'static str> {
+    // At the current pin the last assignment of this hash is domyn-edge.
+    // Older converters emitted stablelm2. Never silently change their bytes.
+    if family == crate::config::Architecture::DomynEdge
+        && let Some(name) = crate::domyn_edge::pre_tokenizer(hash)
+    {
+        return Some(name);
+    }
+    // 261cd49c: MiniMind-3 uses GPT-2 byte framing, not the default
+    // Qwen3 profile. Match the exact upstream probe, never the model name.
+    match hash {
+        "a39372c92460bbbac950b7bc25ddc61768b9aa10ae4bd07d3336ef66f6b9fd41" => return Some("gpt-2"),
+        "5635e1c8d621dff7b4825f41f2f97b6ceb39bcf2d5c541db28577080d6efd5e5" => {
+            return Some("inkling2");
+        }
+        "ffdae2f611dc6903980be2fbb108467cb97376d7d03cd332bb7e2602f87fa1f1" => return Some("raon"),
+        "01afdd8ef5978ceb978175f65f846c9773537eeb4ae45ab9c5242bd8bf2224a6" => return Some("bilge"),
+        _ => {}
+    }
+    crate::hf_probe::HASHES
+        .iter()
+        .rev()
+        .find(|(digest, _)| *digest == hash)
+        .map(|(_, kind)| *kind)
+}
+
+#[cfg(test)]
+mod current_probes {
+    use crate::config::Architecture;
+    #[test]
+    fn minimind_is_selected_by_the_full_probe() {
+        let hash = "a39372c92460bbbac950b7bc25ddc61768b9aa10ae4bd07d3336ef66f6b9fd41";
+        assert_eq!(super::probe_name(Architecture::Qwen3, hash), Some("gpt-2"));
+        assert!(super::probe_name(Architecture::Qwen3, &hash[1..]).is_none());
+    }
+    #[test]
+    fn domyn_alias_does_not_change_the_frozen_duplicate_digest() {
+        let hash = "32d85c31273f8019248f2559fed492d929ea28b17e51d81d3bb36fff23ca72b3";
+        assert_eq!(
+            super::probe_name(Architecture::DomynEdge, hash),
+            Some("domyn-edge")
+        );
+        assert_eq!(
+            super::probe_name(Architecture::Qwen2, hash),
+            Some("stablelm2")
+        );
+        assert!(super::probe_name(Architecture::DomynEdge, "unknown").is_none());
+    }
 }

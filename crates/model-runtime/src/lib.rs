@@ -1,4 +1,4 @@
-//! Owned Llama, Qwen2, Qwen3, Mamba-1 and BERT execution in native Rust.
+//! Owned Llama, Domyn Edge, Gemma, Qwen2, Qwen3, Qwen3.5, Mamba-1/2 and BERT execution in native Rust.
 //!
 //! Dense and packed quantized matrix paths execute source-derived equations.
 //! The strict sequential Context API and the separately bounded NativeContext
@@ -12,15 +12,28 @@ pub mod adapters;
 pub mod bert;
 pub mod bloom;
 pub mod context;
+pub mod dense;
+pub mod domyn_edge;
 pub mod fixtures;
+mod pooling;
+pub mod transformer;
+pub use domyn_edge::{DomynEdgeConfig, DomynEdgeLayer, DomynEdgeModel, DomynEdgeWeights};
+pub mod gemma;
 pub mod gpt2;
 pub mod gptneox;
+pub mod lfm2;
 pub mod llama;
 pub mod mamba;
+pub mod mamba2;
 pub mod math;
+pub mod moe;
 pub mod qwen2;
 pub mod qwen3;
+pub mod qwen35;
+pub mod qwen_vl;
+pub use qwen_vl::QwenVlModel;
 pub mod registry;
+mod rope;
 mod state;
 
 pub use adapters::{AdapterSet, Lora};
@@ -28,17 +41,26 @@ pub use bert::{BertConfig, BertLayer, BertModel, BertWeights, Encoded, Pooling};
 pub use bloom::{BloomConfig, BloomLayer, BloomModel, BloomWeights};
 pub use context::{
     BatchToken, Context, ContextCheckpoint, ContextOptions, Input, NativeBatchToken, NativeContext,
-    NativeContextOptions, NativeExecutionOptions, NativeExecutionStats, NativeKvType, NativeState,
-    OutputSelection, TokenOutput,
+    NativeContextOptions, NativeExecutionOptions, NativeExecutionStats, NativeGraphStats,
+    NativeKvType, NativePooledOutputs, NativeProfile, NativeState, OutputSelection, TokenOutput,
 };
+pub use dense::{DenseConfig, DenseQkv};
 pub use fixtures::{SmokeReport, smoke_demo};
+pub use gemma::{GemmaLayer, GemmaModel, GemmaVariant, GemmaWeights, SlidingWindow};
 pub use gpt2::{Gpt2Config, Gpt2Layer, Gpt2Model, Gpt2Weights};
 pub use gptneox::{GptNeoXConfig, GptNeoXLayer, GptNeoXModel, GptNeoXWeights};
-pub use llama::{LlamaConfig, LlamaLayer, LlamaModel, LlamaWeights};
-pub use mamba::{MambaConfig, MambaLayer, MambaModel, MambaWeights};
+pub use lfm2::{Lfm2Config, Lfm2Layer, Lfm2Model, Lfm2Weights};
+pub use llama::{LlamaConfig, LlamaLayer, LlamaModel, LlamaProjectionScales, LlamaWeights};
+pub use mamba::{MambaConfig, MambaLayer, MambaModel, MambaWeights, SsmMath};
+pub use mamba2::{Mamba2Config, Mamba2Layer, Mamba2Model, Mamba2Weights};
 pub use math::Matrix;
+pub use moe::{
+    Expert, GraniteMoe, MoeConfig, MoeKind, MoeLayer, MoeModel, MoeWeights, SharedExpert,
+};
 pub use qwen2::{Qwen2Config, Qwen2Layer, Qwen2Model, Qwen2Qkv, Qwen2Weights};
 pub use qwen3::{Qwen3Config, Qwen3Layer, Qwen3Model, Qwen3Qkv, Qwen3Weights};
+pub use qwen35::{Qwen35Config, Qwen35Layer, Qwen35Model, Qwen35Weights};
+pub use rope::{RopeMode, RopeScaling};
 
 use std::fmt;
 
@@ -97,8 +119,16 @@ impl std::error::Error for Error {}
 pub enum Model {
     Llama(LlamaModel),
     Mamba(MambaModel),
+    Mamba2(Mamba2Model),
     Qwen2(Qwen2Model),
     Qwen3(Qwen3Model),
+    Lfm2(Lfm2Model),
+    Qwen35(Qwen35Model),
+    QwenVl(QwenVlModel),
+    Moe(Box<MoeModel>),
+    Transformer(Box<transformer::Transformer>),
+    DomynEdge(Box<DomynEdgeModel>),
+    Gemma(GemmaModel),
     Gpt2(Gpt2Model),
     Bloom(BloomModel),
     GptNeoX(GptNeoXModel),
@@ -108,8 +138,16 @@ impl Model {
         match self {
             Self::Llama(_) => &registry::ARCHITECTURES[1],
             Self::Mamba(_) => &registry::ARCHITECTURES[60],
+            Self::Mamba2(_) => &registry::ARCHITECTURES[61],
             Self::Qwen2(_) => &registry::ARCHITECTURES[24],
             Self::Qwen3(_) => &registry::ARCHITECTURES[28],
+            Self::Lfm2(m) => m.config().architecture(),
+            Self::Qwen35(m) => m.config().family.architecture(),
+            Self::QwenVl(m) => m.architecture(),
+            Self::Moe(m) => m.kind().architecture(),
+            Self::Transformer(m) => m.architecture(),
+            Self::DomynEdge(_) => &registry::EXTENSIONS[14],
+            Self::Gemma(m) => m.variant().architecture(),
             Self::Gpt2(_) => &registry::ARCHITECTURES[7],
             Self::Bloom(_) => &registry::ARCHITECTURES[21],
             Self::GptNeoX(_) => &registry::ARCHITECTURES[9],
@@ -119,8 +157,16 @@ impl Model {
         match self {
             Self::Llama(m) => m.config().width,
             Self::Mamba(m) => m.config().width,
+            Self::Mamba2(m) => m.config().width,
             Self::Qwen2(m) => m.config().width,
             Self::Qwen3(m) => m.config().width,
+            Self::Lfm2(m) => m.config().dense.width,
+            Self::Qwen35(m) => m.config().dense.width,
+            Self::QwenVl(m) => m.language().width(),
+            Self::Moe(m) => m.config().width,
+            Self::Transformer(m) => m.config().width,
+            Self::DomynEdge(m) => m.config().width,
+            Self::Gemma(m) => m.config().width,
             Self::Gpt2(m) => m.config().width,
             Self::Bloom(m) => m.config().width,
             Self::GptNeoX(m) => m.config().width,
@@ -130,19 +176,60 @@ impl Model {
         match self {
             Self::Llama(m) => m.config().vocabulary,
             Self::Mamba(m) => m.config().vocabulary,
+            Self::Mamba2(m) => m.config().vocabulary,
             Self::Qwen2(m) => m.config().vocabulary,
             Self::Qwen3(m) => m.config().vocabulary,
+            Self::Lfm2(m) => m.config().dense.vocabulary,
+            Self::Qwen35(m) => m.config().dense.vocabulary,
+            Self::QwenVl(m) => m.language().vocabulary(),
+            Self::Moe(m) => m.config().vocabulary,
+            Self::Transformer(m) => m.config().vocabulary,
+            Self::DomynEdge(m) => m.config().vocabulary,
+            Self::Gemma(m) => m.config().vocabulary,
             Self::Gpt2(m) => m.config().vocabulary,
             Self::Bloom(m) => m.config().vocabulary,
             Self::GptNeoX(m) => m.config().vocabulary,
+        }
+    }
+    /// Effective training frequency scale, independent of any local-layer override.
+    pub fn rope_frequency_scale_train(&self) -> f32 {
+        match self {
+            Self::Llama(m) => m.rope.train_scale(),
+            Self::Qwen2(m) => m.rope.train_scale(),
+            Self::Qwen3(m) => m.rope.train_scale(),
+            Self::Lfm2(m) => m.rope.train_scale(),
+            Self::Qwen35(m) => m.rope.train_scale(),
+            Self::QwenVl(m) => m.language().rope_frequency_scale_train(),
+            Self::Moe(m) => m.rope.train_scale(),
+            Self::Transformer(m) => m.rope.train_scale(),
+            Self::DomynEdge(m) => m.rope.train_scale(),
+            Self::Gemma(m) => m.rope.train_scale(),
+            Self::GptNeoX(m) => m.rope.train_scale(),
+            Self::Mamba(_) | Self::Mamba2(_) | Self::Bloom(_) | Self::Gpt2(_) => 1.,
+        }
+    }
+    pub fn sliding_window(&self) -> Option<usize> {
+        match self {
+            Self::Transformer(m) => m.policy.sliding.as_ref().map(|w| w.size),
+            Self::DomynEdge(m) => Some(m.policy().window),
+            Self::Gemma(m) => m.variant().window().map(|w| w.size),
+            _ => None,
         }
     }
     pub fn max_context(&self) -> usize {
         match self {
             Self::Llama(m) => m.config().max_context,
             Self::Mamba(m) => m.config().max_context,
+            Self::Mamba2(m) => m.config().max_context,
             Self::Qwen2(m) => m.config().max_context,
             Self::Qwen3(m) => m.config().max_context,
+            Self::Lfm2(m) => m.config().dense.max_context,
+            Self::Qwen35(m) => m.config().dense.max_context,
+            Self::QwenVl(m) => m.language().max_context(),
+            Self::Moe(m) => m.config().max_context,
+            Self::Transformer(m) => m.config().max_context,
+            Self::DomynEdge(m) => m.config().max_context,
+            Self::Gemma(m) => m.config().max_context,
             Self::Gpt2(m) => m.config().max_context,
             Self::Bloom(m) => m.config().max_context,
             Self::GptNeoX(m) => m.config().max_context,
@@ -152,8 +239,16 @@ impl Model {
         match self {
             Self::Llama(m) => m.layer_count(),
             Self::Mamba(m) => m.layer_count(),
+            Self::Mamba2(m) => m.layer_count(),
             Self::Qwen2(m) => m.layer_count(),
             Self::Qwen3(m) => m.layer_count(),
+            Self::Lfm2(m) => m.layer_count(),
+            Self::Qwen35(m) => m.layer_count(),
+            Self::QwenVl(m) => m.language().layer_count(),
+            Self::Moe(m) => m.layer_count(),
+            Self::Transformer(m) => m.layer_count(),
+            Self::DomynEdge(m) => m.layer_count(),
+            Self::Gemma(m) => m.layer_count(),
             Self::Gpt2(m) => m.layer_count(),
             Self::Bloom(m) => m.layer_count(),
             Self::GptNeoX(m) => m.layer_count(),
@@ -163,8 +258,16 @@ impl Model {
         match self {
             Self::Llama(m) => m.fingerprint(),
             Self::Mamba(m) => m.fingerprint(),
+            Self::Mamba2(m) => m.fingerprint(),
             Self::Qwen2(m) => m.fingerprint(),
             Self::Qwen3(m) => m.fingerprint(),
+            Self::Lfm2(m) => m.fingerprint(),
+            Self::Qwen35(m) => m.fingerprint(),
+            Self::QwenVl(m) => m.fingerprint(),
+            Self::Moe(m) => m.fingerprint(),
+            Self::Transformer(m) => m.fingerprint(),
+            Self::DomynEdge(m) => m.fingerprint(),
+            Self::Gemma(m) => m.fingerprint(),
             Self::Gpt2(m) => m.fingerprint(),
             Self::Bloom(m) => m.fingerprint(),
             Self::GptNeoX(m) => m.fingerprint(),
@@ -174,8 +277,16 @@ impl Model {
         match self {
             Self::Llama(m) => m.weight(name),
             Self::Mamba(m) => m.weight(name),
+            Self::Mamba2(m) => m.weight(name),
             Self::Qwen2(m) => m.weight(name),
             Self::Qwen3(m) => m.weight(name),
+            Self::Lfm2(m) => m.weight(name),
+            Self::Qwen35(m) => m.weight(name),
+            Self::QwenVl(m) => m.language().weight(name),
+            Self::Moe(m) => m.weight(name),
+            Self::Transformer(m) => m.weight(name),
+            Self::DomynEdge(m) => m.weight(name),
+            Self::Gemma(m) => m.weight(name),
             Self::Gpt2(m) => m.weight(name),
             Self::Bloom(m) => m.weight(name),
             Self::GptNeoX(m) => m.weight(name),
@@ -185,8 +296,16 @@ impl Model {
         match self {
             Self::Llama(m) => m.embedding(token),
             Self::Mamba(m) => m.embedding(token),
+            Self::Mamba2(m) => m.embedding(token),
             Self::Qwen2(m) => m.embedding(token),
             Self::Qwen3(m) => m.embedding(token),
+            Self::Lfm2(m) => m.embedding(token),
+            Self::Qwen35(m) => m.embedding(token),
+            Self::QwenVl(m) => m.language().embedding(token),
+            Self::Moe(m) => m.embedding(token),
+            Self::Transformer(m) => m.embedding(token),
+            Self::DomynEdge(m) => m.embedding(token),
+            Self::Gemma(m) => m.embedding(token),
             Self::Gpt2(m) => m.embedding(token),
             Self::Bloom(m) => m.embedding(token),
             Self::GptNeoX(m) => m.embedding(token),
@@ -265,7 +384,18 @@ impl Fingerprint {
     pub fn matrix(&mut self, matrix: &Matrix) {
         self.usize(matrix.rows());
         self.usize(matrix.cols());
-        self.floats(matrix.values());
+        // Preserve the existing state format byte for byte. Each matrix
+        // contributes one element count followed by all decoded words;
+        // there is no per-chunk framing.
+        self.usize(matrix.rows() * matrix.cols());
+        matrix
+            .visit_values(|values| {
+                for value in values {
+                    self.bytes(&value.to_bits().to_le_bytes());
+                }
+                Ok(())
+            })
+            .expect("immutable matrix was validated at construction");
         // Packed storage changes activation conversion and therefore execution.
         // Distinguish it from identical decoded values in model/state identity.
         if let Some((dtype, bytes)) = matrix.storage_identity() {

@@ -8,6 +8,13 @@ use llama_checkpoint::{Checkpoint, DType as SourceType, TypedLayout};
 use llama_quant::DType;
 use std::borrow::Cow;
 use std::io::Read;
+mod code;
+mod experts;
+mod heads;
+mod internlm2;
+mod lfm2;
+mod qwen35;
+mod rows;
 
 #[derive(Debug)]
 struct Contribution {
@@ -16,12 +23,16 @@ struct Contribution {
     tensor: usize,
     order: usize,
 }
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct Component {
     file: usize,
     tensor: usize,
     source: SourceType,
+    stored_bytes: usize,
     input_bytes: usize,
+    scale: Option<f32>,
+    shift_norm: bool,
+    stripe: Option<experts::Stripe>,
     pub shape: Vec<u64>,
     heads: Option<usize>,
     transform: crate::gpt::Transform,
@@ -40,6 +51,7 @@ pub(crate) struct Plan {
     pub tensors: Vec<Tensor>,
     pub output_type: OutputType,
     pub parameters: u64,
+    pub jais_alibi: Option<f32>,
 }
 impl Plan {
     pub fn new(
@@ -49,6 +61,18 @@ impl Plan {
         limits: &Limits,
     ) -> Result<Self> {
         let mut values = contributions(checkpoint, config.family, limits)?;
+        let liquid = (config.family == Architecture::Lfm2)
+            .then(|| crate::lfm2::Geometry::read(config))
+            .transpose()?;
+        if liquid.is_some() && options.fuse_qkv {
+            return Err(Error::Unsupported("LFM2 conversion with QKV fusion"));
+        }
+        let mut hybrid = (config.family == Architecture::Qwen35)
+            .then(|| qwen35::Builder::new(config))
+            .transpose()?;
+        let mamba2 = (config.family == Architecture::Mamba2)
+            .then(|| crate::mamba2::Geometry::read(config))
+            .transpose()?;
         let output_type = if options.output_type == OutputType::Auto {
             let mut guessed = OutputType::F16;
             for value in &values {
@@ -77,12 +101,16 @@ impl Plan {
                 tensors: Vec::new(),
                 output_type,
                 parameters: 0,
+                jais_alibi: None,
             });
         }
         let mut fusion = Vec::new();
         reserve(&mut fusion, config.layers, "fusion layer descriptors")?;
         fusion.resize_with(config.layers, Fusion::default);
-        if options.fuse_qkv {
+        // The Domyn Edge tensor registry in the current converter has
+        // individual Q/K/V only. --fuse-qkv is intentionally a no-op.
+        let fuse_qkv = options.fuse_qkv && config.family != Architecture::DomynEdge;
+        if fuse_qkv {
             for value in &values {
                 let Some(mapped) =
                     map_name(&value.name, config.layers, config.family.tensor_names())?
@@ -100,7 +128,24 @@ impl Plan {
                 }
             }
         }
-        let mut tensors = Vec::new();
+        if config.family == Architecture::InternLM2 {
+            let extra = values
+                .iter()
+                .filter(|item| item.name.ends_with(".attention.wqkv.weight"))
+                .count();
+            if extra
+                .checked_mul(2)
+                .and_then(|n| n.checked_add(values.len()))
+                .is_none_or(|n| n > limits.checkpoint.max_tensors)
+            {
+                return Err(Error::Limit("InternLM2 split tensor count"));
+            }
+        }
+        let mut jais_alibi = None;
+        let mut embedding: Option<usize> = None;
+        let mut head_norms = heads::Groups::default();
+        let mut experts = experts::Experts::new(config, output_type, limits)?;
+        let mut tensors: Vec<Tensor> = Vec::new();
         reserve(&mut tensors, values.len(), "output tensor descriptors")?;
         for value in values.drain(..) {
             if [
@@ -122,6 +167,10 @@ impl Plan {
                 return Err(Error::Unsupported("automatic preserved FP8 conversion"));
             }
             codec::working_type(layout.dtype)?;
+            if config.family == Architecture::Jais && value.name.ends_with("relative_pe.slopes") {
+                jais_alibi = Some(code::jais_alibi(checkpoint, &value, &layout, config)?);
+                continue;
+            }
             let raw_name = if matches!(config.architecture.as_str(), "LlamaModel" | "Qwen2Model") {
                 let mut name = string("model.")?;
                 name.try_reserve(value.name.len())
@@ -137,23 +186,29 @@ impl Plan {
             } else {
                 string(&value.name)?
             };
-            let mapped = map_name(&raw_name, config.layers, config.family.tensor_names())?.ok_or(
-                Error::Invalid("source tensor has no mapping for the frozen architecture"),
-            )?;
-            if mapped.kind.contains("EXP")
-                || raw_name.ends_with(".lora_a")
-                || raw_name.ends_with(".lora_b")
-            {
-                return Err(Error::Unsupported(
-                    "expert or adapter tensor transformation",
-                ));
-            }
-            let heads = if config.family != Architecture::Llama {
+            let permute = config.family.llama_style()
+                || config.family == Architecture::Deci
+                || (matches!(
+                    config.family,
+                    Architecture::Olmo | Architecture::MiniCpm | Architecture::Xverse
+                ) && raw_name.ends_with(".weight"));
+            let heads = if !permute {
                 None
             } else if raw_name.ends_with("q_proj.weight") || raw_name.ends_with("q_proj.bias") {
                 Some(config.head_count()?)
             } else if raw_name.ends_with("k_proj.weight") || raw_name.ends_with("k_proj.bias") {
-                Some(config.kv_head_count()?.unwrap_or(config.head_count()?))
+                let query = config.head_count()?;
+                let key = config.kv_head_count()?.unwrap_or(query);
+                // Xverse reverses the HF K permutation by grouped head
+                // ratio rather than KV-head count when attention is grouped.
+                if config.family == Architecture::Xverse && key != query {
+                    if key == 0 || !query.is_multiple_of(key) {
+                        return Err(Error::Invalid("invalid Xverse attention groups"));
+                    }
+                    Some(query / key)
+                } else {
+                    Some(key)
+                }
             } else {
                 None
             };
@@ -177,19 +232,113 @@ impl Plan {
                 return Err(Error::Limit("source tensor bytes"));
             }
             let mut shape = layout.shape;
+            if matches!(config.family, Architecture::Mamba | Architecture::Mamba2)
+                && raw_name.ends_with(".mixer.conv1d.weight")
+            {
+                match shape.as_slice() {
+                    [inner, 1, width] if *inner > 1 && *width > 1 => {
+                        shape.remove(1);
+                    }
+                    [inner, width] if *inner > 1 && *width > 1 => (),
+                    _ => return Err(Error::Invalid("Mamba depthwise convolution shape")),
+                }
+            }
+            if let Some(geometry) = &mamba2 {
+                geometry.reshape(&raw_name, &mut shape)?;
+            }
+            let stored_bytes = input_bytes;
+            let input_bytes = if config.family == Architecture::Gemma3
+                && raw_name.ends_with("embed_tokens.weight")
+            {
+                crate::gemma::embedding_bytes(config, &mut shape, input_bytes)?
+            } else {
+                input_bytes
+            };
             let transform = crate::gpt::Transform::plan(config, &raw_name, &mut shape)?;
             let component = Component {
+                scale: None,
                 file: value.file,
                 tensor: value.tensor,
                 source: layout.dtype,
+                stored_bytes,
                 input_bytes,
+                stripe: None,
+                shift_norm: (config.family.is_gemma() || config.family == Architecture::Nemotron)
+                    && raw_name.ends_with("norm.weight"),
                 shape,
                 heads,
                 transform,
             };
-            if options.fuse_qkv
-                && let Some((layer, slot, bias)) = qkv_slot(&mapped.name)
+            if let Some(g) = &liquid {
+                tensors.push(lfm2::tensor(g, &raw_name, component, output_type, limits)?);
+                continue;
+            }
+            if let Some(builder) = &mut hybrid {
+                builder.consume(&raw_name, component, output_type, limits, &mut tensors)?;
+                continue;
+            }
+            if config.family == Architecture::InternLM2
+                && let Some(layer) = raw_name
+                    .strip_prefix("model.layers.")
+                    .and_then(|s| s.strip_suffix(".attention.wqkv.weight"))
             {
+                internlm2::split(layer, component, config, output_type, limits, &mut tensors)?;
+                continue;
+            }
+            if config.family == Architecture::Refact
+                && code::refact(
+                    &raw_name,
+                    &component,
+                    config,
+                    output_type,
+                    limits,
+                    &mut tensors,
+                )?
+            {
+                continue;
+            }
+            let mut component = if let Some(experts) = &mut experts {
+                let Some(component) = experts.consume(&raw_name, component, &mut tensors)? else {
+                    continue;
+                };
+                component
+            } else {
+                component
+            };
+            if config.family == Architecture::StableLm && raw_name.contains("_layernorm.norms.") {
+                if let Some(tensor) =
+                    head_norms.insert(config, &raw_name, component, output_type, limits)?
+                {
+                    tensors.push(tensor);
+                }
+                continue;
+            }
+            let mapped = heads::decoder_name(&raw_name, config)?.ok_or(Error::Invalid(
+                "source tensor has no mapping for this architecture",
+            ))?;
+            if config.family == Architecture::Falcon && raw_name.contains("query_key_value") {
+                let parts = code::falcon(component, config)?;
+                tensors.push(make_tensor(
+                    mapped.name,
+                    mapped.kind,
+                    parts,
+                    output_type,
+                    limits,
+                )?);
+                continue;
+            }
+            if config.family == Architecture::Jais {
+                component.scale = code::jais_scale(config, &mapped)?
+            }
+            if mapped.kind.contains("EXP")
+                || raw_name.ends_with(".lora_a")
+                || raw_name.ends_with(".lora_b")
+            {
+                return Err(Error::Unsupported(
+                    "expert or adapter tensor transformation",
+                ));
+            }
+            if fuse_qkv && let Some((layer, slot, bias)) = qkv_slot(&mapped.name) {
                 let entry = &mut fusion[layer];
                 if entry.weight_mask == 7 && (entry.bias_mask == 0 || entry.bias_mask == 7) {
                     let slots = if bias {
@@ -218,6 +367,24 @@ impl Plan {
                     continue;
                 }
             }
+            if config.family == Architecture::Mamba {
+                if mapped.name == "token_embd.weight" {
+                    embedding = Some(tensors.len());
+                } else if mapped.name == "output.weight"
+                    && let Some(i) = embedding
+                    && equal_embeddings(
+                        checkpoint,
+                        &tensors[i].parts[0],
+                        &component,
+                        options
+                            .source_profile
+                            .unwrap_or_else(SourceProfile::current),
+                        limits,
+                    )?
+                {
+                    continue;
+                }
+            }
             let mut parts = Vec::new();
             reserve(&mut parts, 1, "component descriptor")?;
             parts.push(component);
@@ -228,6 +395,16 @@ impl Plan {
                 output_type,
                 limits,
             )?);
+        }
+        if tensors.len() > limits.checkpoint.max_tensors {
+            return Err(Error::Limit("split tensor count"));
+        }
+        if let Some(builder) = hybrid {
+            builder.finish(&tensors)?;
+        }
+        head_norms.finish()?;
+        if let Some(experts) = experts {
+            experts.finish()?;
         }
         if fusion
             .iter()
@@ -244,6 +421,15 @@ impl Plan {
         if names.windows(2).any(|p| p[0] == p[1]) {
             return Err(Error::Invalid("duplicate canonical GGUF tensor name"));
         }
+        if let Some(g) = liquid {
+            lfm2::finish(&g, tensors.len())?;
+        }
+        if let Some(geometry) = mamba2 {
+            geometry.validate(
+                &tensors,
+                crate::mamba::padded_vocabulary(config, limits.max_vocabulary)?,
+            )?;
+        }
         let mut parameters = 0u64;
         for tensor in &tensors {
             let count = tensor
@@ -259,6 +445,7 @@ impl Plan {
             tensors,
             output_type,
             parameters,
+            jais_alibi,
         })
     }
 }
@@ -316,6 +503,14 @@ fn contributions(
     reserve(&mut unique, all.len(), "unique contributions")?;
     for value in all {
         if let Some(last) = unique.last_mut().filter(|last| last.name == value.name) {
+            if matches!(
+                family,
+                Architecture::Mamba2 | Architecture::Qwen35 | Architecture::Lfm2
+            ) {
+                return Err(Error::Invalid(
+                    "duplicate recurrent input after name normalization",
+                ));
+            }
             last.file = value.file;
             last.tensor = value.tensor;
         } else {
@@ -355,9 +550,45 @@ fn filter_name(raw: &[u8], family: Architecture, max: usize) -> Result<Option<St
     if raw.len() > max {
         return Err(Error::Limit("source tensor name"));
     }
+    if family == Architecture::Qwen35
+        && (raw.starts_with(b"mtp.") || raw.starts_with(b"model.mtp."))
+    {
+        return Ok(None);
+    }
+    if family == Architecture::Bert {
+        return crate::bert::filter(raw, max);
+    }
+    if matches!(family, Architecture::Gemma | Architecture::Gemma2) && raw == b"lm_head.weight" {
+        return Ok(None);
+    }
+    if family == Architecture::Jais && raw.ends_with(b".attn.bias") {
+        return Ok(None);
+    }
+    // Mamba-Codestral wraps the backbone and head in "model.".
+    let first = if family == Architecture::Mamba2 {
+        let raw = if raw.starts_with(b"model.backbone.") || raw.starts_with(b"model.lm_head.") {
+            &raw[6..]
+        } else {
+            raw
+        };
+        if let Some(root) = raw.strip_suffix(b".dt_bias") {
+            let suffix = b".dt_proj.bias";
+            let n = root
+                .len()
+                .checked_add(suffix.len())
+                .filter(|&n| n <= max)
+                .ok_or(Error::Limit("Mamba-2 tensor name"))?;
+            let mut renamed = Vec::new();
+            reserve(&mut renamed, n, "Mamba-2 tensor name")?;
+            renamed.extend_from_slice(root);
+            renamed.extend_from_slice(suffix);
+            Cow::Owned(renamed)
+        } else {
+            Cow::Borrowed(raw)
+        }
     // Only the frozen Llama subclass strips this wrapper, before TextModel's
     // multimodal filter. Qwen, GPT and BLOOM inherit the base name unchanged.
-    let first: Cow<'_, [u8]> = if family == Architecture::Llama {
+    } else if family.llama_style() {
         Cow::Owned(replace_bytes(raw, b"text_model.", b"")?)
     } else {
         Cow::Borrowed(raw)
@@ -560,7 +791,12 @@ fn make_tensor(
         || !name.ends_with(".weight")
         || matches!(
             kind,
-            "FFN_GATE_INP" | "FFN_GATE_INP_SHEXP" | "POS_EMBD" | "TOKEN_TYPES"
+            "FFN_GATE_INP"
+                | "FFN_GATE_INP_SHEXP"
+                | "POS_EMBD"
+                | "TOKEN_TYPES"
+                | "SSM_CONV1D"
+                | "SHORTCONV_CONV"
         )
     {
         dtype = DType::F32;
@@ -613,6 +849,81 @@ impl WorkBudget {
         Ok(data)
     }
 }
+/// Mamba exports sometimes repeat the embedding matrix under lm_head.
+/// Match tensor *values*, not hints or raw storage: +/-zero compare equal,
+/// NaNs never compare equal, and F16 and F32 can encode the same matrix.
+/// Keep scratch independent of the vocabulary and within the caller's cap.
+fn equal_embeddings(
+    checkpoint: &Checkpoint,
+    a: &Component,
+    b: &Component,
+    profile: SourceProfile,
+    limits: &Limits,
+) -> Result<bool> {
+    if a.shape != b.shape || a.shape.len() != 2 {
+        return Ok(false);
+    }
+    let mut budget = WorkBudget {
+        allocated: 0,
+        max: limits.max_working_bytes,
+    };
+    let mut left = checkpoint
+        .file(a.file)
+        .ok_or(Error::Invalid("embedding owner"))?
+        .1
+        .reader(a.tensor)?;
+    let mut right = checkpoint
+        .file(b.file)
+        .ok_or(Error::Invalid("output owner"))?
+        .1
+        .reader(b.tensor)?;
+    let mut remaining = usize::try_from(
+        a.shape[0]
+            .checked_mul(a.shape[1])
+            .ok_or(Error::Limit("Mamba comparison size"))?,
+    )
+    .map_err(|_| Error::Limit("Mamba comparison size"))?;
+    let la = a.source.bits() as usize / 8;
+    let lb = b.source.bits() as usize / 8;
+    if la == 0
+        || lb == 0
+        || remaining.checked_mul(la) != Some(a.stored_bytes)
+        || remaining.checked_mul(lb) != Some(b.stored_bytes)
+        || left.len() != a.stored_bytes as u64
+        || right.len() != b.stored_bytes as u64
+    {
+        return Err(Error::Invalid("Mamba embedding storage"));
+    }
+    let max_size = la.max(lb);
+    let block = (limits.max_working_bytes / (max_size + 8))
+        .min(16384)
+        .min(remaining);
+    if block == 0 {
+        return Err(Error::Limit("Mamba embedding comparison"));
+    }
+    let mut raw = budget.buffer(block * max_size)?;
+    let mut x = budget.buffer(block * 4)?;
+    let mut y = budget.buffer(block * 4)?;
+    while remaining > 0 {
+        let n = block.min(remaining);
+        left.read_exact(&mut raw[..n * la])?;
+        codec::prepare_into_with_profile(a.source, &raw[..n * la], true, profile, &mut x[..n * 4])?;
+        right.read_exact(&mut raw[..n * lb])?;
+        codec::prepare_into_with_profile(b.source, &raw[..n * lb], true, profile, &mut y[..n * 4])?;
+        if x[..n * 4]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(y[..n * 4].as_chunks::<4>().0)
+            .any(|(l, r)| f32::from_le_bytes(*l) != f32::from_le_bytes(*r))
+        {
+            return Ok(false);
+        }
+        remaining -= n;
+    }
+    Ok(true)
+}
+
 impl Tensor {
     pub fn encode(
         &self,
@@ -640,15 +951,28 @@ impl Tensor {
                 .file(part.file)
                 .ok_or(Error::Invalid("file owner"))?;
             let mut reader = file.reader(part.tensor)?;
-            if reader.len() != part.input_bytes as u64 {
+            if reader.len() != part.stored_bytes as u64 {
                 return Err(Error::Invalid("typed source range changed"));
             }
             let mut raw = budget.buffer(part.input_bytes)?;
-            reader.read_exact(&mut raw)?;
+            if let Some(stripe) = part.stripe {
+                stripe.read(&mut reader, &mut raw)?;
+            } else {
+                reader.read_exact(&mut raw)?;
+            }
             let (kind, prepared_bytes) = codec::prepared_len(part.source, raw.len(), false)?;
             let mut prepared = budget.buffer(prepared_bytes)?;
             codec::prepare_into_with_profile(part.source, &raw, false, profile, &mut prepared)?;
             drop(raw);
+            if self.name.ends_with(".ssm_a") {
+                crate::decay::apply(&mut prepared, kind)?;
+            }
+            if let Some(scale) = part.scale {
+                crate::code::scale(&mut prepared, kind, scale)?;
+            }
+            if part.shift_norm {
+                crate::gemma::shift_norm(&mut prepared, kind)?;
+            }
             if !part.transform.is_identity() {
                 let mut transformed = budget.buffer(prepared.len())?;
                 part.transform

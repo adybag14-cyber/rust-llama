@@ -85,6 +85,41 @@ that the host allocator cannot fail. Existing file, header, string, array,
 value, tensor and payload bounds remain active. Reservations in the new cache
 and ordering policy are fallible.
 
+## Post-freeze TTS string arrays
+
+At upstream `4a32c88fe947583bd873da67a441138944e690a8`, the two new model
+array queries cover **only** raw primary string arrays whose names start with
+`tokenizer.tts_dict`. This is a byte prefix, not a dotted namespace: it
+includes `tokenizer.tts_dictionary`. Other array types, ordinary tokenizer
+tables and scalars have count -1. An empty retained array has count 0.
+The index query returns null for absent, negative or out-of-range requests.
+A present empty string instead has a non-null address and contains a single NUL.
+Every returned string is a borrowed, read-only, byte-exact C prefix owned by
+the model; neither the index nor the scalar metadata order changes in a getter.
+
+The model cache reserves and charges only the selected items and their copied
+C prefixes, including NULs and descriptor vectors. It uses the raw sorted map,
+not a UTF-8 re-encoding. This does not alter adapter metadata. The current
+reference rejects NUL-bearing metadata keys during parsing, whereas the frozen
+loader has a different contract; the new query never aliases such an older
+key to a valid array. This is not blanket acceptance parity between loaders.
+
+`cargo test -p llama-ffi --lib metadata` includes storage/work boundaries and
+eight tiny vocabulary-only models built with the GGUF writer (Llama, Gemma
+1–3, Qwen 2 MoE, Qwen 3, Qwen 3 MoE and Domyn Edge). The independent current
+MSVC and GNU builds agreed on the 18 scalar count, rotary classification and
+all eight array names per model, including invalid UTF-8, embedded NULs,
+empty values, empty arrays, unrelated keys and type mismatches. Reproduce
+with `llama_model_default_params`, `vocab_only=true`, `n_gpu_layers=0`,
+`use_extra_bufts=false`, then query each key and indices -1 through 6.
+The Rust replay additionally checks ownership, null arguments, and extreme
+indices. A second C++ caller built against the current header also checked
+all 19 model-parameter layout values against the Rust debug libraries before
+testing those same array results on both targets. This is not a current-header
+context ABI claim: the source removed `defrag_thold`, which remains a field in
+the frozen layout. No model tensor execution is implied by these vocabulary-only
+tests.
+
 ## Independent fixtures
 
 The original-only captures were sealed before Rust comparison. The committed

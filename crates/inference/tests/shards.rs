@@ -420,7 +420,7 @@ fn check_model(
 ) {
     assert_eq!(model.vocabulary_size(), number(field(reference, "n_vocab")));
     let embedding = string(field(reference, "family")) == "embedding";
-    assert_eq!(model.supports_embeddings(), embedding);
+    assert!(model.supports_embeddings());
     assert_eq!(model.supports_generation(), !embedding);
     for case in array(field(reference, "cases")) {
         let tokens = ids(field(case, "tokens"));

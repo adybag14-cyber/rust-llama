@@ -1,6 +1,24 @@
 //! Mamba-1 recurrent graph slice from `mamba.cpp` / `mamba-base.cpp`.
 use crate::{AdapterSet, Error, Fingerprint, Matrix, Result, check_epsilon, check_positive, math};
 
+/// The frozen graph rounds 1 + exp(x) to F32 before log. The newer
+/// reference uses log1p instead; tiny changes accumulate in recurrent state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SsmMath {
+    #[default]
+    Frozen,
+    Log1p,
+}
+impl SsmMath {
+    pub(crate) fn softplus(self, x: f32) -> f32 {
+        match self {
+            Self::Frozen => math::softplus(x),
+            Self::Log1p if x > 20.0 => x,
+            Self::Log1p => x.exp().ln_1p(),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct MambaConfig {
     pub vocabulary: usize,
@@ -111,6 +129,7 @@ pub struct MambaModel {
     config: MambaConfig,
     weights: MambaWeights,
     fingerprint: u64,
+    math: SsmMath,
 }
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct RecurrentLayer {
@@ -136,9 +155,16 @@ impl MambaModel {
             config,
             weights,
             fingerprint: 0,
+            math: SsmMath::Frozen,
         };
         result.fingerprint = result.calculate_fingerprint();
         Ok(result)
+    }
+    pub fn set_ssm_math(&mut self, profile: SsmMath) {
+        if self.math != profile {
+            self.math = profile;
+            self.fingerprint = self.calculate_fingerprint();
+        }
     }
     pub fn config(&self) -> &MambaConfig {
         &self.config
@@ -182,7 +208,7 @@ impl MambaModel {
                 vocabulary: self.config.vocabulary,
             });
         }
-        Ok(self.weights.token_embedding.row(token as usize)?.to_vec())
+        self.weights.token_embedding.read_row(token as usize)
     }
     pub(crate) fn step(
         &self,
@@ -263,7 +289,7 @@ impl MambaModel {
             math::add(&mut dt, &layer.dt_bias);
             let mut y = vec![0.0; c.inner];
             for channel in 0..c.inner {
-                let delta = math::softplus(dt[channel]);
+                let delta = self.math.softplus(dt[channel]);
                 let input_delta = convolved[channel] * delta;
                 let mut sum = 0.0;
                 for i in 0..c.state_size {
@@ -293,6 +319,9 @@ impl MambaModel {
     fn calculate_fingerprint(&self) -> u64 {
         let mut h = Fingerprint::new();
         h.bytes(b"mamba1-f32-v1");
+        if self.math == SsmMath::Log1p {
+            h.bytes(b"ssm-log1p");
+        }
         let c = &self.config;
         for x in [
             c.vocabulary,

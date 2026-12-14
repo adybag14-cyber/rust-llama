@@ -10,6 +10,7 @@ enum Custom {
     Qwen35,
     Horizon,
     Kimi,
+    Raon,
     RightDigits,
     Newlines,
 }
@@ -247,6 +248,75 @@ fn contraction(text: &[u32], position: usize, fold: bool, long_s: bool) -> usize
     }
     0
 }
+// Raon uses two specific CJK blocks, not all East Asian letters.
+// Its single-space joining and right-aligned number grouping are both
+// linear scans; do not send the nested lookarounds to a regex VM.
+pub(crate) const RAON: &str = r#" ?[一-龥぀-ゟ゠-ヿ]+| ?(?:(?:(?![一-龥぀-ゟ゠-ヿ])\p{L})\p{M}*)+(?: (?:(?:(?![一-龥぀-ゟ゠-ヿ])\p{L})\p{M}*)+)*|\p{N}{1,3}(?=(?:\p{N}{3})*(?!\p{N}))| ?[^\s\p{L}\p{N}]+[\r\n/]*|\s*[\r\n]+|\s+(?!\S)|\s+"#;
+
+fn raon_offsets(part: &[u32], out: &mut Vec<usize>) {
+    use unicode::Flags as F;
+    let cjk = |i| matches!(cpt(part,i), 0x4e00..=0x9fa5 | 0x3040..=0x30ff);
+    let letter = |i| flag(part, i).contains(F::LETTER) && !cjk(i);
+    let punctuation =
+        |i| i < part.len() && !flag(part, i).contains(F::LETTER | F::NUMBER | F::WHITESPACE);
+    let mut pos = 0;
+    while pos < part.len() {
+        let start = pos;
+        let next = pos + usize::from(part[pos] == 32);
+        if cjk(next) {
+            pos = next + 1;
+            while cjk(pos) {
+                pos += 1;
+            }
+        } else if letter(next) {
+            pos = next;
+            while letter(pos) {
+                pos += 1;
+                while flag(part, pos).contains(F::ACCENT_MARK) {
+                    pos += 1;
+                }
+                if cpt(part, pos) == 32 && letter(pos + 1) {
+                    pos += 1;
+                }
+            }
+        } else if flag(part, pos).contains(F::NUMBER) {
+            while flag(part, pos).contains(F::NUMBER) {
+                pos += 1;
+            }
+            let length = pos - start;
+            if length % 3 != 0 {
+                out.push(length % 3);
+            }
+            out.extend(std::iter::repeat_n(3, length / 3));
+            continue;
+        } else if punctuation(next) {
+            pos = next + 1;
+            while punctuation(pos) {
+                pos += 1;
+            }
+            while matches!(cpt(part, pos), 10 | 13 | 47) {
+                pos += 1;
+            }
+        } else {
+            let mut newline = None;
+            while flag(part, pos).contains(F::WHITESPACE) {
+                if matches!(part[pos], 10 | 13) {
+                    newline = Some(pos + 1);
+                }
+                pos += 1;
+            }
+            if let Some(end) = newline {
+                pos = end;
+            } else if pos - start > 1 && pos < part.len() {
+                pos -= 1;
+            } else if pos == start {
+                pos += 1;
+            }
+        }
+        out.push(pos - start);
+    }
+}
+
 fn custom_offsets(text: &[u32], offsets: &[usize], custom: Custom) -> Vec<usize> {
     use unicode::Flags as F;
     let mut output = Vec::new();
@@ -254,6 +324,10 @@ fn custom_offsets(text: &[u32], offsets: &[usize], custom: Custom) -> Vec<usize>
     for &length in offsets {
         let part = &text[begin..begin + length];
         begin += length;
+        if custom == Custom::Raon {
+            raon_offsets(part, &mut output);
+            continue;
+        }
         if custom == Custom::Newlines {
             let mut pos = 0;
             while pos < part.len() {

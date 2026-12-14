@@ -1,11 +1,13 @@
 //! Bounded, seekable GGUF v2/v3 I/O, derived from the frozen `ggml/src/gguf.cpp`.
-//! Tensor payloads remain on disk until explicitly requested. No native code is linked.
+//! File-backed tensor payloads remain on disk until explicitly requested. No native code is linked.
 #![forbid(unsafe_code)]
 
+pub mod endian;
 mod model_metadata;
 mod raw;
 mod shards;
 pub use raw::{RawGguf, RawTensorInfo};
+pub use shards::bpw;
 pub mod split;
 mod writer;
 pub use shards::{GgufSet, ShardInfo, ShardLimits};
@@ -394,20 +396,7 @@ fn read_tensor_f32_info<R: Read + Seek>(
     }
     let mut bytes = read_tensor_payload_info(reader, data_offset, file_len, limits, info)?;
     if endian == Endian::Big {
-        let size = match info.dtype.id() {
-            0 | 26 => 4,
-            1 | 25 | 30 => 2,
-            24 => 1,
-            27 | 28 => 8,
-            _ => {
-                return Err(Error::Unsupported(
-                    "big-endian quantized tensor payload".into(),
-                ));
-            }
-        };
-        for part in bytes.chunks_exact_mut(size) {
-            part.reverse();
-        }
+        endian::swap_blocks(info.dtype, &mut bytes)?;
     }
     llama_quant::dequantize(info.dtype, &bytes, n).map_err(|e| invalid(e.to_string()))
 }

@@ -108,10 +108,12 @@ pub(crate) fn fp4(t: DType, x: &[f32], out: &mut [u8]) {
 pub(crate) fn ternary(t: DType, x: &[f32], out: &mut [u8]) {
     let scale = maximum(x);
     let inverse = if scale == 0.0 { 0.0 } else { 1.0 / scale };
-    let scale_offset = if t == DType::TQ1_0 { 52 } else { 64 };
+    let scale_offset = t.type_size() - 2;
     out[scale_offset..scale_offset + 2].copy_from_slice(&f32_to_f16(scale).to_le_bytes());
-    if t == DType::TQ1_0 {
-        for (output_start, input_start, width) in [(0, 0, 32), (32, 160, 16)] {
+    if t != DType::TQ2_0 {
+        let octets = t.block_size() / 8;
+        for (output_start, input_start, width) in [(0, 0, octets), (octets, 5 * octets, octets / 2)]
+        {
             for j in 0..width {
                 let mut q = 0_u16;
                 for n in 0..5 {
@@ -121,13 +123,15 @@ pub(crate) fn ternary(t: DType, x: &[f32], out: &mut [u8]) {
                 out[output_start + j] = (q * 256).div_ceil(243) as u8;
             }
         }
-        for j in 0..4 {
+        let tail = octets / 8;
+        let start = octets + octets / 2;
+        for j in 0..tail {
             let mut q = 0_u16;
             for n in 0..4 {
-                let trit = (x[240 + j + n * 4] * inverse).round() as i32 + 1;
+                let trit = (x[5 * start + j + n * tail] * inverse).round() as i32 + 1;
                 q = q * 3 + trit as u16;
             }
-            out[48 + j] = (q * 3 * 256).div_ceil(243) as u8;
+            out[start + j] = (q * 3 * 256).div_ceil(243) as u8;
         }
     } else {
         for group in 0..2 {

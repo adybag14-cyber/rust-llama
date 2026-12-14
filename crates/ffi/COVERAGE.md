@@ -2,9 +2,11 @@
 
 The frozen header declares 255 llama C functions, and the original DLL contains
 those 255 unmangled symbols. Its 39 additional mangled C++ exports are outside
-this public C-header inventory. The Rust library implements **232**, leaves
-**23 unexported**, and adds **4 diagnostic/layout extensions**. This is symbol
-coverage; accepted configurations and behavioral limits remain in README.md,
+this public C-header inventory. The Rust library now exports **all 255 names**
+with the scoped semantics below. It adds **4 diagnostic/layout extensions**, **2 opt-in versioned context entry points** and
+**2 post-freeze upstream functions**. This is symbol
+coverage; see the [versioned context contract](../../docs/NATIVE_DECODERS.md)
+for the two new entry points. Accepted configurations and behavioral limits remain in README.md,
 SAMPLERS.md, STATE.md, EXECUTION.md, SPLITS.md, ENUMS.md, METADATA.md, CHAT.md, BATCH_EXT.md, PERFORMANCE.md, ADAPTERS.md and ENCODER.md.
 
 The quantization checkpoint adds `llama_model_quantize_default_params` and
@@ -29,12 +31,16 @@ The adapter checkpoint adds ten real LoRA/control-vector functions. Owned GGUF
 weights, scalar metadata, invocation-token storage, native ordered composition
 and retained partial control vectors are independently checked on MSVC/GNU.
 ADAPTERS.md records source behavior, numerical fixtures and resource/lifetime
-boundaries. The FILE* adapter loader remains absent.
+boundaries. The [file stream checkpoint](FILE_STREAMS.md) additionally implements both FILE* loaders on 64-bit GNU/Linux and MSVC/Windows.
 
 The sampler-performance checkpoint adds real per-chain CPU time/counts and
 three perf functions, plus two global logger functions. PERFORMANCE.md records
 no_perf, reset/clone/copy rules, callback ownership and independent MSVC/GNU
-captures. Context/graph metrics and backend-attached sampling remain absent.
+captures. A separate native graph scheduler now provides the context counters,
+printer, reset and deprecated dense warmup setter. A frozen-header caller
+replayed 80 snapshots and 32 log messages per MSVC/GNU debug/release library.
+See [context performance](PERFORMANCE.md#context-performance-and-synchronization).
+Backend-attached sampling is a separate capability.
 
 The extended batch checkpoint checks debug/release PE and ELF tables: exactly
 211 frozen exports, four extensions and 44 absent exports. The original-header
@@ -43,7 +49,7 @@ It adds twelve public builders and llama_process
 for the existing admitted dense Llama decode contexts. BATCH_EXT.md records
 source builder side effects, owned embedding storage, mixed input, output rules
 and the independently captured Windows/GNU corpus. The subsequent encoder checkpoint is scoped separately in ENCODER.md;
-BERT extended-batch processing and other native context architectures remain open.
+BERT extended-batch processing remains separate; later native decoder additions are described above.
 
 The model-metadata/chat extension adds five scalar metadata exports and two
 byte-oriented chat exports. Their independent fixtures and native client checks
@@ -78,6 +84,12 @@ and state behavior; its PE/ELF evidence remains unchanged in
 and sampler-ffi inventories are also preserved as historical checkpoints.
 The separate native C++ symbol surface is not claimed here.
 
+See [BACKEND_SAMPLING.md](BACKEND_SAMPLING.md) for the eight sequence-attached CPU sampling functions.
+
+The accept-all optimizer parameter predicate is independent of optimizer setup or training. `llama_print_system_info` reports compile-time ISA flags for the Rust CPU implementation. It never advertises unlinked C-only LLAMAFILE, REPACK or OpenMP support; a portable baseline build can return just `CPU : `.
+
+See [MODEL_SAVE.md](MODEL_SAVE.md) for the loaded dense-Llama save path, its two versioned layouts and complete file comparisons.
+
 ## Implemented frozen exports
 
 | Symbol |
@@ -86,12 +98,14 @@ The separate native C++ symbol surface is not claimed here.
 | `llama_adapter_get_alora_n_invocation_tokens` |
 | `llama_adapter_lora_free` |
 | `llama_adapter_lora_init` |
+| `llama_adapter_lora_init_from_file_ptr` |
 | `llama_adapter_meta_count` |
 | `llama_adapter_meta_key_by_index` |
 | `llama_adapter_meta_val_str` |
 | `llama_adapter_meta_val_str_by_index` |
 | `llama_add_bos_token` |
 | `llama_add_eos_token` |
+| `llama_attach_threadpool` |
 | `llama_backend_free` |
 | `llama_backend_init` |
 | `llama_batch_ext_add` |
@@ -114,6 +128,7 @@ The separate native C++ symbol surface is not claimed here.
 | `llama_context_default_params` |
 | `llama_copy_state_data` |
 | `llama_decode` |
+| `llama_detach_threadpool` |
 | `llama_detokenize` |
 | `llama_encode` |
 | `llama_flash_attn_type_name` |
@@ -128,6 +143,13 @@ The separate native C++ symbol surface is not claimed here.
 | `llama_get_logits_ith` |
 | `llama_get_memory` |
 | `llama_get_model` |
+| `llama_get_sampled_candidates_count_ith` |
+| `llama_get_sampled_candidates_ith` |
+| `llama_get_sampled_logits_count_ith` |
+| `llama_get_sampled_logits_ith` |
+| `llama_get_sampled_probs_count_ith` |
+| `llama_get_sampled_probs_ith` |
+| `llama_get_sampled_token_ith` |
 | `llama_get_state_size` |
 | `llama_init_from_model` |
 | `llama_load_mode_from_str` |
@@ -158,10 +180,12 @@ The separate native C++ symbol surface is not claimed here.
 | `llama_model_get_vocab` |
 | `llama_model_has_decoder` |
 | `llama_model_has_encoder` |
+| `llama_model_init_from_user` |
 | `llama_model_is_diffusion` |
 | `llama_model_is_hybrid` |
 | `llama_model_is_recurrent` |
 | `llama_model_load_from_file` |
+| `llama_model_load_from_file_ptr` |
 | `llama_model_load_from_splits` |
 | `llama_model_meta_count` |
 | `llama_model_meta_key_by_index` |
@@ -183,6 +207,7 @@ The separate native C++ symbol surface is not claimed here.
 | `llama_model_quantize_default_params` |
 | `llama_model_rope_freq_scale_train` |
 | `llama_model_rope_type` |
+| `llama_model_save_to_file` |
 | `llama_model_size` |
 | `llama_n_batch` |
 | `llama_n_ctx` |
@@ -198,10 +223,18 @@ The separate native C++ symbol surface is not claimed here.
 | `llama_n_ubatch` |
 | `llama_n_vocab` |
 | `llama_new_context_with_model` |
+| `llama_numa_init` |
+| `llama_opt_epoch` |
+| `llama_opt_init` |
+| `llama_opt_param_filter_all` |
+| `llama_perf_context` |
+| `llama_perf_context_print` |
+| `llama_perf_context_reset` |
 | `llama_perf_sampler` |
 | `llama_perf_sampler_print` |
 | `llama_perf_sampler_reset` |
 | `llama_pooling_type` |
+| `llama_print_system_info` |
 | `llama_process` |
 | `llama_sampler_accept` |
 | `llama_sampler_apply` |
@@ -246,7 +279,9 @@ The separate native C++ symbol surface is not claimed here.
 | `llama_set_causal_attn` |
 | `llama_set_embeddings` |
 | `llama_set_n_threads` |
+| `llama_set_sampler` |
 | `llama_set_state_data` |
+| `llama_set_warmup` |
 | `llama_split_path` |
 | `llama_split_prefix` |
 | `llama_state_get_data` |
@@ -315,39 +350,124 @@ The separate native C++ symbol surface is not claimed here.
 | `llama_vocab_sep` |
 | `llama_vocab_type` |
 
+## Post-freeze upstream functions
+
+These are additions at the [current source pin](../../docs/UPSTREAM_20261213.md),
+not part of the 255-function denominator. They use the same opaque Rust model
+handles. See [retained string arrays](METADATA.md#post-freeze-tts-string-arrays).
+
+| Symbol |
+|---|
+| `llama_model_meta_arr_n` |
+| `llama_model_meta_arr_str` |
+
 ## Rust extensions
 
 | Symbol |
 |---|
+| `llama_rust_4a32c88f_context_default_params` |
+| `llama_rust_4a32c88f_init_from_model` |
 | `llama_rust_abi_layout` |
 | `llama_rust_clear_error` |
 | `llama_rust_last_error` |
 | `llama_rust_sampler_abi_layout` |
 
-## Not implemented / not exported
+## Additional supporting CPU exports
+
+[CPU pool handles and first-party NUMA initialization](THREADPOOLS.md)
+use ten `ggml_` functions outside the frozen `llama_` inventory.
+The original CPU header declares `ggml_threadpool_get_n_threads`
+but the original libraries tested here did not export it.
 
 | Symbol |
 |---|
-| `llama_adapter_lora_init_from_file_ptr` |
-| `llama_attach_threadpool` |
-| `llama_detach_threadpool` |
-| `llama_get_sampled_candidates_count_ith` |
-| `llama_get_sampled_candidates_ith` |
-| `llama_get_sampled_logits_count_ith` |
-| `llama_get_sampled_logits_ith` |
-| `llama_get_sampled_probs_count_ith` |
-| `llama_get_sampled_probs_ith` |
-| `llama_get_sampled_token_ith` |
-| `llama_model_init_from_user` |
-| `llama_model_load_from_file_ptr` |
-| `llama_model_save_to_file` |
-| `llama_numa_init` |
-| `llama_opt_epoch` |
-| `llama_opt_init` |
-| `llama_opt_param_filter_all` |
-| `llama_perf_context` |
-| `llama_perf_context_print` |
-| `llama_perf_context_reset` |
-| `llama_print_system_info` |
-| `llama_set_sampler` |
-| `llama_set_warmup` |
+| `ggml_is_numa` |
+| `ggml_numa_init` |
+| `ggml_threadpool_free` |
+| `ggml_threadpool_get_n_threads` |
+| `ggml_threadpool_new` |
+| `ggml_threadpool_params_default` |
+| `ggml_threadpool_params_init` |
+| `ggml_threadpool_params_match` |
+| `ggml_threadpool_pause` |
+| `ggml_threadpool_resume` |
+
+## User-model helpers
+
+[Callback-based model initialization](USER_MODEL.md) adds seven `ggml_`
+and 22 `gguf_` functions in addition to the ten CPU functions above.
+Tensor helpers apply to live user-model callback tensors on the invoking thread
+or registered training tensors within the training contract below.
+These are outside the 255-symbol denominator.
+
+| Symbol |
+|---|
+| `ggml_backend_tensor_get` |
+| `ggml_backend_tensor_set` |
+| `ggml_fp16_to_fp32` |
+| `ggml_fp32_to_fp16` |
+| `ggml_get_name` |
+| `ggml_nbytes` |
+| `ggml_nelements` |
+| `gguf_find_key` |
+| `gguf_free` |
+| `gguf_get_n_kv` |
+| `gguf_init_empty` |
+| `gguf_init_from_buffer` |
+| `gguf_init_from_file` |
+| `gguf_remove_key` |
+| `gguf_set_arr_data` |
+| `gguf_set_arr_str` |
+| `gguf_set_tensor_type` |
+| `gguf_set_val_bool` |
+| `gguf_set_val_f32` |
+| `gguf_set_val_f64` |
+| `gguf_set_val_i16` |
+| `gguf_set_val_i32` |
+| `gguf_set_val_i64` |
+| `gguf_set_val_i8` |
+| `gguf_set_val_str` |
+| `gguf_set_val_u16` |
+| `gguf_set_val_u32` |
+| `gguf_set_val_u64` |
+| `gguf_set_val_u8` |
+
+## Dynamic training helpers
+
+[Dense F32 Llama training](TRAINING.md) adds 24 `ggml_opt_` functions for the
+two frozen `llama_opt_` entry points. Dataset and result handles belong to
+this library. This is not a static graph API or a claim of general GGML ABI
+compatibility.
+
+| Symbol |
+|---|
+| `ggml_opt_context_optimizer_type` |
+| `ggml_opt_dataset_data` |
+| `ggml_opt_dataset_free` |
+| `ggml_opt_dataset_get_batch_host` |
+| `ggml_opt_dataset_init` |
+| `ggml_opt_dataset_labels` |
+| `ggml_opt_dataset_ndata` |
+| `ggml_opt_get_constant_optimizer_params` |
+| `ggml_opt_get_default_optimizer_params` |
+| `ggml_opt_inputs` |
+| `ggml_opt_labels` |
+| `ggml_opt_loss` |
+| `ggml_opt_ncorrect` |
+| `ggml_opt_optimizer_name` |
+| `ggml_opt_outputs` |
+| `ggml_opt_pred` |
+| `ggml_opt_result_accuracy` |
+| `ggml_opt_result_free` |
+| `ggml_opt_result_init` |
+| `ggml_opt_result_loss` |
+| `ggml_opt_result_ndata` |
+| `ggml_opt_result_pred` |
+| `ggml_opt_result_reset` |
+| `ggml_opt_static_graphs` |
+
+## Not implemented / not exported
+
+No missing frozen C-header names. The platform, architecture, resource and
+behavioral restrictions documented above still apply. The separately
+versioned upstream interface is not the frozen interface.

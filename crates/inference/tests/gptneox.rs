@@ -192,7 +192,7 @@ fn compare_row(row: &[f32], data: &[u8], offset: usize, label: &str, metrics: &m
 }
 fn check_model(model: &Model, reference: &Value, data: &[u8], label: &str, metrics: &mut Metrics) {
     assert!(model.supports_generation());
-    assert!(!model.supports_embeddings());
+    assert!(model.supports_embeddings());
     assert_eq!(
         model.runtime_model().unwrap().architecture().name,
         "gptneox"
@@ -434,9 +434,20 @@ fn gptneox_weight_budget_and_context_boundaries() {
         ));
     }
     assert!(matches!(
-        model.embed("hello", None, &|| false),
-        Err(Error::Unsupported(_))
+        model.embed_tokens(&[1, 2, 3], llama_inference::Pooling::None, &|| false),
+        Err(Error::Invalid(_))
     ));
+    let embeddings = model
+        .embed_tokens(&[1, 2], llama_inference::Pooling::None, &|| false)
+        .unwrap();
+    assert_eq!(embeddings.tokens.len(), 2);
+    assert!(
+        embeddings
+            .tokens
+            .iter()
+            .all(|row| row.len() == model.embedding_dimensions())
+    );
+    assert!(embeddings.pooled.is_none());
     let whole = Model::load_with_options(
         &path,
         &LoadOptions {
@@ -566,10 +577,11 @@ fn gptneox_typed_metadata_and_unsupported_domains_are_explicit() {
         ("gptneox.attention.key_length", Metadata::U32(8)),
         ("gptneox.attention.value_length", Metadata::U32(8)),
         ("gptneox.attention.sliding_window", Metadata::U32(8)),
-        ("gptneox.pooling_type", Metadata::U32(1)),
-        ("gptneox.rope.scaling.factor", Metadata::F32(2.0)),
-        ("gptneox.rope.scaling.type", Metadata::String("yarn".into())),
-        ("gptneox.rope.scaling.attn_factor", Metadata::F32(2.0)),
+        ("gptneox.pooling_type", Metadata::U32(4)),
+        (
+            "gptneox.rope.scaling.type",
+            Metadata::String("longrope".into()),
+        ),
         ("gptneox.nextn_predict_layers", Metadata::U32(1)),
         ("general.type", Metadata::String("adapter".into())),
         ("prism.hadamard.version", Metadata::U32(1)),

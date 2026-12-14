@@ -4,12 +4,25 @@ pub mod native_rows;
 
 use crate::{Error, Result};
 
-#[derive(Debug, Clone, PartialEq)]
+use std::sync::OnceLock;
+
+#[derive(Debug, Clone)]
 pub struct Matrix {
     rows: usize,
     cols: usize,
-    values: Vec<f32>,
+    // Always populated for F32. For packed matrices only the legacy
+    // borrowed APIs require contiguous dense storage to outlive a call.
+    values: OnceLock<Vec<f32>>,
     packed: Option<(llama_quant::DType, Vec<u8>)>,
+}
+
+impl PartialEq for Matrix {
+    fn eq(&self, other: &Self) -> bool {
+        self.rows == other.rows
+            && self.cols == other.cols
+            && self.packed == other.packed
+            && (self.packed.is_some() || self.values.get() == other.values.get())
+    }
 }
 impl Matrix {
     /// Row-major weights: rows are output units, columns input units. This is
@@ -25,7 +38,7 @@ impl Matrix {
         Ok(Self {
             rows,
             cols,
-            values,
+            values: values.into(),
             packed: None,
         })
     }
@@ -60,13 +73,49 @@ impl Matrix {
         let elements = rows
             .checked_mul(cols)
             .ok_or_else(|| Error::Shape("quantized matrix element overflow".into()))?;
-        let values = llama_quant::dequantize(dtype, &bytes, elements)
-            .map_err(|e| Error::Shape(e.to_string()))?;
-        let mut matrix = Self::new(rows, cols, values)?;
-        if dtype != llama_quant::DType::F32 {
-            matrix.packed = Some((dtype, bytes));
+        if elements > (isize::MAX as usize) / size_of::<f32>() {
+            return Err(Error::Shape("decoded matrix exceeds address space".into()));
         }
+        if dtype == llama_quant::DType::F32 {
+            let values = llama_quant::dequantize(dtype, &bytes, elements)
+                .map_err(|e| Error::Shape(e.to_string()))?;
+            return Self::new(rows, cols, values);
+        }
+        let matrix = Self {
+            rows,
+            cols,
+            values: OnceLock::new(),
+            packed: Some((dtype, bytes)),
+        };
+        // Keep the original validation boundary: a malformed or non-finite
+        // **last** block must fail at load, not only when a row is selected.
+        matrix.visit_values(|values| finite(values, "matrix weights"))?;
         Ok(matrix)
+    }
+
+    /// Visit the exact row-major F32 stream, without retaining a second
+    /// model-size allocation. Chunking follows compression blocks, not
+    /// matrix rows: neither very wide nor very short rows grow the scratch.
+    pub(crate) fn visit_values(&self, mut visit: impl FnMut(&[f32]) -> Result<()>) -> Result<()> {
+        if let Some(values) = self.values.get() {
+            return visit(values);
+        }
+        let (dtype, bytes) = self
+            .packed
+            .as_ref()
+            .ok_or_else(|| Error::Shape("missing matrix payload".into()))?;
+        let mut scratch = [0.0_f32; 4096];
+        let blocks = scratch.len() / dtype.block_size();
+        if blocks == 0 {
+            return Err(Error::Shape("weight block exceeds decode scratch".into()));
+        }
+        for chunk in bytes.chunks(blocks * dtype.type_size()) {
+            let n = (chunk.len() / dtype.type_size()) * dtype.block_size();
+            llama_quant::dequantize_into(*dtype, chunk, &mut scratch[..n])
+                .map_err(|e| Error::Shape(e.to_string()))?;
+            visit(&scratch[..n])?;
+        }
+        Ok(())
     }
     /// Included by the model fingerprint because activation conversion changes
     /// arithmetic even when two representations decode to the same F32 values.
@@ -77,8 +126,9 @@ impl Matrix {
     }
     pub fn owned_bytes(&self) -> Result<usize> {
         self.values
-            .capacity()
-            .checked_mul(4)
+            .get()
+            .map_or(0, Vec::capacity)
+            .checked_mul(size_of::<f32>())
             .and_then(|bytes| {
                 bytes.checked_add(
                     self.packed
@@ -99,13 +149,21 @@ impl Matrix {
         Ok(Self {
             rows: self.rows,
             cols: self.cols,
-            values: copy(&self.values)?,
+            values: match self.values.get() {
+                Some(values) => copy(values)?.into(),
+                None => OnceLock::new(),
+            },
             packed: self
                 .packed
                 .as_ref()
                 .map(|(dtype, bytes)| Ok((*dtype, copy(bytes)?)))
                 .transpose()?,
         })
+    }
+    /// Copied little-endian source storage, when activation arithmetic needs
+    /// the packed matrix. Dense F32 weights are available through values().
+    pub fn packed_bytes(&self) -> Option<&[u8]> {
+        self.packed.as_ref().map(|(_, bytes)| bytes.as_slice())
     }
     pub fn storage_dtype(&self) -> llama_quant::DType {
         self.packed
@@ -129,17 +187,66 @@ impl Matrix {
     pub fn cols(&self) -> usize {
         self.cols
     }
-    pub fn values(&self) -> &[f32] {
-        &self.values
+    /// Explicitly materialize a stable F32 view. On a packed matrix this
+    /// allocates rows * cols * 4 bytes on first access. Use read_row for
+    /// token lookup and multiply for projection without the full cache.
+    pub fn try_values(&self) -> Result<&[f32]> {
+        if let Some(values) = self.values.get() {
+            return Ok(values);
+        }
+        let (dtype, bytes) = self
+            .packed
+            .as_ref()
+            .ok_or_else(|| Error::Shape("missing matrix payload".into()))?;
+        let decoded = llama_quant::dequantize(*dtype, bytes, self.rows * self.cols)
+            .map_err(|e| Error::Shape(e.to_string()))?;
+        // A concurrent reader may already have cached the same immutable
+        // values. Never publish a partial allocation or cache an error.
+        let _ = self.values.set(decoded);
+        Ok(self
+            .values
+            .get()
+            .expect("initialized by this or another reader"))
     }
-    pub fn row(&self, row: usize) -> Result<&[f32]> {
+    /// Infallible compatibility view. As with Vec::clone, the caller must
+    /// have room for the allocation. Prefer try_values for large inputs.
+    pub fn values(&self) -> &[f32] {
+        self.try_values()
+            .expect("unable to allocate the full F32 matrix view")
+    }
+    fn check_row(&self, row: usize) -> Result<()> {
         if row >= self.rows {
             return Err(Error::Shape(format!(
                 "row {row} outside {} rows",
                 self.rows
             )));
         }
-        Ok(&self.values[row * self.cols..(row + 1) * self.cols])
+        Ok(())
+    }
+    /// Borrowing a row retains an F32 view for the lifetime of this matrix.
+    /// Call read_row instead for a bounded, owned row from packed storage.
+    pub fn row(&self, row: usize) -> Result<&[f32]> {
+        self.check_row(row)?;
+        Ok(&self.try_values()?[row * self.cols..(row + 1) * self.cols])
+    }
+    /// Copy or decode exactly one row; never materialize all packed values.
+    pub fn read_row(&self, row: usize) -> Result<Vec<f32>> {
+        self.check_row(row)?;
+        if let Some(values) = self.values.get() {
+            let mut out = Vec::new();
+            out.try_reserve_exact(self.cols)
+                .map_err(|_| Error::Shape("row allocation".into()))?;
+            out.extend_from_slice(&values[row * self.cols..(row + 1) * self.cols]);
+            return Ok(out);
+        }
+        let (dtype, bytes) = self
+            .packed
+            .as_ref()
+            .ok_or_else(|| Error::Shape("missing matrix payload".into()))?;
+        // Constructors checked row width, alignment and total byte count.
+        let stride = bytes.len() / self.rows;
+        llama_quant::dequantize(*dtype, &bytes[row * stride..(row + 1) * stride], self.cols)
+            .map_err(|e| Error::Shape(e.to_string()))
     }
     pub fn multiply(&self, input: &[f32]) -> Result<Vec<f32>> {
         if input.len() != self.cols {
@@ -154,7 +261,7 @@ impl Matrix {
             llama_quant::matvec(*dtype, bytes, self.rows, self.cols, input)
                 .map_err(|e| Error::Shape(e.to_string()))?
         } else {
-            self.values
+            self.try_values()?
                 .chunks_exact(self.cols)
                 .map(|row| {
                     row.iter()
@@ -211,7 +318,15 @@ pub(crate) fn bias(a: &mut [f32], bias: &Option<Vec<f32>>) {
         add(a, b);
     }
 }
-pub(crate) fn rms_norm(input: &[f32], weight: &[f32], epsilon: f32) -> Result<Vec<f32>> {
+pub(crate) fn scale_projection(values: &mut [f32], factor: f32) {
+    if factor != 1.0 {
+        for x in values {
+            *x *= factor;
+        }
+    }
+}
+
+fn rms_scale(input: &[f32], epsilon: f32) -> Result<f32> {
     // GGML scalar norm accumulates squares in ggml_float (double) and rounds
     // the mean to float before adding epsilon.
     let sum: f64 = input.iter().map(|x| (*x * *x) as f64).sum();
@@ -219,6 +334,17 @@ pub(crate) fn rms_norm(input: &[f32], weight: &[f32], epsilon: f32) -> Result<Ve
     if !scale.is_finite() || scale <= 0.0 {
         return Err(Error::NonFinite("RMS normalization scale".into()));
     }
+    Ok(scale)
+}
+pub(crate) fn rms_normalize_unweighted(input: &mut [f32], epsilon: f32) -> Result<()> {
+    let scale = rms_scale(input, epsilon)?;
+    for x in &mut *input {
+        *x *= scale;
+    }
+    finite(input, "unweighted RMS normalization")
+}
+pub(crate) fn rms_norm(input: &[f32], weight: &[f32], epsilon: f32) -> Result<Vec<f32>> {
+    let scale = rms_scale(input, epsilon)?;
     let output: Vec<f32> = input
         .iter()
         .zip(weight)
@@ -236,6 +362,17 @@ pub(crate) fn layer_norm(
     if input.is_empty() || input.len() != weight.len() || input.len() != bias.len() {
         return Err(Error::Shape("invalid layer normalization row".into()));
     }
+    let mut centered = layer_norm_bare(input, epsilon)?;
+    for ((value, weight), bias) in centered.iter_mut().zip(weight).zip(bias) {
+        *value = *value * weight + bias;
+    }
+    finite(&centered, "layer normalization output")?;
+    Ok(centered)
+}
+pub(crate) fn layer_norm_bare(input: &[f32], epsilon: f32) -> Result<Vec<f32>> {
+    if input.is_empty() {
+        return Err(Error::Shape("empty layer normalization row".into()));
+    }
     let mean = input.iter().map(|x| *x as f64).sum::<f64>() as f32 / input.len() as f32;
     let mut centered = Vec::new();
     centered
@@ -249,8 +386,8 @@ pub(crate) fn layer_norm(
     if !scale.is_finite() || scale <= 0.0 {
         return Err(Error::NonFinite("layer normalization scale".into()));
     }
-    for ((value, weight), bias) in centered.iter_mut().zip(weight).zip(bias) {
-        *value = *value * scale * weight + bias;
+    for value in &mut centered {
+        *value *= scale;
     }
     finite(&centered, "layer normalization output")?;
     Ok(centered)
@@ -315,37 +452,6 @@ pub(crate) fn softmax(values: &mut [f32]) -> Result<()> {
         *x *= inverse;
     }
     Ok(())
-}
-
-/// Standard adjacent-pair Llama RoPE, not NeoX, MRoPE, YaRN, LongRoPE or scaled
-/// frequencies. The model constructor deliberately exposes only this mode.
-pub(crate) fn rope(values: &mut [f32], head_dim: usize, position: usize, base: f32) {
-    let theta_scale = base.powf(-2.0 / head_dim as f32);
-    for head in values.chunks_exact_mut(head_dim) {
-        let mut theta = position as f32;
-        for pair in head.as_chunks_mut::<2>().0 {
-            let (sin, cos) = theta.sin_cos();
-            let (x, y) = (pair[0], pair[1]);
-            pair[0] = x * cos - y * sin;
-            pair[1] = x * sin + y * cos;
-            theta *= theta_scale;
-        }
-    }
-}
-
-pub(crate) fn rope_neox(values: &mut [f32], head_dim: usize, position: usize, base: f32) {
-    let theta_scale = base.powf(-2.0 / head_dim as f32);
-    for head in values.chunks_exact_mut(head_dim) {
-        let (left, right) = head.split_at_mut(head_dim / 2);
-        let mut theta = position as f32;
-        for (left, right) in left.iter_mut().zip(right) {
-            let (sin, cos) = theta.sin_cos();
-            let (x, y) = (*left, *right);
-            *left = x * cos - y * sin;
-            *right = x * sin + y * cos;
-            theta *= theta_scale;
-        }
-    }
 }
 
 /// Columns occupied by gathered K/V rows inside the original softmax row.
@@ -434,21 +540,69 @@ pub(crate) fn attention_with_layout(
     scale: f32,
     layout: AttentionLayout<'_>,
 ) -> Result<Vec<f32>> {
+    attention_with_policy(
+        query,
+        keys,
+        values,
+        heads,
+        kv_heads,
+        head_dim,
+        scale,
+        layout,
+        AttentionPolicy::default(),
+    )
+}
+
+/// A sliding layer masks older rows before the softmax but does not move
+/// physical columns. An optional cap applies to the unmasked QK logits only.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct AttentionPolicy {
+    pub window: Option<usize>,
+    pub cap: Option<f32>,
+    /// Physical spacing between rows, at least the active KV width.
+    pub kv_stride: Option<usize>,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn attention_with_policy(
+    query: &[f32],
+    keys: &[f32],
+    values: &[f32],
+    heads: usize,
+    kv_heads: usize,
+    head_dim: usize,
+    scale: f32,
+    layout: AttentionLayout<'_>,
+    policy: AttentionPolicy,
+) -> Result<Vec<f32>> {
     let kv_width = kv_heads
         .checked_mul(head_dim)
         .filter(|&width| width != 0)
         .ok_or_else(|| Error::Shape("invalid attention KV width".into()))?;
+    let stride = policy.kv_stride.unwrap_or(kv_width);
     if heads == 0
+        || stride < kv_width
         || !heads.is_multiple_of(kv_heads)
         || heads.checked_mul(head_dim) != Some(query.len())
         || keys.len() != values.len()
-        || !keys.len().is_multiple_of(kv_width)
+        || !keys.len().is_multiple_of(stride)
         || !scale.is_finite()
     {
         return Err(Error::Shape("invalid attention tensor shape".into()));
     }
-    let count = keys.len() / kv_width;
+    let count = keys.len() / stride;
     layout.validate(count)?;
+    let first = match policy.window {
+        Some(0) => return Err(Error::Shape("empty sliding attention window".into())),
+        Some(length) => count.saturating_sub(length),
+        None => 0,
+    };
+    if policy
+        .cap
+        .is_some_and(|x| !x.is_finite() || x <= 0.0 || !x.recip().is_finite())
+    {
+        return Err(Error::Shape("invalid attention soft cap".into()));
+    }
     // Frozen scalar ggml_vec_dot_f32 rounds each product to F32, then sums
     // in ggml_float (F64). This applies to QK and probability-times-V.
     let mut output = Vec::new();
@@ -465,23 +619,29 @@ pub(crate) fn attention_with_layout(
         scores.fill(f32::NEG_INFINITY);
         let kv_head = head / (heads / kv_heads);
         let q = &query[head * head_dim..(head + 1) * head_dim];
-        for token in 0..count {
-            let offset = token * kv_width + kv_head * head_dim;
+        for token in first..count {
+            let offset = token * stride + kv_head * head_dim;
             let dot = q
                 .iter()
                 .zip(&keys[offset..offset + head_dim])
                 .map(|(a, b)| f64::from(a * b))
                 .sum::<f64>() as f32;
-            let score = dot * scale;
+            if !dot.is_finite() {
+                return Err(Error::NonFinite("attention dot product".into()));
+            }
+            let score = policy
+                .cap
+                .map_or(dot, |limit| (dot * limit.recip()).tanh() * limit)
+                * scale;
             if !score.is_finite() {
                 return Err(Error::NonFinite("attention score".into()));
             }
             scores[layout.column(token)] = score;
         }
         softmax(&mut scores)?;
-        for token in 0..count {
+        for token in first..count {
             let probability = scores[layout.column(token)];
-            let offset = token * kv_width + kv_head * head_dim;
+            let offset = token * stride + kv_head * head_dim;
             for d in 0..head_dim {
                 output[head * head_dim + d] += f64::from(probability * values[offset + d]);
             }
@@ -580,6 +740,125 @@ mod tests {
 mod packed_matrix_tests {
     use super::*;
     use llama_quant::DType;
+    #[test]
+    fn streaming_fingerprints_and_rows_match_the_dense_view_for_every_cpu_dtype() {
+        use crate::Fingerprint;
+        let mut supported = 0;
+        for dtype in DType::ALL {
+            if llama_quant::matvec_activation_dtype(dtype).is_err() {
+                continue;
+            }
+            // More than one scratch chunk per row and a partial last chunk.
+            // Small finite scale bit patterns differ for each row.
+            let (rows, cols) = (7, 17 * 256);
+            let stride = dtype.row_bytes(cols).unwrap();
+            let mut bytes = vec![0; rows * stride];
+            for (i, row) in bytes.chunks_exact_mut(stride).enumerate() {
+                row.fill(0x21 + i as u8);
+            }
+            let all = llama_quant::dequantize(dtype, &bytes, rows * cols).unwrap();
+            let mut previous = Fingerprint::new();
+            previous.usize(rows);
+            previous.usize(cols);
+            previous.floats(&all);
+            if dtype != DType::F32 {
+                previous.bytes(b"packed-matvec-v1");
+                previous.bytes(&dtype.id().to_le_bytes());
+                previous.usize(bytes.len());
+                previous.bytes(&bytes);
+            }
+            let expected = previous.finish();
+            let matrix = Matrix::from_quantized(rows, cols, dtype, bytes).unwrap();
+            let before = matrix.owned_bytes().unwrap();
+            let uncached = matrix.try_clone().unwrap();
+            let digest = || {
+                let mut h = Fingerprint::new();
+                h.matrix(&matrix);
+                h.finish()
+            };
+            assert_eq!(digest(), expected, "{dtype:?}");
+            assert!(matrix.read_row(rows).is_err());
+            assert!(matrix.row(usize::MAX).is_err());
+            for r in [6, 2, 0, 4, 5, 1, 3] {
+                let values = matrix.read_row(r).unwrap();
+                assert!(
+                    values
+                        .iter()
+                        .zip(&all[r * cols..(r + 1) * cols])
+                        .all(|(a, b)| a.to_bits() == b.to_bits()),
+                    "{dtype:?} row {r}"
+                );
+            }
+            assert_eq!(matrix.owned_bytes().unwrap(), before);
+            if dtype != DType::F32 {
+                assert_eq!(before, rows * stride);
+            }
+            assert_eq!(matrix.try_values().unwrap(), all);
+            assert_eq!(matrix.row(1).unwrap(), &all[cols..2 * cols]);
+            assert_eq!(matrix, uncached, "cache must be observationally irrelevant");
+            assert_eq!(digest(), expected);
+            assert_eq!(matrix.try_clone().unwrap(), uncached);
+            assert_eq!(
+                matrix.owned_bytes().unwrap(),
+                before
+                    + if dtype == DType::F32 {
+                        0
+                    } else {
+                        rows * cols * 4
+                    }
+            );
+            supported += 1;
+        }
+        assert_eq!(supported, 29);
+    }
+
+    #[test]
+    fn packed_validation_rejects_nonfinite_values_past_the_last_full_chunk() {
+        for (dtype, bits) in [(DType::F16, 0x7c00u16), (DType::BF16, 0x7fc0)] {
+            let mut bytes = vec![0; 2 * 8193];
+            bytes[2 * 8192..].copy_from_slice(&bits.to_le_bytes());
+            assert!(matches!(
+                Matrix::from_quantized(3, 2731, dtype, bytes),
+                Err(crate::Error::NonFinite(_))
+            ));
+        }
+        let mut bytes = vec![0; 129 * DType::Q4_0.type_size()];
+        let scale = 128 * DType::Q4_0.type_size();
+        bytes[scale..scale + 2].copy_from_slice(&0x7c00u16.to_le_bytes());
+        assert!(matches!(
+            Matrix::from_quantized(129, 32, DType::Q4_0, bytes),
+            Err(crate::Error::NonFinite(_))
+        ));
+    }
+
+    #[test]
+    fn simultaneous_readers_share_one_stable_compatibility_view() {
+        let weights: Vec<_> = (0..8192).map(|i| (i as f32 - 200.) / 8192.).collect();
+        let bytes = llama_quant::quantize(DType::Q8_0, &weights).unwrap();
+        let matrix = Matrix::from_quantized(128, 64, DType::Q8_0, bytes).unwrap();
+        let start = std::sync::Barrier::new(4);
+        std::thread::scope(|scope| {
+            let workers: Vec<_> = (0..4)
+                .map(|i| {
+                    scope.spawn({
+                        let start = &start;
+                        let m = &matrix;
+                        move || {
+                            let row = m.read_row(i).unwrap();
+                            start.wait();
+                            let values = m.try_values().unwrap();
+                            assert_eq!(&values[i * 64..(i + 1) * 64], &row);
+                            values.as_ptr() as usize
+                        }
+                    })
+                })
+                .collect();
+            for worker in workers {
+                assert_eq!(worker.join().unwrap(), matrix.values().as_ptr() as usize);
+            }
+        });
+    }
+
     #[test]
     fn packed_matrix_preserves_storage_and_native_activation_quantization() {
         let weights = (0..64)

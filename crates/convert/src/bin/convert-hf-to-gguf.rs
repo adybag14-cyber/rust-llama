@@ -3,7 +3,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 const HELP: &str =
-    "Convert a supported dense Hugging Face Llama, Qwen, GPT-2, GPT-NeoX or BLOOM Safetensors directory to GGUF.
+    "Convert a supported Hugging Face Llama, Qwen, Gemma, Mamba, GPT-2, GPT-NeoX or BLOOM Safetensors directory to GGUF.
 
 Usage: convert-hf-to-gguf [OPTIONS] MODEL_DIRECTORY
 
@@ -12,6 +12,8 @@ Options:
   --outtype TYPE          auto, f32, f16, bf16, q8_0, tq1_0 or tq2_0 (default: auto)
   --vocab-only            Emit the original unpadded vocabulary-only GGUF header
   --fuse-qkv              Fuse complete compatible Q/K/V projection groups
+  --no-mtp                Qwen3.5 text only: omit MTP and visual weights (required)
+  --include-falcon-rope   Write Falcon rope_theta as in the newer converter
   --model-name NAME       Override the generated model name
   --metadata RELATIVE     Authorship override relative to the retained input directory
   --dry-run              Validate and describe the conversion without creating output
@@ -22,8 +24,23 @@ Options:
   --version              Show this program's version
 
 The admitted architectures are LlamaForCausalLM, LLaMAForCausalLM, LlamaModel,
-Qwen2ForCausalLM, Qwen2Model, Qwen3ForCausalLM, Qwen3Model, GPT2LMHeadModel
-GPTNeoXForCausalLM, BloomForCausalLM and BloomModel.
+Qwen2ForCausalLM, Qwen2Model, Qwen3ForCausalLM, Qwen3Model,
+Qwen3_5ForConditionalGeneration, Qwen3_5ForCausalLM and Qwen3_5TextModel
+(text-only with --no-mtp),
+GemmaForCausalLM, Gemma2ForCausalLM, Gemma3ForCausalLM,
+DomynEdgeForCausalLM, PhiForCausalLM, Phi3ForCausalLM, Starcoder2ForCausalLM,
+StableLmForCausalLM, StableLMEpochForCausalLM, OlmoForCausalLM, OLMoForCausalLM,
+Olmo2ForCausalLM, Olmo3ForCausalLM, SmolLM3ForCausalLM, ExaoneForCausalLM,
+GraniteForCausalLM, MiniCPMForCausalLM, ArceeForCausalLM, OrionForCausalLM,
+MaincoderForCausalLM, SeedOssForCausalLM, NemotronForCausalLM,
+Ministral3ForCausalLM, XverseForCausalLM, FalconForCausalLM, RWForCausalLM,
+CodeShellForCausalLM, GPTBigCodeForCausalLM, GPTRefactForCausalLM,
+MPTForCausalLM, JAISLMHeadModel, Jais2ForCausalLM, DeciLMForCausalLM,
+MixtralForCausalLM, Qwen2MoeForCausalLM, Qwen3MoeForCausalLM, GPT2LMHeadModel,
+GPTNeoXForCausalLM, BloomForCausalLM, BloomModel, MambaForCausalLM,
+MambaLMHeadModel, FalconMambaForCausalLM and Mamba2ForCausalLM.
+For pure Mamba-2, ssm_cfg.layer=Mamba2 is also recognized. If no tokenizer
+is supplied, put the pinned ggml-vocab-gpt-neox.gguf in MODEL_DIRECTORY.
 See crates/convert/README.md for tokenizer, dtype and conversion boundaries.
 Other upstream converters and options remain explicit unsupported work.
 ";
@@ -34,6 +51,8 @@ struct Arguments {
     options: Options,
     limits: Limits,
     dry_run: bool,
+    falcon_rope: bool,
+    no_mtp: bool,
 }
 
 fn value(
@@ -62,6 +81,8 @@ fn size(value: OsString, flag: &str, shift: u32) -> Result<u64, String> {
 }
 fn arguments() -> Result<Option<Arguments>, String> {
     let mut args = std::env::args_os().skip(1);
+    let mut falcon_rope = false;
+    let mut no_mtp = false;
     let (mut input, mut output, mut dry_run) = (None, None, false);
     let mut options = Options::default();
     let mut limits = Limits::default();
@@ -91,8 +112,10 @@ fn arguments() -> Result<Option<Arguments>, String> {
                         OutputType::parse(&string(value(inline, &mut args, flag)?, flag)?)
                             .map_err(|e| e.to_string())?;
                 }
+                "--no-mtp" if inline.is_none() => no_mtp = true,
                 "--vocab-only" if inline.is_none() => options.vocab_only = true,
                 "--fuse-qkv" if inline.is_none() => options.fuse_qkv = true,
+                "--include-falcon-rope" if inline.is_none() => falcon_rope = true,
                 "--dry-run" if inline.is_none() => dry_run = true,
                 "--model-name" => {
                     options.model_name = Some(string(value(inline, &mut args, flag)?, flag)?)
@@ -129,10 +152,20 @@ fn arguments() -> Result<Option<Arguments>, String> {
         options,
         limits,
         dry_run,
+        falcon_rope,
+        no_mtp,
     }))
 }
 fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
-    let conversion = Conversion::prepare(&args.input, args.options, args.limits)?;
+    let conversion = if args.falcon_rope && args.no_mtp {
+        return Err("Falcon and Qwen3.5 conversion policies cannot be combined".into());
+    } else if args.no_mtp {
+        Conversion::prepare_without_mtp(&args.input, args.options, args.limits)?
+    } else if args.falcon_rope {
+        Conversion::prepare_with_falcon_rope(&args.input, args.options, args.limits)?
+    } else {
+        Conversion::prepare(&args.input, args.options, args.limits)?
+    };
     let destination = args.output.as_deref().unwrap_or(&args.input);
     let summary = conversion.summary();
     let path = conversion.output_path(destination)?;

@@ -1,6 +1,6 @@
 # T05 — Model and context implementation checkpoint
 
-**Date:** 8 November 2026
+**Historical date:** 8 November 2026. Current graph coverage is in [PORT_STATUS.md](PORT_STATUS.md); for the December Gemma 1–3 CPU update see [GEMMA_CPU.md](GEMMA_CPU.md).
 **Status:** executable, independently checked component checkpoint; T05 is not complete.
 **Crate:** `llama-model-runtime`
 **Production dependencies:** Rust standard library only; `#![forbid(unsafe_code)]`.

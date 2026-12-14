@@ -14,7 +14,7 @@ cross this boundary.
 | Build target | Linkage | Independently exercised runtime |
 | --- | --- | --- |
 | x86_64 Windows MSVC, dynamic CRT | Standard `ucrt` import library | `ucrtbase.dll` 10.0.26100.9711 |
-| x86_64 Linux GNU, dynamic CRT | Standard `-lm` system import | glibc libm 2.35 |
+| x86_64 Linux GNU, dynamic CRT | Standard `-lm` system import | [glibc libm 2.35, 2.39 and 2.43](../../docs/GNU_MATH_PROFILES.md) |
 | Other targets or static CRT | No ERF import from this module | Returns `None`; caller chooses its explicit fallback |
 
 Target selection identifies a linkage profile, not a guarantee for every future

@@ -1,6 +1,74 @@
 # Current port status
 
-Updated 11 November 2026. The user objective remains a complete native Rust port of the frozen ZIP. **The full port is not complete.** This document records actual executable scope and the work still required. No overall completion percentage is assigned.
+Updated 14 December 2026. The user objective remains a complete native Rust port of the frozen ZIP. **The full port is not complete.** This document records actual executable scope and the work still required. No overall completion percentage is assigned.
+
+## December CPU additions
+
+The 14 December [CPU pool](../crates/ffi/THREADPOOLS.md) and
+[virtual model](../crates/ffi/USER_MODEL.md) changes cover scoped C
+scheduling, single-node NUMA initialization, and caller-defined dense
+Llama weights, including scalar projection factors. The
+[BF16 compute path](COMPUTE_TYPE.md) is a separate check against the
+newer source revision. [Dense F32 Llama training](../crates/ffi/TRAINING.md)
+now covers both frozen training entry points and a local CPU CLI. This
+accounts for all 255 frozen function names, not all ABI behaviors.
+The [PTQ1_0 supplement](PTQ1_0.md) adds a 128-element ternary format.
+Local tooling includes [GGUF density by type](GGUF_BPW.md) and
+[streaming endian conversion](GGUF_ENDIAN.md) for 28 storage layouts.
+Packed matrices and routed FFNs normalize supported big-endian weights
+without expanding the complete model to F32.
+
+The [14 December decoder checks](CPU_DECODERS_20261214.md),
+[Mamba-2](MAMBA2.md), [Qwen3.5 family](QWEN35.md), [LFM2](LFM2.md),
+[Qwen-VL language backbones](QWEN_VL.md) and [Granite MoE and
+OLMoE](ROUTED_CPU.md) bring the inventory to **53 of 172** frozen entries
+with executable slices, plus Domyn Edge. Of these 54, 43 support native
+decoder contexts. The Qwen-VL rows are
+text or externally projected embeddings, not raw image input. Independent
+pretrained StarCoder and Refact comparisons now include full prompt and
+continuation logits, not only token choices.
+
+### 13 December inventory
+
+[Scaled decoder follow-up](SCALED_DECODERS.md): the inventory then
+was **34 of 172** named frozen entries with at least one executable slice,
+plus Domyn Edge. Of the resulting 35, 33 bind to the native text-decoder
+scheduler; the others are BERT encoding and Mamba-1 recurrent execution.
+The nine new families have independent synthetic CPU and HF writer
+comparisons, not nine new pretrained validations. The [5e2a182d
+refresh](UPSTREAM_20261213.md#refresh-5e2a182d) retains all earlier pins.
+
+### Earlier 13 December measurements
+
+[Verification and exclusions](CPU_VERIFICATION_20261213.md) cover the
+published checkpoints, direct CLI and C checks, full-workspace commands
+and source comparison. The twelve [additional decoder entries](TRANSFORMER_CPU.md)
+brought the strict graph inventory to 25 of 172 named frozen entries,
+plus Domyn Edge from current upstream. The [pooling checks](CAUSAL_EMBEDDINGS.md)
+exercise shared-prefix and microbatch behavior as well as CLI and HTTP.
+See the conversion reports for [MiniMind-3](MINIMIND.md), [BGE](BERT_CONVERT.md),
+[Mamba-1](MAMBA_CONVERT.md) and [InternLM2](INTERNLM2_CONVERT.md).
+
+The original [native decoder and C sweep](NATIVE_DECODERS.md) covered 24 decoder
+entries plus the separate BERT encoder. The frozen and pinned flash
+policies differ. Each x86-64 MSVC debug/release ABI sweep matches
+251,584/251,584 output words; each GNU sweep matches 250,121/251,584
+exactly with the remainder in the windowed KV shift stress test
+(maximum absolute difference 2.146e-6). These counts include repeated
+settings, not distinct training examples. See [C coverage](../crates/ffi/COVERAGE.md)
+for the current export inventory, including the later [pool API](../crates/ffi/THREADPOOLS.md).
+
+[Domyn Edge](DOMYN_EDGE.md) adds a current-upstream decoder with two attention widths and independent sliding and rotary masks, outside the frozen registry. Its three-file, real 115,272-entry tokenizer conversion and 64 native tokenization cases match both profiles; this is not a weights test. All 188 current ordinals round-trip through the [versioned registry](UPSTREAM_20261213.md#architecture-ids-at-the-pin).
+
+[Gemma](GEMMA_CPU.md#safetensors-to-gguf) and [Mixtral/Qwen-MoE](MOE_CPU.md#safetensors-to-gguf) Safetensors conversion now has 78 new whole-file fingerprints against the current pin on Windows and Linux. These are synthetic two-layer probes, not pretrained checkpoints.
+
+[Routed FFNs](MOE_CPU.md) add Qwen2-MoE, Qwen3-MoE and Mixtral-style Llama to the checked Rust text path: 13 frozen entries had executable slices at that step. All expert weights remain resident. The later native decoder comparison includes routed CPU cases, not pretrained or GPU MoE parity.
+
+[Model-provided RoPE](ROPE_SCALING.md) now covers linear, YaRN and Llama pair divisors, including native scaled KV shifts. The two current scalar references and the newly admitted frozen Qwen3 case are distinct checks.
+
+[Upstream comparison](UPSTREAM_20261213.md): the original 102 operation IDs remain stable; an explicit mapping covers the pin’s 101 IDs. Both new CPU operations (SIGMOID_BACK and SLEEP) are implemented with independent graph checks. The comparison is not an ABI or backend parity statement.
+
+The [Gemma decoder checkpoint](GEMMA_CPU.md) adds three text generation families to the strict Rust context (11 executable registry entries at that step). Both the frozen ZIP and the current official upstream comparison are recorded separately. No additional provider, hardware, conversion or full-release gate is inferred from a graph-level test. Dated November counts below describe the earlier checkpoint.
 
 ## Source and product boundary
 
@@ -10,7 +78,7 @@ The product's maintained implementation is Rust. Frozen C/C++ reference builds, 
 
 The merged workspace has local path dependencies plus five exactly reviewed Rust registry packages for converter YAML parsing. Locked dependency acquisition precedes offline gates; the audit verifies the actual archives, extracted source, versions, features and licenses. Optional OS/driver/vendor interfaces remain named external boundaries. They do not import the original llama.cpp implementation. See `release/dependency-inventory.tsv`.
 
-## Latest integrated verification — 11 November
+## Archived integrated verification — 11 November
 
 The original full attempts passed **728 Windows MSVC / 732 Linux GNU ordinary
 tests in each of debug and release**, with zero failures, 33 ignored
@@ -237,7 +305,7 @@ The latter preserves every captured public F32 metadata and complete output
 byte. See [the CLI contract](../crates/model-quant/CLI.md) and
 [its component evidence](../evidence/2026-11-11/model-quant-cli/README.md).
 
-The current implementation has eight admitted model families, 100 executable tensor operation IDs plus NONE input leaves, and 232 frozen C exports plus four diagnostic extensions. The sole ID without an executable constructor is FLASH_ATTN_BACK: its public constructor aborts in the frozen source on both measured profiles. Twenty-three frozen C exports remain absent. Operation and export counts describe the documented execution slices; all twenty mandatory complete-port gates remain open.
+The November implementation had eight admitted model families, 100 executable tensor operation IDs plus NONE input leaves, and 232 frozen C exports plus four diagnostic extensions. The sole ID without an executable constructor is FLASH_ATTN_BACK: its public constructor aborts in the frozen source on both measured profiles. Twenty-three frozen C exports remain absent. Operation and export counts describe the documented execution slices; all twenty mandatory complete-port gates remain open.
 
 The additional tensor work provides extended forward rotary modes and masked/sink/ALiBi softmax, explicit SGD and AdamW state steps, and owned Rust custom callbacks using real scoped workers. The attention corpus retains 3,361 successful original graphs per host: 3,303 admitted graphs compare 11,181,540 bytes exactly and 58 numerical exclusions remain explicit. Optimizers add 300 cases / 440,704 exact output bytes; custom callbacks add 260 cases / 30,064 exact bytes per host. AdamW weight/moment projections execute together through the graph's multi-target API. Immutable snapshots and out-of-place callbacks do not establish full writable backend storage, automatic differentiation, training or general scheduling.
 
@@ -251,17 +319,17 @@ See [extended attention](../crates/tensor/ATTENTION_EXT.md), [optimizers](../cra
 
 | Track | Current implementation and evidence | Requirements still open |
 | --- | --- | --- |
-| T01: ABI/platform/integration | Shared workspace/loader contracts, real system symbol loading and 232/255 frozen C exports with independent header, ownership, raw-tokenizer and real-context sampler checks. | The remaining 23 exports, full semantics of every implemented export, all platform contracts and cross-platform ABI execution. |
+| T01: ABI/platform/integration | Shared workspace/loader contracts, real system symbol loading and 255/255 frozen C names (including [scoped CPU training](../crates/ffi/TRAINING.md)) with independent header, ownership, raw-tokenizer and real-context sampler checks. | Full semantics of every implemented export, all platform contracts and cross-platform ABI execution. |
 | T02: tensor engine | Four-dimensional GGML layouts and strides, block-aware views, immutable storage lifetime, scalar DAG execution, cancellation, 100 executable operation IDs plus NONE leaves, including the checked shared CPU FLASH_ATTN_EXT adapter, extended forward/backward RoPE, masked/sink/ALiBi softmax, owned optimizer state and custom callbacks, Lightning Indexer, gated delta/hyper-connections and vision/loss kernels; earlier corpora remain preserved. | Complete dtype/shape/parameter and numerical domains; writable/imported/device buffers; scheduler, allocation planning/reuse, events; autodiff and complete optimizer/training integration. |
 | T03: CPU/quantization | All 36 active dtype decoders; all 29 source model quantizers with required/optional weights; 32 non-integer codec formats including activation/F64 helpers; three checked integer setters; all 29 scalar CPU weight-dot types; bounded file quantization across 35 modes and eight admitted metadata families. | General CPU operators and all ISA implementations; dispatch, numerical and performance parity across ISAs. Source-undefined codec paths have documented safe behavior. |
-| T04: formats/conversion/tokenizers | Bounded shared raw/text GGUF v2/v3 reader, native byte/NUL alias and nonzero-boolean semantics, owned automatic/explicit shard sets, cumulative parser limits, tensor validation, byte-preserving ordered streaming little-endian writer, bounded split/merge executable, scalar endian conversion, raw/indexed Safetensors reading with retained capabilities, native dense Llama/Qwen2/Qwen3/GPT2/GPTNeoX/BLOOM HF conversion with checked publication, raw primary model metadata and native scalar C ordering, SPM, WordPiece, BPE with all 64 metadata-selected profiles / 99 aliases, Unigram, RWKV, PLaMo2/PLaMo3, explicit no-vocabulary mode, native raw-byte behavior and exhaustive Unicode checks. | Other architecture checkpoint converters; remaining arbitrary-byte metadata semantics across model/vocabulary consumers; remaining metadata tools, file interfaces and quantization application semantics. Big-endian packed arithmetic and remaining platform-specific behavior. |
-| T05: models/runtime | Typed Llama/Qwen2/Qwen3/GPT2/GPTNeoX/BLOOM/Mamba/BERT graphs, state/cache transactions, sequence isolation, adapters and independent small graph checks. Dense Llama GGUF executes pretrained F32/Q4_0/BPE-Q4_K_M models; Qwen2 GGUF executes pretrained Q4_K_M generation; Qwen3 GGUF executes pretrained Q8_0 generation with independent head width and per-head Q/K normalization; GPT-2 and GPT-NeoX execute pretrained F16 generation with exact native-profile logits; BLOOM executes pretrained F16/Q8_0 generation with ALiBi; Mamba-1 GGUF executes pretrained F16 recurrence; dense BERT GGUF executes pretrained F16 embeddings and native C pooled/classifier execution. | Remaining named architectures among the baseline's 172 entries; full metadata/graph variants and scaled RoPE; memory/cache modes, speculation, batching, model placement and GPU model integration. |
+| T04: formats/conversion/tokenizers | Bounded shared raw/text GGUF v2/v3 reader, native byte/NUL alias and nonzero-boolean semantics, owned automatic/explicit shard sets, cumulative parser limits, tensor validation, byte-preserving ordered streaming little-endian writer, bounded split/merge executable, scalar endian conversion, raw/indexed Safetensors reading with retained capabilities, [native HF conversion](../crates/convert/README.md) with checked publication, raw primary model metadata and native scalar C ordering, SPM, WordPiece, BPE with all 64 metadata-selected profiles / 99 aliases, Unigram, RWKV, PLaMo2/PLaMo3, explicit no-vocabulary mode, native raw-byte behavior and exhaustive Unicode checks. | Other architecture checkpoint converters; remaining arbitrary-byte metadata semantics across model/vocabulary consumers; remaining metadata tools, file interfaces and quantization application semantics. Big-endian packed arithmetic and remaining platform-specific behavior. |
+| T05: models/runtime | [Twenty-four native decoder entries](NATIVE_DECODERS.md), strict Mamba recurrence and a separate BERT encoder, state/cache transactions, sequence isolation, adapters and independent small graph checks. Dense Llama GGUF executes pretrained F32/Q4_0/BPE-Q4_K_M models; Qwen2 GGUF executes pretrained Q4_K_M generation; Qwen3 GGUF executes pretrained Q8_0 generation with independent head width and per-head Q/K normalization; GPT-2 and GPT-NeoX execute pretrained F16 generation with exact native-profile logits; BLOOM executes pretrained F16/Q8_0 generation with ALiBi; Mamba-1 GGUF executes pretrained F16 recurrence; dense BERT GGUF executes pretrained F16 embeddings and native C pooled/classifier execution. | Remaining named architectures among the baseline's 172 entries; full metadata/graph variants, remaining LongRoPE combinations and runtime scaling overrides; memory/cache modes, speculation, batching, model placement and GPU model integration. |
 | T06: CUDA/HIP/MUSA | Rust driver interfaces and typed PTX generation; actual CUDA kernels including matvec, stride/broadcast/tail coverage; 138 recorded dispatches on RTX 4090. | Full tensor/backend scheduler integration, upstream operation and dtype coverage, memory/collective modes, optimized kernels; HIP and MUSA hardware execution/parity. |
 | T07: portable GPU | Typed kernel IR; generated OpenCL kernels executed on NVIDIA and AMD; Vulkan/other host foundations. | Complete Metal, Vulkan, OpenCL and WebGPU implementation; full compiler/device/OS matrix, scheduler integration and numerical/performance parity. |
 | T08: specialty/remote | Checked RPC 8.0.1 subset with transactional scalar graph execution; CBLAS interfaces, DSP ELF/SWIV and virtual-device utilities with explicit capability handling. | Complete BLAS, CANN, ET, SYCL, zDNN, Hexagon, ZenDNN, OpenVINO, RPC and VirtGPU backend semantics and actual required device/vendor testing. |
 | T09: multimodal/media | Selected Rust image/audio decode, preprocessing and resampling; independent media fixtures. | All 58 multimodal graph builders; model projections, audio/video model execution and speech generation; full codec/container/device capability coverage. |
-| T10: behavior/tools | Safe scalar sampler APIs and a separate native C sampler path; DRY, adaptive-p, infill and lazy/raw-byte GBNF with independent DLL masks/state/context generation; 54 native chat formatters and two byte-oriented C chat exports; inference, bounded model-file quantization with legacy/GGUF importance ingestion, and dense Llama/Qwen2/Qwen3/GPT2/GPTNeoX/BLOOM conversion CLIs. | Complete PEG/Jinja/custom-regex and remaining sampler semantics, complete common options, all tools/examples, converter/updater/unified-app functionality. |
-| T11: server/UI/clients | Real-model native/OpenAI completions and SSE; BERT embedding endpoints with all pooling modes, normalization, base64, typed/batched input and usage; bounded HTTP, auth/CORS, replay, cancellation and deadline checks. | Full routing/scheduling/protocols, multimodal and decoder embeddings, reranking, tools/MCP, TLS, browser features/storage migrations/WASM, native clients and connect integration. |
+| T10: behavior/tools | Safe scalar sampler APIs and a separate native C sampler path; DRY, adaptive-p, infill and lazy/raw-byte GBNF with independent DLL masks/state/context generation; 54 native chat formatters and two byte-oriented C chat exports; inference, bounded model-file quantization with legacy/GGUF importance ingestion, and [family-specific conversion CLIs](../crates/convert/README.md). | Complete PEG/Jinja/custom-regex and remaining sampler semantics, complete common options, all tools/examples, converter/updater/unified-app functionality. |
+| T11: server/UI/clients | Real-model native/OpenAI completions and SSE; BERT and causal decoder embedding endpoints with all pooling modes, normalization, base64, typed/batched input and usage; bounded HTTP, auth/CORS, replay, cancellation and deadline checks. | Full routing/scheduling/protocols, multimodal, remaining embedding variants, reranking, tools/MCP, TLS, browser features/storage migrations/WASM, native clients and connect integration. |
 | T12: validation/release | Original ownership/registry ledger, source/fixture audits, independent fixtures, offline Rust tasks and deterministic source packaging; Windows/Linux CI configuration. | Full capability-linked file disposition review; all model/platform/device suites; clean distribution verification, memory/quality/performance budgets and complete release closure. |
 
 The tables and registries in the original plan retain the full scope. A missing feature is not waived because it is difficult or requires unavailable hardware.
@@ -441,7 +509,7 @@ with a recorded erratum; no gate status changes with this wording correction.
 
 ## Memory and execution qualifications
 
-The high-level model facade loads a dense Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, Mamba-1 or BERT GGUF file set into host memory. Non-matrix vectors are decoded F32. Matrices retain a decoded F32 row-access cache and, for supported non-F32 types, the original packed bytes needed for native dot arithmetic. The decoded-weight limit is not a total process memory limit. Loader hparams use the source UINT32/FLOAT32 types and 512-layer maximum; split.count uses UINT16 and accepts omitted, zero or one for a single file. Unsupported NextN/MTP, PRISM transforms, scaled RoPE and noncausal decoder modes return explicit errors. There is no mmap, tensor streaming, GPU model placement or full asynchronous scheduler claim.
+The high-level model facade loads a dense or routed Llama, Gemma 1-3, Qwen2/Qwen3 (dense or MoE), GPT-2, GPT-NeoX, BLOOM, Mamba-1 or BERT GGUF file set into host memory. Non-matrix vectors are decoded F32. Matrices retain a decoded F32 row-access cache and, for supported non-F32 types, the original packed bytes needed for native dot arithmetic. The decoded-weight limit is not a total process memory limit. Loader hparams use the source UINT32/FLOAT32 types and 512-layer maximum; split.count uses UINT16 and accepts omitted, zero or one for a single file. Unsupported NextN/MTP, PRISM transforms, LongRoPE and noncausal decoder modes return explicit errors. There is no mmap, tensor streaming, GPU model placement or full asynchronous scheduler claim.
 
 The strict Llama, Qwen2, Qwen3, GPT-2 and GPT-NeoX decoder Context uses F32 KV. The separate Llama NativeContext admits independent F32/F16 key/value storage, native flash/AUTO resolution and actual configured workers for admitted dense-Llama CPU graphs; explicit nonflash execution remains single-worker. Mamba-1 owns F32 causal-convolution and selective-SSM state; cancellation and state restoration are transactional through the strict Rust Context API. Native C recurrent-memory compatibility remains separately open. BERT uses complete bidirectional sequences and its trained position table; it has no decoder KV context through this facade. Model instances are immutable and shared; each generation request owns independent context and sampler state. Stop strings and incomplete UTF-8 suffixes are withheld across token boundaries. Errors and cancellation do not commit partial model state. The C ABI documentation separately states accepted/rejected native parameter configurations.
 
@@ -606,7 +674,7 @@ rejections. The independent schema and Transformers class corpora include
 1,080 and 76 admission cases respectively. Fresh isolated Windows/GNU pretrained
 checks reproduce three complete SmolLM2 outputs totaling 686,581,536 bytes per
 host. This is the documented dense Llama conversion path; remaining architecture
-converters and runtime scaled RoPE stay open. The five reviewed Rust YAML
+converters and runtime RoPE parameter overrides stay open. The five reviewed Rust YAML
 packages require an initial locked fetch, followed by offline builds and an
 exact archive/source/feature/license audit.
 

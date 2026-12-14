@@ -30,6 +30,15 @@ pub(crate) fn encode(context: &Context) -> Result<Vec<u8>> {
                     size = owned::add(size, serialized_float_bytes(&layer.values)?)?;
                 }
             }
+            SequenceMemory::Hybrid(layers) => {
+                u32::try_from(layers.len())
+                    .map_err(|_| Error::InvalidState("too many hybrid layers".into()))?;
+                for layer in layers {
+                    let (a, b) = layer.buffers();
+                    size = owned::add(size, serialized_float_bytes(a)?)?;
+                    size = owned::add(size, serialized_float_bytes(b)?)?;
+                }
+            }
             SequenceMemory::Recurrent(layers) => {
                 u32::try_from(layers.len())
                     .map_err(|_| Error::InvalidState("too many layers".into()))?;
@@ -60,6 +69,15 @@ pub(crate) fn encode(context: &Context) -> Result<Vec<u8>> {
                 for layer in layers {
                     put_floats(&mut out, &layer.keys);
                     put_floats(&mut out, &layer.values);
+                }
+            }
+            SequenceMemory::Hybrid(layers) => {
+                out.push(2);
+                put_u32(&mut out, layers.len() as u32);
+                for layer in layers {
+                    let (a, b) = layer.buffers();
+                    put_floats(&mut out, a);
+                    put_floats(&mut out, b);
                 }
             }
             SequenceMemory::Recurrent(layers) => {
@@ -134,8 +152,8 @@ pub(crate) fn decode(context: &mut Context, bytes: &[u8]) -> Result<()> {
         if reader.u32()? as usize != shape.layers() {
             return bad("layer count mismatch");
         }
-        let (first, second) = shape.lengths(position)?;
-        for _ in 0..shape.layers() {
+        for i in 0..shape.layers() {
+            let (first, second) = shape.lengths(position, i)?;
             reader.floats(first, true)?;
             reader.floats(second, true)?;
         }
@@ -158,8 +176,16 @@ pub(crate) fn decode(context: &mut Context, bytes: &[u8]) -> Result<()> {
         let state = replacement
             .get_mut(&id)
             .expect("validated state descriptor");
-        let (first, second) = shape.lengths(position)?;
+        let (first, second) = shape.lengths(position, 0)?;
         match &mut state.memory {
+            SequenceMemory::Hybrid(layers) => {
+                for (index, layer) in layers.iter_mut().enumerate() {
+                    let (first, second) = shape.lengths(position, index)?;
+                    let (a, b) = layer.buffers_mut();
+                    copy_floats(a, reader.floats(first, false)?)?;
+                    copy_floats(b, reader.floats(second, false)?)?;
+                }
+            }
             SequenceMemory::Attention(layers) => {
                 for layer in layers {
                     copy_floats(&mut layer.keys, reader.floats(first, false)?)?;

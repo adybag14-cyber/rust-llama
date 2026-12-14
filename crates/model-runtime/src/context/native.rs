@@ -16,11 +16,42 @@ pub use native_kv::NativeKvType;
 use native_kv::{KvBuffer, StoredKvLayer};
 #[path = "native_batch.rs"]
 mod native_batch;
+#[path = "native_pooling.rs"]
+mod native_pooling;
+pub use native_pooling::NativePooledOutputs;
 #[path = "native_decode.rs"]
 mod native_decode;
+#[path = "native_graph.rs"]
+mod native_graph;
+#[path = "native_model.rs"]
+mod native_model;
+pub use native_graph::NativeGraphStats;
 #[path = "native_row_map.rs"]
 mod native_row_map;
 
+/// The archive and the pinned update differ in both rotary metadata and
+/// flash value accumulation. A context cannot switch profiles after prefill.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum NativeProfile {
+    #[default]
+    Frozen,
+    Upstream4a32c88f,
+}
+impl NativeProfile {
+    fn rope(self, plan: &crate::rope::RopePlan) -> &crate::rope::RopePlan {
+        match self {
+            Self::Frozen => plan.archived(),
+            Self::Upstream4a32c88f => plan,
+        }
+    }
+    fn accumulation(self) -> llama_quant::flash_attention::Accumulation {
+        use llama_quant::flash_attention::Accumulation;
+        match self {
+            Self::Frozen => Accumulation::Frozen,
+            Self::Upstream4a32c88f => Accumulation::Upstream4a32c88f,
+        }
+    }
+}
 /// Dense F32/F16 compatibility cache configuration.
 #[derive(Debug, Clone)]
 pub struct NativeContextOptions {
@@ -228,7 +259,10 @@ pub struct NativeContext {
     key_type: NativeKvType,
     value_type: NativeKvType,
     execution: NativeExecutionOptions,
+    profile: NativeProfile,
     last_execution: NativeExecutionStats,
+    pools: llama_quant::flash_attention::ThreadPools,
+    scheduler: native_graph::Scheduler,
 }
 
 fn invalid(message: impl Into<String>) -> Error {
@@ -267,6 +301,25 @@ impl NativeContext {
         value_type: NativeKvType,
         execution: NativeExecutionOptions,
     ) -> Result<Self> {
+        Self::new_with_profile(
+            model,
+            options,
+            key_type,
+            value_type,
+            execution,
+            Default::default(),
+        )
+    }
+    /// Pin the flash numerator precision at construction. Changing it after
+    /// prefill would silently mix rows produced by different arithmetic.
+    pub fn new_with_profile(
+        model: Arc<Model>,
+        options: NativeContextOptions,
+        key_type: NativeKvType,
+        value_type: NativeKvType,
+        execution: NativeExecutionOptions,
+        profile: NativeProfile,
+    ) -> Result<Self> {
         Self::validate_execution(execution)?;
         if options.maximum_sequences == 0
             || options.maximum_sequences > 256
@@ -279,11 +332,7 @@ impl NativeContext {
         {
             return Err(Error::InvalidConfig("invalid native context limits".into()));
         }
-        let Model::Llama(llama) = model.as_ref() else {
-            return Err(Error::Unsupported(
-                "native compatibility memory currently supports dense Llama models only".into(),
-            ));
-        };
+        let shape = native_model::geometry(&model)?;
         let rounded = options
             .context_tokens
             .checked_add(255)
@@ -305,12 +354,12 @@ impl NativeContext {
         } else {
             options.maximum_sequences
         };
-        let width = llama.config().kv_width()?;
+        let width = shape.kv_width;
         let elements = capacity
             .checked_mul(width)
             .ok_or_else(|| invalid("cache shape overflow"))?;
         let bytes = elements
-            .checked_mul(llama.layer_count())
+            .checked_mul(model.layer_count())
             .and_then(|n| n.checked_mul(streams))
             .and_then(|n| n.checked_mul(key_type.size() + value_type.size()))
             .ok_or_else(|| invalid("cache bytes overflow"))?;
@@ -331,7 +380,7 @@ impl NativeContext {
             .and_then(|n| {
                 n.checked_add(
                     streams
-                        .checked_mul(llama.layer_count())?
+                        .checked_mul(model.layer_count())?
                         .checked_mul(std::mem::size_of::<StoredKvLayer>())?,
                 )
             })
@@ -352,9 +401,9 @@ impl NativeContext {
         for _ in 0..streams {
             let mut layers = Vec::new();
             layers
-                .try_reserve_exact(llama.layer_count())
+                .try_reserve_exact(model.layer_count())
                 .map_err(|_| invalid("layer allocation failed"))?;
-            for _ in 0..llama.layer_count() {
+            for _ in 0..model.layer_count() {
                 layers.push(StoredKvLayer {
                     keys: KvBuffer::new(key_type, elements)?,
                     values: KvBuffer::new(value_type, elements)?,
@@ -382,7 +431,10 @@ impl NativeContext {
             key_type,
             value_type,
             execution,
+            profile,
             last_execution: NativeExecutionStats::default(),
+            pools: Default::default(),
+            scheduler: native_graph::Scheduler::default(),
         })
     }
     fn storage_bytes(&self) -> Result<usize> {
@@ -415,7 +467,9 @@ impl NativeContext {
         bytes = bytes
             .checked_add(self.adapters.owned_bytes()?)
             .ok_or_else(|| invalid("native adapter byte accounting overflow"))?;
-        Ok(bytes)
+        bytes
+            .checked_add(self.scheduler.storage_bytes()?)
+            .ok_or_else(|| invalid("native graph storage accounting overflow"))
     }
     fn check_work(&self, extra: usize) -> Result<()> {
         self.check_work_limit(extra, MAX_NATIVE_WORK_BYTES)
@@ -456,9 +510,53 @@ impl NativeContext {
             key_type: self.key_type,
             value_type: self.value_type,
             execution: self.execution,
+            profile: self.profile,
             last_execution: self.last_execution,
+            pools: self.pools.clone(),
+            // The transaction borrows the original graph for dispatch and
+            // transfers it on commit. No copy of its scratch tensors is needed.
+            scheduler: native_graph::Scheduler::default(),
         })
     }
+    /// Whether any low-rank weights or control vectors are active.
+    pub fn has_adapters(&self) -> bool {
+        !self.adapters.lora.is_empty() || !self.adapters.control_vectors.is_empty()
+    }
+
+    /// Publish a compatible updated model and retire all previous cache
+    /// state. Shape-compatible does not mean state-compatible.
+    pub fn install_trained_llama(
+        &mut self,
+        trainer: &crate::llama::training::Trainer,
+    ) -> Result<()> {
+        let (Model::Llama(old), Model::Llama(new)) =
+            (self.model.as_ref(), trainer.model().as_ref())
+        else {
+            return Err(invalid("training requires dense Llama contexts"));
+        };
+        let a = old.config();
+        let b = new.config();
+        if a.vocabulary != b.vocabulary
+            || a.width != b.width
+            || a.heads != b.heads
+            || a.kv_heads != b.kv_heads
+            || old.layer_count() != new.layer_count()
+            || self.context_tokens() != b.max_context
+            || self.options.maximum_sequences != 1
+            || self.has_adapters()
+            || self.execution.threads != 1
+            || self.execution.threads_batch != 1
+        {
+            return Err(invalid("incompatible trained model or context"));
+        }
+        self.model = Arc::clone(trainer.model());
+        self.pending_copies.clear();
+        self.execution.flash_attention = false;
+        self.scheduler.invalidate();
+        self.clear(true);
+        Ok(())
+    }
+
     pub fn cache_types(&self) -> (NativeKvType, NativeKvType) {
         (self.key_type, self.value_type)
     }
@@ -500,6 +598,12 @@ impl NativeContext {
         }
         Ok(())
     }
+    /// Select reusable CPU workers. The effective size is capped per
+    /// microbatch by the pool capacity, without changing requested counts.
+    /// Thread pools are execution resources, never part of serialized KV state.
+    pub fn set_threadpools(&mut self, pools: llama_quant::flash_attention::ThreadPools) {
+        self.pools = pools;
+    }
     pub fn execution_options(&self) -> NativeExecutionOptions {
         self.execution
     }
@@ -507,6 +611,11 @@ impl NativeContext {
     /// successful decode. Failed/cancelled transactions retain prior statistics.
     pub fn execution_stats(&self) -> NativeExecutionStats {
         self.last_execution
+    }
+    /// Lifetime scheduler events, independent of successful output publication.
+    /// Only actual graph dispatches use this cache; state serialization does not.
+    pub fn graph_stats(&self) -> NativeGraphStats {
+        self.scheduler.stats
     }
     pub fn set_threads(&mut self, generation: usize, batch: usize) -> Result<()> {
         let execution = NativeExecutionOptions {
@@ -532,6 +641,7 @@ impl NativeContext {
         let bytes = adapters.owned_bytes()?;
         self.check_work(bytes)?;
         self.adapters = Arc::new(adapters);
+        self.scheduler.invalidate();
         Ok(())
     }
     pub fn model(&self) -> &Arc<Model> {
@@ -778,29 +888,68 @@ impl NativeContext {
             }
         }
         self.pending_copies.clear();
-        let Model::Llama(model) = self.model.as_ref() else {
-            return Err(invalid("native cache model mismatch"));
-        };
-        let head_dim = model.config().head_dim()?;
-        let theta_scale = model.config().rope_base.powf(-2.0 / head_dim as f32);
+        // ggml_rope_ext runs over the full cache on a shift. For non-unit
+        // magnitude even occupied rows with a zero shift receive the gain.
+        let any_shift = self
+            .streams
+            .iter()
+            .any(|s| s.cells.iter().any(|c| c.shift != 0));
+        if !any_shift {
+            return Ok(());
+        }
         for stream in &mut self.streams {
             for (index, cell) in stream.cells.iter_mut().enumerate() {
-                if cell.shift == 0 {
+                if !cell.occupied() {
                     continue;
                 }
-                for layer in &mut stream.layers {
+                let mut previous = None;
+                for (i, layer) in stream.layers.iter_mut().enumerate() {
+                    let spec = native_model::layer(&self.model, i, self.capacity)?;
+                    let Some(rope) = spec.rope else {
+                        continue;
+                    };
+                    let rope = self.profile.rope(rope);
+                    if !spec.rotate
+                        || (cell.shift == 0
+                            && rope.unit_magnitude()
+                            && spec.post_rope_gain.is_none())
+                    {
+                        continue;
+                    }
+                    if previous
+                        .as_ref()
+                        .is_none_or(|(plan, _)| !std::ptr::eq(*plan, rope))
+                    {
+                        previous = Some((rope, rope.at(cell.shift as f32)?));
+                    }
+                    let (_, angles) = previous
+                        .as_ref()
+                        .ok_or_else(|| invalid("missing shift angles"))?;
                     let start = index * self.width;
-                    for head in (start..start + self.width).step_by(head_dim) {
-                        let mut theta = cell.shift as f32;
-                        for pair in (head..head + head_dim).step_by(2) {
-                            let (sin, cos) = theta.sin_cos();
-                            let (x, y) = (layer.keys.get(pair), layer.keys.get(pair + 1));
-                            layer.keys.set(pair, x * cos - y * sin);
-                            layer.keys.set(pair + 1, x * sin + y * cos);
-                            theta *= theta_scale;
+                    for head in (start..start + spec.kv_width()).step_by(spec.head_dim) {
+                        for (pair, &(sin, cos)) in angles.0.iter().enumerate() {
+                            let (a, b) = if spec.adjacent {
+                                (head + 2 * pair, head + 2 * pair + 1)
+                            } else {
+                                (head + pair, head + pair + angles.0.len())
+                            };
+                            let (x, y) = (layer.keys.get(a), layer.keys.get(b));
+                            if let Some(gain) = spec.post_rope_gain {
+                                // MainCoder normalizes K *after* RoPE. Undo the
+                                // component gain around the rotation, not the RMS.
+                                let (gx, gy) = (gain[a - head], gain[b - head]);
+                                let (x, y) = (x / gx, y / gy);
+                                layer.keys.set(a, (x * cos - y * sin) * gx);
+                                layer.keys.set(b, (x * sin + y * cos) * gy);
+                            } else {
+                                layer.keys.set(a, x * cos - y * sin);
+                                layer.keys.set(b, x * sin + y * cos);
+                            }
                         }
                     }
-                    if (start..start + self.width).any(|index| !layer.keys.get(index).is_finite()) {
+                    if (start..start + spec.kv_width())
+                        .any(|index| !layer.keys.get(index).is_finite())
+                    {
                         return Err(Error::NonFinite("shifted native keys".into()));
                     }
                 }
@@ -809,6 +958,11 @@ impl NativeContext {
         }
         Ok(())
     }
+    /// Stored elements per key or value row. Some models pad to the largest layer.
+    pub fn kv_width(&self) -> usize {
+        self.width
+    }
+
     fn find_slots(&self, stream: usize, count: usize) -> Result<Vec<usize>> {
         let stream = &self.streams[stream];
         if count > self.capacity {
@@ -856,8 +1010,34 @@ impl NativeContext {
     fn decode_batch_with_work_limit(
         &mut self,
         batch: &[NativeBatchToken],
+        cancelled: impl FnMut() -> bool,
+        work_limit: usize,
+    ) -> Result<Vec<TokenOutput>> {
+        self.decode_checked(batch, cancelled, work_limit, |_| Ok(()))
+    }
+
+    /// Include a fallible output consumer in the KV transaction. It runs once,
+    /// in caller order, after final cancellation but before state publication.
+    pub fn decode_batch_with_output_check(
+        &mut self,
+        batch: &[NativeBatchToken],
+        cancelled: impl FnMut() -> bool,
+        check: impl FnOnce(&[TokenOutput]) -> Result<()>,
+    ) -> Result<Vec<TokenOutput>> {
+        self.decode_checked(batch, cancelled, MAX_NATIVE_WORK_BYTES, check)
+    }
+
+    /// Binding or replacing an attached output graph changes the execution plan.
+    pub fn invalidate_execution_graph(&mut self) {
+        self.scheduler.invalidate();
+    }
+
+    fn decode_checked(
+        &mut self,
+        batch: &[NativeBatchToken],
         mut cancelled: impl FnMut() -> bool,
         work_limit: usize,
+        check: impl FnOnce(&[TokenOutput]) -> Result<()>,
     ) -> Result<Vec<TokenOutput>> {
         if batch.is_empty() || batch.len() > self.options.maximum_batch_tokens {
             return Err(Error::InvalidConfig(
@@ -928,7 +1108,7 @@ impl NativeContext {
         if cancelled() {
             return Err(Error::Cancelled);
         }
-        native_decode::execute(self, batch, cancelled, work_limit)
+        native_decode::execute(self, batch, cancelled, work_limit, check)
     }
     pub fn native_state_size(&self, sequence: Option<i32>, flags: u32) -> Result<usize> {
         native_state::encoded_size(self, sequence, flags)

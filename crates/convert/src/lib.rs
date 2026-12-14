@@ -1,13 +1,19 @@
-//! Bounded native conversion of dense Hugging Face Llama, Qwen, GPT-2, GPT-NeoX and BLOOM checkpoints.
+//! Bounded native conversion of Hugging Face dense and routed text checkpoints.
 //! The frozen Python converter remains an external comparison oracle only.
 #![deny(unsafe_code)]
 
 mod authorship;
+mod bert;
 mod bloom;
 mod bloom_tables;
+mod code;
 pub mod codec;
 mod config;
+mod decay;
+mod decoder;
+mod domyn_edge;
 mod frozen;
+mod gemma;
 mod gpt;
 mod gpt_tables;
 mod hf_backend;
@@ -15,12 +21,16 @@ mod hf_bpe;
 mod hf_probe;
 mod hf_schema;
 mod hf_unicode;
+mod lfm2;
+mod mamba;
+mod mamba2;
 mod model_card;
 mod names;
 mod pipeline;
 mod python_set;
 mod python_unicode;
 mod qwen;
+mod qwen35;
 mod qwen_tables;
 pub mod rope;
 mod sentencepiece;

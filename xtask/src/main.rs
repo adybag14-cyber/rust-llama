@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 mod dependencies;
 mod pretrained;
+mod upstream;
 use llama_conformance::{
     benchmark, compare, digest, fixtures as fixture_integrity, inventory, package, process,
 };
@@ -14,7 +15,7 @@ use std::process::{Command, ExitCode};
 use std::time::Duration;
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
-const HELP: &str = "llama rewrite xtask (Rust 1.99.1; offline)\n\nCommands:\n  doctor                                compiler identity and installed targets\n  baseline REFERENCE_DIR [OUTPUT_DIR]     hash and assign every original file; extract registries\n  verify-source REFERENCE_DIR [LEDGER]    report added, removed and changed files\n  audit [--write]                        audit source languages and offline Cargo dependency graph\n  dependencies                          verify exact reviewed Cargo sources and default features\n  fixtures                              verify independent fixture manifests, when present\n  prepare-pretrained-fixture ID IN OUT   reproduce exact pinned GPT2/Pythia test GGUFs\n  check | test | build                   offline, locked workspace operations\n  fmt                                   rustfmt check\n  compare EXPECTED ACTUAL                exact byte comparison\n  numeric EXPECTED ACTUAL ABS REL        numeric whitespace/CSV comparison\n  capture OUTPUT_STEM PROGRAM [ARGS...]  single-process evidence (30-second direct-child timeout)\n  storage [DIR]                          count disk bytes, without deleting anything\n  benchmark-hash                         2 warmups and 9 SHA-256 host measurements\n  release-check                         fail while mandatory release gates remain open\n  package OUTPUT.zip                    deterministic source ZIP; refuses overwrite\n  verify-package [ROOT]                  verify every extracted package file hash\n";
+const HELP: &str = "llama rewrite xtask (Rust 1.99.1; offline)\n\nCommands:\n  doctor                                compiler identity and installed targets\n  baseline REFERENCE_DIR [OUTPUT_DIR]     hash and assign every original file; extract registries\n  upstream-diff CLEAN_TREE [LOCK]        print or verify upstream manifest and registry delta\n  verify-source REFERENCE_DIR [LEDGER]    report added, removed and changed files\n  audit [--write]                        audit source languages and offline Cargo dependency graph\n  dependencies                          verify exact reviewed Cargo sources and default features\n  fixtures                              verify independent fixture manifests, when present\n  prepare-pretrained-fixture ID IN OUT   reproduce exact pinned GPT2/Pythia test GGUFs\n  check | test | build                   offline, locked workspace operations\n  fmt                                   rustfmt check\n  compare EXPECTED ACTUAL                exact byte comparison\n  numeric EXPECTED ACTUAL ABS REL        numeric whitespace/CSV comparison\n  capture OUTPUT_STEM PROGRAM [ARGS...]  single-process evidence (30-second direct-child timeout)\n  storage [DIR]                          count disk bytes, without deleting anything\n  benchmark-hash                         2 warmups and 9 SHA-256 host measurements\n  release-check                         fail while mandatory release gates remain open\n  package OUTPUT.zip                    deterministic source ZIP; refuses overwrite\n  verify-package [ROOT]                  verify every extracted package file hash\n";
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .parent()
@@ -272,6 +273,7 @@ fn execute() -> Result<()> {
             Ok(())
         }
         "baseline" => baseline(&args),
+        "upstream-diff" => upstream::run(&args),
         "verify-source" => {
             require_len(&args, 1, 2)?;
             let ledger = args

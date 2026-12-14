@@ -1,6 +1,7 @@
 //! Owned, bounded GGUF shard loading following frozen llama-model-loader.cpp.
 //! Secondary metadata never replaces or augments the primary model metadata.
 
+pub mod bpw;
 use crate::{
     Endian, Error, HeaderUsage, Limits, RawGguf, RawValue, Result, TensorInfo, Value, invalid,
     model_metadata,
@@ -9,6 +10,7 @@ use std::{
     collections::BTreeMap,
     ffi::OsString,
     fs::File,
+    io::{self, Cursor, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
 };
 
@@ -51,9 +53,32 @@ pub struct ShardInfo {
     pub header_usage: HeaderUsage,
 }
 
+// Keep physical files lazy. The in-memory variant owns its complete wire
+// image: callbacks and borrowed C buffers never outlive their caller.
+enum Source {
+    File(File),
+    Memory(Cursor<Vec<u8>>),
+}
+impl Read for Source {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        match self {
+            Self::File(f) => f.read(buf),
+            Self::Memory(c) => c.read(buf),
+        }
+    }
+}
+impl Seek for Source {
+    fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+        match self {
+            Self::File(f) => f.seek(pos),
+            Self::Memory(c) => c.seek(pos),
+        }
+    }
+}
+
 struct Shard {
     info: ShardInfo,
-    file: RawGguf<File>,
+    file: RawGguf<Source>,
 }
 
 /// A complete validated model-file set, retaining the handles that were parsed.
@@ -83,7 +108,35 @@ impl GgufSet {
     }
 
     pub fn open_with_limits(path: impl AsRef<Path>, limits: ShardLimits) -> Result<Self> {
-        Self::load(path.as_ref(), None, limits)
+        Self::load(path.as_ref(), None, limits, None)
+    }
+
+    /// Validate a single embedded GGUF from a caller-supplied open file,
+    /// starting at the absolute byte offset of its magic. No pathname is used
+    /// or derived: the shard path is empty, and declared siblings are rejected.
+    /// Tensor reads address the same file. The physical file length includes
+    /// any prefix and suffix; alignment and the header budget do not.
+    pub fn from_file_at(file: File, offset: u64, mut limits: ShardLimits) -> Result<Self> {
+        limits.max_shards = limits.max_shards.min(1);
+        Self::load(
+            Path::new(""),
+            None,
+            limits,
+            Some((Source::File(file), offset)),
+        )
+    }
+
+    /// Consume an owned, complete GGUF image. There is no path lookup or
+    /// temporary file, even when the header claims to name multiple shards.
+    /// As with a file handle, the caller budgets the input allocation itself.
+    pub fn from_bytes(bytes: Vec<u8>, mut limits: ShardLimits) -> Result<Self> {
+        limits.max_shards = limits.max_shards.min(1);
+        Self::load(
+            Path::new(""),
+            None,
+            limits,
+            Some((Source::Memory(Cursor::new(bytes)), 0)),
+        )
     }
 
     /// Open an explicitly ordered list. As in the frozen C API, an empty list
@@ -100,18 +153,22 @@ impl GgufSet {
             .first()
             .ok_or_else(|| invalid("list of GGUF splits is empty"))?;
         let resolve = |index: usize| paths.get(index).map(AsRef::as_ref);
-        Self::load(first.as_ref(), Some((paths.len(), &resolve)), limits)
+        Self::load(first.as_ref(), Some((paths.len(), &resolve)), limits, None)
     }
 
     fn load<'a>(
         first_path: &Path,
         explicit: Option<ExplicitSplits<'a, '_>>,
         limits: ShardLimits,
+        opened: Option<(Source, u64)>,
     ) -> Result<Self> {
         if limits.max_shards == 0 {
             return Err(Error::Limit("maximum GGUF shard count is zero".into()));
         }
-        let first = RawGguf::open_with_limits(first_path, limits.gguf.clone())?;
+        let first = match opened {
+            Some((file, offset)) => RawGguf::read_at(file, offset, limits.gguf.clone(), true)?,
+            None => RawGguf::read(Source::File(File::open(first_path)?), limits.gguf.clone())?,
+        };
         let (metadata, metadata_storage_bytes) =
             model_metadata::project(&first, limits.max_metadata_storage_bytes)?;
         let declared_count = u16_key(&first, "split.count", Some(0))?;
@@ -175,7 +232,7 @@ impl GgufSet {
                 )?,
             };
             let remaining = remaining_limits(&limits.gguf, set.usage)?;
-            let file = RawGguf::open_with_limits(&path, remaining)?;
+            let file = RawGguf::read(Source::File(File::open(&path)?), remaining)?;
             model_metadata::within_budget(
                 model_metadata::add(set.metadata_storage_bytes, file.model_metadata_storage()?)?,
                 set.metadata_storage_limit,
@@ -219,7 +276,7 @@ impl GgufSet {
         Ok(set)
     }
 
-    fn append(&mut self, path: &Path, mut file: RawGguf<File>) -> Result<()> {
+    fn append(&mut self, path: &Path, mut file: RawGguf<Source>) -> Result<()> {
         let shard_index = self.shards.len();
         self.usage = add_usage(self.usage, file.header_usage())?;
         self.file_bytes = self
@@ -349,6 +406,20 @@ impl GgufSet {
         let shard = &mut self.shards[self.tensor_shards[index]].file;
         shard.read_model_tensor(&self.tensors[index])
     }
+    /// Complete packed tensor ready for little-endian Rust GGML kernels.
+    /// Unlike read_tensor, this interprets the **owning shard's** byte order.
+    pub fn read_tensor_le(&mut self, name: &str) -> Result<Vec<u8>> {
+        let index = self
+            .tensor_index(name)
+            .ok_or_else(|| invalid(format!("missing tensor {name}")))?;
+        let shard = &mut self.shards[self.tensor_shards[index]].file;
+        let info = &self.tensors[index];
+        let mut bytes = shard.read_model_tensor(info)?;
+        if shard.endian == Endian::Big {
+            crate::endian::swap_blocks(info.dtype, &mut bytes)?;
+        }
+        Ok(bytes)
+    }
     pub fn read_f32(&mut self, name: &str) -> Result<Vec<f32>> {
         let index = self
             .tensor_index(name)
@@ -358,7 +429,7 @@ impl GgufSet {
     }
 }
 
-fn u16_key(file: &RawGguf<File>, key: &str, default: Option<u16>) -> Result<u16> {
+fn u16_key<R: Read + Seek>(file: &RawGguf<R>, key: &str, default: Option<u16>) -> Result<u16> {
     match file.metadata_native(key.as_bytes()) {
         Some(RawValue::U16(value)) => Ok(*value),
         Some(_) => Err(invalid(format!("{key} must be UINT16"))),
@@ -467,5 +538,69 @@ fn strip_suffix(path: &Path, suffix: &str) -> Option<Result<PathBuf>> {
         None
     } else {
         Some(copy_path(Path::new(prefix)))
+    }
+}
+
+#[cfg(test)]
+mod memory_tests {
+    use super::*;
+    use crate::{DType, TensorData, write};
+
+    fn image(split_count: u16) -> Vec<u8> {
+        let metadata = BTreeMap::from([
+            (
+                "general.name".to_string(),
+                Value::String("wire".to_string()),
+            ),
+            ("split.count".to_string(), Value::U16(split_count)),
+        ]);
+        let payload = [1f32, 2., -3., 4.].map(f32::to_le_bytes);
+        let mut data = vec![];
+        write(
+            &mut data,
+            &metadata,
+            &[TensorData {
+                name: "w",
+                dimensions: &[2, 2],
+                dtype: DType::from_id(0).unwrap(),
+                data: payload.as_flattened(),
+            }],
+        )
+        .unwrap();
+        data
+    }
+
+    #[test]
+    fn owned_image_keeps_lazy_reads_and_rejects_external_shards() {
+        let data = image(1);
+        let len = data.len();
+        let mut set = GgufSet::from_bytes(data, ShardLimits::default()).unwrap();
+        assert_eq!(set.shard_count(), 1);
+        assert_eq!(set.file_bytes(), len as u64);
+        assert_eq!(set.tensor_bytes(), 16);
+        assert_eq!(set.tensor_elements(), 4);
+        assert_eq!(set.primary_path(), Path::new(""));
+        assert_eq!(set.metadata()["general.name"].as_str(), Some("wire"));
+        assert_eq!(set.read_f32("w").unwrap(), [1., 2., -3., 4.]);
+        let mut v = [0; 4];
+        set.read_tensor_range("w", 8, &mut v).unwrap();
+        assert_eq!(f32::from_le_bytes(v), -3.);
+        assert!(set.read_tensor_range("w", 13, &mut v).is_err());
+        assert_eq!(set.read_tensor("w").unwrap().len(), 16);
+        assert!(matches!(
+            GgufSet::from_bytes(image(2), ShardLimits::default()),
+            Err(Error::Limit(_))
+        ));
+        let mut truncated = image(1);
+        truncated.truncate(len - 17);
+        assert!(GgufSet::from_bytes(truncated, ShardLimits::default()).is_err());
+        let limits = ShardLimits {
+            max_metadata_storage_bytes: 1,
+            ..Default::default()
+        };
+        assert!(matches!(
+            GgufSet::from_bytes(image(1), limits),
+            Err(Error::Limit(_))
+        ));
     }
 }

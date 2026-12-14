@@ -2,11 +2,13 @@
 
 This crate builds a cdylib, staticlib and rlib. The Windows DLL is
 `target/release/llama_ffi.dll`; the import library is `llama_ffi.dll.lib`.
-It executes the Rust GGUF loader, all nine frozen vocabulary family identifiers, CPU samplers, dense CPU Llama decoding and complete-batch BERT encoding from
+It executes the Rust GGUF loader, all nine frozen vocabulary family identifiers, CPU samplers, dense and routed CPU text decoding and complete-batch BERT encoding from
 this workspace. No original llama/ggml library is linked or loaded by the product.
 
 **This is an operational subset, not full llama.cpp ABI compatibility.**
-`COVERAGE.md` enumerates the exact frozen exports implemented and still absent.
+[COVERAGE.md](COVERAGE.md) enumerates the frozen exports, now including
+[CPU training](TRAINING.md) for small dense F32 Llama models. Every frozen
+function name has an implementation, not every behavior or configuration.
 Unavailable functions have no placeholder exports. The native reference DLL is
 used only by an external test process.
 
@@ -35,12 +37,14 @@ workspace builds additionally check compilation on supported Rust targets.
 
 ## Model loading and execution
 
-The accepted execution paths are dense Llama decoding and BERT encoding, using
-the validated GGUF loader and tokenizer from `llama-inference`. Vocabulary-only loading covers the frozen
-NONE, SPM, BPE, WordPiece, UGM, RWKV, PLaMo-2, test and PLaMo-3 identifiers.
-Admitted architecture metadata is llama, bert, gpt2, gptneox, mpt, falcon,
-command-r, refact, starcoder2, qwen2, gemma4, nomic-bert-moe, baichuan and phi3.
-Other architectures retain explicit vocabulary-only admission in this C layer.
+The [native decoder matrix](../../docs/NATIVE_DECODERS.md) lists the
+24 execution families and the opt-in pinned-version context constructors.
+BERT encoding uses a separate context. Vocabulary-only loading covers the
+frozen NONE, SPM, BPE, WordPiece, UGM, RWKV, PLaMo-2, test and PLaMo-3
+identifiers. The vocabulary-only architecture set additionally includes
+MPT, Falcon, Command-R, Refact, Gemma 4 and Nomic-BERT-MoE; those six
+cannot create an execution context.
+The current TTS dictionary getters are documented in [METADATA.md](METADATA.md).
 Vocabulary-only loading retains the source's unloaded model-info defaults:
 context/embedding/layer dimensions are zero, description is empty and file type
 is F32. Attention-head queries return a diagnostic because the native source
@@ -91,13 +95,13 @@ GPU backend. Positive GPU-layer requests fail. Automatic CPU attention dispatch
 is backed by the frozen device-support probe and separate native AUTO, ENABLED
 and DISABLED captures; a caller's ENABLED request never silently runs nonflash.
 
-The shared safe flash kernel executes actual scoped OS workers. A one-worker
-configuration executes on the caller; a larger configuration starts the stated
-number of worker threads and joins them before returning. Thread query and
-setter functions reflect the actual configuration. The microbatch's token count
-selects generation versus batch workers. Unsupported changes fail atomically.
-This reproduces the captured worker arithmetic and dispatch, without claiming
-the original persistent threadpool topology or equivalent throughput.
+The shared safe flash kernel executes on the caller for one worker or
+scoped OS threads for a larger configuration. [Attached CPU pools](THREADPOOLS.md)
+instead retain background workers and use the caller for partition zero.
+Thread queries and setters describe the configuration; an attached pool
+caps actual parallelism. The microbatch's token count selects generation
+versus batch workers. Unsupported changes fail atomically. This reproduces
+the captured worker arithmetic, not upstream scheduling overhead or throughput.
 
 Separate and unified caches retain independent F32/F16 key/value storage.
 Half storage preserves raw u16 payloads through copies and state/session I/O,
@@ -136,9 +140,14 @@ STATE.md documents the raw cache and session contracts.
 
 Llama decoder context creation rejects KV types other than F32/F16, nondefault context types,
 custom RoPE/YaRN, pooling, noncausal attention, nonflash multiple-worker execution, evaluator
-callbacks, backend samplers, shared/MTP contexts, MoE caches, recurrent-state
-slots, nondefault output capacity fields and context performance counters. SWA preferences have no effect for the supported non-SWA model.
-All boolean and enum inputs are validated.
+callbacks, shared/MTP contexts, MoE caches, recurrent-state
+slots and nondefault output capacity fields. The SWA implementation retains full cache rows and applies the per-layer visibility mask; it does not compact storage.
+All boolean and enum inputs are validated. [Attached CPU sampling](BACKEND_SAMPLING.md)
+supports Rust chain prefixes, not foreign backend hooks or GPU sampling.
+
+Loaded dense Llama models can be [saved back to GGUF](MODEL_SAVE.md).
+The C saver writes the pinned upstream profile; the Rust API also supports
+the earlier frozen projection. No source file handle is required to save.
 
 Model loading rejects device lists, tensor buffer overrides, tensor splitting,
 metadata overrides, positive GPU layer counts, mmap/mlock/direct I/O, forced
@@ -162,7 +171,9 @@ data/pieces/tokenization with a checked diagnostic instead of the native abort.
 
 Dense F32/F16 memory manipulation and frozen state/session formats are implemented
 as described in STATE.md. Backend-attached sampling, recurrent native caches,
-other encoder architectures, model saving and context performance APIs remain absent.
+other encoder architectures and model saving remain absent.
+[PERFORMANCE.md](PERFORMANCE.md) describes context synchronization, scheduler
+events, timing and the deprecated dense warmup flag.
 ADAPTERS.md documents the owned LoRA loader and control-vector application.
 CHAT.md documents byte-oriented custom/built-in template application and its limits.
 
@@ -233,7 +244,7 @@ preserve the source's first-nonzero duplicate and pointer-map iteration rules.
 The independent original MSVC/GNU corpus verifies 44 load cases and 107 execution
 scenarios, including F32/F16/BF16 adapters, token and direct-embedding inputs,
 scale changes, removal, retained partial control-vector updates and overlapping
-adapters. The FILE* loader remains absent.
+adapters. [FILE_STREAMS.md](FILE_STREAMS.md) describes embedded model and adapter loading from a borrowed FILE*.
 
 ## Memory, lifetime and error contract
 

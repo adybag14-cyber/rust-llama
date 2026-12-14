@@ -1,6 +1,6 @@
 //! Dense GPT-NeoX GGUF loading with partial RoPE and explicit residual order.
 use crate::loader::{
-    details, float, matrix, require_causal, require_unscaled_rope, uint, unsupported, vector,
+    details, float, matrix, require_causal, rope_scaling, uint, unsupported, vector,
 };
 use crate::{Error, Executor, LoadOptions, Model, Result};
 use llama_gguf::{GgufSet, Value};
@@ -74,14 +74,13 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
         "gptneox.attention.sliding_window",
         "gptneox.expert_count",
         "gptneox.expert_used_count",
-        "gptneox.pooling_type",
     ] {
         if uint(metadata, key, Some(0))? != 0 {
             return Err(unsupported(format!("nonzero {key}")));
         }
     }
     require_causal(metadata, "gptneox", true)?;
-    require_unscaled_rope(metadata, "gptneox")?;
+    let scaling = rope_scaling(metadata, "gptneox")?;
     // Native CPU ADD/MUL consume these vectors as src1 of F32 activations.
     // Low-precision active vectors abort in the source; return a checked error.
     for tensor in g.tensors() {
@@ -176,7 +175,7 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
             unconsumed.join(", ")
         )));
     }
-    let model = GptNeoXModel::new(
+    let model = GptNeoXModel::new_with_rope(
         config,
         GptNeoXWeights {
             token_embedding,
@@ -185,6 +184,7 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
             output_norm_bias,
             output,
         },
+        scaling,
     )?;
     Ok(Model {
         runtime: Executor::Decoder(Arc::new(llama_model_runtime::Model::GptNeoX(model))),

@@ -13,16 +13,133 @@ pub(crate) enum Architecture {
     Llama,
     Qwen2,
     Qwen3,
+    Qwen35,
+    Lfm2,
+    Qwen2Moe,
+    Qwen3Moe,
+    DomynEdge,
+    Mamba,
+    Mamba2,
+    Bert,
+    InternLM2,
+    Phi2,
+    Phi3,
+    StableLm,
+    StarCoder2,
+    Falcon,
+    CodeShell,
+    StarCoder,
+    Refact,
+    Mpt,
+    Jais,
+    Jais2,
+    Deci,
+    Olmo,
+    Olmo2,
+    SmolLm3,
+    Granite,
+    MiniCpm,
+    Orion,
+    MainCoder,
+    Arcee,
+    Nemotron,
+    SeedOss,
+    Mistral3,
+    Xverse,
+    Exaone,
+    Gemma,
+    Gemma2,
+    Gemma3,
     Gpt2,
     GptNeoX,
     Bloom,
 }
 impl Architecture {
+    pub fn llama_style(self) -> bool {
+        matches!(
+            self,
+            Self::Llama | Self::SmolLm3 | Self::Granite | Self::Arcee | Self::Mistral3
+        )
+    }
+    pub fn code_family(self) -> bool {
+        matches!(
+            self,
+            Self::Falcon
+                | Self::CodeShell
+                | Self::StarCoder
+                | Self::Refact
+                | Self::Mpt
+                | Self::Jais
+                | Self::Jais2
+                | Self::Deci
+        )
+    }
+    pub fn decoder_bpe(self) -> bool {
+        self.code_family()
+            || matches!(
+                self,
+                Self::Qwen35
+                    | Self::Lfm2
+                    | Self::Phi2
+                    | Self::Phi3
+                    | Self::StableLm
+                    | Self::StarCoder2
+                    | Self::Olmo
+                    | Self::Olmo2
+                    | Self::MainCoder
+                    | Self::SeedOss
+                    | Self::Xverse
+                    | Self::Exaone
+            )
+    }
+    pub fn is_qwen_moe(self) -> bool {
+        matches!(self, Self::Qwen2Moe | Self::Qwen3Moe)
+    }
+    pub fn is_gemma(self) -> bool {
+        matches!(self, Self::Gemma | Self::Gemma2 | Self::Gemma3)
+    }
     pub fn name(self) -> &'static str {
         match self {
             Self::Llama => "llama",
             Self::Qwen2 => "qwen2",
             Self::Qwen3 => "qwen3",
+            Self::Qwen35 => "qwen35",
+            Self::Lfm2 => "lfm2",
+            Self::Qwen2Moe => "qwen2moe",
+            Self::Qwen3Moe => "qwen3moe",
+            Self::InternLM2 => "internlm2",
+            Self::Mamba => "mamba",
+            Self::Mamba2 => "mamba2",
+            Self::Bert => "bert",
+            Self::DomynEdge => "domynedge",
+            Self::Phi2 => "phi2",
+            Self::Phi3 => "phi3",
+            Self::StarCoder2 => "starcoder2",
+            Self::Falcon => "falcon",
+            Self::CodeShell => "codeshell",
+            Self::StarCoder => "starcoder",
+            Self::Refact => "refact",
+            Self::Mpt => "mpt",
+            Self::Jais => "jais",
+            Self::Jais2 => "jais2",
+            Self::Deci => "deci",
+            Self::StableLm => "stablelm",
+            Self::Olmo => "olmo",
+            Self::Olmo2 => "olmo2",
+            Self::SmolLm3 => "smollm3",
+            Self::Granite => "granite",
+            Self::MiniCpm => "minicpm",
+            Self::Orion => "orion",
+            Self::MainCoder => "maincoder",
+            Self::Arcee => "arcee",
+            Self::Nemotron => "nemotron",
+            Self::SeedOss => "seed_oss",
+            Self::Mistral3 => "mistral3",
+            Self::Xverse => "xverse",
+            Self::Exaone => "exaone",
+            Self::Gemma => "gemma",
+            Self::Gemma2 => "gemma2",
+            Self::Gemma3 => "gemma3",
             Self::Gpt2 => "gpt2",
             Self::GptNeoX => "gptneox",
             Self::Bloom => "bloom",
@@ -30,9 +147,44 @@ impl Architecture {
     }
     pub fn tensor_names(self) -> &'static [crate::frozen::TensorName] {
         match self {
-            Self::Llama => crate::frozen::TENSOR_NAMES,
-            Self::Qwen2 => crate::qwen_tables::QWEN2_TENSOR_NAMES,
-            Self::Qwen3 => crate::qwen_tables::QWEN3_TENSOR_NAMES,
+            Self::Llama
+            | Self::InternLM2
+            | Self::Phi2
+            | Self::Phi3
+            | Self::StarCoder2
+            | Self::Olmo
+            | Self::SmolLm3
+            | Self::Granite
+            | Self::MiniCpm
+            | Self::Orion
+            | Self::Arcee
+            | Self::Nemotron
+            | Self::SeedOss
+            | Self::Mistral3
+            | Self::Xverse
+            | Self::Falcon
+            | Self::CodeShell
+            | Self::StarCoder
+            | Self::Refact
+            | Self::Mpt
+            | Self::Jais
+            | Self::Jais2
+            | Self::Deci
+            | Self::Exaone => crate::frozen::TENSOR_NAMES,
+            Self::MainCoder | Self::Olmo2 | Self::StableLm => {
+                crate::qwen_tables::QWEN3_TENSOR_NAMES
+            }
+            Self::Qwen2 | Self::Qwen2Moe => crate::qwen_tables::QWEN2_TENSOR_NAMES,
+            Self::Lfm2 => &[],   // Geometry-checked names in tensors::lfm2.
+            Self::Qwen35 => &[], // Geometry-checked names in tensors::qwen35.
+            Self::Qwen3 | Self::Qwen3Moe => crate::qwen_tables::QWEN3_TENSOR_NAMES,
+            Self::Mamba => crate::mamba::NAMES,
+            Self::Mamba2 => crate::mamba::NAMES_V2,
+            Self::Bert => crate::bert::NAMES,
+            Self::DomynEdge => crate::domyn_edge::NAMES,
+            Self::Gemma => crate::gemma::GEMMA,
+            Self::Gemma2 => crate::gemma::GEMMA2,
+            Self::Gemma3 => crate::gemma::GEMMA3,
             Self::Gpt2 => crate::gpt_tables::GPT2_TENSOR_NAMES,
             Self::GptNeoX => crate::gpt_tables::GPTNEOX_TENSOR_NAMES,
             Self::Bloom => crate::bloom_tables::BLOOM_TENSOR_NAMES,
@@ -58,8 +210,28 @@ impl Config {
     ) -> Result<Self> {
         let root = object(&raw)?;
         let model_type = optional_text(root.get("model_type"))?;
+        // The Mamba-2 converter reads raw hyperparameters. In particular a
+        // directory containing "llama" must not inject Llama defaults into
+        // state-spaces files lacking a Transformers model_type.
+        let raw_mamba2 = std::iter::once(root)
+            .chain(
+                ["text_config", "llm_config"]
+                    .into_iter()
+                    .filter_map(|key| root.get(key).and_then(Json::as_object)),
+            )
+            .any(|o| {
+                o.get("architectures")
+                    .and_then(|v| first_architecture(v).ok().flatten())
+                    == Some("Mamba2ForCausalLM")
+                    || o.get("ssm_cfg")
+                        .and_then(Json::as_object)
+                        .and_then(|s| s.get("layer"))
+                        .and_then(|v| text(v).ok())
+                        == Some("Mamba2")
+            });
         let selected = match model_type {
             Some(name) => Some(name),
+            None if raw_mamba2 => None,
             // AutoConfig tests key presence; explicit null does not enable
             // directory-pattern inference and falls back to raw hparams.
             None if root.get("model_type").is_some() => None,
@@ -71,7 +243,55 @@ impl Config {
         if selected.is_some_and(|name| {
             !matches!(
                 name,
-                "llama" | "qwen2" | "qwen3" | "gpt2" | "gpt_neox" | "bloom"
+                "llama"
+                    | "qwen2"
+                    | "qwen3"
+                    | "qwen3_5"
+                    | "qwen3_5_text"
+                    | "lfm2"
+                    | "gpt2"
+                    | "gpt_neox"
+                    | "bloom"
+                    | "gemma"
+                    | "gemma2"
+                    | "gemma3"
+                    | "gemma3_text"
+                    | "mixtral"
+                    | "qwen2_moe"
+                    | "qwen3_moe"
+                    | "domynedge"
+                    | "internlm2"
+                    | "mamba"
+                    | "mamba2"
+                    | "bert"
+                    | "falcon_mamba"
+                    | "phi"
+                    | "phi3"
+                    | "stablelm"
+                    | "starcoder2"
+                    | "gpt_bigcode"
+                    | "falcon"
+                    | "RefinedWeb"
+                    | "mpt"
+                    | "gpt_refact"
+                    | "codeshell"
+                    | "jais"
+                    | "jais2"
+                    | "deci"
+                    | "olmo"
+                    | "olmo2"
+                    | "olmo3"
+                    | "exaone"
+                    | "smollm3"
+                    | "granite"
+                    | "minicpm"
+                    | "orion"
+                    | "maincoder"
+                    | "arcee"
+                    | "nemotron"
+                    | "seed_oss"
+                    | "ministral3"
+                    | "xverse"
             ) && AUTO_CONFIG_PATTERNS.contains(&name)
         }) {
             return Err(Error::Unsupported(
@@ -166,11 +386,62 @@ impl Config {
                 first_architecture(value)?.ok_or(Error::Invalid("empty nested architectures"))?,
             );
         }
+        // state-spaces checkpoints may specify the layer type instead of a
+        // Transformers architecture. Do not infer it from a directory name.
+        if architecture.is_none()
+            && let Some(ssm) = present(config.get("ssm_cfg")?)
+            && optional_text(object(ssm)?.get("layer"))? == Some("Mamba2")
+        {
+            architecture = Some("Mamba2ForCausalLM");
+        }
         let architecture = architecture.ok_or(Error::Invalid("missing model architecture"))?;
         let family = match architecture {
-            "LlamaForCausalLM" | "LLaMAForCausalLM" | "LlamaModel" => Architecture::Llama,
+            "LlamaForCausalLM" | "LLaMAForCausalLM" | "LlamaModel" | "MixtralForCausalLM" => {
+                Architecture::Llama
+            }
+            "Qwen2MoeForCausalLM" => Architecture::Qwen2Moe,
+            "Qwen3MoeForCausalLM" => Architecture::Qwen3Moe,
             "Qwen2ForCausalLM" | "Qwen2Model" => Architecture::Qwen2,
             "Qwen3ForCausalLM" | "Qwen3Model" => Architecture::Qwen3,
+            "Qwen3_5ForConditionalGeneration" | "Qwen3_5ForCausalLM" | "Qwen3_5TextModel" => {
+                Architecture::Qwen35
+            }
+            "Lfm2ForCausalLM" | "LFM2ForCausalLM" => Architecture::Lfm2,
+            "Mamba2ForCausalLM" => Architecture::Mamba2,
+            "MambaForCausalLM" | "MambaLMHeadModel" | "FalconMambaForCausalLM" => {
+                Architecture::Mamba
+            }
+            "BertModel" | "BertForMaskedLM" => Architecture::Bert,
+            "InternLM2ForCausalLM" => Architecture::InternLM2,
+            "DomynEdgeForCausalLM" => Architecture::DomynEdge,
+            "PhiForCausalLM" => Architecture::Phi2,
+            "Phi3ForCausalLM" => Architecture::Phi3,
+            "StableLmForCausalLM" | "StableLMEpochForCausalLM" => Architecture::StableLm,
+            "Starcoder2ForCausalLM" => Architecture::StarCoder2,
+            "FalconForCausalLM" | "RWForCausalLM" => Architecture::Falcon,
+            "CodeShellForCausalLM" => Architecture::CodeShell,
+            "GPTBigCodeForCausalLM" => Architecture::StarCoder,
+            "GPTRefactForCausalLM" => Architecture::Refact,
+            "MPTForCausalLM" => Architecture::Mpt,
+            "JAISLMHeadModel" => Architecture::Jais,
+            "Jais2ForCausalLM" => Architecture::Jais2,
+            "DeciLMForCausalLM" => Architecture::Deci,
+            "OlmoForCausalLM" | "OLMoForCausalLM" => Architecture::Olmo,
+            "Olmo2ForCausalLM" | "Olmo3ForCausalLM" => Architecture::Olmo2,
+            "SmolLM3ForCausalLM" => Architecture::SmolLm3,
+            "GraniteForCausalLM" => Architecture::Granite,
+            "MiniCPMForCausalLM" => Architecture::MiniCpm,
+            "OrionForCausalLM" => Architecture::Orion,
+            "MaincoderForCausalLM" => Architecture::MainCoder,
+            "ArceeForCausalLM" => Architecture::Arcee,
+            "NemotronForCausalLM" => Architecture::Nemotron,
+            "SeedOssForCausalLM" => Architecture::SeedOss,
+            "Ministral3ForCausalLM" => Architecture::Mistral3,
+            "XverseForCausalLM" => Architecture::Xverse,
+            "ExaoneForCausalLM" => Architecture::Exaone,
+            "GemmaForCausalLM" => Architecture::Gemma,
+            "Gemma2ForCausalLM" => Architecture::Gemma2,
+            "Gemma3ForCausalLM" => Architecture::Gemma3,
             "GPT2LMHeadModel" => Architecture::Gpt2,
             "GPTNeoXForCausalLM" => Architecture::GptNeoX,
             "BloomForCausalLM" | "BloomModel" => Architecture::Bloom,
@@ -192,6 +463,13 @@ impl Config {
             "num_experts",
             "n_routed_experts",
         ] {
+            if (key == "mtp_num_hidden_layers" && config.family == Architecture::Qwen35)
+                || (key == "ssm_cfg" && config.family == Architecture::Mamba2)
+                || (key == "num_local_experts" && config.architecture == "MixtralForCausalLM")
+                || (key == "num_experts" && config.family.is_qwen_moe())
+            {
+                continue;
+            }
             if config.get(key)?.is_some_and(truth) {
                 return Err(Error::Unsupported(
                     "prequantized, speculative, recurrent or expert conversion",
@@ -383,6 +661,35 @@ impl Config {
         })
     }
     pub fn metadata(&self, out: &mut Metadata, output: OutputType) -> Result<()> {
+        if self.family == Architecture::Lfm2 {
+            return crate::lfm2::Geometry::read(self)?.metadata(out, output);
+        }
+        if self.family == Architecture::Qwen35 {
+            return crate::qwen35::Geometry::read(self)?.metadata(out, output);
+        }
+        if self.family == Architecture::Mamba2 {
+            return crate::mamba2::Geometry::read(self)?.metadata(out, output);
+        }
+        if self.family == Architecture::Mamba {
+            return crate::mamba::metadata(self, out, output);
+        }
+        if matches!(self.family, Architecture::Gemma | Architecture::Gemma2) {
+            return crate::gemma::metadata(self, out, output);
+        }
+        if matches!(
+            self.family,
+            Architecture::Phi2 | Architecture::Phi3 | Architecture::StableLm
+        ) {
+            return crate::decoder::special_metadata(self, out, output);
+        }
+        if self.family.code_family()
+            && !matches!(self.family, Architecture::Jais2 | Architecture::Deci)
+        {
+            return crate::code::metadata(self, out, output);
+        }
+        if self.family == Architecture::Orion {
+            return crate::decoder::orion_metadata(self, out, output);
+        }
         if self.family == Architecture::Bloom {
             return crate::bloom::metadata(self, out, output);
         }
@@ -402,6 +709,28 @@ impl Config {
             } else {
                 out.put(&name, value)?;
             }
+        }
+        if self.family.is_qwen_moe() {
+            out.json_uint(
+                &format!("{}.expert_feed_forward_length", self.family.name()),
+                self.required(&["moe_intermediate_size"])?,
+            )?;
+            if let Some(v) = present(self.get("shared_expert_intermediate_size")?) {
+                out.json_uint(
+                    &format!("{}.expert_shared_feed_forward_length", self.family.name()),
+                    v,
+                )?;
+            }
+        }
+        if self.family == Architecture::Bert {
+            out.boolean("bert.attention.causal", false)?;
+        }
+        crate::decoder::append_metadata(self, out)?;
+        if self.family == Architecture::DomynEdge {
+            crate::domyn_edge::metadata(self, out)?;
+        }
+        if self.family == Architecture::Gemma3 {
+            crate::gemma::metadata(self, out, output)?;
         }
         Ok(())
     }
@@ -525,6 +854,7 @@ impl Config {
         if let Some(value) = present(rope.local_theta()?) {
             out.json_float("llama.rope.freq_base_swa", value)?;
         }
+        crate::decoder::smol_pattern(self, out)?;
         for (key, fields) in [
             (
                 "llama.attention.layer_norm_rms_epsilon",
@@ -537,6 +867,13 @@ impl Config {
         ] {
             if let Some(value) = present(self.find(fields)?) {
                 out.json_float(key, value)?;
+            } else if self.family == Architecture::Nemotron
+                && key == "llama.attention.layer_norm_rms_epsilon"
+                && self.get("norm_eps")?.is_none()
+            {
+                // Transformers' NemotronConfig also emits norm_eps,
+                // independently of an explicit layer_norm_eps.
+                out.float(key, 1e-5)?;
             }
         }
         for (key, fields) in [
@@ -559,9 +896,26 @@ impl Config {
                 out.json_uint(key, value)?;
             }
         }
-        if let Some(value) = present(self.get("head_dim")?) {
+        // Granite deliberately discards HF's head_dim before writing
+        // common metadata and before inferring the rotary dimension.
+        let head_dim = if self.family == Architecture::Granite {
+            None
+        } else {
+            present(self.get("head_dim")?)
+        };
+        if let Some(value) = head_dim {
             out.json_uint("llama.attention.key_length", value)?;
             out.json_uint("llama.attention.value_length", value)?;
+        } else if matches!(self.family, Architecture::Arcee | Architecture::Nemotron) {
+            // For these resolved HF configs, a missing or null head_dim
+            // is computed in the config class before the writer runs.
+            let width = u32_value(self.required(&["hidden_size"])?)?;
+            let heads = u32_value(self.required(&["num_attention_heads"])?)?;
+            if heads == 0 || width == 0 || !width.is_multiple_of(heads) {
+                return Err(Error::Invalid("invalid HF head width"));
+            }
+            out.uint("llama.attention.key_length", width / heads)?;
+            out.uint("llama.attention.value_length", width / heads)?;
         }
         out.uint(
             "general.file_type",
@@ -569,11 +923,11 @@ impl Config {
                 .file_type()
                 .ok_or(Error::Invalid("unresolved auto type"))?,
         )?;
-        if self.family != Architecture::Llama {
+        if !self.family.llama_style() {
             return Ok(());
         }
         out.json_uint("llama.vocab_size", self.required(&["vocab_size"])?)?;
-        let dims = if let Some(value) = present(self.get("head_dim")?) {
+        let dims = if let Some(value) = head_dim {
             u32_value(value)?
         } else {
             let hidden = integer(self.required(&["hidden_size"])?)?;

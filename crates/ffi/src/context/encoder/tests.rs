@@ -619,3 +619,38 @@ fn independent_native_bert_vector_storage_admission() {
         stats.values, stats.max_abs
     );
 }
+
+#[test]
+fn threadpool_reuses_encoder_workers_without_altering_outputs() {
+    use crate::threadpool::*;
+    unsafe {
+        let model = load(&fixture("rank-full.gguf"));
+        let params = parameters(
+            &json::parse(r#"{"pooling":4,"threads":2,"threads_batch":2,"flash":1}"#).unwrap(),
+        );
+        let ctx = ContextOwner(llama_init_from_model(model.0, params));
+        assert!(!ctx.0.is_null(), "{}", diagnostic());
+        let mut valid = Batch::new(&json::parse(r#"{"tokens":[101,104,105,102]}"#).unwrap());
+        let mut encode = || {
+            assert_eq!(llama_encode(ctx.0, valid.raw()), 0, "{}", diagnostic());
+            let ptr = llama_get_embeddings_seq(ctx.0, 0);
+            assert!(!ptr.is_null());
+            std::slice::from_raw_parts(ptr, 3).to_vec()
+        };
+        let expected = encode();
+        let mut p = ggml_threadpool_params_default(2);
+        p.paused = 1;
+        let b = ggml_threadpool_new(&mut p);
+        assert!(!b.is_null());
+        llama_attach_threadpool(ctx.0, std::ptr::null_mut(), b);
+        assert_eq!(encode(), expected);
+        let layers = completed_graphs(b);
+        assert!(layers > 0);
+        ggml_threadpool_pause(b);
+        assert_eq!(encode(), expected);
+        assert_eq!(completed_graphs(b), 2 * layers);
+        llama_detach_threadpool(ctx.0);
+        ggml_threadpool_free(b);
+        assert_eq!(encode(), expected);
+    }
+}

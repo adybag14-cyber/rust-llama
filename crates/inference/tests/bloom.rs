@@ -192,7 +192,7 @@ fn compare_row(row: &[f32], data: &[u8], offset: usize, label: &str, metrics: &m
 }
 fn check_model(model: &Model, reference: &Value, data: &[u8], label: &str, metrics: &mut Metrics) {
     assert!(model.supports_generation());
-    assert!(!model.supports_embeddings());
+    assert!(model.supports_embeddings());
     assert_eq!(model.runtime_model().unwrap().architecture().name, "bloom");
     assert_eq!(model.vocabulary_size(), number(field(reference, "n_vocab")));
     for case in array(field(reference, "cases")) {
@@ -592,9 +592,20 @@ fn bloom_weight_budget_context_and_token_boundaries() {
         ));
     }
     assert!(matches!(
-        model.embed("hello", None, &|| false),
-        Err(Error::Unsupported(_))
+        model.embed_tokens(&[1, 2, 3], llama_inference::Pooling::None, &|| false),
+        Err(Error::Invalid(_))
     ));
+    let embeddings = model
+        .embed_tokens(&[1, 2], llama_inference::Pooling::None, &|| false)
+        .unwrap();
+    assert_eq!(embeddings.tokens.len(), 2);
+    assert!(
+        embeddings
+            .tokens
+            .iter()
+            .all(|row| row.len() == model.embedding_dimensions())
+    );
+    assert!(embeddings.pooled.is_none());
     let whole = Model::load_with_options(
         &path,
         &LoadOptions {
@@ -707,7 +718,7 @@ fn bloom_typed_metadata_and_unsupported_domains_are_explicit() {
         ("bloom.attention.key_length", Metadata::U32(8)),
         ("bloom.attention.value_length", Metadata::U32(8)),
         ("bloom.attention.sliding_window", Metadata::U32(8)),
-        ("bloom.pooling_type", Metadata::U32(1)),
+        ("bloom.pooling_type", Metadata::U32(4)),
         ("bloom.nextn_predict_layers", Metadata::U32(1)),
         ("general.type", Metadata::String("adapter".into())),
         ("prism.hadamard.version", Metadata::U32(1)),
@@ -721,19 +732,17 @@ fn bloom_context_checkpoint_cancellation_and_embedding_input() {
     let corpus = Corpus::new();
     let model = corpus.load(corpus.case("grouped-query")).unwrap();
     let runtime = model.runtime_model().unwrap();
-    assert!(matches!(
-        llama_model_runtime::NativeContext::new(
-            runtime.clone(),
-            llama_model_runtime::NativeContextOptions {
-                context_tokens: 64,
-                maximum_sequences: 1,
-                microbatch_tokens: 1,
-                maximum_batch_tokens: 64,
-                unified: true
-            }
-        ),
-        Err(llama_model_runtime::Error::Unsupported(_))
-    ));
+    let mut native = llama_model_runtime::NativeContext::new(
+        runtime.clone(),
+        llama_model_runtime::NativeContextOptions {
+            context_tokens: 64,
+            maximum_sequences: 1,
+            microbatch_tokens: 1,
+            maximum_batch_tokens: 64,
+            unified: true,
+        },
+    )
+    .unwrap();
     let mut context = Context::new(
         runtime.clone(),
         ContextOptions {
@@ -745,6 +754,15 @@ fn bloom_context_checkpoint_cancellation_and_embedding_input() {
     let first = context
         .decode_batch(&[BatchToken::token(0, 0, 1), BatchToken::token(0, 1, 2)])
         .unwrap();
+    assert_eq!(
+        native
+            .decode_batch(&[
+                BatchToken::token(0, 0, 1).into(),
+                BatchToken::token(0, 1, 2).into()
+            ])
+            .unwrap(),
+        first
+    );
     let state = context.save_state().unwrap();
     let reserved = context.reserved_state_bytes();
     let checkpoint = context.checkpoint().unwrap();

@@ -1,8 +1,8 @@
 # Rust model server
 
 The executable loads supported GGUF models through the native Rust
-llama-inference crate. It serves real CPU text generation and dense BERT
-embeddings. A failed model load stops startup. Without --model, it runs a
+llama-inference crate. It serves real CPU text generation, causal decoder hidden
+states and dense BERT embeddings. A failed model load stops startup. Without --model, it runs a
 diagnostics service whose inference requests return HTTP 503.
 
 ## Text generation
@@ -32,7 +32,7 @@ The /tokenize and /detokenize routes use the loaded model vocabulary. The
 transport currently parses special strings; parse_special=false and
 with_pieces=true still return explicit unsupported errors.
 
-## BERT embeddings
+## BERT and causal decoder embeddings
 
 ~~~sh
 llama-server --model /path/to/bert.gguf --embeddings \
@@ -101,8 +101,7 @@ Unknown embedding fields are ignored where the frozen handler ignores them;
 for example, dimensions does not project or shorten the output.
 
 Media inputs require a multimodal runtime and currently return an explicit
-unsupported error. Reranking and decoder-model embedding execution remain
-separate open requirements.
+unsupported error. Reranking remains an open requirement. [Causal embeddings](../../docs/CAUSAL_EMBEDDINGS.md) use the full request, not the final C microbatch. Select a pooling mode for the OpenAI-shaped route.
 
 ## Resource and lifecycle behavior
 

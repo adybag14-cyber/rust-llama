@@ -9,6 +9,7 @@ mod cpu_extra;
 mod cpu_flash;
 mod cpu_index;
 mod cpu_lightning;
+mod cpu_matmul;
 mod cpu_optimizer;
 mod cpu_recurrent;
 mod cpu_rope_back;
@@ -28,7 +29,7 @@ pub use graph::{
     SortOrder, Triangle,
 };
 pub use llama_quant::DType;
-pub use registry::{GluOp, OpCode, UnaryOp};
+pub use registry::{GluOp, OpCode, OpDialect, UnaryOp};
 use std::sync::Arc;
 
 #[derive(Debug, Clone, PartialEq)]

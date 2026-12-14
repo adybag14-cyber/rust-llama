@@ -243,6 +243,18 @@ impl BertModel {
         batch: &[NativeBatchToken],
         pooling: Pooling,
         options: Options,
+        cancel: impl FnMut() -> bool,
+    ) -> Result<Output> {
+        self.encode_native_with_pools(batch, pooling, options, &Default::default(), cancel)
+    }
+
+    /// Use the attached native flash pool for this complete encoder batch.
+    pub fn encode_native_with_pools(
+        &self,
+        batch: &[NativeBatchToken],
+        pooling: Pooling,
+        options: Options,
+        pools: &llama_quant::flash_attention::ThreadPools,
         mut cancel: impl FnMut() -> bool,
     ) -> Result<Output> {
         let sequence_rows = self.native_plan(batch, pooling, options)?;
@@ -257,17 +269,18 @@ impl BertModel {
                 return Err(Error::Cancelled);
             }
             let mut embedding = match &item.input {
-                Input::Token(token) => copy(self.weights.token_embedding.row(*token as usize)?)?,
+                Input::Token(token) => self.weights.token_embedding.read_row(*token as usize)?,
                 Input::Embedding(values) => copy(values)?,
             };
             if let Some(types) = &self.weights.token_type_embedding {
-                math::add(&mut embedding, types.row(0)?);
+                math::add(&mut embedding, &types.read_row(0)?);
             }
             math::add(
                 &mut embedding,
-                self.weights
+                &self
+                    .weights
                     .position_embedding
-                    .row(item.position as usize)?,
+                    .read_row(item.position as usize)?,
             );
             hidden.push(math::layer_norm(
                 &embedding,
@@ -370,12 +383,13 @@ impl BertModel {
                 .map_err(tensor_error)?;
                 // The flash engine accounts for its own output, worker scratch and
                 // requested thread stacks; its allocation bound is independent.
-                plan.execute(
+                plan.execute_with_pool(
                     Selection::All,
                     Limits {
                         max_bytes: MAX_WORK_BYTES,
                         ..Limits::default()
                     },
+                    pools.for_tokens(n),
                 )
                 .map_err(tensor_error)?
                 .values

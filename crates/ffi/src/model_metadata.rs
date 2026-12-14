@@ -1,4 +1,4 @@
-//! Frozen model scalar metadata APIs. Raw primary wire order, scalar-only
+//! Frozen model scalar metadata APIs and the current TTS string-array extension. Raw primary wire order, scalar-only
 //! emplace semantics, compiler-profile ordering and decimal formatting are
 //! separate from the typed model getter projection.
 use crate::native_metadata_policy::{self as policy, Limits as PolicyLimits, Profile};
@@ -14,11 +14,41 @@ const FORMAT_SCRATCH_BYTES: usize = 1024;
 pub(crate) struct MetadataCache {
     entries: Vec<Entry>,
     by_key: Vec<usize>,
+    arrays: Vec<StringArray>,
     exact_profile: bool,
     // Conservative simultaneous raw/projection/cache/temporary charge. The
     // underlying GGUF owner is dropped only after model loading has completed.
     _peak_charge: usize,
     _work_units: u64,
+}
+struct StringArray {
+    key: Vec<u8>,
+    // Stored separately from the scalar map. Each item is a C prefix followed
+    // by a single NUL and lives for the entire model lifetime.
+    values: Vec<Vec<u8>>,
+}
+
+fn tts_arrays(files: &GgufSet) -> impl Iterator<Item = (&[u8], &[RawValue])> {
+    // The primary raw map is already byte-sorted. The current source rejects
+    // NUL-bearing keys. Don't project older such keys onto a different array.
+    files.raw_metadata().iter().filter_map(|(key, value)| {
+        let RawValue::Array {
+            element_type: 8,
+            values,
+        } = value
+        else {
+            return None;
+        };
+        (key.starts_with(b"tokenizer.tts_dict") && !key.contains(&0))
+            .then_some((key.as_slice(), values.as_slice()))
+    })
+}
+
+fn string_prefix(value: &RawValue) -> Result<&[u8]> {
+    match value {
+        RawValue::String(bytes) | RawValue::ByteString(bytes) => Ok(prefix(bytes)),
+        _ => Err("non-string element in metadata string array".into()),
+    }
 }
 struct Entry {
     key: Vec<u8>,
@@ -258,6 +288,52 @@ impl MetadataCache {
             MAX_METADATA_WORK,
         )
     }
+    pub(crate) fn build_model(files: &GgufSet) -> Result<Self> {
+        Self::build(files)?.with_arrays(files, files.metadata_storage_limit(), MAX_METADATA_WORK)
+    }
+    fn with_arrays(mut self, files: &GgufSet, byte_limit: usize, work_limit: u64) -> Result<Self> {
+        // Adapters retain their scalar-only path. Reserve only the selected
+        // model entries, never a second copy of the whole tokenizer table.
+        let byte_limit = byte_limit.min(files.metadata_storage_limit());
+        let mut charge = self._peak_charge;
+        let mut work = self._work_units;
+        let mut count = 0;
+        for (key, values) in tts_arrays(files) {
+            count = add(count, 1)?;
+            charge_work(&mut work, add(key.len(), values.len())? as u64, work_limit)?;
+            charge = add(charge, add(size_of::<StringArray>(), key.len())?)?;
+            charge = add(charge, multiply(values.len(), size_of::<Vec<u8>>())?)?;
+            for item in values {
+                let length = add(string_prefix(item)?.len(), 1)?;
+                charge = add(charge, length)?;
+                charge_work(&mut work, length as u64, work_limit)?;
+            }
+        }
+        require(charge, byte_limit)?;
+        let mut arrays = reserve(count, "model string arrays")?;
+        for (key, raw) in tts_arrays(files) {
+            let mut values = reserve(raw.len(), "metadata string array items")?;
+            for item in raw {
+                values.push(copy(string_prefix(item)?, true)?);
+            }
+            arrays.push(StringArray {
+                key: copy(key, false)?,
+                values,
+            });
+        }
+        self.arrays = arrays;
+        self._peak_charge = charge;
+        self._work_units = work;
+        Ok(self)
+    }
+
+    fn array(&self, key: &[u8]) -> Option<&[Vec<u8>]> {
+        let i = self
+            .arrays
+            .binary_search_by(|entry| entry.key.as_slice().cmp(key))
+            .ok()?;
+        Some(&self.arrays[i].values)
+    }
     fn build_profile(
         files: &GgufSet,
         profile: Profile,
@@ -331,6 +407,7 @@ impl MetadataCache {
         Ok(Self {
             entries,
             by_key,
+            arrays: Vec::new(),
             exact_profile: true,
             _peak_charge: policy_peak.max(build_peak),
             _work_units: work,
@@ -373,6 +450,7 @@ impl MetadataCache {
         Ok(Self {
             entries,
             by_key,
+            arrays: Vec::new(),
             exact_profile: false,
             _peak_charge: charge,
             _work_units: work,
@@ -401,6 +479,20 @@ impl MetadataCache {
         )?;
         for entry in &self.entries {
             bytes = add(bytes, add(entry.key.capacity(), entry.value.capacity())?)?;
+        }
+        bytes = add(
+            bytes,
+            multiply(self.arrays.capacity(), size_of::<StringArray>())?,
+        )?;
+        for entry in &self.arrays {
+            bytes = add(bytes, entry.key.capacity())?;
+            bytes = add(
+                bytes,
+                multiply(entry.values.capacity(), size_of::<Vec<u8>>())?,
+            )?;
+            for v in &entry.values {
+                bytes = add(bytes, v.capacity())?;
+            }
         }
         Ok(bytes)
     }
@@ -455,6 +547,40 @@ pub(crate) unsafe fn copy_optional(
 fn value_bytes(entry: &Entry) -> &[u8] {
     &entry.value[..entry.value.len() - 1]
 }
+unsafe fn array_by_key<'a>(
+    model: *const ModelHandle,
+    key: *const c_char,
+) -> Result<Option<&'a [Vec<u8>]>> {
+    let cache = &unsafe { reference(model)? }.data.metadata;
+    if key.is_null() {
+        return Err("null metadata key".into());
+    }
+    Ok(cache.array(unsafe { CStr::from_ptr(key) }.to_bytes()))
+}
+ffi!(
+    llama_model_meta_arr_n(model: *const ModelHandle, key: *const c_char) -> i32,
+    -1,
+    {
+        Ok(unsafe { array_by_key(model, key)? }
+            .and_then(|a| i32::try_from(a.len()).ok())
+            .unwrap_or(-1))
+    }
+);
+ffi!(
+    llama_model_meta_arr_str(
+        model: *const ModelHandle,
+        key: *const c_char,
+        index: i32,
+    ) -> *const c_char,
+    ptr::null(),
+    {
+        let a = unsafe { array_by_key(model, key)? };
+        Ok(usize::try_from(index)
+            .ok()
+            .and_then(|i| a?.get(i))
+            .map_or(ptr::null(), |bytes| bytes.as_ptr().cast()))
+    }
+);
 ffi!(
     llama_model_meta_count(model: *const ModelHandle) -> i32,
     -1,
@@ -574,6 +700,46 @@ mod tests {
         assert_eq!(output, [0, 0xa5, 0xa5, 0xa5, 0xa5, 0xa5, 0xa5, 0xa5]);
         assert!(unsafe { copy_optional(None, ptr::null_mut(), 1) }.is_err());
         assert!(unsafe { copy_optional(None, ptr::null_mut(), usize::MAX) }.is_err());
+    }
+    #[test]
+    fn selected_tts_arrays_charge_storage_and_copy_work() {
+        let file = std::env::temp_dir().join(format!(
+            "llama-tts-budget-{}-{}.gguf",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let meta = std::collections::BTreeMap::from([
+            (
+                "tokenizer.tts_dict".to_string(),
+                Value::Array {
+                    element_type: 8,
+                    values: vec![Value::String("x".repeat(97)); 51],
+                },
+            ),
+            (
+                "other".to_string(),
+                Value::Array {
+                    element_type: 8,
+                    values: vec![Value::String("not retained".repeat(100)); 51],
+                },
+            ),
+        ]);
+        llama_gguf::write(std::fs::File::create_new(&file).unwrap(), &meta, &[]).unwrap();
+        let files = GgufSet::open(&file).unwrap();
+        let scalar = || MetadataCache::build(&files).unwrap();
+        let cache = MetadataCache::build_model(&files).unwrap();
+        let bytes = cache._peak_charge;
+        let work = cache._work_units;
+        assert_eq!(cache.arrays.len(), 1);
+        assert!(cache.owned_bytes().unwrap() > scalar().owned_bytes().unwrap() + 97 * 51);
+        assert!(scalar().with_arrays(&files, bytes, work).is_ok());
+        assert!(scalar().with_arrays(&files, bytes - 1, work).is_err());
+        assert!(scalar().with_arrays(&files, bytes, work - 1).is_err());
+        drop(files);
+        std::fs::remove_file(file).unwrap();
     }
     #[test]
     fn aggregate_metadata_budget_and_index_work_are_enforced() {

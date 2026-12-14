@@ -1,12 +1,13 @@
 use crate::*;
 use llama_model_runtime::{
     Error, Input, NativeBatchToken, NativeContext, NativeContextOptions, NativeExecutionOptions,
-    NativeKvType, OutputSelection,
+    NativeKvType, OutputSelection, Pooling,
 };
 use std::collections::BTreeMap;
 use std::ffi::c_void;
 
 pub(crate) mod encoder;
+pub(crate) mod perf;
 
 pub(crate) enum ContextRuntime {
     Decoder(Box<NativeContext>),
@@ -14,6 +15,10 @@ pub(crate) enum ContextRuntime {
 }
 
 pub struct ContextHandle {
+    pub(crate) lease: crate::training::Lease,
+    pub(crate) training: Option<crate::training::Training>,
+    sampling: sampler::backend::Sampling,
+    pub(crate) perf: perf::Performance,
     // A distinct borrowed handle preserves model access after its original owner is freed.
     pub(crate) model_handle: Box<ModelHandle>,
     pub(crate) adapters: crate::adapter::ContextAdapters,
@@ -25,6 +30,8 @@ pub struct ContextHandle {
     n_ubatch: u32,
     n_seq_max: u32,
     embeddings_enabled: bool,
+    decoder_pooling: Pooling,
+    decoder_sequences: BTreeMap<i32, Vec<f32>>,
     abort: AbortCallback,
     abort_data: *mut c_void,
     logits: Vec<f32>,
@@ -32,8 +39,13 @@ pub struct ContextHandle {
     output_ids: Vec<Option<usize>>,
     output_count: usize,
 }
-unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut ContextHandle> {
+unsafe fn create(
+    model: *mut ModelHandle,
+    p: LlamaContextParams,
+    profile: llama_model_runtime::NativeProfile,
+) -> Result<*mut ContextHandle> {
     let data = unsafe { reference(model)? }.data.clone();
+    let lease = crate::training::Lease::new(&data)?;
     let is_encoder = data.architecture == "bert";
     let loaded = data
         .model
@@ -57,15 +69,16 @@ unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut 
     let key_type = cache_type(p.type_k)?;
     let value_type = cache_type(p.type_v)?;
     if p.ctx_type != 0
-        || ![-1, 0].contains(&p.rope_scaling_type)
-        || !(if is_encoder { -1..=4 } else { -1..=0 }).contains(&p.pooling_type)
+        || !(p.rope_scaling_type == -1
+            || (p.rope_scaling_type == 0 && data.rope_train_scale == 1.0))
+        || !(if is_encoder { -1..=4 } else { -1..=3 }).contains(&p.pooling_type)
         || !(if is_encoder { -1..=1 } else { -1..=0 }).contains(&p.attention_type)
         || ![-1, 0, 1].contains(&p.flash_attn_type)
     {
-        return Err("only default decoder, unscaled RoPE, no pooling, causal attention and defined AUTO/DISABLED/ENABLED flash modes are supported".into());
+        return Err("only default decoder, model-provided RoPE, no decoder classifier, causal attention and defined AUTO/DISABLED/ENABLED flash modes are supported".into());
     }
     if !(p.rope_freq_base == 0.0 || p.rope_freq_base == data.rope_base)
-        || !(p.rope_freq_scale == 0.0 || p.rope_freq_scale == 1.0)
+        || !(p.rope_freq_scale == 0.0 || p.rope_freq_scale == data.rope_train_scale)
         || [
             p.yarn_ext_factor,
             p.yarn_attn_factor,
@@ -80,8 +93,6 @@ unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut 
         return Err("custom RoPE/YaRN and defragmentation parameters are not implemented".into());
     }
     if !p.cb_eval.is_null()
-        || !p.samplers.is_null()
-        || p.n_samplers != 0
         || !p.ctx_other.is_null()
         || p.moe_cache_size != 0
         || p.moe_cache_cpu_share != 0.0
@@ -89,10 +100,7 @@ unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut 
         || p.n_outputs_max != 0
         || p.n_outputs_max_per_seq != 1
     {
-        return Err("evaluation callbacks, backend samplers, shared/MTP contexts, MoE caches and nondefault output limits are not implemented".into());
-    }
-    if p.no_perf == 0 {
-        return Err("performance counters are not implemented".into());
+        return Err("evaluation callbacks, shared/MTP contexts, MoE caches and nondefault output limits are not implemented".into());
     }
     let threads = usize::try_from(p.n_threads).map_err(|_| "negative generation worker count")?;
     let threads_batch =
@@ -101,7 +109,7 @@ unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut 
         return Err("invalid context sequence/batch limits".into());
     }
     let n_ctx = if p.n_ctx == 0 {
-        data.train_context as u32
+        data.context_length()? as u32
     } else {
         p.n_ctx
     };
@@ -132,9 +140,15 @@ unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut 
     })
     .min(n_batch);
     // Frozen ordinary CPU support accepts FLASH_ATTN_EXT and assigns the probe
-    // to the same CPU as the model layer. Within this admitted Llama/F32-or-F16
-    // domain AUTO therefore resolves to enabled; other architectures/devices
-    // remain outside this constructor's compatibility scope.
+    // to the same CPU as the model layer. AUTO therefore resolves to
+    // enabled for these admitted CPU decoders with F32 or F16 cache.
+    let decoder_pooling = if is_encoder {
+        Pooling::None
+    } else if p.pooling_type == -1 {
+        loaded.default_embedding_pooling().unwrap_or(Pooling::None)
+    } else {
+        encoder::pooling(p.pooling_type)?
+    };
     let (runtime, n_ctx, n_ctx_seq) = if is_encoder {
         let model = loaded.bert_model().map_err(|e| e.to_string())?;
         let pooling = if p.pooling_type < 0 {
@@ -186,8 +200,8 @@ unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut 
             per_sequence,
         )
     } else {
-        let runtime = NativeContext::new_with_execution(
-            loaded.runtime_model().map_err(|e| e.to_string())?,
+        let runtime = NativeContext::new_with_profile(
+            data.runtime()?,
             NativeContextOptions {
                 context_tokens: n_ctx as usize,
                 maximum_sequences: p.n_seq_max as usize,
@@ -203,6 +217,7 @@ unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut 
                 threads_batch,
                 embeddings: p.embeddings != 0,
             },
+            profile,
         )
         .map_err(|e| e.to_string())?;
 
@@ -215,6 +230,12 @@ unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut 
         )
     };
     Ok(Box::into_raw(Box::new(ContextHandle {
+        lease,
+        training: None,
+        sampling: unsafe {
+            sampler::backend::Sampling::new(&p, data.vocab.tokenizer.vocabulary_size(), is_encoder)?
+        },
+        perf: perf::Performance::new(data.load_started, data.load_elapsed, p.no_perf != 0),
         model_handle: Box::new(ModelHandle { data, owned: false }),
         adapters: crate::adapter::ContextAdapters::default(),
         runtime,
@@ -225,6 +246,8 @@ unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut 
         n_ubatch,
         n_seq_max: p.n_seq_max,
         embeddings_enabled: p.embeddings != 0,
+        decoder_pooling,
+        decoder_sequences: BTreeMap::new(),
         abort: p.abort_callback,
         abort_data: p.abort_callback_data,
         logits: Vec::new(),
@@ -237,13 +260,30 @@ unsafe fn create(model: *mut ModelHandle, p: LlamaContextParams) -> Result<*mut 
         output_count: 0,
     })))
 }
+ffi!(llama_rust_4a32c88f_context_default_params()->crate::LlamaContextParams4a32c88f,crate::LlamaContextParams4a32c88f::default(),{Ok(crate::LlamaContextParams4a32c88f::default())});
+ffi!(
+    llama_rust_4a32c88f_init_from_model(
+        model: *mut ModelHandle,
+        params: crate::LlamaContextParams4a32c88f,
+    ) -> *mut ContextHandle,
+    ptr::null_mut(),
+    {
+        unsafe {
+            create(
+                model,
+                params.into(),
+                llama_model_runtime::NativeProfile::Upstream4a32c88f,
+            )
+        }
+    }
+);
 ffi!(
     llama_init_from_model(
         model: *mut ModelHandle,
         params: LlamaContextParams,
     ) -> *mut ContextHandle,
     ptr::null_mut(),
-    { unsafe { create(model, params) } }
+    { unsafe { create(model, params, Default::default()) } }
 );
 ffi!(
     llama_new_context_with_model(
@@ -251,7 +291,7 @@ ffi!(
         params: LlamaContextParams,
     ) -> *mut ContextHandle,
     ptr::null_mut(),
-    { unsafe { create(model, params) } }
+    { unsafe { create(model, params, Default::default()) } }
 );
 ffi!(llama_free(context: *mut ContextHandle) -> (), (), {
     if !context.is_null() {
@@ -291,7 +331,7 @@ ffi!(
     {
         let context = unsafe { reference(context)? };
         Ok(match &context.runtime {
-            ContextRuntime::Decoder(_) => 0,
+            ContextRuntime::Decoder(_) => encoder::pooling_id(context.decoder_pooling),
             ContextRuntime::Encoder(encoder) => encoder.pooling_id,
         })
     }
@@ -382,10 +422,9 @@ ffi!(
     }
 );
 ffi!(llama_synchronize(context: *mut ContextHandle) -> (), (), {
-    // All runtime decoding is synchronous; there is no deferred work to wait for.
-    unsafe {
-        reference_mut(context)?;
-    }
+    // Execution is synchronous, but token/time accounting follows the queued
+    // public ABI until a transfer or explicit synchronization drains the work.
+    unsafe { reference_mut(context)? }.perf.sync();
     Ok(())
 });
 
@@ -500,13 +539,28 @@ pub(crate) fn execute_native_batch(
     runtime_batch: &[NativeBatchToken],
 ) -> Result<i32> {
     let n = runtime_batch.len();
+    let started = monotonic_time_us();
     let abort = c.abort;
     let abort_data = c.abort_data;
-    let outputs = c
-        .decoder_mut()?
-        .decode_batch_with_cancel(runtime_batch, || {
-            abort.is_some_and(|callback| unsafe { callback(abort_data) })
-        });
+    c.sampling.prepare(runtime_batch)?;
+    let ContextRuntime::Decoder(decoder) = &mut c.runtime else {
+        return Err("cannot decode on an encoder context".into());
+    };
+    let pooling = if c.embeddings_enabled {
+        c.decoder_pooling
+    } else {
+        Pooling::None
+    };
+    let outputs = decoder.decode_batch_with_pooling(
+        runtime_batch,
+        pooling,
+        || abort.is_some_and(|callback| unsafe { callback(abort_data) }),
+        |outputs| {
+            c.sampling
+                .execute(runtime_batch, outputs)
+                .map_err(Error::Unsupported)
+        },
+    );
     let outputs = match outputs {
         Ok(v) => v,
         Err(error) => {
@@ -522,20 +576,24 @@ pub(crate) fn execute_native_batch(
     let mut embeddings = Vec::new();
     let mut output_ids = vec![None; n];
     let mut output_count = 0;
-    for output in outputs {
+    for output in outputs.rows {
         if let Some(row) = output.logits {
             output_ids[output.batch_index] = Some(output_count);
             output_count += 1;
             logits.extend(row);
-            if let Some(row) = output.embedding {
+            if pooling == Pooling::None
+                && let Some(row) = output.embedding
+            {
                 embeddings.extend(row);
             }
         }
     }
     c.logits = logits;
     c.embeddings = embeddings;
+    c.decoder_sequences = outputs.sequences;
     c.output_ids = output_ids;
     c.output_count = output_count;
+    c.perf.queue(n, started);
     Ok(0)
 }
 ffi!(
@@ -563,6 +621,7 @@ ffi!(
     ptr::null_mut(),
     {
         let c = unsafe { reference_mut(context)? };
+        c.perf.sync();
         if let ContextRuntime::Encoder(encoder) = &mut c.runtime {
             return Ok(encoder.logits_pointer());
         }
@@ -578,12 +637,16 @@ ffi!(
     ptr::null_mut(),
     {
         let c = unsafe { reference_mut(context)? };
+        c.perf.sync();
         let row = output_index(c, index)?;
         if let ContextRuntime::Encoder(encoder) = &mut c.runtime {
             return encoder.logits_row_pointer(row);
         }
+        if let Some(s) = c.sampling.row_mut(row) {
+            return Ok(s.logits.as_mut_ptr());
+        }
         let offset = row
-            .checked_mul(c.model_handle.data.vocab.texts.len())
+            .checked_mul(c.model_handle.data.vocab.tokenizer.vocabulary_size())
             .ok_or("logit offset overflow")?;
         if offset >= c.logits.len() {
             return Err("logits are unavailable".into());
@@ -596,6 +659,7 @@ ffi!(
     ptr::null_mut(),
     {
         let c = unsafe { reference_mut(context)? };
+        c.perf.sync();
         if let ContextRuntime::Encoder(encoder) = &mut c.runtime {
             return Ok(encoder.embeddings_pointer());
         }
@@ -611,6 +675,7 @@ ffi!(
     ptr::null_mut(),
     {
         let c = unsafe { reference_mut(context)? };
+        c.perf.sync();
         let row = output_index(c, index)?;
         if let ContextRuntime::Encoder(encoder) = &mut c.runtime {
             return encoder.embeddings_row_pointer(row);
@@ -625,24 +690,179 @@ ffi!(
     }
 );
 
-pub(crate) unsafe fn sampling_values(context: *mut ContextHandle, index: i32) -> Result<Vec<f32>> {
-    let c = unsafe { reference(context)? };
+pub(crate) enum SamplingInput {
+    Selected(i32),
+    Candidates(Vec<LlamaTokenData>),
+}
+
+fn sampled_row(c: &mut ContextHandle, index: i32) -> Result<usize> {
+    c.perf.sync();
     c.decoder()?;
-    let row = output_index(c, index)?;
-    let width = c.model_handle.data.vocab.texts.len();
+    output_index(c, index)
+}
+
+pub(crate) unsafe fn sampling_values(
+    context: *mut ContextHandle,
+    index: i32,
+) -> Result<SamplingInput> {
+    let c = unsafe { reference_mut(context)? };
+    let row = sampled_row(c, index)?;
+    if let Some(s) = c.sampling.row(row) {
+        if let Some(id) = s.token {
+            return Ok(SamplingInput::Selected(id));
+        }
+        return Ok(SamplingInput::Candidates(s.candidates()));
+    }
+    // NONE decoders still have a nonzero output width, though they have
+    // no text table. Use the same nominal size as llama_vocab_n_tokens.
+    let width = c.model_handle.data.vocab.tokenizer.vocabulary_size();
     let offset = row
         .checked_mul(width)
         .ok_or("sampling logit offset overflow")?;
     let end = offset
         .checked_add(width)
         .ok_or("sampling logit length overflow")?;
-    c.logits
+    let logits = c
+        .logits
         .get(offset..end)
-        .map(|v| v.to_vec())
-        .ok_or_else(|| "requested logits are unavailable".into())
+        .ok_or("requested logits are unavailable")?;
+    Ok(SamplingInput::Candidates(
+        logits
+            .iter()
+            .enumerate()
+            .map(|(i, &logit)| LlamaTokenData {
+                id: i as i32,
+                logit,
+                p: 0.0,
+            })
+            .collect(),
+    ))
 }
 
+ffi!(
+    llama_set_sampler(context: *mut ContextHandle, seq_id: i32, sampler: *mut LlamaSampler) -> bool,
+    false,
+    {
+        let c = unsafe { reference_mut(context)? };
+        c.decoder()?;
+        if unsafe { c.sampling.set(seq_id, sampler)? } {
+            c.decoder_mut()?.invalidate_execution_graph();
+        }
+        Ok(true)
+    }
+);
+
+macro_rules! sampled {
+    ($name:ident, $ret:ty, $fallback:expr, |$c:ident,$row:ident| $f:expr) => {
+        ffi!(
+            $name(context: *mut ContextHandle, index: i32) -> $ret,
+            $fallback,
+            {
+                let $c = unsafe { reference_mut(context)? };
+                let $row = sampled_row($c, index)?;
+                Ok($f)
+            }
+        );
+    };
+}
+sampled!(llama_get_sampled_token_ith, i32, -1, |c, row| c
+    .sampling
+    .row(row)
+    .and_then(|s| s.token)
+    .unwrap_or(-1));
+sampled!(
+    llama_get_sampled_logits_ith,
+    *mut f32,
+    ptr::null_mut(),
+    |c, row| c
+        .sampling
+        .row_mut(row)
+        .map_or(ptr::null_mut(), |s| s.logits.as_mut_ptr())
+);
+sampled!(llama_get_sampled_logits_count_ith, u32, 0, |c, row| c
+    .sampling
+    .row(row)
+    .map_or(c.model_handle.data.vocab.tokenizer.vocabulary_size(), |s| s
+        .logits
+        .len())
+    as u32);
+sampled!(
+    llama_get_sampled_probs_ith,
+    *mut f32,
+    ptr::null_mut(),
+    |c, row| c
+        .sampling
+        .row_mut(row)
+        .filter(|s| !s.probs.is_empty())
+        .map_or(ptr::null_mut(), |s| s.probs.as_mut_ptr())
+);
+sampled!(llama_get_sampled_probs_count_ith, u32, 0, |c, row| c
+    .sampling
+    .row(row)
+    .map_or(0, |s| s.probs.len())
+    as u32);
+sampled!(
+    llama_get_sampled_candidates_ith,
+    *mut i32,
+    ptr::null_mut(),
+    |c, row| c.sampling.candidate_pointer(row)?
+);
+sampled!(llama_get_sampled_candidates_count_ith, u32, 0, |c, row| c
+    .sampling
+    .row(row)
+    .map_or(0, |s| s.ids.len())
+    as u32);
+
 impl ContextHandle {
+    pub(crate) fn training_schedule(
+        &self,
+    ) -> Result<llama_model_runtime::llama::training::Schedule> {
+        let data = &self.model_handle.data;
+        if !data.dense_f32 || data.architecture != "llama" || data.save_profile.is_none() {
+            return Err("training requires a saveable all-F32 Llama checkpoint".into());
+        }
+        let runtime = self.decoder()?;
+        let exec = runtime.execution_options();
+        if self.n_seq_max != 1
+            || self.embeddings_enabled
+            || self.abort.is_some()
+            || self.sampling.has_attachments()
+            || exec.threads != 1
+            || exec.threads_batch != 1
+            || runtime.has_adapters()
+        {
+            return Err("training requires one sequence, single-worker settings and no adapters, abort, sampler or embeddings".into());
+        }
+        let n = self.n_ctx;
+        let b = self.n_batch.min(n);
+        let u = self.n_ubatch.min(b);
+        if u != n && runtime.cache_types() != (NativeKvType::F32, NativeKvType::F32) {
+            return Err("split training requires F32 KV caches".into());
+        }
+        Ok(llama_model_runtime::llama::training::Schedule {
+            context: n as usize,
+            batch: b as usize,
+            microbatch: u as usize,
+        })
+    }
+
+    pub(crate) fn install_training_weights(&mut self) -> Result<()> {
+        let training = self.training.as_ref().ok_or("missing training state")?;
+        let ContextRuntime::Decoder(runtime) = &mut self.runtime else {
+            return Err("decoder required for training".into());
+        };
+        runtime
+            .install_trained_llama(&training.trainer)
+            .map_err(|e| e.to_string())?;
+        self.state_snapshots.clear();
+        self.decoder_sequences.clear();
+        self.logits.clear();
+        self.embeddings.clear();
+        self.sampling.discard_rows();
+        self.output_ids.clear();
+        self.output_count = 0;
+        Ok(())
+    }
     pub(crate) fn decoder(&self) -> Result<&NativeContext> {
         match &self.runtime {
             ContextRuntime::Decoder(runtime) => Ok(runtime),
@@ -669,7 +889,7 @@ impl ContextHandle {
         (
             self.n_batch as usize,
             self.n_seq_max as usize,
-            self.model_handle.data.vocab.texts.len(),
+            self.model_handle.data.vocab.tokenizer.vocabulary_size(),
             self.model_handle.data.width as usize,
             self.embeddings_enabled,
         )

@@ -3,7 +3,7 @@ use crate::loader::{bias, details, float, matrix, uint, unsupported, vector};
 use crate::{Error, Executor, LoadOptions, Model, Result};
 use llama_gguf::{GgufSet, Value};
 use llama_model_runtime::bert::BertClassifier;
-use llama_model_runtime::{BertConfig, BertLayer, BertModel, BertWeights, Pooling};
+use llama_model_runtime::{BertConfig, BertLayer, BertModel, BertWeights, Matrix, Pooling};
 use llama_tokenizer::Tokenizer;
 use std::{collections::BTreeSet, path::Path, sync::Arc};
 
@@ -149,13 +149,17 @@ pub(crate) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
     let mut weights = Vec::with_capacity(layers);
     for i in 0..layers {
         let key = |s: &str| format!("blk.{i}.{s}");
+        let Projections {
+            weights: [query, key_matrix, value],
+            biases: [query_bias, key_bias, value_bias],
+        } = projections(&mut g, &mut used, i, width, kv_width)?;
         weights.push(BertLayer {
-            query: matrix(&mut g, &mut used, &key("attn_q.weight"), width, width)?,
-            key: matrix(&mut g, &mut used, &key("attn_k.weight"), kv_width, width)?,
-            value: matrix(&mut g, &mut used, &key("attn_v.weight"), kv_width, width)?,
-            query_bias: bias(&mut g, &mut used, &key("attn_q.bias"), width)?,
-            key_bias: bias(&mut g, &mut used, &key("attn_k.bias"), kv_width)?,
-            value_bias: bias(&mut g, &mut used, &key("attn_v.bias"), kv_width)?,
+            query,
+            key: key_matrix,
+            value,
+            query_bias,
+            key_bias,
+            value_bias,
             attention_output: matrix(&mut g, &mut used, &key("attn_output.weight"), width, width)?,
             attention_output_bias: bias(&mut g, &mut used, &key("attn_output.bias"), width)?,
             attention_norm: vector(&mut g, &mut used, &key("attn_output_norm.weight"), width)?,
@@ -235,4 +239,97 @@ pub(crate) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
         context_limit: train_context.min(options.context_length),
         embedding_pooling: Some(embedding_pooling),
     })
+}
+
+/// Split contiguous GGML rows, not individual scalar columns. Keeping packed
+/// rows intact preserves the activation quantizer and dot-product profile.
+fn split_rows<T: Copy>(data: &[T], sizes: [usize; 3]) -> Result<[Vec<T>; 3]> {
+    let mut rest = data;
+    let mut output = [Vec::new(), Vec::new(), Vec::new()];
+    for (count, part) in sizes.into_iter().zip(&mut output) {
+        let (head, tail) = rest
+            .split_at_checked(count)
+            .ok_or_else(|| Error::Invalid("truncated BERT QKV".into()))?;
+        part.try_reserve_exact(count)
+            .map_err(|_| Error::Invalid("BERT QKV allocation".into()))?;
+        part.extend_from_slice(head);
+        rest = tail;
+    }
+    if !rest.is_empty() {
+        return Err(Error::Invalid("excess BERT QKV rows".into()));
+    }
+    Ok(output)
+}
+
+struct Projections {
+    weights: [Matrix; 3],
+    biases: [Option<Vec<f32>>; 3],
+}
+
+fn projections(
+    g: &mut GgufSet,
+    used: &mut BTreeSet<String>,
+    i: usize,
+    width: usize,
+    kv: usize,
+) -> Result<Projections> {
+    let name = |s: &str| format!("blk.{i}.attn_{s}");
+    let rows = [width, kv, kv];
+    let total = width
+        .checked_add(kv)
+        .and_then(|v| v.checked_add(kv))
+        .ok_or_else(|| Error::Invalid("BERT QKV row overflow".into()))?;
+    let key = name("qkv.weight");
+    let mut biases = None;
+    let weights = if let Some(t) = g.tensor(&key) {
+        if !crate::loader::same_shape(&t.dimensions, &[width as u64, total as u64]) {
+            return Err(Error::Invalid(format!("BERT fused QKV shape for {key}")));
+        }
+        let dtype = t.dtype;
+        used.insert(key.clone());
+        let lengths = |per_row: usize| -> Result<[usize; 3]> {
+            total
+                .checked_mul(per_row)
+                .ok_or_else(|| Error::Invalid("BERT QKV allocation overflow".into()))?;
+            Ok(rows.map(|r| r * per_row))
+        };
+        if let Some(fused) = bias(g, used, &name("qkv.bias"), total)? {
+            biases = Some(split_rows(&fused, rows)?.map(Some));
+        }
+        if dtype.id() == 0 {
+            let [q, k, v] = split_rows(&g.read_f32(&key)?, lengths(width)?)?;
+            [
+                Matrix::new(width, width, q)?,
+                Matrix::new(kv, width, k)?,
+                Matrix::new(kv, width, v)?,
+            ]
+        } else {
+            let per_row = dtype
+                .row_bytes(width)
+                .map_err(|e| Error::Invalid(e.to_string()))?;
+            let packed = g.read_tensor_le(&key)?;
+            let [q, k, v] = split_rows(&packed, lengths(per_row)?)?;
+            drop(packed);
+            [
+                Matrix::from_quantized(width, width, dtype, q)?,
+                Matrix::from_quantized(kv, width, dtype, k)?,
+                Matrix::from_quantized(kv, width, dtype, v)?,
+            ]
+        }
+    } else {
+        [
+            matrix(g, used, &name("q.weight"), width, width)?,
+            matrix(g, used, &name("k.weight"), kv, width)?,
+            matrix(g, used, &name("v.weight"), kv, width)?,
+        ]
+    };
+    let biases = match biases {
+        Some(b) => b,
+        None => [
+            bias(g, used, &name("q.bias"), width)?,
+            bias(g, used, &name("k.bias"), kv)?,
+            bias(g, used, &name("v.bias"), kv)?,
+        ],
+    };
+    Ok(Projections { weights, biases })
 }

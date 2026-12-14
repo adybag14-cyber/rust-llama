@@ -7,6 +7,8 @@ use std::collections::BTreeMap;
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::sync::{Arc, Mutex, OnceLock};
 
+pub(crate) mod backend;
+
 const CHAIN: usize = 0;
 const EMPTY: usize = 1;
 const BIAS: usize = 15;
@@ -95,6 +97,7 @@ static INTERFACES: [LlamaSamplerI; 20] = [INTERFACE; 20];
 #[derive(Default)]
 struct Entry {
     owner: Option<usize>,
+    backend_prefix: Option<usize>,
 }
 fn registry() -> &'static Mutex<BTreeMap<usize, Entry>> {
     static REGISTRY: OnceLock<Mutex<BTreeMap<usize, Entry>>> = OnceLock::new();
@@ -310,7 +313,8 @@ unsafe fn apply_builtin(sampler: *mut LlamaSampler, array: *mut LlamaTokenDataAr
     if let State::Chain(chain) = s {
         let started = (!chain.no_perf).then(crate::monotonic_time_us);
         let children = chain.children.clone();
-        let result = children.into_iter().try_for_each(|child| {
+        let prefix = backend::prefix(sampler)?.unwrap_or(0);
+        let result = children.into_iter().skip(prefix).try_for_each(|child| {
             // The frozen chain skips custom backend-only stages with no CPU apply.
             let h = unsafe { handle(child)? };
             if !h.iface.is_null() && unsafe { reference(h.iface)? }.apply.is_none() {
@@ -527,6 +531,9 @@ unsafe fn free_impl(sampler: *mut LlamaSampler, owned: bool) -> Result<()> {
         let entry = r
             .get(&(sampler as usize))
             .ok_or("sampler was already freed or is foreign")?;
+        if entry.backend_prefix.is_some() {
+            return Err("detach the sampler from its context before freeing".into());
+        }
         if entry.owner.is_some() && !owned {
             return Err("sampler is owned by a chain; remove it before freeing".into());
         }
@@ -607,6 +614,8 @@ unsafe fn chain_add_impl(chain: *mut LlamaSampler, sampler: *mut LlamaSampler) -
     if unsafe { chain_children(chain)? }.len() >= MAX_CHAIN_STAGES {
         return Err("sampler chain exceeds 128 direct stages".into());
     }
+    backend::require_mutable(chain)?;
+    backend::require_mutable(sampler)?;
     let child_height = unsafe { height(sampler, 0)? };
     let mut r = registry().lock().map_err(|_| "sampler registry poisoned")?;
     if r.get(&(sampler as usize))
@@ -768,6 +777,7 @@ unsafe fn copy_compatible(source: *const LlamaSampler, target: *const LlamaSampl
     Ok(())
 }
 unsafe fn copy_impl(source: *const LlamaSampler, target: *mut LlamaSampler) -> Result<()> {
+    backend::require_mutable(target)?;
     if source.is_null() || target.is_null() || std::ptr::eq(source, target) {
         return Ok(());
     }
@@ -877,7 +887,10 @@ unsafe extern "C" fn native_clone(sampler: *const LlamaSampler) -> *mut LlamaSam
     boundary(ptr::null_mut(), || unsafe { clone_impl(sampler) })
 }
 unsafe extern "C" fn native_free_state(sampler: *mut LlamaSampler) {
-    boundary((), || unsafe { free_state_impl(sampler) })
+    boundary((), || {
+        backend::require_mutable(sampler)?;
+        unsafe { free_state_impl(sampler) }
+    })
 }
 
 ffi!(
@@ -1011,6 +1024,7 @@ ffi!(
         let Some(index) = usize::try_from(index).ok().filter(|i| *i < children.len()) else {
             return Ok(ptr::null_mut());
         };
+        backend::require_mutable(chain)?;
         let result = children[index];
         let State::Chain(values) = (unsafe { state_mut(chain)? }) else {
             unreachable!()
@@ -1033,16 +1047,15 @@ ffi!(
     ) -> i32,
     -1,
     {
-        let values = unsafe { context::sampling_values(context, index)? };
-        let mut values: Vec<_> = values
-            .iter()
-            .enumerate()
-            .map(|(i, &v)| LlamaTokenData {
-                id: i as i32,
-                logit: v,
-                p: 0.0,
-            })
-            .collect();
+        let mut values = match unsafe { context::sampling_values(context, index)? } {
+            context::SamplingInput::Selected(token) => {
+                unsafe {
+                    accept_impl(sampler, token)?;
+                }
+                return Ok(token);
+            }
+            context::SamplingInput::Candidates(values) => values,
+        };
         let mut array = LlamaTokenDataArray {
             data: values.as_mut_ptr(),
             size: values.len(),

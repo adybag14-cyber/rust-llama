@@ -12,6 +12,51 @@ use llama_platform_loader::math::{ErfProvider, erf_f32, erf_provider};
 
 #[cfg(all(
     target_arch = "x86_64",
+    target_os = "linux",
+    target_env = "gnu",
+    not(target_feature = "crt-static")
+))]
+#[path = "support/gnu_math.rs"]
+mod gnu_math;
+
+#[cfg(all(
+    target_arch = "x86_64",
+    target_os = "linux",
+    target_env = "gnu",
+    not(target_feature = "crt-static")
+))]
+fn gnu_expected(original: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+    if !gnu_math::newer_gnu_math() {
+        return original.into();
+    }
+    // Independent C++ erff capture on the exact same input bytes. Verify
+    // every old word and row index before applying the provider delta.
+    let mut expected = original.to_vec();
+    let mut previous = None;
+    let mut count = 0;
+    for line in include_str!("fixtures/system-erf-gnu-243.tsv")
+        .lines()
+        .skip(1)
+    {
+        let mut cells = line.split('\t');
+        let index: usize = cells.next().unwrap().parse().unwrap();
+        let old = u32::from_str_radix(cells.next().unwrap(), 16).unwrap();
+        let new = u32::from_str_radix(cells.next().unwrap(), 16).unwrap();
+        assert!(cells.next().is_none());
+        assert_ne!(old, new);
+        assert!(index < original.len() / 4 && previous.is_none_or(|prev| prev < index));
+        let dest = &mut expected[index * 4..][..4];
+        assert_eq!(dest, old.to_le_bytes());
+        dest.copy_from_slice(&new.to_le_bytes());
+        previous = Some(index);
+        count += 1;
+    }
+    assert_eq!(count, 14_337);
+    expected.into()
+}
+
+#[cfg(all(
+    target_arch = "x86_64",
     any(
         all(target_os = "windows", target_env = "msvc"),
         all(target_os = "linux", target_env = "gnu")
@@ -53,6 +98,8 @@ fn native_system_erf_matches_all_captured_raw_float_words() {
     assert_eq!(bytes.len(), 16 + count * 8);
     let inputs = &bytes[16..16 + count * 4];
     let expected = &bytes[16 + count * 4..];
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    let expected = gnu_expected(expected);
     let mut mismatches = 0;
     let mut examples = Vec::new();
     for (index, (input, expected)) in inputs

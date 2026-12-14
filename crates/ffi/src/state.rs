@@ -1,6 +1,6 @@
 //! Frozen state/session serialization for the supported dense F32/F16 CPU context.
 use crate::*;
-use llama_model_runtime::{Model as RuntimeModel, NativeState};
+use llama_model_runtime::NativeState;
 use std::ffi::c_char;
 use std::path::Path;
 
@@ -61,6 +61,7 @@ unsafe fn write_state(
     target: *mut u8,
     capacity: usize,
 ) -> Result<usize> {
+    context.perf.sync();
     let state = prepared(context, sequence, flags)?;
     let required = state.bytes.len();
     let written = state
@@ -106,6 +107,7 @@ fn read_state(
     sequence: Option<i32>,
     flags: u32,
 ) -> Result<usize> {
+    context.perf.sync();
     if sequence.is_none() {
         return context
             .decoder_mut()?
@@ -266,16 +268,15 @@ unsafe fn legacy_size(context: &ContextHandle, source: *const u8) -> Result<usiz
     unsafe {
         reference(source)?;
     }
-    let RuntimeModel::Llama(model) = context.decoder()?.model().as_ref() else {
-        return Err("unsupported native state model".into());
-    };
-    let width = model.config().kv_width().map_err(|e| e.to_string())?;
+    let model = context.decoder()?.model().as_ref();
+    let width = context.decoder()?.kv_width();
+    let name_length = model.architecture().name.len();
     let (key_type, value_type) = context.decoder()?.cache_types();
     let mut reader = LegacyReader { source, at: 0 };
-    if unsafe { reader.u32()? } != 5 {
+    if unsafe { reader.u32()? } as usize != name_length {
         return Err("legacy state architecture length mismatch".into());
     }
-    reader.skip(5)?;
+    reader.skip(name_length)?;
     let streams = unsafe { reader.u32()? } as usize;
     let expected = if context.decoder()?.is_unified() {
         1
@@ -408,7 +409,8 @@ unsafe fn save_file(
     use std::io::Write;
     let path = Path::new(unsafe { c_string(path)? });
     let tokens = unsafe { input_slice(tokens, count)? };
-    let context = unsafe { reference(context)? };
+    let context = unsafe { reference_mut(context)? };
+    context.perf.sync();
     let memory = context
         .decoder()?
         .save_native_state(sequence, 0)
@@ -458,9 +460,7 @@ unsafe fn load_file(
     sequence: Option<i32>,
 ) -> Result<usize> {
     let path = Path::new(unsafe { c_string(path)? });
-    unsafe {
-        reference(context)?;
-    }
+    unsafe { reference_mut(context)? }.perf.sync();
     let bytes = file_bytes(path)?;
     let head = bytes.get(..12).ok_or("truncated session file header")?;
     let u32_at = |i: usize| u32::from_le_bytes(head[i..i + 4].try_into().expect("four bytes"));

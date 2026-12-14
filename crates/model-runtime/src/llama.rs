@@ -1,4 +1,5 @@
 //! Dense F32 Llama graph slice translated from `src/models/llama.cpp`.
+pub mod training;
 use crate::context::NativeKvType;
 use crate::{AdapterSet, Error, Fingerprint, Matrix, Result, check_epsilon, check_positive, math};
 
@@ -124,10 +125,51 @@ pub struct LlamaWeights {
     pub output: Option<Matrix>,
 }
 
+/// Scalar weights used by the frozen dense Llama decoder. The four
+/// attention factors apply before projection bias; FFN factors apply after.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LlamaProjectionScales {
+    pub query: f32,
+    pub key: f32,
+    pub value: f32,
+    pub attention_output: f32,
+    pub gate: f32,
+    pub down: f32,
+    pub up: f32,
+}
+impl Default for LlamaProjectionScales {
+    fn default() -> Self {
+        Self {
+            query: 1.,
+            key: 1.,
+            value: 1.,
+            attention_output: 1.,
+            gate: 1.,
+            down: 1.,
+            up: 1.,
+        }
+    }
+}
+impl LlamaProjectionScales {
+    fn values(self) -> [f32; 7] {
+        [
+            self.query,
+            self.key,
+            self.value,
+            self.attention_output,
+            self.gate,
+            self.down,
+            self.up,
+        ]
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct LlamaModel {
     config: LlamaConfig,
     weights: LlamaWeights,
+    projection_scales: Vec<LlamaProjectionScales>,
+    pub(crate) rope: crate::rope::RopePlan,
     fingerprint: u64,
 }
 
@@ -148,7 +190,41 @@ pub(crate) struct LayerProjection {
 
 impl LlamaModel {
     pub fn new(config: LlamaConfig, weights: LlamaWeights) -> Result<Self> {
+        Self::new_with_rope(config, weights, crate::RopeScaling::default(), Vec::new())
+    }
+    pub fn new_with_rope(
+        config: LlamaConfig,
+        weights: LlamaWeights,
+        scaling: crate::RopeScaling,
+        factors: Vec<f32>,
+    ) -> Result<Self> {
+        Self::new_with_projection_scales(config, weights, scaling, factors, Vec::new())
+    }
+
+    /// Omit the scales for the ordinary identity graph, otherwise supply
+    /// every layer's factors. The state fingerprint distinguishes real changes.
+    pub fn new_with_projection_scales(
+        config: LlamaConfig,
+        weights: LlamaWeights,
+        scaling: crate::RopeScaling,
+        factors: Vec<f32>,
+        mut projection_scales: Vec<LlamaProjectionScales>,
+    ) -> Result<Self> {
         config.validate()?;
+        if !projection_scales.is_empty() {
+            if projection_scales.len() != weights.layers.len() {
+                return Err(Error::InvalidConfig("projection scale layer count".into()));
+            }
+            for scales in &projection_scales {
+                math::finite(&scales.values(), "Llama projection scales")?;
+            }
+            if projection_scales
+                .iter()
+                .all(|&x| x == LlamaProjectionScales::default())
+            {
+                projection_scales = Vec::new();
+            }
+        }
         check_positive(&[("layers", weights.layers.len())])?;
         weights
             .token_embedding
@@ -160,13 +236,29 @@ impl LlamaModel {
         for layer in &weights.layers {
             layer.validate(&config)?;
         }
+        let rope = scaling.plan(
+            config.head_dim()?,
+            config.rope_base,
+            config.max_context,
+            crate::rope::LayerScale::Global,
+            factors,
+        )?;
         let mut result = Self {
+            rope,
             config,
             weights,
+            projection_scales,
             fingerprint: 0,
         };
         result.fingerprint = result.calculate_fingerprint();
         Ok(result)
+    }
+    /// Optional per-pair divisors in the original rotary tensor order.
+    pub fn rope_factors(&self) -> &[f32] {
+        self.rope.factors()
+    }
+    pub fn rope_frequency_scale_train(&self) -> f32 {
+        self.rope.train_scale()
     }
     pub fn config(&self) -> &LlamaConfig {
         &self.config
@@ -217,7 +309,7 @@ impl LlamaModel {
                 vocabulary: self.config.vocabulary,
             });
         }
-        Ok(self.weights.token_embedding.row(token as usize)?.to_vec())
+        self.weights.token_embedding.read_row(token as usize)
     }
     pub(crate) fn step(
         &self,
@@ -277,6 +369,7 @@ impl LlamaModel {
         let scale = c
             .attention_scale
             .unwrap_or_else(|| (head_dim as f32).sqrt().recip());
+        let angles = self.rope.at(position as f32)?;
         for (index, kv) in cache.iter_mut().enumerate() {
             if cancel() {
                 return Err(Error::Cancelled);
@@ -285,7 +378,7 @@ impl LlamaModel {
                 query: q,
                 key: mut k,
                 value: mut v,
-            } = self.project_layer(index, &hidden, position, adapters)?;
+            } = self.project_layer(index, &hidden, &angles, adapters)?;
             // Native cache storage rounds at the original graph's copy into
             // K/V tensors. Nonflash Q and probability operands stay F32.
             k.iter_mut()
@@ -313,7 +406,7 @@ impl LlamaModel {
         &self,
         index: usize,
         hidden: &[f32],
-        position: usize,
+        angles: &crate::rope::Angles,
         adapters: &AdapterSet,
     ) -> Result<LayerProjection> {
         let c = &self.config;
@@ -321,16 +414,34 @@ impl LlamaModel {
             Error::InvalidState("Llama layer projection index is outside the model".into())
         })?;
         let norm = math::rms_norm(hidden, &layer.attention_norm, c.rms_epsilon)?;
-        let mut q =
-            adapters.multiply(&format!("blk.{index}.attn_q.weight"), &layer.query, &norm)?;
-        let mut k = adapters.multiply(&format!("blk.{index}.attn_k.weight"), &layer.key, &norm)?;
-        let mut v =
-            adapters.multiply(&format!("blk.{index}.attn_v.weight"), &layer.value, &norm)?;
+        let scale = self
+            .projection_scales
+            .get(index)
+            .copied()
+            .unwrap_or_default();
+        let mut q = adapters.multiply_scaled(
+            &format!("blk.{index}.attn_q.weight"),
+            &layer.query,
+            &norm,
+            scale.query,
+        )?;
+        let mut k = adapters.multiply_scaled(
+            &format!("blk.{index}.attn_k.weight"),
+            &layer.key,
+            &norm,
+            scale.key,
+        )?;
+        let mut v = adapters.multiply_scaled(
+            &format!("blk.{index}.attn_v.weight"),
+            &layer.value,
+            &norm,
+            scale.value,
+        )?;
         math::bias(&mut q, &layer.query_bias);
         math::bias(&mut k, &layer.key_bias);
         math::bias(&mut v, &layer.value_bias);
-        math::rope(&mut q, c.head_dim()?, position, c.rope_base);
-        math::rope(&mut k, c.head_dim()?, position, c.rope_base);
+        angles.adjacent(&mut q);
+        angles.adjacent(&mut k);
         Ok(LayerProjection {
             query: q,
             key: k,
@@ -349,10 +460,16 @@ impl LlamaModel {
         let layer = self.weights.layers.get(index).ok_or_else(|| {
             Error::InvalidState("Llama layer finish index is outside the model".into())
         })?;
-        let mut projected = adapters.multiply(
+        let scale = self
+            .projection_scales
+            .get(index)
+            .copied()
+            .unwrap_or_default();
+        let mut projected = adapters.multiply_scaled(
             &format!("blk.{index}.attn_output.weight"),
             &layer.attention_output,
             attention,
+            scale.attention_output,
         )?;
         math::bias(&mut projected, &layer.attention_output_bias);
         math::add(&mut hidden, &projected);
@@ -362,6 +479,8 @@ impl LlamaModel {
         let mut up = adapters.multiply(&format!("blk.{index}.ffn_up.weight"), &layer.up, &norm)?;
         math::bias(&mut gate, &layer.gate_bias);
         math::bias(&mut up, &layer.up_bias);
+        math::scale_projection(&mut gate, scale.gate);
+        math::scale_projection(&mut up, scale.up);
         math::native_rows::silu_f32_in_place(&mut gate);
         for (gate, up) in gate.iter_mut().zip(up) {
             *gate *= up;
@@ -369,6 +488,7 @@ impl LlamaModel {
         let mut ffn =
             adapters.multiply(&format!("blk.{index}.ffn_down.weight"), &layer.down, &gate)?;
         math::bias(&mut ffn, &layer.down_bias);
+        math::scale_projection(&mut ffn, scale.down);
         math::add(&mut hidden, &ffn);
         adapters.control(index, &mut hidden);
         math::finite(&hidden, "Llama layer output")?;
@@ -392,6 +512,7 @@ impl LlamaModel {
     }
     fn calculate_fingerprint(&self) -> u64 {
         let mut h = Fingerprint::new();
+        self.rope.fingerprint(&mut h);
         h.bytes(b"llama-dense-f32-v1");
         let c = &self.config;
         for x in [
@@ -439,6 +560,12 @@ impl LlamaModel {
                 if let Some(b) = b {
                     h.floats(b);
                 }
+            }
+        }
+        if !self.projection_scales.is_empty() {
+            h.bytes(b"llama-projection-scale-v1");
+            for scale in &self.projection_scales {
+                h.floats(&scale.values());
             }
         }
         h.finish()

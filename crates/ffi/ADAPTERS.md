@@ -1,8 +1,8 @@
 # Native LoRA and control-vector C APIs
 
-The Rust library implements ten frozen adapter exports:
+The Rust library implements eleven frozen adapter exports:
 
-- `llama_adapter_lora_init` and `llama_adapter_lora_free`;
+- `llama_adapter_lora_init`, `llama_adapter_lora_init_from_file_ptr` and `llama_adapter_lora_free`;
 - `llama_adapter_meta_count`, `llama_adapter_meta_val_str`,
   `llama_adapter_meta_key_by_index` and `llama_adapter_meta_val_str_by_index`;
 - `llama_adapter_get_alora_n_invocation_tokens` and
@@ -11,8 +11,8 @@ The Rust library implements ten frozen adapter exports:
 
 These functions load owned weights and change actual dense Llama CPU execution.
 The implementation does not link, load or call the reference library.
-`llama_adapter_lora_init_from_file_ptr` remains unexported. This package does not
-add a backend scheduler, native context performance counters or warmup exports.
+The [stream contract](FILE_STREAMS.md) also permits embedded adapter data
+on 64-bit GNU/Linux and MSVC/Windows. The memory ceilings are unchanged.
 
 ## Source and admitted behavior
 

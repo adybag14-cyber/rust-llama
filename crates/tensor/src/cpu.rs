@@ -41,8 +41,16 @@ fn eps(v: f32) -> Result<()> {
     }
 }
 
-pub(crate) fn evaluate(op: &Op, src: &[&Tensor], cancel: &AtomicBool) -> Result<Tensor> {
+pub(crate) fn evaluate(
+    op: &Op,
+    src: &[&Tensor],
+    compute_type: DType,
+    cancel: &AtomicBool,
+) -> Result<Tensor> {
     use Op::*;
+    if matches!(op, MatMul | MatMulScaled | MatMulId | MatMulIdScaled) {
+        return crate::cpu_matmul::evaluate(op, src, compute_type, cancel);
+    }
     if let Some(result) = crate::cpu_custom::evaluate(op, src, cancel) {
         return result;
     }
@@ -102,6 +110,23 @@ pub(crate) fn evaluate(op: &Op, src: &[&Tensor], cancel: &AtomicBool) -> Result<
     let a = src[0];
     let n = a.shape();
     match op {
+        Sleep { microseconds } => {
+            use std::time::{Duration, Instant};
+            let micros = u64::try_from(*microseconds)
+                .map_err(|_| TensorError::Parameters("sleep duration must be nonnegative"))?;
+            let duration = Duration::from_micros(micros);
+            let start = Instant::now();
+            // A timed barrier does not require spinning a CPU core. Preserve
+            // the minimum delay and the original view, and stay cancellable.
+            loop {
+                check_cancel(cancel)?;
+                let left = duration.saturating_sub(start.elapsed());
+                if left.is_zero() {
+                    return Ok(a.clone());
+                }
+                std::thread::sleep(left.min(Duration::from_millis(1)));
+            }
+        }
         Dup | Contiguous => return a.contiguous(),
         Reshape { shape } => return a.reshape(*shape),
         Permute { axes } => return a.permute(*axes),
@@ -219,7 +244,9 @@ pub(crate) fn evaluate(op: &Op, src: &[&Tensor], cancel: &AtomicBool) -> Result<
             }
             Tensor::from_f32(shape, &out)
         }
-        MatMul => unreachable!("mixed-precision matmul handled first"),
+        MatMul | MatMulScaled | MatMulId | MatMulIdScaled => {
+            unreachable!("matrix products handled first")
+        }
         Softmax { scale } => {
             if !scale.is_finite() {
                 return Err(TensorError::Parameters("softmax scale must be finite"));

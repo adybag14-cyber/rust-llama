@@ -124,6 +124,12 @@ unsafe fn load(model: *mut ModelHandle, path: *const c_char) -> Result<*mut Adap
     let filename = std::path::Path::new(
         std::str::from_utf8(raw).map_err(|_| "adapter filename is not UTF-8")?,
     );
+    let files =
+        GgufSet::open_splits_with_limits(&[filename], limits()).map_err(|e| e.to_string())?;
+    from_set(data, files)
+}
+
+pub(crate) fn limits() -> ShardLimits {
     let mut limits = ShardLimits {
         max_shards: 1,
         ..ShardLimits::default()
@@ -132,8 +138,13 @@ unsafe fn load(model: *mut ModelHandle, path: *const c_char) -> Result<*mut Adap
     limits.max_metadata_storage_bytes = 64 * 1024 * 1024;
     limits.gguf.max_tensors = 32_768;
     limits.gguf.max_tensor_read_bytes = MAX_ADAPTER_BYTES;
-    let mut files =
-        GgufSet::open_splits_with_limits(&[filename], limits).map_err(|e| e.to_string())?;
+    limits
+}
+
+pub(crate) fn from_set(data: Arc<ModelData>, mut files: GgufSet) -> Result<*mut AdapterHandle> {
+    if registry(&data)?.len() >= MAX_MODEL_ADAPTERS {
+        return Err("model adapter capacity reached".into());
+    }
     if files.tensor_endian(files.tensors().first().map_or("", |t| t.name.as_str()))
         == Some(llama_gguf::Endian::Big)
     {
@@ -206,12 +217,7 @@ unsafe fn load(model: *mut ModelHandle, path: *const c_char) -> Result<*mut Adap
         )?;
         require(owned)?;
     }
-    let runtime = data
-        .model
-        .as_ref()
-        .map(|model| model.runtime_model())
-        .transpose()
-        .map_err(|e| e.to_string())?;
+    let runtime = data.model.as_ref().map(|_| data.runtime()).transpose()?;
     let mut weights = reserve(pairs.len())?;
     for (target, (a, b)) in pairs {
         let a = a.ok_or_else(|| format!("missing A component for {target}"))?;

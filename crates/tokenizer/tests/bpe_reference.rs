@@ -145,3 +145,89 @@ fn ambiguous_special_inference_and_metadata_override_precedence() {
         "native EOT/FIM inference: all 51 candidate spellings, 10 variants, 5680 attribute/piece/EOG records, metadata sentinel and deprecated-key precedence"
     );
 }
+
+/// The 4a32c88f and 261cd49c upstream tokenizer sources agree. Keep
+/// these captures separate from the older profile and alias counts.
+#[test]
+fn upstream_profiles_gpt2_merges_and_special_partitions() {
+    use llama_conformance::digest::sha256;
+    use std::fmt::Write;
+    let reference = json::parse(include_str!(
+        "../../../fixtures/tokenizer/bpe/gpt2-profiles-reference.json"
+    ))
+    .unwrap();
+    let mut inputs: Vec<_> = array(field(&reference, "cases"))
+        .iter()
+        .filter(|case| {
+            !field(case, "add_special").as_bool().unwrap()
+                && !field(case, "parse_special").as_bool().unwrap()
+        })
+        .map(|case| field(case, "prompt").as_str().unwrap())
+        .collect();
+    inputs.extend([
+        "12345678901234567",
+        "abc 123456 abc",
+        "e\u{301}cole de\u{301}ja\u{300} vu",
+        "A\u{30a} e\u{301} \u{1100}\u{1161}\u{11a8} \u{ac00}",
+        "\u{9fa5}\u{9fa6}\u{4e00}\u{30ff}\u{3100}\u{303f}\u{3040}",
+        "ab\u{3099}c \u{3099}d",
+        " Hello World  Hello World\tHello",
+        " \u{4e2d}\u{6587}\u{3042}\u{30ab} Latin\u{4eba}",
+        "ABC!//\r\n/abc",
+        "\u{ac00}\u{b098} \u{d55c}\u{ad6d} 1234",
+        "000\u{660}\u{661}\u{662}\u{663}",
+        "we've wished he'd bring I'll, can't",
+        "a!   \r\n   \r   b ",
+        "\u{301}\u{302}A\u{301} a Q\u{323}\u{301}",
+        "X <|endoftext|> 1234567",
+        "123456789\u{ff10}\u{ff11}\u{ff12}\u{ff13}\u{ff14}",
+    ]);
+    assert_eq!(inputs.len(), 107);
+    let mut metadata = Gguf::read(Cursor::new(GPT2), Limits::default())
+        .unwrap()
+        .metadata;
+    for (profile, digest) in [
+        (
+            "inkling2",
+            "11113b181954b5ac42627e081e20ef4f0508680ce6377546fcd804c1cce69b77",
+        ),
+        (
+            "raon",
+            "a16f37581ef61f1f10e9df6af7699d7b9eab6be0378a19fd012c9c948d747fd6",
+        ),
+        (
+            "bilge",
+            "11113b181954b5ac42627e081e20ef4f0508680ce6377546fcd804c1cce69b77",
+        ),
+        (
+            "domyn-edge",
+            "7c4b7cc6799f3254b6ac0f05c588825101687574a71ef3777e7896465e1e8df7",
+        ),
+    ] {
+        metadata.insert(
+            "tokenizer.ggml.pre".into(),
+            MetadataValue::String(profile.into()),
+        );
+        let tokenizer = Tokenizer::from_metadata(&metadata).unwrap();
+        let mut text = String::new();
+        for input in &inputs {
+            for add in [false, true] {
+                for parse in [false, true] {
+                    for (i, id) in tokenizer
+                        .tokenize_bytes(input.as_bytes(), add, parse)
+                        .unwrap()
+                        .iter()
+                        .enumerate()
+                    {
+                        if i != 0 {
+                            text.push(',');
+                        }
+                        write!(&mut text, "{id}").unwrap();
+                    }
+                    text.push('\n');
+                }
+            }
+        }
+        assert_eq!(sha256(text.as_bytes()), digest, "{profile}");
+    }
+}

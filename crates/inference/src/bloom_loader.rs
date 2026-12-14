@@ -48,7 +48,6 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
         "bloom.attention.sliding_window",
         "bloom.expert_count",
         "bloom.expert_used_count",
-        "bloom.pooling_type",
     ] {
         if uint(metadata, key, Some(0))? != 0 {
             return Err(unsupported(format!("nonzero {key}")));

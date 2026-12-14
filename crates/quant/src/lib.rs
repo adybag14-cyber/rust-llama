@@ -166,9 +166,12 @@ pub enum DType {
     Q1_0 = 41,
     Q2_0 = 42,
     F8_E4M3 = 43,
+    /// 128-element ternary blocks (llama.cpp dc93509).
+    PTQ1_0 = 143,
 }
 
 impl DType {
+    /// The 36 active types in the frozen reference. See `supported` for extensions.
     pub const ALL: [Self; 36] = [
         Self::F32,
         Self::F16,
@@ -207,9 +210,12 @@ impl DType {
         Self::Q2_0,
         Self::F8_E4M3,
     ];
+    /// Supported model and activation types, including checked supplemental revisions.
+    pub fn supported() -> impl Iterator<Item = Self> {
+        Self::ALL.into_iter().chain([Self::PTQ1_0])
+    }
     pub fn from_id(id: u32) -> Result<Self, QuantError> {
-        Self::ALL
-            .into_iter()
+        Self::supported()
             .find(|x| x.id() == id)
             .ok_or(QuantError::InvalidType(id))
     }
@@ -236,7 +242,7 @@ impl DType {
             | Self::IQ4_NL
             | Self::MXFP4 => 32,
             Self::NVFP4 | Self::Q2_0 => 64,
-            Self::Q1_0 => 128,
+            Self::Q1_0 | Self::PTQ1_0 => 128,
             _ => 256,
         }
     }
@@ -268,6 +274,7 @@ impl DType {
             Self::IQ4_XS => 136,
             Self::IQ1_M => 56,
             Self::TQ1_0 => 54,
+            Self::PTQ1_0 => 28,
             Self::MXFP4 => 17,
         }
     }

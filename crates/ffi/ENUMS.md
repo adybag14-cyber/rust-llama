@@ -12,6 +12,30 @@ execution loader's accepted modes or any backend's capabilities.
 | `llama_load_mode_name` | -1 → `auto`, 0 → `none`, 1 → `mmap`, 2 → `mlock`, 3 → `mmap+mlock`, 4 → `dio`. | Null pointer and thread-local diagnostic. |
 | `llama_load_mode_from_str` | The six exact case-sensitive byte strings map to their source integer values. | INT32_MIN and thread-local diagnostic, including a null input pointer. |
 
+## Later file types
+
+`llama_ftype_name` is an unversioned **frozen** enum helper, not a
+query against a loaded checkpoint. IDs 143 and 1167 therefore still
+produce `unknown, may not work` and `(guessed) unknown, may not work`.
+The model description and quantizer can independently identify the
+[PTQ1_0 supplement](../../docs/PTQ1_0.md).
+
+To compare these versions, iterate `fixtures/ffi/enums/ftype.tsv` in file
+order with the header omitted. Call the original `llama_ftype_name` with
+each signed decimal value and feed each returned byte string **including
+one trailing NUL** into a single SHA-256. Recheck that the plain name
+pointer is exactly ten bytes past the guessed name for the same input
+with bit 1024 set. Independent Windows and GNU/Linux libraries gave:
+
+| Original | Inputs | Distinct strings | Digest |
+| --- | ---: | ---: | --- |
+| Frozen ZIP and `e1d0e16f` | 73,057 | 76 | `7b927c3adbf0fbb82b9e812466608c02c3f6a3515ddbf6dfc6dd906fa6f80f00` |
+| `2b4e7f6` | 73,057 | 78 | `d0c004816d5c78d5f1a22799ab582cde4779314f0a63dbf068c368a924519654` |
+
+The **only** differing rows are 143 and 1167; the later source reports
+`PTQ1_0 - 1.75 bpw ternary` with the corresponding prefix. The frozen
+fixture is unchanged.
+
 ## Ownership and bytes
 
 Name pointers refer to immutable process-lifetime storage and must not be freed

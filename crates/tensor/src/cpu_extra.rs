@@ -36,6 +36,7 @@ pub(crate) fn evaluate(op: &Op, src: &[&Tensor], cancel: &AtomicBool) -> Option<
             | Tri { .. }
             | Fill { .. }
             | SiluBack
+            | SigmoidBack
             | RmsNormBack { .. }
             | SoftmaxBack { .. }
             | GetRowsBack { .. }
@@ -45,11 +46,30 @@ pub(crate) fn evaluate(op: &Op, src: &[&Tensor], cancel: &AtomicBool) -> Option<
             | SwiGluClamp { .. }
             | SwiGluOaiPacked { .. }
             | SwiGluClampPacked { .. }
-            | MatMul
     ) {
         return None;
     }
     Some(run(op, src, cancel))
+}
+// ggml_is_contiguous_1 permits row padding but not column strides or
+// independent plane/batch padding. Singleton axes have no active stride.
+fn sigmoid_layout(desc: &TensorDesc) -> Result<()> {
+    let n = desc.ne;
+    if n[0] != 1 && desc.nb[0] != desc.dtype.type_size() {
+        return Err(TensorError::Layout(
+            "SIGMOID_BACK requires contiguous row elements",
+        ));
+    }
+    let mut stride = desc.nb[1].checked_mul(n[1]).ok_or(TensorError::Overflow)?;
+    for (&extent, &actual) in n[2..].iter().zip(&desc.nb[2..]) {
+        if extent != 1 && actual != stride {
+            return Err(TensorError::Layout(
+                "SIGMOID_BACK requires rows with a constant stride",
+            ));
+        }
+        stride = stride.checked_mul(extent).ok_or(TensorError::Overflow)?;
+    }
+    Ok(())
 }
 fn count(shape: [usize; 4]) -> Result<usize> {
     TensorDesc::contiguous(DType::F32, shape)?.elements()
@@ -231,7 +251,6 @@ fn run(op: &Op, src: &[&Tensor], cancel: &AtomicBool) -> Result<Tensor> {
         Sin => typed_map(a, cancel, |x| Ok(x.sin())),
         Cos => typed_map(a, cancel, |x| Ok(x.cos())),
         Glu { kind, swap } => glu(a, Some(src[1]), *kind, *swap, None, None, cancel),
-        MatMul => matmul(a, src[1], cancel),
         CountEqual => count_equal(a, src[1], cancel),
         OutProd => out_prod(a, src[1], cancel),
         GetRowsBack { rows } => get_rows_back(a, src[1], *rows, cancel),
@@ -273,8 +292,8 @@ fn run(op: &Op, src: &[&Tensor], cancel: &AtomicBool) -> Result<Tensor> {
             cancel,
         ),
         Fill { value } => {
-            if !matches!(a.dtype(), DType::F32 | DType::F16) {
-                return Err(TensorError::Unsupported("FILL supports F32 or F16"));
+            if !matches!(a.dtype(), DType::F32 | DType::F16 | DType::BF16) {
+                return Err(TensorError::Unsupported("FILL supports F32, F16 or BF16"));
             }
             let mut out = zeros(count(n)?)?;
             for (i, v) in out.iter_mut().enumerate() {
@@ -323,12 +342,20 @@ fn run(op: &Op, src: &[&Tensor], cancel: &AtomicBool) -> Result<Tensor> {
             }
             typed_float(a.dtype(), n, &out)
         }
-        SiluBack => {
+        SiluBack | SigmoidBack => {
             same_shape(a, src[1])?;
+            let sigmoid = matches!(op, SigmoidBack);
+            if sigmoid {
+                for t in [a, src[1]] {
+                    sigmoid_layout(t.desc())?;
+                }
+            }
             if a.dtype() != src[1].dtype() || !matches!(a.dtype(), DType::F32 | DType::F16) {
-                return Err(TensorError::Unsupported(
-                    "SILU_BACK requires matching F32 or F16 tensors",
-                ));
+                return Err(TensorError::Unsupported(if sigmoid {
+                    "SIGMOID_BACK requires matching F32 or F16 tensors"
+                } else {
+                    "SILU_BACK requires matching F32 or F16 tensors"
+                }));
             }
             let gradient = a.to_f32()?;
             let input = src[1].to_f32()?;
@@ -339,7 +366,13 @@ fn run(op: &Op, src: &[&Tensor], cancel: &AtomicBool) -> Result<Tensor> {
                 }
                 let x = input[i];
                 let s = 1.0 / (1.0 + (-x).exp());
-                *o = gradient[i] * s * (1.0 + x * (1.0 - s));
+                *o = gradient[i]
+                    * s
+                    * if sigmoid {
+                        1.0 - s
+                    } else {
+                        1.0 + x * (1.0 - s)
+                    };
             }
             typed_float(a.dtype(), n, &out)
         }
@@ -751,125 +784,6 @@ fn count_equal(a: &Tensor, b: &Tensor, cancel: &AtomicBool) -> Result<Tensor> {
         TensorDesc::contiguous(DType::I64, [1; 4])?,
         equal.to_le_bytes().to_vec(),
     )
-}
-
-pub(super) fn matmul(a: &Tensor, b: &Tensor, cancel: &AtomicBool) -> Result<Tensor> {
-    let an = a.shape();
-    let bn = b.shape();
-    let activation = llama_quant::matvec_activation_dtype(a.dtype())?;
-    if an[0] != bn[0]
-        || an[0] == 0
-        || an[2] == 0
-        || an[3] == 0
-        || !bn[2].is_multiple_of(an[2])
-        || !bn[3].is_multiple_of(an[3])
-    {
-        return Err(TensorError::Shape(
-            "GGML matmul reduction or grouped batch dimensions are incompatible",
-        ));
-    }
-    if a.desc.nb[0] != a.dtype().type_size()
-        || b.desc.nb[0] != b.dtype().type_size()
-        || a.desc.nb[0] > a.desc.nb[1]
-    {
-        return Err(TensorError::Layout(
-            "GGML matmul requires contiguous blocks within rows and an untransposed left operand",
-        ));
-    }
-    let rhs_direct = b.dtype() == activation;
-    let widen = activation == DType::F32 && matches!(b.dtype(), DType::F16 | DType::BF16);
-    if !rhs_direct && b.dtype() != DType::F32 && !widen {
-        return Err(TensorError::Unsupported(
-            "matmul RHS must be F32, its native activation dtype, or a source-supported F16/BF16 widening",
-        ));
-    }
-    let shape = [an[1], bn[1], bn[2], bn[3]];
-    let mut out = zeros(count(shape)?)?;
-    let left = a.contiguous()?;
-    let packed_right = if rhs_direct && activation.block_size() > 1 {
-        Some(b.contiguous()?)
-    } else {
-        None
-    };
-    let decoded_right = if packed_right.is_none() {
-        Some(b.to_f32()?)
-    } else {
-        None
-    };
-    let decoded_left = if a.dtype().block_size() == 1 {
-        Some(a.to_f32()?)
-    } else {
-        None
-    };
-    let left_row_bytes = a.dtype().row_bytes(an[0])?;
-    let right_row_bytes = activation.row_bytes(an[0])?;
-    let repeat2 = bn[2] / an[2];
-    let repeat3 = bn[3] / an[3];
-    for i3 in 0..shape[3] {
-        for i2 in 0..shape[2] {
-            for rb in 0..bn[1] {
-                check_cancel(cancel)?;
-                let right_base = flat([0, rb, i2, i3], bn);
-                let conversion;
-                let right_bytes: &[u8] = if let Some(right) = &packed_right {
-                    let start = right_base / an[0] * right_row_bytes;
-                    &right.data[start..start + right_row_bytes]
-                } else if a.dtype().block_size() > 1 {
-                    let y = decoded_right.as_ref().expect("decoded RHS");
-                    conversion =
-                        llama_quant::quantize(activation, &y[right_base..right_base + an[0]])?;
-                    &conversion
-                } else {
-                    &[]
-                };
-                let converted_scalars;
-                let scalars: &[f32] = if let Some(y) = &decoded_right {
-                    let row = &y[right_base..right_base + an[0]];
-                    if activation == DType::BF16 && b.dtype() == DType::F32 {
-                        let mut values = reserved(an[0])?;
-                        values.extend(
-                            row.iter()
-                                .map(|&v| llama_quant::bf16_to_f32(llama_quant::f32_to_bf16(v))),
-                        );
-                        converted_scalars = values;
-                        &converted_scalars
-                    } else {
-                        row
-                    }
-                } else {
-                    &[]
-                };
-                for ra in 0..an[1] {
-                    let left_base = flat([0, ra, i2 / repeat2, i3 / repeat3], an);
-                    let value = if let Some(x) = &decoded_left {
-                        if a.dtype() == DType::F8_E4M3 {
-                            let mut sum = 0.0_f32;
-                            for k in 0..an[0] {
-                                sum += x[left_base + k] * scalars[k];
-                            }
-                            sum
-                        } else {
-                            let mut sum = 0.0_f64;
-                            for k in 0..an[0] {
-                                sum += (x[left_base + k] * scalars[k]) as f64;
-                            }
-                            sum as f32
-                        }
-                    } else {
-                        let start = left_base / an[0] * left_row_bytes;
-                        llama_quant::dot_packed(
-                            a.dtype(),
-                            &left.data[start..start + left_row_bytes],
-                            right_bytes,
-                            an[0],
-                        )?
-                    };
-                    out[flat([ra, rb, i2, i3], shape)] = value;
-                }
-            }
-        }
-    }
-    Tensor::from_f32(shape, &out)
 }
 
 /// The source groups contiguous rows before the outer sum. Its F16/BF16
