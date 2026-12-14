@@ -41,8 +41,16 @@ fn eps(v: f32) -> Result<()> {
     }
 }
 
-pub(crate) fn evaluate(op: &Op, src: &[&Tensor], cancel: &AtomicBool) -> Result<Tensor> {
+pub(crate) fn evaluate(
+    op: &Op,
+    src: &[&Tensor],
+    compute_type: DType,
+    cancel: &AtomicBool,
+) -> Result<Tensor> {
     use Op::*;
+    if matches!(op, MatMul | MatMulScaled | MatMulId | MatMulIdScaled) {
+        return crate::cpu_matmul::evaluate(op, src, compute_type, cancel);
+    }
     if let Some(result) = crate::cpu_custom::evaluate(op, src, cancel) {
         return result;
     }
@@ -236,7 +244,9 @@ pub(crate) fn evaluate(op: &Op, src: &[&Tensor], cancel: &AtomicBool) -> Result<
             }
             Tensor::from_f32(shape, &out)
         }
-        MatMul => unreachable!("mixed-precision matmul handled first"),
+        MatMul | MatMulScaled | MatMulId | MatMulIdScaled => {
+            unreachable!("matrix products handled first")
+        }
         Softmax { scale } => {
             if !scale.is_finite() {
                 return Err(TensorError::Parameters("softmax scale must be finite"));

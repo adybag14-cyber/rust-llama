@@ -9,6 +9,7 @@ mod cpu_extra;
 mod cpu_flash;
 mod cpu_index;
 mod cpu_lightning;
+mod cpu_matmul;
 mod cpu_optimizer;
 mod cpu_recurrent;
 mod cpu_rope_back;

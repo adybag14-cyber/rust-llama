@@ -260,6 +260,9 @@ pub enum Op {
     AddId,
     /// Inputs: expert matrices, activation rows, I32 expert indices.
     MatMulId,
+    /// As MatMulId, with a fourth F32 input scaling the weight tensor
+    /// globally, per expert, or per (output channel, expert).
+    MatMulIdScaled,
     /// Inputs: destination, replacement rows, I32/I64 row indices.
     /// Returns independent storage with the destination's byte layout.
     SetRows,
@@ -413,6 +416,9 @@ pub enum Op {
         axis: usize,
     },
     MatMul,
+    /// As MatMul, with a third F32 input scaling the weights globally
+    /// or per output channel. Scaling follows the result-type rounding.
+    MatMulScaled,
     Contiguous,
     Reshape {
         shape: [usize; 4],
@@ -501,7 +507,7 @@ impl Op {
             Pool2dBack { .. } => OpCode::POOL_2D_BACK,
             Resize { .. } => OpCode::UPSCALE,
             AddId => OpCode::ADD_ID,
-            MatMulId => OpCode::MUL_MAT_ID,
+            MatMulId | MatMulIdScaled => OpCode::MUL_MAT_ID,
             SetRows => OpCode::SET_ROWS,
             Argsort { .. } => OpCode::ARGSORT,
             TopK { .. } => OpCode::TOP_K,
@@ -554,7 +560,7 @@ impl Op {
             Mean => OpCode::MEAN,
             Repeat { .. } => OpCode::REPEAT,
             Concat { .. } => OpCode::CONCAT,
-            MatMul => OpCode::MUL_MAT,
+            MatMul | MatMulScaled => OpCode::MUL_MAT,
             Contiguous => OpCode::CONT,
             Reshape { .. } => OpCode::RESHAPE,
             Permute { .. } => OpCode::PERMUTE,
@@ -609,7 +615,8 @@ impl Op {
                 with_rows,
                 ..
             } => 3 + usize::from(*with_mask) + usize::from(*with_sinks) + usize::from(*with_rows),
-            Self::AddId | Self::MatMulId | Self::SetRows => 3,
+            Self::AddId | Self::MatMulId | Self::MatMulScaled | Self::SetRows => 3,
+            Self::MatMulIdScaled => 4,
             Self::TopKMask {
                 with_scores,
                 with_blocks,
@@ -653,8 +660,15 @@ impl Op {
 #[derive(Clone, Debug)]
 enum Node {
     Input(Tensor),
-    Compute { op: Op, inputs: Vec<NodeId> },
-    AdamWMoment { step: NodeId, second: bool },
+    Compute {
+        op: Op,
+        inputs: Vec<NodeId>,
+        compute_type: DType,
+    },
+    AdamWMoment {
+        step: NodeId,
+        second: bool,
+    },
 }
 /// Three values from a single AdamW operation. Projecting either moment keeps
 /// the step alive and does not recompute it during evaluate_many.
@@ -677,6 +691,7 @@ struct NodeValue {
 pub struct Graph {
     id: u64,
     nodes: Vec<Node>,
+    compute_type: DType,
 }
 impl Default for Graph {
     fn default() -> Self {
@@ -688,8 +703,51 @@ impl Graph {
         Self {
             id: NEXT_GRAPH.fetch_add(1, Ordering::Relaxed),
             nodes: Vec::new(),
+            compute_type: DType::F32,
         }
     }
+    /// Destination type captured by subsequent matrix products. This does
+    /// not change the activation packing type or the accumulator precision.
+    pub fn compute_type(&self) -> DType {
+        self.compute_type
+    }
+
+    /// Choose the result type for new MUL_MAT / MUL_MAT_ID nodes, including
+    /// their scaled forms. Existing nodes retain their original types.
+    pub fn set_compute_type(&mut self, dtype: DType) -> Result<()> {
+        validate_compute_type(dtype)?;
+        self.compute_type = dtype;
+        Ok(())
+    }
+
+    /// Override one matrix product before wiring any consumers. The graph
+    /// owns no evaluated buffers: a previously returned Tensor is immutable.
+    pub fn set_type(&mut self, id: NodeId, dtype: DType) -> Result<()> {
+        validate_compute_type(dtype)?;
+        if id.graph != self.id || id.index >= self.nodes.len() {
+            return Err(TensorError::InvalidNode(id.index));
+        }
+        if self.nodes[id.index + 1..]
+            .iter()
+            .any(|node| matches!(node, Node::Compute { inputs, .. } if inputs.contains(&id)))
+        {
+            return Err(TensorError::Parameters(
+                "matrix result already has a consumer",
+            ));
+        }
+        match &mut self.nodes[id.index] {
+            Node::Compute {
+                op, compute_type, ..
+            } if matches!(op.code(), OpCode::MUL_MAT | OpCode::MUL_MAT_ID) => {
+                *compute_type = dtype;
+                Ok(())
+            }
+            _ => Err(TensorError::Parameters(
+                "only a matrix product can change type",
+            )),
+        }
+    }
+
     pub fn input(&mut self, tensor: Tensor) -> NodeId {
         let id = NodeId {
             index: self.nodes.len(),
@@ -722,6 +780,7 @@ impl Graph {
         self.nodes.push(Node::Compute {
             op,
             inputs: inputs.to_vec(),
+            compute_type: self.compute_type,
         });
         Ok(id)
     }
@@ -843,7 +902,11 @@ impl Graph {
                         moments: None,
                     }
                 }
-                Node::Compute { op, inputs } => {
+                Node::Compute {
+                    op,
+                    inputs,
+                    compute_type,
+                } => {
                     let mut args = crate::reserved(inputs.len())?;
                     args.extend(inputs.iter().map(|id| {
                         &values[id.index]
@@ -861,7 +924,7 @@ impl Graph {
                         }
                     } else {
                         NodeValue {
-                            tensor: crate::cpu::evaluate(op, &args, cancel)?,
+                            tensor: crate::cpu::evaluate(op, &args, *compute_type, cancel)?,
                             moments: None,
                         }
                     }
@@ -881,6 +944,14 @@ impl Graph {
         Ok(outputs)
     }
 }
+fn validate_compute_type(dtype: DType) -> Result<()> {
+    if matches!(dtype, DType::F32 | DType::BF16) {
+        Ok(())
+    } else {
+        Err(TensorError::Parameters("matrix result must be F32 or BF16"))
+    }
+}
+
 pub(crate) fn check_cancel(cancel: &AtomicBool) -> Result<()> {
     if cancel.load(Ordering::Relaxed) {
         Err(TensorError::Cancelled)
