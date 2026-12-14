@@ -47,7 +47,8 @@ ffi!(
             40 => c"(guessed) Q1_0",
             41 => c"(guessed) Q2_0",
             42 => c"(guessed) F8_E4M3",
-            143 => c"(guessed) PTQ1_0 - 1.75 bpw ternary",
+            // This unversioned helper has the frozen enum contract. Newer
+            // model-specific types (including 143) are named by the loader.
             _ => c"(guessed) unknown, may not work",
         };
         Ok(if ftype & GUESSED != 0 {

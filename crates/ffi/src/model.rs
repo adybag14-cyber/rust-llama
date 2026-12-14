@@ -922,3 +922,30 @@ ffi!(
             .map_or(ptr::null(), |label| label.as_ptr().cast()))
     }
 );
+
+#[cfg(test)]
+mod file_type_tests {
+    use super::file_type_name;
+    use crate::enum_names::llama_ftype_name;
+    use llama_model_quant::FileType;
+    use std::ffi::CStr;
+
+    #[test]
+    fn ptq_file_description_does_not_reassign_a_frozen_unknown() {
+        let ptq = FileType::PTQ1_0.id() as i32;
+        assert_eq!(ptq, 143);
+        for (id, prefix) in [(ptq, ""), (ptq | 1024, "(guessed) ")] {
+            // SAFETY: the frozen helper accepts every i32 and returns a
+            // process-lifetime NUL-terminated string.
+            let ptr = unsafe { llama_ftype_name(id) };
+            assert!(!ptr.is_null());
+            // SAFETY: the non-null pointer has the contract above.
+            let standalone = unsafe { CStr::from_ptr(ptr) }.to_str().unwrap();
+            assert_eq!(standalone, format!("{prefix}unknown, may not work"));
+            assert_eq!(
+                file_type_name(id),
+                format!("{prefix}PTQ1_0 - 1.75 bpw ternary")
+            );
+        }
+    }
+}

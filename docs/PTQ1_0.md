@@ -37,7 +37,9 @@ agreement does not imply good text generation.
   44. The optional output and token types also accept 143. Do **not** pass
   the newer, larger by-value quantization struct to the frozen ABI. The
   current upstream quantization-search and statistics options are not
-  implemented by this addition.
+  implemented by this addition. Model descriptions recognize PTQ1_0;
+  the [unversioned C name helper](../crates/ffi/ENUMS.md#later-file-types)
+  retains the frozen unknown string for both 143 and 1167.
 
 ## Independent checks
 
