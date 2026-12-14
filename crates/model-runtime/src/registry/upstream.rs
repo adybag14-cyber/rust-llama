@@ -1,9 +1,9 @@
-//! Additional descriptors from ggml-org/llama.cpp commit
-//! 4a32c88fe947583bd873da67a441138944e690a8. Frozen execution IDs are
+//! Additional descriptors from ggml-org/llama.cpp 4a32c88f and
+//! e1d0e16f. Frozen execution IDs are
 //! never renumbered: extension IDs use the disjoint high range. A source
 //! enum discriminant must be translated via its exact source revision.
 use super::{Architecture, by_id};
-pub static EXTENSIONS: [Architecture; 15] = [
+pub static EXTENSIONS: [Architecture; 16] = [
     Architecture {
         id: 0x8000,
         cpp_enum: "LLM_ARCH_CLEF_OMNI",
@@ -123,6 +123,14 @@ pub static EXTENSIONS: [Architecture; 15] = [
         source_factory: Some("llama_model_domyn_edge"),
         source_files: &["src/models/domyn-edge.cpp"],
         executable_slice: Some(super::ExecutionSlice::DomynEdgeF32),
+    },
+    Architecture {
+        id: CLEF2_ID,
+        cpp_enum: "LLM_ARCH_CLEF2",
+        name: "clef2",
+        source_factory: Some("llama_model_clef2"),
+        source_files: &["src/models/clef2.cpp"],
+        executable_slice: None,
     },
 ];
 
@@ -327,4 +335,26 @@ pub fn upstream_id_4a32c88f(name: &str) -> Option<u16> {
         .iter()
         .position(|&id| id == stable)
         .map(|id| id as u16)
+}
+
+// e1d0e16f inserts one entry after CLEF_OMNI. This is a source ordinal,
+// not the new stable ID. The old table (including UNKNOWN) stays intact.
+const CLEF2_ORDINAL: u16 = 38;
+const CLEF2_ID: u16 = 0x800f;
+
+/// Translate the e1d0e16f enum without reinterpreting any older wire IDs.
+pub fn from_upstream_e1d0e16f(id: u16) -> Option<&'static Architecture> {
+    if id == CLEF2_ORDINAL {
+        return by_id(CLEF2_ID);
+    }
+    from_upstream_4a32c88f(id - u16::from(id > CLEF2_ORDINAL))
+}
+
+/// Look up a source ordinal. A recognized name does not imply graph support.
+pub fn upstream_id_e1d0e16f(name: &str) -> Option<u16> {
+    if name == "clef2" {
+        return Some(CLEF2_ORDINAL);
+    }
+    let old = upstream_id_4a32c88f(name)?;
+    Some(old + u16::from(old >= CLEF2_ORDINAL))
 }

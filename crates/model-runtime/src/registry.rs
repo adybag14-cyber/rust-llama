@@ -3,7 +3,10 @@
 //! 2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122.
 use crate::{Error, Result};
 mod upstream;
-pub use upstream::{EXTENSIONS, from_upstream_4a32c88f, upstream_id_4a32c88f};
+pub use upstream::{
+    EXTENSIONS, from_upstream_4a32c88f, from_upstream_e1d0e16f, upstream_id_4a32c88f,
+    upstream_id_e1d0e16f,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExecutionSlice {
