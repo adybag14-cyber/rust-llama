@@ -5,7 +5,9 @@ use crate::{Error, Executor, LoadOptions, Model, Result};
 use llama_gguf::{GgufSet, Value};
 use llama_model_runtime::{
     Expert, Qwen3Config, Qwen35Config, Qwen35Layer, Qwen35Model, Qwen35Weights, SharedExpert,
-    qwen35::{DeltaAttention, Family, FeedForward, FullAttention, Mixer, Rates, Routing},
+    qwen35::{
+        DeltaAttention, DeltaInput, Family, FeedForward, FullAttention, Mixer, Rates, Routing,
+    },
 };
 use llama_tokenizer::Tokenizer;
 use std::{collections::BTreeSet, path::Path, sync::Arc};
@@ -274,20 +276,36 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
         let key = |name: &str| format!("blk.{i}.{name}");
         let mixer = if delta {
             Mixer::Delta(DeltaAttention {
-                qkv: matrix(
-                    &mut g,
-                    &mut used,
-                    &key("attn_qkv.weight"),
-                    c.channels()?,
-                    d.width,
-                )?,
-                gate: matrix(
-                    &mut g,
-                    &mut used,
-                    &key("attn_gate.weight"),
-                    c.inner,
-                    d.width,
-                )?,
+                input: if matches!(family, Family::Dense)
+                    && g.tensor(&key("attn_qkv_gate.weight")).is_some()
+                {
+                    DeltaInput::Joined(matrix(
+                        &mut g,
+                        &mut used,
+                        &key("attn_qkv_gate.weight"),
+                        c.channels()?
+                            .checked_add(c.inner)
+                            .ok_or_else(|| Error::Invalid("hybrid projection overflow".into()))?,
+                        d.width,
+                    )?)
+                } else {
+                    DeltaInput::Split {
+                        qkv: matrix(
+                            &mut g,
+                            &mut used,
+                            &key("attn_qkv.weight"),
+                            c.channels()?,
+                            d.width,
+                        )?,
+                        gate: matrix(
+                            &mut g,
+                            &mut used,
+                            &key("attn_gate.weight"),
+                            c.inner,
+                            d.width,
+                        )?,
+                    }
+                },
                 convolution: scalar_matrix(
                     &mut g,
                     &mut used,
@@ -303,6 +321,18 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
                         c.value_heads
                             .checked_mul(2)
                             .ok_or_else(|| Error::Invalid("grouped projection overflow".into()))?,
+                        d.width,
+                    )?)
+                } else if matches!(family, Family::Dense)
+                    && g.tensor(&key("ssm_beta_alpha.weight")).is_some()
+                {
+                    Rates::Joined(matrix(
+                        &mut g,
+                        &mut used,
+                        &key("ssm_beta_alpha.weight"),
+                        c.value_heads
+                            .checked_mul(2)
+                            .ok_or_else(|| Error::Invalid("hybrid rate overflow".into()))?,
                         d.width,
                     )?)
                 } else {

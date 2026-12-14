@@ -124,3 +124,33 @@ Both references agree on native Windows MSVC and GNU Linux glibc 2.35;
 the frozen library and Rust also agree under isolated glibc 2.39 and
 2.43 loaders. This is exact output evidence for those inputs, not a
 benchmark or a quality guarantee for arbitrary generations.
+
+## Joined projections in newer dense GGUFs
+
+The `2b4e7f6` alignment also admits `attn_qkv_gate.weight` (all Q, K, V
+then gate rows) and `ssm_beta_alpha.weight` (all beta then all alpha).
+Each pair can be joined independently. This is *not* `ssm_ba`'s per-group
+row layout. The loader checks both shapes, rejects leftover halves and
+binds adapter targets and cache fingerprints to the actual projections.
+On the five dense fixtures, each of the three additional projection
+combinations was also run through that original CPU implementation:
+4,992 F32 words exactly matched the corresponding split results per
+math environment. The Rust test reconstructs and checks all three layouts.
+
+For the larger F16 case, use the unmodified
+[Qwen3.5-0.8B snapshot](https://huggingface.co/Qwen/Qwen3.5-0.8B/tree/2fc06364715b967f1860aea9cf38778875588b17)
+(single Safetensors file, SHA-256
+`04b1c301231dd422b8860db31311ab2721511346a32cb1e079c4c4e5f1fe4696`).
+The reference GGUF is the **text** output of that revision of
+[llama.cpp](https://github.com/ggml-org/llama.cpp/tree/2b4e7f64687f56f8e25d5f89fd2be50ba7f32c5a)
+with `--outtype f16 --no-mtp` on Linux (Transformers 4.57.6, torch
+2.11.0+cpu, NumPy 2.2.6). Keep the directory name `Qwen3.5-0.8B`,
+model card, tokenizer files and chat template. The output contains
+284 tensors and 45 keys (1,516,742,752 bytes). Name the file
+`Qwen3.5-0.8B-F16.gguf` and run the same example with `--qwen35-f16`
+instead of `--qwen35-only`. Same inputs and hashing layout, greedy IDs
+`15,15,15,15,15` and `198,262,413,307,2564`. The new
+[receipts](../fixtures/inference/qwen35/joined.tsv) match the original
+on MSVC and all three GNU loaders, not the older frozen reference
+which does not support this layout. No multimodal or MTP execution
+is tested or implied.

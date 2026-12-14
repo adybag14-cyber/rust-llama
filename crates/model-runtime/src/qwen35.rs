@@ -10,7 +10,7 @@ use crate::{
     math,
     rope::{Angles, LayerScale, RopePlan},
 };
-pub use hybrid::{Family, FeedForward, Rates, Routing};
+pub use hybrid::{DeltaInput, Family, FeedForward, Rates, Routing};
 
 #[derive(Debug, Clone)]
 pub struct Qwen35Config {
@@ -93,9 +93,7 @@ pub struct FullAttention {
 
 #[derive(Debug, Clone)]
 pub struct DeltaAttention {
-    /// Contiguous groups of all Q rows, then all K rows, then V rows.
-    pub qkv: Matrix,
-    pub gate: Matrix,
+    pub input: DeltaInput,
     pub convolution: Matrix,
     pub rates: Rates,
     pub dt_bias: Vec<f32>,
@@ -136,8 +134,7 @@ impl Qwen35Layer {
                 math::vector(&m.key_norm, d.head_dim, "K norm")?;
             }
             Mixer::Delta(m) => {
-                m.qkv.shape(c.channels()?, d.width, "delta QKV")?;
-                m.gate.shape(c.inner, d.width, "delta gate")?;
+                m.input.validate(c)?;
                 m.convolution
                     .shape(c.channels()?, c.kernel, "causal convolution")?;
                 if m.convolution.storage_dtype() != llama_quant::DType::F32 {
@@ -164,10 +161,8 @@ impl Qwen35Layer {
                 _ => None,
             },
             Mixer::Delta(m) => match key {
-                "attn_qkv.weight" => Some(&m.qkv),
-                "attn_gate.weight" => Some(&m.gate),
                 "ssm_out.weight" => Some(&m.output),
-                _ => m.rates.weight(key),
+                _ => m.input.weight(key).or_else(|| m.rates.weight(key)),
             },
         })
     }
@@ -368,9 +363,8 @@ impl Qwen35Model {
                 }
                 Mixer::Delta(m) => {
                     h.bytes(b"delta");
-                    for v in [&m.qkv, &m.gate, &m.convolution] {
-                        h.matrix(v);
-                    }
+                    m.input.fingerprint(&mut h);
+                    h.matrix(&m.convolution);
                     m.rates.fingerprint(&mut h);
                     h.matrix(&m.output);
                     h.floats(&m.dt_bias);
@@ -460,8 +454,7 @@ impl LayerOps<'_> {
         {
             return Err(Error::InvalidState("Qwen3.5 delta storage".into()));
         }
-        let mut qkv = self.mm("attn_qkv", &m.qkv, x)?;
-        let mut z = self.mm("attn_gate", &m.gate, x)?;
+        let (mut qkv, mut z) = self.project(&m.input, x)?;
         let (alpha, beta) = self.rates(&m.rates, x)?;
         for (channel, sample) in qkv.iter_mut().enumerate() {
             let old = &mut memory.convolution[channel * prior..(channel + 1) * prior];

@@ -265,6 +265,35 @@ const REFERENCES: &str = concat!(
     include_str!("../../../fixtures/inference/qwen35/fused.tsv")
 );
 
+fn join(g: &mut Tiny, left: &str, right: &str, both: &str) {
+    let left = format!(".{left}.weight");
+    let right = format!(".{right}.weight");
+    let both = format!(".{both}.weight");
+    while let Some(i) = g.tensors.iter().position(|t| t.name.ends_with(&right)) {
+        let b = g.tensors.remove(i);
+        let prefix = b.name.strip_suffix(&right).unwrap();
+        let a = g
+            .tensors
+            .iter_mut()
+            .find(|t| t.name == format!("{prefix}{left}"))
+            .unwrap();
+        assert_eq!(a.dimensions[0], b.dimensions[0]);
+        assert_eq!(a.dtype, b.dtype);
+        a.dimensions[1] += b.dimensions[1];
+        a.data.extend(b.data);
+        a.name = format!("{prefix}{both}");
+    }
+}
+fn joined_model(case: &str, inputs: bool, rates: bool) -> Tiny {
+    let mut g = tiny_model(case);
+    if inputs {
+        join(&mut g, "attn_qkv", "attn_gate", "attn_qkv_gate");
+    }
+    if rates {
+        join(&mut g, "ssm_beta", "ssm_alpha", "ssm_beta_alpha");
+    }
+    g
+}
 fn context(m: &Model) -> Context {
     Context::new(
         m.runtime_model().unwrap(),
@@ -423,6 +452,39 @@ fn only_full_layers_grow_with_position_and_state_is_bounded() {
     assert_eq!(small.next_position(0), Some(1));
 }
 
+#[test]
+fn joined_delta_rows_keep_split_logits_and_reject_ambiguous_weights() {
+    for case in CASES {
+        let mut split = context(&tiny_model(case).model());
+        let batch = tiny::batch();
+        let rows = split.decode_batch(&batch).unwrap();
+        for (inputs, rates) in [(true, false), (false, true), (true, true)] {
+            let mut c = context(&joined_model(case, inputs, rates).model());
+            assert_eq!(c.decode_batch(&batch).unwrap(), rows);
+            assert!(c.restore_state(&split.save_state().unwrap()).is_err());
+        }
+    }
+    for key in [".attn_gate.weight", ".ssm_beta.weight"] {
+        let mut g = joined_model("half", true, true);
+        let extra = tiny_model("half")
+            .tensors
+            .into_iter()
+            .find(|t| t.name.ends_with(key))
+            .unwrap();
+        g.tensors.push(extra);
+        assert!(Model::load(&g.file().0).is_err(), "{key}");
+    }
+    for key in [".attn_qkv_gate.weight", ".ssm_beta_alpha.weight"] {
+        let mut g = joined_model("groups", true, true);
+        let tensor = g
+            .tensors
+            .iter_mut()
+            .find(|t| t.name.ends_with(key))
+            .unwrap();
+        tensor.dimensions.swap(0, 1);
+        assert!(Model::load(&g.file().0).is_err(), "{key}");
+    }
+}
 #[test]
 fn incompatible_geometry_or_weights_fail_closed() {
     for (name, value) in [

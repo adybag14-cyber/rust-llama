@@ -141,8 +141,56 @@ impl FeedForward {
     }
 }
 
+/// All Q rows, then all K, V and gate rows. A fused projection remains a
+/// single matrix, including when it carries a low-rank adapter.
+#[derive(Debug, Clone)]
+pub enum DeltaInput {
+    Split { qkv: Matrix, gate: Matrix },
+    Joined(Matrix),
+}
+impl DeltaInput {
+    pub(super) fn validate(&self, c: &Qwen35Config) -> Result<()> {
+        let width = c.dense.width;
+        match self {
+            Self::Split { qkv, gate } => {
+                qkv.shape(c.channels()?, width, "delta QKV")?;
+                gate.shape(c.inner, width, "delta gate")
+            }
+            Self::Joined(m) if matches!(c.family, Family::Dense) => m.shape(
+                c.channels()?
+                    .checked_add(c.inner)
+                    .ok_or_else(super::overflow)?,
+                width,
+                "delta QKV/gate",
+            ),
+            _ => Err(Error::InvalidConfig("hybrid delta input kind".into())),
+        }
+    }
+    pub(super) fn weight(&self, name: &str) -> Option<&Matrix> {
+        match (self, name) {
+            (Self::Split { qkv, .. }, "attn_qkv.weight") => Some(qkv),
+            (Self::Split { gate, .. }, "attn_gate.weight") => Some(gate),
+            (Self::Joined(m), "attn_qkv_gate.weight") => Some(m),
+            _ => None,
+        }
+    }
+    pub(super) fn fingerprint(&self, h: &mut Fingerprint) {
+        match self {
+            Self::Joined(m) => {
+                h.bytes(b"attn_qkv_gate");
+                h.matrix(m);
+            }
+            Self::Split { qkv, gate } => {
+                h.matrix(qkv);
+                h.matrix(gate);
+            }
+        }
+    }
+}
 #[derive(Debug, Clone)]
 pub enum Rates {
+    /// All beta rows, then all alpha rows, *not* interleaved by key group.
+    Joined(Matrix),
     Split {
         alpha: Matrix,
         beta: Matrix,
@@ -154,6 +202,11 @@ impl Rates {
     pub(super) fn validate(&self, c: &Qwen35Config) -> Result<()> {
         let width = c.dense.width;
         match (self, c.family) {
+            (Self::Joined(m), Family::Dense) => m.shape(
+                c.value_heads.checked_mul(2).ok_or_else(super::overflow)?,
+                width,
+                "delta beta/alpha",
+            ),
             (Self::Grouped(m), Family::Next(_)) => m.shape(
                 c.value_heads.checked_mul(2).ok_or_else(super::overflow)?,
                 width,
@@ -170,12 +223,17 @@ impl Rates {
         match (self, name) {
             (Self::Split { alpha, .. }, "ssm_alpha.weight") => Some(alpha),
             (Self::Split { beta, .. }, "ssm_beta.weight") => Some(beta),
+            (Self::Joined(m), "ssm_beta_alpha.weight") => Some(m),
             (Self::Grouped(m), "ssm_ba.weight") => Some(m),
             _ => None,
         }
     }
     pub(super) fn fingerprint(&self, h: &mut Fingerprint) {
         match self {
+            Self::Joined(m) => {
+                h.bytes(b"ssm_beta_alpha");
+                h.matrix(m);
+            }
             Self::Grouped(m) => h.matrix(m),
             Self::Split { alpha, beta } => {
                 h.matrix(alpha);
@@ -186,12 +244,29 @@ impl Rates {
 }
 
 impl LayerOps<'_> {
+    pub(super) fn project(&self, input: &DeltaInput, x: &[f32]) -> Result<(Vec<f32>, Vec<f32>)> {
+        match input {
+            DeltaInput::Split { qkv, gate } => {
+                Ok((self.mm("attn_qkv", qkv, x)?, self.mm("attn_gate", gate, x)?))
+            }
+            DeltaInput::Joined(m) => {
+                let mut qkv = self.mm("attn_qkv_gate", m, x)?;
+                let gate = qkv.split_off(self.config.channels()?);
+                Ok((qkv, gate))
+            }
+        }
+    }
     pub(super) fn rates(&self, rates: &Rates, x: &[f32]) -> Result<(Vec<f32>, Vec<f32>)> {
         match rates {
             Rates::Split { alpha, beta } => Ok((
                 self.mm("ssm_alpha", alpha, x)?,
                 self.mm("ssm_beta", beta, x)?,
             )),
+            Rates::Joined(m) => {
+                let mut beta = self.mm("ssm_beta_alpha", m, x)?;
+                let alpha = beta.split_off(self.config.value_heads);
+                Ok((alpha, beta))
+            }
             Rates::Grouped(m) => {
                 let c = self.config;
                 let projection = self.mm("ssm_ba", m, x)?;
