@@ -73,3 +73,38 @@ library, model download or network access is required to run those tests.
 
 These checks establish scalar behavior only, not SIMD, accelerators,
 all models or a full ABI.
+
+## Pretrained and file-level comparison (opt-in)
+
+[Model receipts](../fixtures/gguf/ptq1/models.tsv) name each external input,
+its SHA-256, quantization policy, complete output byte count and SHA-256,
+number of actual PTQ1_0 tensors and, when exercised, the full logit digest
+for each tested x86-64 CPU math profile. Source models are **not** bundled;
+see [preparation](../fixtures/pretrained-preparation/README.md) and
+[public inference inputs](../fixtures/inference/README.md). Use the exact
+filenames and hashes from the receipt. Build dependencies must be cached.
+
+```sh
+LLAMA_RUST_PTQ_MODELS=/path/to/inputs \
+  cargo test --release --locked --offline -j1 -p llama-ffi --test ptq_models -- --ignored
+```
+
+At `2b4e7f6` the original C API independently wrote seven GGUF files
+(180,149,216 bytes combined) on Windows MSVC and Linux GNU. Pythia 14M
+covers default, pure and explicit input/output overrides. The other
+inputs cover GPT-2, BGE Small, SmolLM2 135M requantization from Q4_K_M
+and the no-PTQ fallback on Stories260K. **Only six outputs contain
+PTQ1_0 tensors.** The two non-default Pythia policies produce the same
+bytes here. The BGE comparison checks the complete file, not embeddings.
+
+The original one-thread CPU decoder read each of the other six outputs
+and decoded token IDs `1 4 5 11 3 7 4 15` in groups of 3, 3 and 2 from
+position 0, selecting all rows. Context, batch and microbatch limits were
+512, K/V were F32, pooling and flash attention were off. SHA-256 covers
+all little-endian F32 logits in order, 2,006,664 values across the six
+runs. The Rust test checks the input hash before re-encoding and compares
+every output against the appropriate original capture, **not** another
+Rust run. Both the portable Rust API and a separate C consumer loading
+the Rust release DLL/shared object matched those captures on the tested
+hosts. Different platform math libraries can yield different logit bits;
+a different libc or target is not certified by this comparison.
