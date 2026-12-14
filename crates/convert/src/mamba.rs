@@ -1,7 +1,6 @@
 //! Shared Mamba tensor names, vocabulary, decay and Mamba-1 metadata.
 use crate::{
     Error, OutputType, Result,
-    codec::WorkingType,
     config::Config,
     frozen::TensorName,
     util::{Metadata, f32_value, optional_text, present, u32_value},
@@ -168,35 +167,4 @@ pub(crate) fn metadata(config: &Config, out: &mut Metadata, output: OutputType) 
             .file_type()
             .ok_or(Error::Invalid("unresolved Mamba type"))?,
     )
-}
-
-/// The source first promotes BF16 to F32, but the output of torch.exp for
-/// an F16 input rounds to half before promotion to the F32 GGUF tensor.
-pub(crate) fn decay(data: &mut [u8], kind: WorkingType) -> Result<()> {
-    match kind {
-        WorkingType::F16 => {
-            for word in data.as_chunks_mut::<2>().0 {
-                let x = llama_quant::f16_to_f32(u16::from_le_bytes(*word));
-                let y = llama_quant::f32_to_f16(-x.exp());
-                if !x.is_finite() || !llama_quant::f16_to_f32(y).is_finite() {
-                    return Err(Error::Invalid("nonfinite Mamba decay"));
-                }
-                *word = y.to_le_bytes();
-            }
-        }
-        WorkingType::F32 => {
-            for word in data.as_chunks_mut::<4>().0 {
-                let x = f32::from_le_bytes(*word);
-                // Avoid OS-specific single-precision libm approximations.
-                // The independent Torch vector oracle may still differ by
-                // one F32 ULP (see docs/MAMBA_CONVERT.md).
-                let y = -f64::from(x).exp() as f32;
-                if !x.is_finite() || !y.is_finite() {
-                    return Err(Error::Invalid("nonfinite Mamba decay"));
-                }
-                *word = y.to_le_bytes();
-            }
-        }
-    }
-    Ok(())
 }

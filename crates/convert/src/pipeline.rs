@@ -59,7 +59,7 @@ pub struct Conversion {
 }
 impl Conversion {
     pub fn prepare(input: impl AsRef<Path>, options: Options, limits: Limits) -> Result<Self> {
-        Self::prepare_inner(input.as_ref(), options, limits, false)
+        Self::prepare_inner(input.as_ref(), options, limits, false, false)
     }
     /// Like prepare, but export an explicitly configured Falcon RoPE base
     /// after general.file_type as in the pinned December 2026 writer.
@@ -69,13 +69,23 @@ impl Conversion {
         options: Options,
         limits: Limits,
     ) -> Result<Self> {
-        Self::prepare_inner(input.as_ref(), options, limits, true)
+        Self::prepare_inner(input.as_ref(), options, limits, true, false)
+    }
+    /// Text-only Qwen3.5. Explicit opt-in because the model may also contain
+    /// multi-token prediction weights that are *not* in the output GGUF.
+    pub fn prepare_without_mtp(
+        input: impl AsRef<Path>,
+        options: Options,
+        limits: Limits,
+    ) -> Result<Self> {
+        Self::prepare_inner(input.as_ref(), options, limits, false, true)
     }
     fn prepare_inner(
         input: &Path,
         options: Options,
         limits: Limits,
         include_falcon_rope: bool,
+        no_mtp: bool,
     ) -> Result<Self> {
         let path_text = input
             .to_str()
@@ -92,6 +102,14 @@ impl Conversion {
         let mut budget = JsonBudget::new(limits.json.clone());
         let raw = budget.parse(source.read_required("config.json")?)?;
         let config = Config::new(raw, path_text, &mut budget, &limits)?;
+        if no_mtp != (config.family == crate::config::Architecture::Qwen35) {
+            return Err(Error::Unsupported(
+                "dense Qwen3.5 text conversion requires --no-mtp, only valid for that family",
+            ));
+        }
+        if no_mtp && options.fuse_qkv {
+            return Err(Error::Unsupported("Qwen3.5 full-attention Q/K/V fusion"));
+        }
         crate::qwen::validate_variant(&mut source, &config, folder, &mut budget, profile)?;
         if !options.vocab_only && source.read_optional("hf_quant_config.json")?.is_some() {
             return Err(Error::Unsupported(
@@ -309,10 +327,13 @@ impl Conversion {
             }
         }
         for tensor in &self.plan.tensors {
-            let data =
-                tensor.encode(&self.checkpoint, self.summary.source_profile, &self.limits)?;
-            output.write_all(&data)?;
-            total = write_padding(output, total, data.len() as u64, layout.alignment)?;
+            tensor.write_payload(
+                output,
+                &self.checkpoint,
+                self.summary.source_profile,
+                &self.limits,
+            )?;
+            total = write_padding(output, total, tensor.encoded_bytes as u64, layout.alignment)?;
         }
         if total != self.summary.bytes {
             return Err(Error::Invalid("written byte total differs from plan"));

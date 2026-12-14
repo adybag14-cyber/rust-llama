@@ -80,7 +80,7 @@ pub(crate) fn id(value: &Json) -> Result<u32> {
 enum Stage {
     Byte { prefix: bool, regex: bool },
     Digits { individual: bool },
-    QwenSplit,
+    QwenSplit { marks: bool },
     BloomSplit,
 }
 #[derive(Clone, Copy)]
@@ -668,11 +668,11 @@ impl<'a> Backend<'a> {
             let mut next = Vec::new();
             for piece in pieces {
                 match stage {
-                    Stage::QwenSplit => {
+                    Stage::QwenSplit { marks } => {
                         self.charge(piece.len())?;
                         let mut start = 0;
                         while start < piece.len() {
-                            let end = qwen_regex_end(&piece, start);
+                            let end = qwen_piece_end(&piece, start, marks);
                             self.push_piece(&mut next, &piece[start..end])?;
                             start = end;
                         }
@@ -1069,7 +1069,8 @@ fn parse_stages(value: Option<&Json>, stages: &mut Vec<Stage>, depth: usize) -> 
                 return Ok(false);
             }
             let stage = match expression {
-                Some(crate::hf_schema::QWEN_PATTERN) => Stage::QwenSplit,
+                Some(crate::hf_schema::QWEN_PATTERN) => Stage::QwenSplit { marks: false },
+                Some(crate::hf_schema::QWEN35_PATTERN) => Stage::QwenSplit { marks: true },
                 Some(crate::hf_schema::BLOOM_PATTERN) => Stage::BloomSplit,
                 _ => return Ok(false),
             };
@@ -1157,7 +1158,11 @@ fn byte_regex_end(text: &str, start: usize) -> usize {
 
 /// Exact reviewed Qwen Oniguruma alternative order. The native casefold
 /// capture over every Unicode scalar adds U+017F to ASCII S/s only.
+#[cfg(test)]
 pub(crate) fn qwen_regex_end(text: &str, start: usize) -> usize {
+    qwen_piece_end(text, start, false)
+}
+fn qwen_piece_end(text: &str, start: usize, marks: bool) -> usize {
     let rest = &text[start..];
     if let Some(tail) = rest.strip_prefix('\'') {
         for suffix in ["s", "t", "re", "ve", "m", "ll", "d"] {
@@ -1192,7 +1197,8 @@ pub(crate) fn qwen_regex_end(text: &str, start: usize) -> usize {
     let mut end = start + prefix;
     let begin = end;
     for ch in text[end..].chars() {
-        if unicode::flags(ch as u32) & unicode::LETTER == 0 {
+        if unicode::flags(ch as u32) & unicode::LETTER == 0 && !(marks && unicode::mark(ch as u32))
+        {
             break;
         }
         end += ch.len_utf8();
@@ -1206,7 +1212,9 @@ pub(crate) fn qwen_regex_end(text: &str, start: usize) -> usize {
     let mut end = start + usize::from(first == ' ');
     let begin = end;
     for ch in text[end..].chars() {
-        if unicode::flags(ch as u32) & (unicode::SPACE | unicode::LETTER | unicode::NUMBER) != 0 {
+        if unicode::flags(ch as u32) & (unicode::SPACE | unicode::LETTER | unicode::NUMBER) != 0
+            || (marks && unicode::mark(ch as u32))
+        {
             break;
         }
         end += ch.len_utf8();
@@ -1284,4 +1292,33 @@ fn bloom_regex_end(text: &str, start: usize) -> Option<usize> {
         end += ch.len_utf8();
     }
     (end > begin).then_some(end)
+}
+
+/// UTF-8 piece lengths captured by tokenizers 0.22.2 Split(Isolated)
+/// with the Qwen3.5 expression, before normalization or byte remapping.
+#[test]
+fn qwen35_native_mark_boundaries() {
+    for (input, lens) in [
+        ("\u{301}abc\u{64e}\u{650}", &[9][..]),
+        (" \u{1f61c}\u{fe0f}\u{34f}", &[5, 5]),
+        ("7\u{301}!\u{301}\u{35f}1", &[1, 2, 5, 1]),
+        ("x'\u{17f}\u{301} \r\n\u{301}", &[1, 3, 2, 3, 2]),
+        ("\u{65b0}\u{3099} \u{20dd}!\u{1fad3}\u{fe0f}", &[6, 4, 5, 3]),
+        (" \u{301}\u{301}a123 \u{732b}\u{3099}", &[6, 1, 1, 1, 7]),
+        (
+            "\u{93f}\u{939}\u{93f}\u{928}\u{94d}\u{926}\u{940}\n\u{21b5}",
+            &[21, 1, 3],
+        ),
+        ("\u{301}\r\n\u{301}", &[2, 2, 2]),
+        ("AA\u{36f}':~\u{34f}2\u{20e3}", &[4, 3, 2, 1, 3]),
+        ("\u{5b0}\u{5b1}? \u{5b2}", &[4, 1, 3]),
+    ] {
+        let mut start = 0;
+        for &len in lens {
+            let end = qwen_piece_end(input, start, true);
+            assert_eq!(end - start, len, "{input:?} at {start}");
+            start = end;
+        }
+        assert_eq!(start, input.len());
+    }
 }

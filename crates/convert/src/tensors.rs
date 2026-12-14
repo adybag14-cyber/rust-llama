@@ -12,6 +12,8 @@ mod code;
 mod experts;
 mod heads;
 mod internlm2;
+mod qwen35;
+mod rows;
 
 #[derive(Debug)]
 struct Contribution {
@@ -58,6 +60,9 @@ impl Plan {
         limits: &Limits,
     ) -> Result<Self> {
         let mut values = contributions(checkpoint, config.family, limits)?;
+        let mut hybrid = (config.family == Architecture::Qwen35)
+            .then(|| qwen35::Builder::new(config))
+            .transpose()?;
         let mamba2 = (config.family == Architecture::Mamba2)
             .then(|| crate::mamba2::Geometry::read(config))
             .transpose()?;
@@ -257,6 +262,10 @@ impl Plan {
                 heads,
                 transform,
             };
+            if let Some(builder) = &mut hybrid {
+                builder.consume(&raw_name, component, output_type, limits, &mut tensors)?;
+                continue;
+            }
             if config.family == Architecture::InternLM2
                 && let Some(layer) = raw_name
                     .strip_prefix("model.layers.")
@@ -379,6 +388,9 @@ impl Plan {
         if tensors.len() > limits.checkpoint.max_tensors {
             return Err(Error::Limit("split tensor count"));
         }
+        if let Some(builder) = hybrid {
+            builder.finish(&tensors)?;
+        }
         head_norms.finish()?;
         if let Some(experts) = experts {
             experts.finish()?;
@@ -477,9 +489,9 @@ fn contributions(
     reserve(&mut unique, all.len(), "unique contributions")?;
     for value in all {
         if let Some(last) = unique.last_mut().filter(|last| last.name == value.name) {
-            if family == Architecture::Mamba2 {
+            if matches!(family, Architecture::Mamba2 | Architecture::Qwen35) {
                 return Err(Error::Invalid(
-                    "duplicate Mamba-2 input after name normalization",
+                    "duplicate recurrent input after name normalization",
                 ));
             }
             last.file = value.file;
@@ -520,6 +532,11 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
 fn filter_name(raw: &[u8], family: Architecture, max: usize) -> Result<Option<String>> {
     if raw.len() > max {
         return Err(Error::Limit("source tensor name"));
+    }
+    if family == Architecture::Qwen35
+        && (raw.starts_with(b"mtp.") || raw.starts_with(b"model.mtp."))
+    {
+        return Ok(None);
     }
     if family == Architecture::Bert {
         return crate::bert::filter(raw, max);
@@ -926,7 +943,7 @@ impl Tensor {
             codec::prepare_into_with_profile(part.source, &raw, false, profile, &mut prepared)?;
             drop(raw);
             if self.name.ends_with(".ssm_a") {
-                crate::mamba::decay(&mut prepared, kind)?;
+                crate::decay::apply(&mut prepared, kind)?;
             }
             if let Some(scale) = part.scale {
                 crate::code::scale(&mut prepared, kind, scale)?;

@@ -154,3 +154,65 @@ instead of `--qwen35-only`. Same inputs and hashing layout, greedy IDs
 on MSVC and all three GNU loaders, not the older frozen reference
 which does not support this layout. No multimodal or MTP execution
 is tested or implied.
+
+## Native Rust HF conversion
+
+Use `convert-hf-to-gguf --no-mtp` or `Conversion::prepare_without_mtp`.
+This explicit, text-only policy omits auxiliary predictions and the
+visual tower. Keep the exact snapshot and directory name above.
+
+```text
+cargo run --locked --release -p llama-convert --bin convert-hf-to-gguf -- /data/Qwen3.5-0.8B --no-mtp --outtype f16 --max-working-mib 128 --outfile /data/Qwen3.5-0.8B-F16.gguf
+cargo test --locked --release -p llama-convert --test qwen35
+cargo run --locked --release -p llama-inference --example verify_ssm_models -- /data --qwen35-f16
+```
+
+Set `LLAMA_TEST_QWEN35_HF` to the input directory and run
+`cargo test --locked --release -p llama-convert --test qwen35 -- --ignored`
+for the optional official snapshot replay. It checks the source hash
+first and hashes both complete Rust streams without retaining extra
+copies. The 10,942,908-byte vocabulary output must match
+`848675bba3dccd0d163a749c493903f8c087791a2a3b2e7d20c147ee776bccff`.
+The F16 file must match
+`2ed47c38825fa519143e69f698ce2d0ff4d7d01eb0f03bf92c9da368308ce947`
+over **all 1,516,742,752 bytes**, including alignment, metadata and
+752,393,024 stored parameters. The 128 MiB setting is a per-tensor
+allocation budget, **not** a process RSS limit. Large plain contiguous
+F32, BF16 and F16 matrices use a reusable buffer of complete rows.
+Per-block quantization boundaries and component-level promotion tails
+are preserved. Concatenated or permuted projections still use the
+whole-component budget.
+
+The converter checks source geometry, layer lists or periodic schedules,
+canonical names, required tensors and both halves of shared projections.
+It rearranges grouped value-head order to cyclic order for QKV, Z, rates,
+decay, time bias, convolution and output columns. Q and K prefixes stay
+unchanged. Norm offsets exclude the linear output norm.
+See [state decay](SSM_DECAY.md) for the rounding policy. Only plain dense
+sources with equal key/value state sizes, default rotary scaling and the
+supported attention layout are admitted. No multimodal inference,
+adapter export, prequantized inputs, MoE conversion or `--fuse-qkv` for
+full attention is claimed.
+
+The tokenizer recognizes the exact Qwen3.5 expression, which extends
+letter spans with Unicode marks but leaves the optional prefix unchanged.
+Native Tokenizers 0.22.2 `Split` captures removed `\p{M}+` and `\P{M}+`
+independently over all Unicode scalars in 32,768-scalar chunks, skipping
+surrogates. These partitioned the input exactly. Tests cover the entire
+1,114,112-byte mark indicator (surrogates zero, 2,501 marks) plus ten
+independent boundary probes.
+
+### Independent conversion fixtures
+
+`crates/convert/tests/qwen35.rs` reconstructs three untrained
+`HybridProbe` sources with the pinned GPT-2 test vocabulary: tied dense,
+untied grouped, and periodic text. The two wrapped cases include unused
+vision and MTP weights. Run the original `2b4e7f6` converter with
+`--no-lazy --no-mtp --model-name HybridProbe`, one file for each
+`--outtype` (f32, f16, bf16, q8_0) and a separate `--vocab-only --outtype f32`.
+The [15 whole-file hashes](../fixtures/inference/qwen35-convert/reference.tsv)
+cover 86,105,063 bytes. The original CPU library ran the same eight-token
+batch above on the 12 non-vocabulary files. [CPU receipts](../fixtures/inference/qwen35-convert/cpu.tsv)
+hash eight logits rows followed by eight hidden rows (4,824,672 logits
+and 3,072 hidden values across those files per math environment). GNU
+2.35 and 2.39 matched one another; GNU 2.43 and MSVC use separate keys.

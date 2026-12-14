@@ -13,6 +13,7 @@ pub(crate) enum Architecture {
     Llama,
     Qwen2,
     Qwen3,
+    Qwen35,
     Qwen2Moe,
     Qwen3Moe,
     DomynEdge,
@@ -76,7 +77,8 @@ impl Architecture {
         self.code_family()
             || matches!(
                 self,
-                Self::Phi2
+                Self::Qwen35
+                    | Self::Phi2
                     | Self::Phi3
                     | Self::StableLm
                     | Self::StarCoder2
@@ -99,6 +101,7 @@ impl Architecture {
             Self::Llama => "llama",
             Self::Qwen2 => "qwen2",
             Self::Qwen3 => "qwen3",
+            Self::Qwen35 => "qwen35",
             Self::Qwen2Moe => "qwen2moe",
             Self::Qwen3Moe => "qwen3moe",
             Self::InternLM2 => "internlm2",
@@ -169,6 +172,7 @@ impl Architecture {
                 crate::qwen_tables::QWEN3_TENSOR_NAMES
             }
             Self::Qwen2 | Self::Qwen2Moe => crate::qwen_tables::QWEN2_TENSOR_NAMES,
+            Self::Qwen35 => &[], // Geometry-checked names in tensors::qwen35.
             Self::Qwen3 | Self::Qwen3Moe => crate::qwen_tables::QWEN3_TENSOR_NAMES,
             Self::Mamba => crate::mamba::NAMES,
             Self::Mamba2 => crate::mamba::NAMES_V2,
@@ -238,6 +242,8 @@ impl Config {
                 "llama"
                     | "qwen2"
                     | "qwen3"
+                    | "qwen3_5"
+                    | "qwen3_5_text"
                     | "gpt2"
                     | "gpt_neox"
                     | "bloom"
@@ -392,6 +398,9 @@ impl Config {
             "Qwen3MoeForCausalLM" => Architecture::Qwen3Moe,
             "Qwen2ForCausalLM" | "Qwen2Model" => Architecture::Qwen2,
             "Qwen3ForCausalLM" | "Qwen3Model" => Architecture::Qwen3,
+            "Qwen3_5ForConditionalGeneration" | "Qwen3_5ForCausalLM" | "Qwen3_5TextModel" => {
+                Architecture::Qwen35
+            }
             "Mamba2ForCausalLM" => Architecture::Mamba2,
             "MambaForCausalLM" | "MambaLMHeadModel" | "FalconMambaForCausalLM" => {
                 Architecture::Mamba
@@ -448,7 +457,8 @@ impl Config {
             "num_experts",
             "n_routed_experts",
         ] {
-            if (key == "ssm_cfg" && config.family == Architecture::Mamba2)
+            if (key == "mtp_num_hidden_layers" && config.family == Architecture::Qwen35)
+                || (key == "ssm_cfg" && config.family == Architecture::Mamba2)
                 || (key == "num_local_experts" && config.architecture == "MixtralForCausalLM")
                 || (key == "num_experts" && config.family.is_qwen_moe())
             {
@@ -645,6 +655,9 @@ impl Config {
         })
     }
     pub fn metadata(&self, out: &mut Metadata, output: OutputType) -> Result<()> {
+        if self.family == Architecture::Qwen35 {
+            return crate::qwen35::Geometry::read(self)?.metadata(out, output);
+        }
         if self.family == Architecture::Mamba2 {
             return crate::mamba2::Geometry::read(self)?.metadata(out, output);
         }

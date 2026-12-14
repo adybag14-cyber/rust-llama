@@ -12,6 +12,7 @@ Options:
   --outtype TYPE          auto, f32, f16, bf16, q8_0, tq1_0 or tq2_0 (default: auto)
   --vocab-only            Emit the original unpadded vocabulary-only GGUF header
   --fuse-qkv              Fuse complete compatible Q/K/V projection groups
+  --no-mtp                Qwen3.5 text only: omit MTP and visual weights (required)
   --include-falcon-rope   Write Falcon rope_theta as in the newer converter
   --model-name NAME       Override the generated model name
   --metadata RELATIVE     Authorship override relative to the retained input directory
@@ -24,6 +25,8 @@ Options:
 
 The admitted architectures are LlamaForCausalLM, LLaMAForCausalLM, LlamaModel,
 Qwen2ForCausalLM, Qwen2Model, Qwen3ForCausalLM, Qwen3Model,
+Qwen3_5ForConditionalGeneration, Qwen3_5ForCausalLM and Qwen3_5TextModel
+(text-only with --no-mtp),
 GemmaForCausalLM, Gemma2ForCausalLM, Gemma3ForCausalLM,
 DomynEdgeForCausalLM, PhiForCausalLM, Phi3ForCausalLM, Starcoder2ForCausalLM,
 StableLmForCausalLM, StableLMEpochForCausalLM, OlmoForCausalLM, OLMoForCausalLM,
@@ -49,6 +52,7 @@ struct Arguments {
     limits: Limits,
     dry_run: bool,
     falcon_rope: bool,
+    no_mtp: bool,
 }
 
 fn value(
@@ -78,6 +82,7 @@ fn size(value: OsString, flag: &str, shift: u32) -> Result<u64, String> {
 fn arguments() -> Result<Option<Arguments>, String> {
     let mut args = std::env::args_os().skip(1);
     let mut falcon_rope = false;
+    let mut no_mtp = false;
     let (mut input, mut output, mut dry_run) = (None, None, false);
     let mut options = Options::default();
     let mut limits = Limits::default();
@@ -107,6 +112,7 @@ fn arguments() -> Result<Option<Arguments>, String> {
                         OutputType::parse(&string(value(inline, &mut args, flag)?, flag)?)
                             .map_err(|e| e.to_string())?;
                 }
+                "--no-mtp" if inline.is_none() => no_mtp = true,
                 "--vocab-only" if inline.is_none() => options.vocab_only = true,
                 "--fuse-qkv" if inline.is_none() => options.fuse_qkv = true,
                 "--include-falcon-rope" if inline.is_none() => falcon_rope = true,
@@ -147,10 +153,15 @@ fn arguments() -> Result<Option<Arguments>, String> {
         limits,
         dry_run,
         falcon_rope,
+        no_mtp,
     }))
 }
 fn run(args: Arguments) -> Result<(), Box<dyn std::error::Error>> {
-    let conversion = if args.falcon_rope {
+    let conversion = if args.falcon_rope && args.no_mtp {
+        return Err("Falcon and Qwen3.5 conversion policies cannot be combined".into());
+    } else if args.no_mtp {
+        Conversion::prepare_without_mtp(&args.input, args.options, args.limits)?
+    } else if args.falcon_rope {
         Conversion::prepare_with_falcon_rope(&args.input, args.options, args.limits)?
     } else {
         Conversion::prepare(&args.input, args.options, args.limits)?

@@ -87,6 +87,7 @@ pub(crate) fn metadata(config: &Config, out: &mut Metadata, output: OutputType) 
 pub(crate) enum Transform {
     #[default]
     Identity,
+    LinearValues(crate::qwen35::Reorder),
     Transpose01 {
         first: usize,
         second: usize,
@@ -207,6 +208,7 @@ impl Transform {
             return Err(Error::Invalid("GPT transform output size"));
         }
         let (first, second, tail) = match self {
+            Self::LinearValues(order) => return order.apply(input, output, scalar_bytes),
             Self::Identity => {
                 output.copy_from_slice(input);
                 return Ok(());

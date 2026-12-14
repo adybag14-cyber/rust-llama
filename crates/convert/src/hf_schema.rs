@@ -10,6 +10,7 @@ use llama_checkpoint::{Number, Object, Value as Json};
 pub(crate) const BLOOM_PATTERN: &str = r" ?[^(\s|[.,!?…。，、।۔،])]+";
 
 pub(crate) const QWEN_PATTERN: &str = r"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+";
+pub(crate) const QWEN35_PATTERN: &str = r"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Normalization {
@@ -110,6 +111,7 @@ fn nested(depth: usize) -> Result<()> {
 fn regex(pattern: &str) -> Result<()> {
     if pattern == LLAMA3_PATTERN
         || pattern == QWEN_PATTERN
+        || pattern == QWEN35_PATTERN
         || pattern == BLOOM_PATTERN
         || pattern == "x+"
     {

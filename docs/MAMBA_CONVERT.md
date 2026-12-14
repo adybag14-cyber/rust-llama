@@ -13,7 +13,9 @@ weights and all state decay values in F32, and compares the output head
 against the earlier embedding by value using bounded chunks. As in the
 original writer, an equal head is omitted. The sign and exponent of
 `A_log` are transformed before output quantization. Half inputs incur a
-half rounding step; F32 inputs use a double exponential rounded to F32.
+half rounding step. See [SSM decay](SSM_DECAY.md) for the current
+exhaustive F16 and bfloat-grid rounding policy. Off-grid F32 inputs use
+a double exponential rounded to F32.
 This is **not** a bitwise emulation of all Torch vector math libraries.
 
 ## Ordinary checks
@@ -51,7 +53,7 @@ cargo test --release --locked -p llama-convert --test mamba -- --ignored --nocap
 For this public model the Rust output has 242 tensors and 261,786,880
 bytes. Every descriptor, metadata byte, alignment byte and non-decay
 tensor byte matches: **259,427,584 bytes**. Among the 589,824 F32 entries
-in the 24 `ssm_a` tensors, **583,846 are exact and 5,978 differ by one
+in the 24 `ssm_a` tensors, **583,847 are exact and 5,977 differ by one
 ULP**. These differences are confined to the exponential; no other
 tensor or metadata tolerance is applied. This is not a complete file
 hash match. The test locates ranges using the independently hashed
