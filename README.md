@@ -88,6 +88,19 @@ weights using AdamW or SGD. It requires a supported F32 Llama model of up
 to four million scalars, sufficient local UTF-8 text and a new filename.
 Remove `--dry-run` to train. This is not a large-model or LoRA trainer.
 
+## Inspect model size and effective bits per weight
+
+```sh
+cargo run --release --offline --locked -p llama-gguf --bin gguf-bpw -- --verbose model.gguf
+```
+
+`gguf-bpw` reads local headers without loading the model. It measures
+encoded tensor bytes, not the size of the entire file. For example, a
+Q4_K_M file can exceed 4 bits per weight because some tensors use higher
+precision and each block needs scale data. Any numbered shard selects
+the full model; use `--single` to restrict it to one file. See
+[scope and validation](docs/GGUF_BPW.md).
+
 ## Split and merge GGUF files
 
 The native Rust llama-gguf-split executable streams tensor payloads through a

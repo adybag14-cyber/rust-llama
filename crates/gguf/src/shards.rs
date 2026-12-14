@@ -1,6 +1,7 @@
 //! Owned, bounded GGUF shard loading following frozen llama-model-loader.cpp.
 //! Secondary metadata never replaces or augments the primary model metadata.
 
+pub mod bpw;
 use crate::{
     Endian, Error, HeaderUsage, Limits, RawGguf, RawValue, Result, TensorInfo, Value, invalid,
     model_metadata,
@@ -414,7 +415,7 @@ impl GgufSet {
     }
 }
 
-fn u16_key(file: &RawGguf<Source>, key: &str, default: Option<u16>) -> Result<u16> {
+fn u16_key<R: Read + Seek>(file: &RawGguf<R>, key: &str, default: Option<u16>) -> Result<u16> {
     match file.metadata_native(key.as_bytes()) {
         Some(RawValue::U16(value)) => Ok(*value),
         Some(_) => Err(invalid(format!("{key} must be UINT16"))),

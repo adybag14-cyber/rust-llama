@@ -6,6 +6,7 @@ mod model_metadata;
 mod raw;
 mod shards;
 pub use raw::{RawGguf, RawTensorInfo};
+pub use shards::bpw;
 pub mod split;
 mod writer;
 pub use shards::{GgufSet, ShardInfo, ShardLimits};
