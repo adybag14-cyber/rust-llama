@@ -106,20 +106,35 @@ fn qwen35(dir: &Path, host: &str, joined: bool) -> Result<()> {
     Ok(())
 }
 
-fn lfm2(dir: &Path, host: &str) -> Result<()> {
-    let reference = include_str!("../../../fixtures/inference/lfm2/pretrained.tsv");
-    for (name, fixed, greedy) in [
+fn lfm2(dir: &Path, host: &str, converted: bool) -> Result<()> {
+    type Expected = (&'static str, [i32; 5], [i32; 5]);
+    let (reference, models): (&str, &[Expected]) = if converted {
         (
-            "LFM2-350M-Q4_K_M.gguf",
-            [509, 23540, 769, 7788, 509],
-            [970, 861, 1288, 817, 26116],
-        ),
+            include_str!("../../../fixtures/inference/lfm2-convert/pretrained.tsv"),
+            &[(
+                "LFM2-350M-F16.gguf",
+                [509, 3919, 1102, 1107, 4303],
+                [970, 861, 1288, 817, 26116],
+            )],
+        )
+    } else {
         (
-            "LFM2.5-350M-Q4_K_M.gguf",
-            [32635, 7, 708, 1, 1463],
-            [7, 2, 1, 1463, 1463],
-        ),
-    ] {
+            include_str!("../../../fixtures/inference/lfm2/pretrained.tsv"),
+            &[
+                (
+                    "LFM2-350M-Q4_K_M.gguf",
+                    [509, 23540, 769, 7788, 509],
+                    [970, 861, 1288, 817, 26116],
+                ),
+                (
+                    "LFM2.5-350M-Q4_K_M.gguf",
+                    [32635, 7, 708, 1, 1463],
+                    [7, 2, 1, 1463, 1463],
+                ),
+            ],
+        )
+    };
+    for &(name, fixed, greedy) in models {
         let path = dir.join(name);
         let (size, digest) = hash_reader(File::open(&path)?)?;
         let key = format!("{name}\t{size}\t{digest}\t{host}\t");
@@ -155,7 +170,8 @@ fn main() -> Result<()> {
     let host = ssm_profile::host().ok_or("no exact capture for this host")?;
     if let Some(mode) = env::args_os().nth(2) {
         return match mode.to_str() {
-            Some("--lfm2-only") => lfm2(Path::new(&dir), host),
+            Some("--lfm2-only") => lfm2(Path::new(&dir), host, false),
+            Some("--lfm2-f16") => lfm2(Path::new(&dir), host, true),
             Some("--qwen35-only") => qwen35(Path::new(&dir), host, false),
             Some("--qwen35-f16") => qwen35(Path::new(&dir), host, true),
             _ => Err("unknown mode".into()),

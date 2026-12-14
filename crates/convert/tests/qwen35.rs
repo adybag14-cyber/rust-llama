@@ -98,8 +98,9 @@ fn source(folder: &Path, case: &str) {
 
 use llama_conformance::digest::sha256;
 use llama_convert::{Conversion, Limits, Options, OutputType};
-#[path = "../../inference/tests/support/ssm_profile.rs"]
-mod ssm_profile;
+#[path = "support/hybrid.rs"]
+mod hybrid;
+use hybrid::StreamHash;
 
 fn convert(dir: &Path, mode: &str) -> llama_convert::Result<Conversion> {
     let options = Options {
@@ -116,59 +117,14 @@ fn convert(dir: &Path, mode: &str) -> llama_convert::Result<Conversion> {
 }
 #[test]
 fn whole_files_and_cpu_outputs() {
-    use llama_gguf::{GgufSet, ShardLimits};
-    use llama_inference::{LoadOptions, Model};
-    use llama_model_runtime::{BatchToken, Context, ContextOptions};
-    let tmp = support::Scratch::new();
-    let tokens = [1, 4, 5, 11, 3, 7, 4, 15]
-        .into_iter()
-        .enumerate()
-        .map(|(i, id)| BatchToken::token(0, i, id))
-        .collect::<Vec<_>>();
-    let host = ssm_profile::host();
-    let table = include_str!("../../../fixtures/inference/qwen35-convert/reference.tsv");
-    let cpu = include_str!("../../../fixtures/inference/qwen35-convert/cpu.tsv");
-    for case in CASES {
-        let path = tmp.0.join(case).join(NAME);
-        source(&path, case);
-        for mode in ["vocab", "f32", "f16", "bf16", "q8"] {
-            let output = convert(&path, mode).unwrap();
-            let mut raw = Vec::new();
-            output.write_to(&mut raw).unwrap();
-            let key = format!("{case}\t{mode}\t{}\t{}", raw.len(), sha256(&raw));
-            assert_eq!(table.lines().filter(|&l| l == key).count(), 1, "{key}");
-            if mode == "vocab" {
-                continue;
-            }
-            let files = GgufSet::from_bytes(raw, ShardLimits::default()).unwrap();
-            let model = Model::load_from_gguf(
-                files,
-                &LoadOptions {
-                    context_length: 512,
-                    ..Default::default()
-                },
-            )
-            .unwrap();
-            let mut context =
-                Context::new(model.runtime_model().unwrap(), ContextOptions::default()).unwrap();
-            let rows = context.decode_batch(&tokens).unwrap();
-            let values = rows
-                .iter()
-                .flat_map(|r| r.logits.as_ref().unwrap())
-                .chain(rows.iter().flat_map(|r| r.embedding.as_ref().unwrap()));
-            let bytes = values
-                .flat_map(|x| {
-                    assert!(x.is_finite());
-                    x.to_le_bytes()
-                })
-                .collect::<Vec<_>>();
-            assert_eq!(bytes.len(), 4 * 8 * (50257 + 32));
-            if let Some(host) = host {
-                let key = format!("{case}\t{mode}\t{host}\t{}", sha256(&bytes));
-                assert_eq!(cpu.lines().filter(|&l| l == key).count(), 1, "{key}");
-            }
-        }
-    }
+    hybrid::check(
+        &CASES,
+        NAME,
+        source,
+        convert,
+        include_str!("../../../fixtures/inference/qwen35-convert/reference.tsv"),
+        include_str!("../../../fixtures/inference/qwen35-convert/cpu.tsv"),
+    );
 }
 #[test]
 fn source_policy_and_inconsistent_geometry_fail_before_writing() {
@@ -246,20 +202,8 @@ fn source_policy_and_inconsistent_geometry_fail_before_writing() {
 #[test]
 #[ignore = "requires pinned public HF Qwen3.5-0.8B weights and sidecars (docs/QWEN35.md)"]
 fn published_qwen35() {
-    use llama_conformance::digest::{Sha256, hash_reader, hex};
-    use std::{fs::File, io, path::PathBuf};
-    #[derive(Default)]
-    struct StreamHash(u64, Sha256);
-    impl io::Write for StreamHash {
-        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-            self.0 += bytes.len() as u64;
-            self.1.update(bytes);
-            Ok(bytes.len())
-        }
-        fn flush(&mut self) -> io::Result<()> {
-            Ok(())
-        }
-    }
+    use llama_conformance::digest::{hash_reader, hex};
+    use std::{fs::File, path::PathBuf};
     let dir = PathBuf::from(std::env::var_os("LLAMA_TEST_QWEN35_HF").expect("see docs/QWEN35.md"));
     assert_eq!(dir.file_name().unwrap(), "Qwen3.5-0.8B");
     let source = File::open(dir.join("model.safetensors-00001-of-00001.safetensors")).unwrap();

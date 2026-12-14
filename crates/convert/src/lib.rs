@@ -21,6 +21,7 @@ mod hf_bpe;
 mod hf_probe;
 mod hf_schema;
 mod hf_unicode;
+mod lfm2;
 mod mamba;
 mod mamba2;
 mod model_card;

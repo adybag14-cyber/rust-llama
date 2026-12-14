@@ -14,6 +14,7 @@ pub(crate) enum Architecture {
     Qwen2,
     Qwen3,
     Qwen35,
+    Lfm2,
     Qwen2Moe,
     Qwen3Moe,
     DomynEdge,
@@ -78,6 +79,7 @@ impl Architecture {
             || matches!(
                 self,
                 Self::Qwen35
+                    | Self::Lfm2
                     | Self::Phi2
                     | Self::Phi3
                     | Self::StableLm
@@ -102,6 +104,7 @@ impl Architecture {
             Self::Qwen2 => "qwen2",
             Self::Qwen3 => "qwen3",
             Self::Qwen35 => "qwen35",
+            Self::Lfm2 => "lfm2",
             Self::Qwen2Moe => "qwen2moe",
             Self::Qwen3Moe => "qwen3moe",
             Self::InternLM2 => "internlm2",
@@ -172,6 +175,7 @@ impl Architecture {
                 crate::qwen_tables::QWEN3_TENSOR_NAMES
             }
             Self::Qwen2 | Self::Qwen2Moe => crate::qwen_tables::QWEN2_TENSOR_NAMES,
+            Self::Lfm2 => &[],   // Geometry-checked names in tensors::lfm2.
             Self::Qwen35 => &[], // Geometry-checked names in tensors::qwen35.
             Self::Qwen3 | Self::Qwen3Moe => crate::qwen_tables::QWEN3_TENSOR_NAMES,
             Self::Mamba => crate::mamba::NAMES,
@@ -244,6 +248,7 @@ impl Config {
                     | "qwen3"
                     | "qwen3_5"
                     | "qwen3_5_text"
+                    | "lfm2"
                     | "gpt2"
                     | "gpt_neox"
                     | "bloom"
@@ -401,6 +406,7 @@ impl Config {
             "Qwen3_5ForConditionalGeneration" | "Qwen3_5ForCausalLM" | "Qwen3_5TextModel" => {
                 Architecture::Qwen35
             }
+            "Lfm2ForCausalLM" | "LFM2ForCausalLM" => Architecture::Lfm2,
             "Mamba2ForCausalLM" => Architecture::Mamba2,
             "MambaForCausalLM" | "MambaLMHeadModel" | "FalconMambaForCausalLM" => {
                 Architecture::Mamba
@@ -655,6 +661,9 @@ impl Config {
         })
     }
     pub fn metadata(&self, out: &mut Metadata, output: OutputType) -> Result<()> {
+        if self.family == Architecture::Lfm2 {
+            return crate::lfm2::Geometry::read(self)?.metadata(out, output);
+        }
         if self.family == Architecture::Qwen35 {
             return crate::qwen35::Geometry::read(self)?.metadata(out, output);
         }

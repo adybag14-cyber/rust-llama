@@ -74,3 +74,53 @@ through three selected experts. Source GGUF hashes and exact expected
 words guard against moving the oracle. Together these are 1,536 logits
 and 2,560 hidden values per profile. Separate tests check malformed input,
 state-budget accounting, interruption, forks and changed kernels or biases.
+
+## Native HF → GGUF conversion
+
+For the dense text graph the Rust converter accepts the original
+`full_attn_idxs` list or an explicit `layer_types` schedule. It derives the
+adjusted gated FFN width with two truncations and a multiple-of round-up,
+writes a per-block KV head vector, squeezes only the singleton input
+channel of the depthwise convolution and leaves its taps in F32. It
+checks operator-specific shapes, the tied-output policy and complete
+canonical names. Unsupported biases, QKV fusion and the MoE **source**
+format are not represented as successful dense conversions.
+
+The official tokenizer uses the Llama-3 split expression. The converter's
+bounded native splitter now groups up to three Unicode Number scalars.
+Cases with combining marks, CRLF, Arabic-Indic digits, superscript-like
+symbols and four-byte digits are checked against tokenizers 0.22.2.
+
+```text
+convert-hf-to-gguf LFM2-350M --outtype f16 --max-working-mib 128 --outfile LFM2-350M-F16.gguf
+cargo run --release --locked --offline -p llama-inference --example verify_ssm_models -- . --lfm2-f16
+cargo test --offline --locked --release -p llama-convert --test lfm2
+```
+
+Use the unmodified [LiquidAI/LFM2-350M source directory](https://huggingface.co/LiquidAI/LFM2-350M/tree/f37d3f5c8c5484bc01dad379a595cf4c68c4e70e)
+including the model card and tokenizer files. No weights are bundled.
+The Safetensors SHA-256 is
+`387638dc889ff1a1395c3c2ab9605211e4c7e16f2d375361dd4e423b909a254e`.
+The explicit optional test `published_lfm2` reads `LLAMA_TEST_LFM2_HF`.
+Comparisons against the original `convert_hf_to_gguf.py` at upstream
+`2b4e7f6` used Python 3.10, Transformers 4.57.6 and CPU PyTorch 2.11.0.
+
+| Original artifact | Bytes | Whole-file SHA-256 |
+| --- | ---: | --- |
+| F16, vocabulary only | 2,377,742 | `2b52321b1723861f570cf38367023c41219ac3aa43800af18c75657d287f7c6a` |
+| F16, 148 tensors | 711,485,216 | `97922fd6d8c2a630d48b6ebbb36dcfc3299283a76ebfa92e2f54c22775acfdb3` |
+
+Both files matched on Windows and Linux. A separate replay of the trained
+F16 output uses the same [per-host CPU comparison](../fixtures/inference/lfm2-convert/pretrained.tsv)
+as the quantized models above. The 128 MiB setting is a per-tensor working
+budget, not a cap on the entire process or a claim that inference requires
+that little memory.
+
+Three synthetic HF directories use the pinned GPT-2 tokenizer fixture,
+32-wide hidden states and two to four layers. Upstream `--no-lazy`,
+`--model-name LiquidProbe` and vocabulary/F32/F16/BF16/Q8_0 modes produced
+[15 independent file hashes](../fixtures/inference/lfm2-convert/reference.tsv),
+85,713,794 bytes in total. Each of the twelve weight-bearing files was
+also decoded by both reference builds. The resulting [4,824,672 logits
+and 3,072 hidden values](../fixtures/inference/lfm2-convert/cpu.tsv) per
+profile exercise the Rust writer, GGUF reader and decoder together.

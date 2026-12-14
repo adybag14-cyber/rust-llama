@@ -12,6 +12,7 @@ mod code;
 mod experts;
 mod heads;
 mod internlm2;
+mod lfm2;
 mod qwen35;
 mod rows;
 
@@ -60,6 +61,12 @@ impl Plan {
         limits: &Limits,
     ) -> Result<Self> {
         let mut values = contributions(checkpoint, config.family, limits)?;
+        let liquid = (config.family == Architecture::Lfm2)
+            .then(|| crate::lfm2::Geometry::read(config))
+            .transpose()?;
+        if liquid.is_some() && options.fuse_qkv {
+            return Err(Error::Unsupported("LFM2 conversion with QKV fusion"));
+        }
         let mut hybrid = (config.family == Architecture::Qwen35)
             .then(|| qwen35::Builder::new(config))
             .transpose()?;
@@ -262,6 +269,10 @@ impl Plan {
                 heads,
                 transform,
             };
+            if let Some(g) = &liquid {
+                tensors.push(lfm2::tensor(g, &raw_name, component, output_type, limits)?);
+                continue;
+            }
             if let Some(builder) = &mut hybrid {
                 builder.consume(&raw_name, component, output_type, limits, &mut tensors)?;
                 continue;
@@ -410,6 +421,9 @@ impl Plan {
         if names.windows(2).any(|p| p[0] == p[1]) {
             return Err(Error::Invalid("duplicate canonical GGUF tensor name"));
         }
+        if let Some(g) = liquid {
+            lfm2::finish(&g, tensors.len())?;
+        }
         if let Some(geometry) = mamba2 {
             geometry.validate(
                 &tensors,
@@ -489,7 +503,10 @@ fn contributions(
     reserve(&mut unique, all.len(), "unique contributions")?;
     for value in all {
         if let Some(last) = unique.last_mut().filter(|last| last.name == value.name) {
-            if matches!(family, Architecture::Mamba2 | Architecture::Qwen35) {
+            if matches!(
+                family,
+                Architecture::Mamba2 | Architecture::Qwen35 | Architecture::Lfm2
+            ) {
                 return Err(Error::Invalid(
                     "duplicate recurrent input after name normalization",
                 ));
@@ -774,7 +791,12 @@ fn make_tensor(
         || !name.ends_with(".weight")
         || matches!(
             kind,
-            "FFN_GATE_INP" | "FFN_GATE_INP_SHEXP" | "POS_EMBD" | "TOKEN_TYPES" | "SSM_CONV1D"
+            "FFN_GATE_INP"
+                | "FFN_GATE_INP_SHEXP"
+                | "POS_EMBD"
+                | "TOKEN_TYPES"
+                | "SSM_CONV1D"
+                | "SHORTCONV_CONV"
         )
     {
         dtype = DType::F32;
