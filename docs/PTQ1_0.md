@@ -95,7 +95,8 @@ covers default, pure and explicit input/output overrides. The other
 inputs cover GPT-2, BGE Small, SmolLM2 135M requantization from Q4_K_M
 and the no-PTQ fallback on Stories260K. **Only six outputs contain
 PTQ1_0 tensors.** The two non-default Pythia policies produce the same
-bytes here. The BGE comparison checks the complete file, not embeddings.
+bytes here. The separately loaded C-consumer BGE check covers the complete file;
+the Rust API additionally checks the original encoder's embeddings.
 
 The original one-thread CPU decoder read each of the other six outputs
 and decoded token IDs `1 4 5 11 3 7 4 15` in groups of 3, 3 and 2 from
@@ -108,3 +109,21 @@ Rust run. Both the portable Rust API and a separate C consumer loading
 the Rust release DLL/shared object matched those captures on the tested
 hosts. Different platform math libraries can yield different logit bits;
 a different libc or target is not certified by this comparison.
+
+## Encoder and [byte-order](GGUF_ENDIAN.md) checks
+
+The same opt-in test also compares the BGE Small result with **all 3,072
+unpooled F32 components** emitted by `llama_encode` in the original CPU
+library (token IDs `101 1996 3007 1997 2605 2003 3000 102`, one batch,
+noncausal attention, 384 features, otherwise the same thread, cache and
+context options). Both profile-specific hashes in the test are SHA-256 of
+eight consecutive little-endian F32 rows from `llama_get_embeddings_ith`.
+On both hosts, the current API's deprecated `llama_decode` fallback to
+the encoder produced the identical capture. This does not qualify a
+separate Rust C encoder entry point.
+
+Four independently byte-swapped model files are checked via the new Rust
+GGUF conversion path. The two Pythia policies (default, pure), SmolLM2
+and BGE Small match gguf-py byte for byte. With the big-endian inputs
+the CPU API matches the same **1,198,080 decoder logits** and **3,072
+encoder components** as before the byte swap.

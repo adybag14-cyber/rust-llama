@@ -307,7 +307,7 @@ fn projections(
             let per_row = dtype
                 .row_bytes(width)
                 .map_err(|e| Error::Invalid(e.to_string()))?;
-            let packed = crate::loader::packed_payload(g, &key, dtype.id())?;
+            let packed = g.read_tensor_le(&key)?;
             let [q, k, v] = split_rows(&packed, lengths(per_row)?)?;
             drop(packed);
             [

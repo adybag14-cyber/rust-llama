@@ -1,8 +1,8 @@
 //! Verify complete original PTQ1_0 checkpoints and all fixed-sequence logits.
 //! Model files are private local inputs; see docs/PTQ1_0.md for the receipts.
 use llama_conformance::digest::{hash_reader, sha256};
-use llama_gguf::GgufSet;
-use llama_inference::{LoadOptions, Model};
+use llama_gguf::{Endian, GgufSet, endian};
+use llama_inference::{LoadOptions, Model, Pooling};
 use llama_model_quant::{FileType, QuantizeParams, quantize_file};
 use llama_model_runtime::{BatchToken, Context, ContextOptions};
 use llama_quant::DType;
@@ -20,6 +20,30 @@ impl Drop for Scratch {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+const ENDIAN: &str = include_str!("../../../fixtures/gguf/endian/models.tsv");
+
+fn verify_encoder(path: &Path, profile: usize) -> Result<()> {
+    let model = Model::load(path)?;
+    let ids = [101, 1996, 3007, 1997, 2605, 2003, 3000, 102];
+    let result = model.embed_tokens(&ids, Pooling::None, &|| false)?;
+    assert_eq!(result.tokens.len(), ids.len());
+    let mut bytes = Vec::new();
+    for row in result.tokens {
+        assert_eq!(row.len(), 384);
+        for v in row {
+            assert!(v.is_finite());
+            bytes.extend_from_slice(&v.to_le_bytes());
+        }
+    }
+    let expected = match profile {
+        8 => "4f8490ee0841a0711d854021ea60071298f95f33e5ece1d646d38e9b357c8462",
+        9 => "d02a55f2280b8972608c6014941f5b6b90f9c9f84fed12d4f88057ac907ffb9c",
+        _ => return Err("missing BERT embedding profile".into()),
+    };
+    assert_eq!(sha256(&bytes), expected, "PTQ1_0 BGE embeddings");
+    Ok(())
 }
 
 fn logits(path: &Path) -> Result<Vec<u8>> {
@@ -84,6 +108,7 @@ fn original_ptq1_model_files_and_logits() -> Result<()> {
     fs::create_dir(&tmp)?;
     let scratch = Scratch(tmp);
     let mut files = 0;
+    let mut converted = 0;
     let mut values = 0;
     for row in CAPTURES.lines().skip(1) {
         let f: Vec<_> = row.split('\t').collect();
@@ -130,8 +155,43 @@ fn original_ptq1_model_files_and_logits() -> Result<()> {
             assert_eq!(sha256(&bytes), f[profile], "{} logits", f[0]);
             values += bytes.len() / 4;
         }
+        if f[0] == "bert" {
+            verify_encoder(&output, profile)?;
+        }
+        // Separate gguf-py runs converted these original quantizer outputs.
+        let key = match f[0] {
+            "py" => Some("py"),
+            "pyp" => Some("pure"),
+            "smol" => Some("smolpt"),
+            "bert" => Some("bert"),
+            _ => None,
+        };
+        if let Some(key) = key {
+            let capture = ENDIAN
+                .lines()
+                .skip(1)
+                .map(|line| line.split('\t').collect::<Vec<_>>())
+                .find(|fields| fields[0] == key)
+                .ok_or("missing big-endian reference")?;
+            assert_eq!(capture[4], sha);
+            let big = scratch.0.join(format!("{key}.be.gguf"));
+            endian::convert_file(&output, &big, Endian::Big)?;
+            assert_eq!(
+                hash_reader(File::open(&big)?)?.1,
+                capture[5],
+                "{key} BE file"
+            );
+            if key == "bert" {
+                verify_encoder(&big, profile)?;
+            } else {
+                let bytes = logits(&big)?;
+                assert_eq!(sha256(&bytes), f[profile], "{key} BE logits");
+            }
+            converted += 1;
+        }
         files += size;
     }
+    assert_eq!(converted, 4);
     assert_eq!(files, 180_149_216);
     assert_eq!(values, 2_006_664);
     Ok(())

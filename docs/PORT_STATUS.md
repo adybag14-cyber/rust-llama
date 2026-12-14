@@ -13,6 +13,10 @@ newer source revision. [Dense F32 Llama training](../crates/ffi/TRAINING.md)
 now covers both frozen training entry points and a local CPU CLI. This
 accounts for all 255 frozen function names, not all ABI behaviors.
 The [PTQ1_0 supplement](PTQ1_0.md) adds a 128-element ternary format.
+Local tooling includes [GGUF density by type](GGUF_BPW.md) and
+[streaming endian conversion](GGUF_ENDIAN.md) for 28 storage layouts.
+Packed matrices and routed FFNs normalize supported big-endian weights
+without expanding the complete model to F32.
 
 The [14 December decoder checks](CPU_DECODERS_20261214.md) bring the
 inventory to **42 of 172** frozen entries with executable slices, plus

@@ -271,3 +271,31 @@ fn moe_logits_and_embeddings_match_native_profiles() {
         ),
     );
 }
+
+#[test]
+fn endian_normalization_preserves_packed_expert_slices_and_context() {
+    use llama_gguf::{Endian, GgufSet, ShardLimits, endian};
+    for key in CASES {
+        let raw = routed(key).bytes();
+        let mut big = Vec::new();
+        endian::convert(std::io::Cursor::new(&raw), &mut big, Endian::Big).unwrap();
+        let results = |bytes| {
+            let gguf = GgufSet::from_bytes(bytes, ShardLimits::default()).unwrap();
+            let model = Model::load_from_gguf(gguf, &LoadOptions::default()).unwrap();
+            let mut context = Context::new(
+                model.runtime_model().unwrap(),
+                ContextOptions {
+                    microbatch_tokens: 3,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            let outputs = context.decode_batch(&batch()).unwrap();
+            (outputs, context.save_state().unwrap())
+        };
+        let (expected, state) = results(raw);
+        let (actual, reloaded) = results(big);
+        assert_eq!(actual, expected, "{key}");
+        assert_eq!(reloaded, state, "{key}");
+    }
+}

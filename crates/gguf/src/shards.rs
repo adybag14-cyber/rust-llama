@@ -406,6 +406,20 @@ impl GgufSet {
         let shard = &mut self.shards[self.tensor_shards[index]].file;
         shard.read_model_tensor(&self.tensors[index])
     }
+    /// Complete packed tensor ready for little-endian Rust GGML kernels.
+    /// Unlike read_tensor, this interprets the **owning shard's** byte order.
+    pub fn read_tensor_le(&mut self, name: &str) -> Result<Vec<u8>> {
+        let index = self
+            .tensor_index(name)
+            .ok_or_else(|| invalid(format!("missing tensor {name}")))?;
+        let shard = &mut self.shards[self.tensor_shards[index]].file;
+        let info = &self.tensors[index];
+        let mut bytes = shard.read_model_tensor(info)?;
+        if shard.endian == Endian::Big {
+            crate::endian::swap_blocks(info.dtype, &mut bytes)?;
+        }
+        Ok(bytes)
+    }
     pub fn read_f32(&mut self, name: &str) -> Result<Vec<f32>> {
         let index = self
             .tensor_index(name)

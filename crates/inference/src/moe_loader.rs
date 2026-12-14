@@ -44,16 +44,7 @@ fn expert_stack(
             "invalid expert storage span for {name}"
         )));
     }
-    let swap = if g.tensor_endian(name) == Some(Endian::Big) {
-        match dtype.id() {
-            0 => 4,
-            1 | 30 => 2,
-            43 => 1,
-            _ => return Err(unsupported("big-endian packed expert arithmetic")),
-        }
-    } else {
-        1
-    };
+    let swap = g.tensor_endian(name) == Some(Endian::Big);
     let mut matrices = Vec::with_capacity(count);
     for expert in 0..count {
         let mut raw = Vec::new();
@@ -62,10 +53,8 @@ fn expert_stack(
         raw.resize(per_expert, 0);
         // The complete span was checked before any read.
         g.read_tensor_range(name, (expert * per_expert) as u64, &mut raw)?;
-        if swap != 1 {
-            for word in raw.chunks_exact_mut(swap) {
-                word.reverse();
-            }
+        if swap {
+            llama_gguf::endian::swap_blocks(dtype, &mut raw)?;
         }
         matrices.push(Matrix::from_quantized(rows, cols, dtype, raw)?);
     }

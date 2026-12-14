@@ -101,6 +101,17 @@ precision and each block needs scale data. Any numbered shard selects
 the full model; use `--single` to restrict it to one file. See
 [scope and validation](docs/GGUF_BPW.md).
 
+## Convert GGUF byte order without overwriting a model
+
+```sh
+cargo run --release --offline --locked -p llama-gguf --bin gguf-convert-endian -- --dry-run model.gguf big
+cargo run --release --offline --locked -p llama-gguf --bin gguf-convert-endian -- model.gguf big model-be.gguf
+```
+
+One input at a time. The output path must be new. The packed CPU loader
+also reads supported big-endian weights directly. See the [tested byte
+orders and format limits](docs/GGUF_ENDIAN.md).
+
 ## Split and merge GGUF files
 
 The native Rust llama-gguf-split executable streams tensor payloads through a

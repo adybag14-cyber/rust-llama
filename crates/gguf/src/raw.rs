@@ -57,7 +57,7 @@ pub struct RawGguf<R: Read + Seek> {
     pub endian: Endian,
     pub alignment: u32,
     pub metadata: BTreeMap<Vec<u8>, Value>,
-    metadata_order: Vec<Vec<u8>>,
+    pub(crate) metadata_order: Vec<Vec<u8>>,
     pub tensors: Vec<RawTensorInfo>,
     pub data_offset: u64,
     pub file_len: u64,
