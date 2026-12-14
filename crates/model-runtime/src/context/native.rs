@@ -518,6 +518,45 @@ impl NativeContext {
             scheduler: native_graph::Scheduler::default(),
         })
     }
+    /// Whether any low-rank weights or control vectors are active.
+    pub fn has_adapters(&self) -> bool {
+        !self.adapters.lora.is_empty() || !self.adapters.control_vectors.is_empty()
+    }
+
+    /// Publish a compatible updated model and retire all previous cache
+    /// state. Shape-compatible does not mean state-compatible.
+    pub fn install_trained_llama(
+        &mut self,
+        trainer: &crate::llama::training::Trainer,
+    ) -> Result<()> {
+        let (Model::Llama(old), Model::Llama(new)) =
+            (self.model.as_ref(), trainer.model().as_ref())
+        else {
+            return Err(invalid("training requires dense Llama contexts"));
+        };
+        let a = old.config();
+        let b = new.config();
+        if a.vocabulary != b.vocabulary
+            || a.width != b.width
+            || a.heads != b.heads
+            || a.kv_heads != b.kv_heads
+            || old.layer_count() != new.layer_count()
+            || self.context_tokens() != b.max_context
+            || self.options.maximum_sequences != 1
+            || self.has_adapters()
+            || self.execution.threads != 1
+            || self.execution.threads_batch != 1
+        {
+            return Err(invalid("incompatible trained model or context"));
+        }
+        self.model = Arc::clone(trainer.model());
+        self.pending_copies.clear();
+        self.execution.flash_attention = false;
+        self.scheduler.invalidate();
+        self.clear(true);
+        Ok(())
+    }
+
     pub fn cache_types(&self) -> (NativeKvType, NativeKvType) {
         (self.key_type, self.value_type)
     }

@@ -1,4 +1,5 @@
 //! Dense F32 Llama graph slice translated from `src/models/llama.cpp`.
+pub mod training;
 use crate::context::NativeKvType;
 use crate::{AdapterSet, Error, Fingerprint, Matrix, Result, check_epsilon, check_positive, math};
 

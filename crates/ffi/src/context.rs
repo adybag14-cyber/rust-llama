@@ -15,6 +15,8 @@ pub(crate) enum ContextRuntime {
 }
 
 pub struct ContextHandle {
+    pub(crate) lease: crate::training::Lease,
+    pub(crate) training: Option<crate::training::Training>,
     sampling: sampler::backend::Sampling,
     pub(crate) perf: perf::Performance,
     // A distinct borrowed handle preserves model access after its original owner is freed.
@@ -43,6 +45,7 @@ unsafe fn create(
     profile: llama_model_runtime::NativeProfile,
 ) -> Result<*mut ContextHandle> {
     let data = unsafe { reference(model)? }.data.clone();
+    let lease = crate::training::Lease::new(&data)?;
     let is_encoder = data.architecture == "bert";
     let loaded = data
         .model
@@ -106,7 +109,7 @@ unsafe fn create(
         return Err("invalid context sequence/batch limits".into());
     }
     let n_ctx = if p.n_ctx == 0 {
-        data.train_context as u32
+        data.context_length()? as u32
     } else {
         p.n_ctx
     };
@@ -198,7 +201,7 @@ unsafe fn create(
         )
     } else {
         let runtime = NativeContext::new_with_profile(
-            loaded.runtime_model().map_err(|e| e.to_string())?,
+            data.runtime()?,
             NativeContextOptions {
                 context_tokens: n_ctx as usize,
                 maximum_sequences: p.n_seq_max as usize,
@@ -227,6 +230,8 @@ unsafe fn create(
         )
     };
     Ok(Box::into_raw(Box::new(ContextHandle {
+        lease,
+        training: None,
         sampling: unsafe {
             sampler::backend::Sampling::new(&p, data.vocab.tokenizer.vocabulary_size(), is_encoder)?
         },
@@ -809,6 +814,55 @@ sampled!(llama_get_sampled_candidates_count_ith, u32, 0, |c, row| c
     as u32);
 
 impl ContextHandle {
+    pub(crate) fn training_schedule(
+        &self,
+    ) -> Result<llama_model_runtime::llama::training::Schedule> {
+        let data = &self.model_handle.data;
+        if !data.dense_f32 || data.architecture != "llama" || data.save_profile.is_none() {
+            return Err("training requires a saveable all-F32 Llama checkpoint".into());
+        }
+        let runtime = self.decoder()?;
+        let exec = runtime.execution_options();
+        if self.n_seq_max != 1
+            || self.embeddings_enabled
+            || self.abort.is_some()
+            || self.sampling.has_attachments()
+            || exec.threads != 1
+            || exec.threads_batch != 1
+            || runtime.has_adapters()
+        {
+            return Err("training requires one sequence, single-worker settings and no adapters, abort, sampler or embeddings".into());
+        }
+        let n = self.n_ctx;
+        let b = self.n_batch.min(n);
+        let u = self.n_ubatch.min(b);
+        if u != n && runtime.cache_types() != (NativeKvType::F32, NativeKvType::F32) {
+            return Err("split training requires F32 KV caches".into());
+        }
+        Ok(llama_model_runtime::llama::training::Schedule {
+            context: n as usize,
+            batch: b as usize,
+            microbatch: u as usize,
+        })
+    }
+
+    pub(crate) fn install_training_weights(&mut self) -> Result<()> {
+        let training = self.training.as_ref().ok_or("missing training state")?;
+        let ContextRuntime::Decoder(runtime) = &mut self.runtime else {
+            return Err("decoder required for training".into());
+        };
+        runtime
+            .install_trained_llama(&training.trainer)
+            .map_err(|e| e.to_string())?;
+        self.state_snapshots.clear();
+        self.decoder_sequences.clear();
+        self.logits.clear();
+        self.embeddings.clear();
+        self.sampling.discard_rows();
+        self.output_ids.clear();
+        self.output_count = 0;
+        Ok(())
+    }
     pub(crate) fn decoder(&self) -> Result<&NativeContext> {
         match &self.runtime {
             ContextRuntime::Decoder(runtime) => Ok(runtime),

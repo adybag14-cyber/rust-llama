@@ -217,12 +217,7 @@ pub(crate) fn from_set(data: Arc<ModelData>, mut files: GgufSet) -> Result<*mut 
         )?;
         require(owned)?;
     }
-    let runtime = data
-        .model
-        .as_ref()
-        .map(|model| model.runtime_model())
-        .transpose()
-        .map_err(|e| e.to_string())?;
+    let runtime = data.model.as_ref().map(|_| data.runtime()).transpose()?;
     let mut weights = reserve(pairs.len())?;
     for (target, (a, b)) in pairs {
         let a = a.ok_or_else(|| format!("missing A component for {target}"))?;

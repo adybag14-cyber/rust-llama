@@ -258,6 +258,12 @@ pub(crate) struct Sampling {
 }
 
 impl Sampling {
+    pub(crate) fn has_attachments(&self) -> bool {
+        !self.attachments.is_empty()
+    }
+    pub(crate) fn discard_rows(&mut self) {
+        self.rows.clear();
+    }
     pub(crate) unsafe fn new(
         p: &LlamaContextParams,
         vocabulary: usize,

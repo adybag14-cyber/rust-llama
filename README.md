@@ -9,7 +9,9 @@ CodeShell, Jais2, uniform Deci, StarCoder, Refact, Jais and MPT on top of the
 [13 December checks](docs/CPU_VERIFICATION_20261213.md). There are now
 **42 frozen architecture entries with executable slices**, separate from
 [Domyn Edge](docs/DOMYN_EDGE.md), a later upstream addition. The native
-C surface implements [253 of 255 frozen symbols](crates/ffi/COVERAGE.md).
+C surface exports [all 255 frozen C names](crates/ffi/COVERAGE.md).
+[Dense F32 Llama training](crates/ffi/TRAINING.md) fills the last two names,
+not the remaining semantic or platform gaps.
 The CPU library also supports [attached workers](crates/ffi/THREADPOOLS.md)
 and [dense Llama models initialized by a tensor callback](crates/ffi/USER_MODEL.md).
 Neither count implies complete coverage of variants or runtime behavior.
@@ -186,7 +188,7 @@ See the [server behavior and supported options](crates/llama-server/README.md). 
 | Tensors | Checked four-dimensional layouts, immutable shared views, a CPU DAG evaluator, 100 executable operation IDs plus NONE input leaves, scalar unary/GLU formulas for supported typed families, convolution/pooling/resize, recurrent and gated-delta operators, hyper-connections, Lightning Indexer, extended forward/backward RoPE, masked/sink/ALiBi softmax, owned SGD/AdamW state, threaded custom callbacks, vision/loss kernels, and a checked FLASH_ATTN_EXT adapter over the shared native CPU flash kernel. |
 | Formats and vocabulary | Bounded shared raw/text GGUF v2/v3 reader and owned shard sets, byte-preserving ordered little-endian streaming writer, bounded split/merge executable, raw/indexed Safetensors reading with retained file capabilities, scalar endian conversion, Llama SPM, BERT WordPiece, BPE with all 64 reachable metadata-selected profiles / 99 aliases, Unigram, RWKV, PLaMo2/PLaMo3, explicit no-vocabulary mode, and exhaustive frozen Unicode/UTF-8 behavior. |
 | Model runtime | [33 native decoder entries](docs/NATIVE_DECODERS.md), a separate recurrent Mamba-1 path and BERT encoder; contexts, KV/recurrent state, transactions, adapters and state serialization. The GGUF facade loads dense Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, Mamba-1 and dense BERT. The distinct Llama NativeContext supports independent F32/F16 K/V, source CPU flash/AUTO resolution, actual configured workers and unified row maps for admitted dense-Llama configurations. Explicit nonflash execution remains single-worker. Strict contexts account for owned state and retained checkpoints before mutation. |
-| Inference and applications | Pretrained GGUF generation and BERT embeddings, CLI, real-model HTTP/SSE and embedding endpoints, and 253 implemented frozen C API exports, including LoRA adapters, control vectors, native BERT encoding and model-file quantization. |
+| Inference and applications | Pretrained GGUF generation and BERT embeddings, CLI, real-model HTTP/SSE and embedding endpoints, and a scoped implementation of all 255 frozen C API names, including LoRA adapters, control vectors, native BERT encoding and model-file quantization. |
 | Checkpoint conversion | [Native HF Safetensors to GGUF conversion](crates/convert/README.md), bounded sidecars and tensor working sets, source tokenizer/metadata behavior including the Qwen Split expression, pinned NFC and class resolution, seven output type selections and complete-file publication. |
 | Device foundations | Rust CUDA driver execution and generated PTX kernels; generated OpenCL kernels and execution; typed kernel IR and other backend host foundations. |
 | Other imported functionality | Selected native media processing, samplers, chat formatters, separate raw-byte native GBNF and safe character grammar APIs, RPC/CBLAS/DSP utilities and Rust audit/packaging tools. |

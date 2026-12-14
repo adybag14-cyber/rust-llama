@@ -167,7 +167,9 @@ pub(super) fn build(
         ("llama.rope.scaling.attn_factor", F32(p.attn_factor)),
         (
             "llama.rope.scaling.original_context_length",
-            U32(p.original_ctx.unwrap_or(train)),
+            // Fine-tuning changes n_ctx_train but not the original RoPE
+            // span inferred when loading the source model.
+            U32(p.original_ctx.unwrap_or(data.train_context as u32)),
         ),
         ("llama.rope.scaling.finetuned", Bool(p.finetuned)),
         ("llama.rope.scaling.yarn_log_multiplier", F32(0.0)),

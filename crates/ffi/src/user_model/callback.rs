@@ -34,6 +34,7 @@ struct Active {
     bytes: usize,
     elements: i64,
     failed: bool,
+    writable: bool,
 }
 thread_local! {
     static CURRENT:Cell<Option<Active>>=const{Cell::new(None)};
@@ -45,9 +46,19 @@ impl Drop for Guard {
     }
 }
 fn checked<T>(tensor: *const GgmlTensor, f: impl FnOnce(Active) -> Result<T>) -> Result<T> {
-    let mut a = CURRENT
-        .get()
-        .ok_or("no active Rust tensor callback on this thread")?;
+    let Some(mut a) = CURRENT.get() else {
+        return crate::training::tensor::checked(tensor, |access| {
+            f(Active {
+                tensor: tensor.cast_mut(),
+                name: access.name,
+                data: access.data,
+                bytes: access.bytes,
+                elements: access.elements,
+                writable: access.writable,
+                failed: false,
+            })
+        });
+    };
     let ret = if !ptr::eq(tensor, a.tensor) {
         Err("tensor is not the active Rust callback tensor".into())
     } else {
@@ -88,6 +99,9 @@ ffi!(
     (),
     {
         checked(t, |a| {
+            if !a.writable {
+                return Err("read-only training callback tensor".into());
+            }
             range(a, src, offset, len)?;
             if len != 0 {
                 // SAFETY: active allocation and offset are checked, caller
@@ -197,6 +211,7 @@ impl Staging {
             bytes,
             elements,
             failed: false,
+            writable: true,
         }));
         let guard = Guard;
         // SAFETY: the foreign function and user pointer are the caller's,

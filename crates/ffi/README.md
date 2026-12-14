@@ -6,7 +6,9 @@ It executes the Rust GGUF loader, all nine frozen vocabulary family identifiers,
 this workspace. No original llama/ggml library is linked or loaded by the product.
 
 **This is an operational subset, not full llama.cpp ABI compatibility.**
-`COVERAGE.md` enumerates the exact frozen exports implemented and still absent.
+[COVERAGE.md](COVERAGE.md) enumerates the frozen exports, now including
+[CPU training](TRAINING.md) for small dense F32 Llama models. Every frozen
+function name has an implementation, not every behavior or configuration.
 Unavailable functions have no placeholder exports. The native reference DLL is
 used only by an external test process.
 

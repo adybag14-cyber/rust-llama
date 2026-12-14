@@ -2,8 +2,8 @@
 
 The frozen header declares 255 llama C functions, and the original DLL contains
 those 255 unmangled symbols. Its 39 additional mangled C++ exports are outside
-this public C-header inventory. The Rust library implements **253**, leaves
-**2 unexported**, and adds **4 diagnostic/layout extensions**, **2 opt-in versioned context entry points** and
+this public C-header inventory. The Rust library now exports **all 255 names**
+with the scoped semantics below. It adds **4 diagnostic/layout extensions**, **2 opt-in versioned context entry points** and
 **2 post-freeze upstream functions**. This is symbol
 coverage; see the [versioned context contract](../../docs/NATIVE_DECODERS.md)
 for the two new entry points. Accepted configurations and behavioral limits remain in README.md,
@@ -224,6 +224,8 @@ See [MODEL_SAVE.md](MODEL_SAVE.md) for the loaded dense-Llama save path, its two
 | `llama_n_vocab` |
 | `llama_new_context_with_model` |
 | `llama_numa_init` |
+| `llama_opt_epoch` |
+| `llama_opt_init` |
 | `llama_opt_param_filter_all` |
 | `llama_perf_context` |
 | `llama_perf_context_print` |
@@ -394,7 +396,8 @@ but the original libraries tested here did not export it.
 
 [Callback-based model initialization](USER_MODEL.md) adds seven `ggml_`
 and 22 `gguf_` functions in addition to the ten CPU functions above.
-Tensor helpers apply only to live callback tensors on the invoking thread.
+Tensor helpers apply to live user-model callback tensors on the invoking thread
+or registered training tensors within the training contract below.
 These are outside the 255-symbol denominator.
 
 | Symbol |
@@ -429,9 +432,42 @@ These are outside the 255-symbol denominator.
 | `gguf_set_val_u64` |
 | `gguf_set_val_u8` |
 
-## Not implemented / not exported
+## Dynamic training helpers
+
+[Dense F32 Llama training](TRAINING.md) adds 24 `ggml_opt_` functions for the
+two frozen `llama_opt_` entry points. Dataset and result handles belong to
+this library. This is not a static graph API or a claim of general GGML ABI
+compatibility.
 
 | Symbol |
 |---|
-| `llama_opt_epoch` |
-| `llama_opt_init` |
+| `ggml_opt_context_optimizer_type` |
+| `ggml_opt_dataset_data` |
+| `ggml_opt_dataset_free` |
+| `ggml_opt_dataset_get_batch_host` |
+| `ggml_opt_dataset_init` |
+| `ggml_opt_dataset_labels` |
+| `ggml_opt_dataset_ndata` |
+| `ggml_opt_get_constant_optimizer_params` |
+| `ggml_opt_get_default_optimizer_params` |
+| `ggml_opt_inputs` |
+| `ggml_opt_labels` |
+| `ggml_opt_loss` |
+| `ggml_opt_ncorrect` |
+| `ggml_opt_optimizer_name` |
+| `ggml_opt_outputs` |
+| `ggml_opt_pred` |
+| `ggml_opt_result_accuracy` |
+| `ggml_opt_result_free` |
+| `ggml_opt_result_init` |
+| `ggml_opt_result_loss` |
+| `ggml_opt_result_ndata` |
+| `ggml_opt_result_pred` |
+| `ggml_opt_result_reset` |
+| `ggml_opt_static_graphs` |
+
+## Not implemented / not exported
+
+No missing frozen C-header names. The platform, architecture, resource and
+behavioral restrictions documented above still apply. The separately
+versioned upstream interface is not the frozen interface.

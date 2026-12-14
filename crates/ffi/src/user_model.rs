@@ -2,7 +2,7 @@
 use crate::*;
 use std::ffi::c_void;
 
-mod callback;
+pub(crate) mod callback;
 mod layout;
 mod metadata;
 pub use callback::{GgmlTensor, SetTensorData};

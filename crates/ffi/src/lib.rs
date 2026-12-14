@@ -49,6 +49,8 @@ mod sampler_vocab;
 mod split_path;
 mod state;
 mod system;
+mod training;
+pub use training::{Dataset, LlamaOptParams, OptContext, OptResult};
 mod threadpool;
 pub use threadpool::GgmlThreadpoolParams;
 mod user_model;

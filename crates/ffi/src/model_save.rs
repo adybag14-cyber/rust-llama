@@ -310,12 +310,7 @@ fn save(data: &ModelData, path: &Path, dialect: SaveDialect) -> Result<()> {
         .save_profile
         .as_ref()
         .ok_or("model save requires dense Llama with the supported SentencePiece or BPE profile")?;
-    let runtime = data
-        .model
-        .as_ref()
-        .ok_or("no loaded model")?
-        .runtime_model()
-        .map_err(|e| e.to_string())?;
+    let runtime = data.runtime()?;
     let Model::Llama(llama) = runtime.as_ref() else {
         return Err("dense Llama model required for save".into());
     };

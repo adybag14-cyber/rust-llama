@@ -20,6 +20,8 @@ pub struct ModelHandle {
     pub(crate) owned: bool,
 }
 pub(crate) struct ModelData {
+    pub publication: std::sync::Mutex<crate::training::Publication>,
+    pub dense_f32: bool,
     pub load_started: i64,
     pub load_elapsed: i64,
     pub model: Option<Model>,
@@ -597,6 +599,10 @@ unsafe fn load_source(
         format!("{architecture} {family} {}", file_type_name(ftype))
     };
     let metadata = crate::model_metadata::MetadataCache::build_model(&files)?;
+    let dense_f32 = files
+        .tensors()
+        .iter()
+        .all(|t| t.dtype == llama_quant::DType::F32);
     let tensor_names = files
         .tensors()
         .iter()
@@ -640,6 +646,8 @@ unsafe fn load_source(
         }
     };
     let data = Arc::new(ModelData {
+        publication: Default::default(),
+        dense_f32,
         load_started,
         load_elapsed: monotonic_time_us().saturating_sub(load_started),
         rope_train_scale,
@@ -724,13 +732,19 @@ macro_rules! dimension {
         });
     };
 }
-dimension!(llama_model_n_ctx_train, train_context);
+ffi!(
+    llama_model_n_ctx_train(model: *const ModelHandle) -> i32,
+    0,
+    { unsafe { reference(model)? }.data.context_length() }
+);
 dimension!(llama_model_n_embd, width);
 dimension!(llama_model_n_embd_inp, width);
 dimension!(llama_model_n_embd_out, width);
 dimension!(llama_model_n_layer, layers);
 
-dimension!(llama_n_ctx_train, train_context);
+ffi!(llama_n_ctx_train(model: *const ModelHandle) -> i32, 0, {
+    unsafe { reference(model)? }.data.context_length()
+});
 dimension!(llama_n_embd, width);
 dimension!(llama_n_layer, layers);
 
