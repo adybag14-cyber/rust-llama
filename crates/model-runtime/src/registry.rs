@@ -12,6 +12,8 @@ pub use upstream::{
 pub enum ExecutionSlice {
     Qwen2DenseF32,
     Qwen3DenseF32,
+    Lfm2HybridF32,
+    Lfm2MoeHybridF32,
     Qwen35HybridF32,
     Qwen35MoeHybridF32,
     Qwen3NextHybridF32,
@@ -1084,7 +1086,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "lfm2",
         source_factory: Some("llama_model_lfm2"),
         source_files: &["src/models/lfm2.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::Lfm2HybridF32),
     },
     Architecture {
         id: 130,
@@ -1092,7 +1094,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "lfm2moe",
         source_factory: Some("llama_model_lfm2moe"),
         source_files: &["src/models/lfm2moe.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::Lfm2MoeHybridF32),
     },
     Architecture {
         id: 131,

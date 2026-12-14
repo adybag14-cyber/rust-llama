@@ -14,6 +14,7 @@ mod loader;
 mod mamba2_loader;
 mod mamba_loader;
 pub use llama_model_runtime::SsmMath;
+mod lfm2_loader;
 mod moe_loader;
 mod qwen2_loader;
 mod qwen35_loader;

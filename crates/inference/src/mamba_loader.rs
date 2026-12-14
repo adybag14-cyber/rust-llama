@@ -19,9 +19,7 @@ pub(super) fn scalar_matrix(
     // The frozen SSM convolution and scan kernels require scalar F32 storage.
     // Matrix products use the separate native packed arithmetic path.
     if tensor.dtype.id() != 0 {
-        return Err(unsupported(format!(
-            "Mamba recurrent tensor {name} requires F32"
-        )));
+        return Err(unsupported(format!("recurrent tensor {name} requires F32")));
     }
     matrix(g, used, name, rows, cols)
 }

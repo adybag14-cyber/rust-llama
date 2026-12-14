@@ -21,6 +21,7 @@ pub use domyn_edge::{DomynEdgeConfig, DomynEdgeLayer, DomynEdgeModel, DomynEdgeW
 pub mod gemma;
 pub mod gpt2;
 pub mod gptneox;
+pub mod lfm2;
 pub mod llama;
 pub mod mamba;
 pub mod mamba2;
@@ -46,6 +47,7 @@ pub use fixtures::{SmokeReport, smoke_demo};
 pub use gemma::{GemmaLayer, GemmaModel, GemmaVariant, GemmaWeights, SlidingWindow};
 pub use gpt2::{Gpt2Config, Gpt2Layer, Gpt2Model, Gpt2Weights};
 pub use gptneox::{GptNeoXConfig, GptNeoXLayer, GptNeoXModel, GptNeoXWeights};
+pub use lfm2::{Lfm2Config, Lfm2Layer, Lfm2Model, Lfm2Weights};
 pub use llama::{LlamaConfig, LlamaLayer, LlamaModel, LlamaProjectionScales, LlamaWeights};
 pub use mamba::{MambaConfig, MambaLayer, MambaModel, MambaWeights, SsmMath};
 pub use mamba2::{Mamba2Config, Mamba2Layer, Mamba2Model, Mamba2Weights};
@@ -116,6 +118,7 @@ pub enum Model {
     Mamba2(Mamba2Model),
     Qwen2(Qwen2Model),
     Qwen3(Qwen3Model),
+    Lfm2(Lfm2Model),
     Qwen35(Qwen35Model),
     Moe(Box<MoeModel>),
     Transformer(Box<transformer::Transformer>),
@@ -133,6 +136,7 @@ impl Model {
             Self::Mamba2(_) => &registry::ARCHITECTURES[61],
             Self::Qwen2(_) => &registry::ARCHITECTURES[24],
             Self::Qwen3(_) => &registry::ARCHITECTURES[28],
+            Self::Lfm2(m) => m.config().architecture(),
             Self::Qwen35(m) => m.config().family.architecture(),
             Self::Moe(m) => m.kind().architecture(),
             Self::Transformer(m) => m.architecture(),
@@ -150,6 +154,7 @@ impl Model {
             Self::Mamba2(m) => m.config().width,
             Self::Qwen2(m) => m.config().width,
             Self::Qwen3(m) => m.config().width,
+            Self::Lfm2(m) => m.config().dense.width,
             Self::Qwen35(m) => m.config().dense.width,
             Self::Moe(m) => m.config().width,
             Self::Transformer(m) => m.config().width,
@@ -167,6 +172,7 @@ impl Model {
             Self::Mamba2(m) => m.config().vocabulary,
             Self::Qwen2(m) => m.config().vocabulary,
             Self::Qwen3(m) => m.config().vocabulary,
+            Self::Lfm2(m) => m.config().dense.vocabulary,
             Self::Qwen35(m) => m.config().dense.vocabulary,
             Self::Moe(m) => m.config().vocabulary,
             Self::Transformer(m) => m.config().vocabulary,
@@ -183,6 +189,7 @@ impl Model {
             Self::Llama(m) => m.rope.train_scale(),
             Self::Qwen2(m) => m.rope.train_scale(),
             Self::Qwen3(m) => m.rope.train_scale(),
+            Self::Lfm2(m) => m.rope.train_scale(),
             Self::Qwen35(m) => m.rope.train_scale(),
             Self::Moe(m) => m.rope.train_scale(),
             Self::Transformer(m) => m.rope.train_scale(),
@@ -207,6 +214,7 @@ impl Model {
             Self::Mamba2(m) => m.config().max_context,
             Self::Qwen2(m) => m.config().max_context,
             Self::Qwen3(m) => m.config().max_context,
+            Self::Lfm2(m) => m.config().dense.max_context,
             Self::Qwen35(m) => m.config().dense.max_context,
             Self::Moe(m) => m.config().max_context,
             Self::Transformer(m) => m.config().max_context,
@@ -224,6 +232,7 @@ impl Model {
             Self::Mamba2(m) => m.layer_count(),
             Self::Qwen2(m) => m.layer_count(),
             Self::Qwen3(m) => m.layer_count(),
+            Self::Lfm2(m) => m.layer_count(),
             Self::Qwen35(m) => m.layer_count(),
             Self::Moe(m) => m.layer_count(),
             Self::Transformer(m) => m.layer_count(),
@@ -241,6 +250,7 @@ impl Model {
             Self::Mamba2(m) => m.fingerprint(),
             Self::Qwen2(m) => m.fingerprint(),
             Self::Qwen3(m) => m.fingerprint(),
+            Self::Lfm2(m) => m.fingerprint(),
             Self::Qwen35(m) => m.fingerprint(),
             Self::Moe(m) => m.fingerprint(),
             Self::Transformer(m) => m.fingerprint(),
@@ -258,6 +268,7 @@ impl Model {
             Self::Mamba2(m) => m.weight(name),
             Self::Qwen2(m) => m.weight(name),
             Self::Qwen3(m) => m.weight(name),
+            Self::Lfm2(m) => m.weight(name),
             Self::Qwen35(m) => m.weight(name),
             Self::Moe(m) => m.weight(name),
             Self::Transformer(m) => m.weight(name),
@@ -275,6 +286,7 @@ impl Model {
             Self::Mamba2(m) => m.embedding(token),
             Self::Qwen2(m) => m.embedding(token),
             Self::Qwen3(m) => m.embedding(token),
+            Self::Lfm2(m) => m.embedding(token),
             Self::Qwen35(m) => m.embedding(token),
             Self::Moe(m) => m.embedding(token),
             Self::Transformer(m) => m.embedding(token),

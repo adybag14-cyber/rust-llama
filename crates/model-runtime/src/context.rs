@@ -463,6 +463,9 @@ impl Context {
                     (Model::GptNeoX(model), SequenceMemory::Attention(cache)) => {
                         model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
                     }
+                    (Model::Lfm2(model), SequenceMemory::Hybrid(cache)) => {
+                        model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
+                    }
                     (Model::Qwen35(model), SequenceMemory::Hybrid(cache)) => {
                         model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
                     }

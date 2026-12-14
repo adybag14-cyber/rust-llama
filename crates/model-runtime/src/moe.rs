@@ -223,6 +223,15 @@ pub(crate) fn mixture(
         return Err(Error::Shape("MoE router width".into()));
     }
     let selected = route(logits, used, normalize)?;
+    combine_selected(selected, experts, input, cancel)
+}
+
+pub(crate) fn combine_selected(
+    selected: Vec<(usize, f32)>,
+    experts: &[Expert],
+    input: &[f32],
+    cancel: &mut impl FnMut() -> bool,
+) -> Result<Vec<f32>> {
     let mut result: Option<Vec<f32>> = None;
     for (id, probability) in selected {
         if cancel() {
@@ -251,15 +260,19 @@ fn route(mut logits: Vec<f32>, used: usize, normalize: bool) -> Result<Vec<(usiz
     choices.sort_unstable_by(|(i, a), (j, b)| b.total_cmp(a).then(i.cmp(j)));
     choices.truncate(used);
     if normalize {
-        // ggml_sum_rows accumulates in double, then rounds to float before
-        // the half-normal minimum clamp and *division* (not reciprocal mul).
-        let total = choices.iter().map(|(_, p)| f64::from(*p)).sum::<f64>() as f32;
-        let denominator = total.max(1.0 / 16384.0);
-        for (_, p) in &mut choices {
-            *p /= denominator;
-        }
+        normalize_selected(&mut choices);
     }
     Ok(choices)
+}
+
+pub(crate) fn normalize_selected(choices: &mut [(usize, f32)]) {
+    // ggml_sum_rows accumulates in double, then rounds to float before
+    // the half-normal minimum clamp and *division* (not reciprocal mul).
+    let total = choices.iter().map(|(_, p)| f64::from(*p)).sum::<f64>() as f32;
+    let denominator = total.max(1.0 / 16384.0);
+    for (_, p) in choices {
+        *p /= denominator;
+    }
 }
 
 #[derive(Clone, Debug)]

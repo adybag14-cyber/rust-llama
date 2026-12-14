@@ -1,4 +1,4 @@
-//! Optional full checkpoint receipts. See docs/{MAMBA2,QWEN35}.md for provenance.
+//! Optional full checkpoint receipts. See docs/{MAMBA2,QWEN35,LFM2}.md for provenance.
 #[path = "../tests/support/ssm_profile.rs"]
 mod ssm_profile;
 use llama_conformance::digest::{hash_reader, sha256};
@@ -106,11 +106,56 @@ fn qwen35(dir: &Path, host: &str, joined: bool) -> Result<()> {
     Ok(())
 }
 
+fn lfm2(dir: &Path, host: &str) -> Result<()> {
+    let reference = include_str!("../../../fixtures/inference/lfm2/pretrained.tsv");
+    for (name, fixed, greedy) in [
+        (
+            "LFM2-350M-Q4_K_M.gguf",
+            [509, 23540, 769, 7788, 509],
+            [970, 861, 1288, 817, 26116],
+        ),
+        (
+            "LFM2.5-350M-Q4_K_M.gguf",
+            [32635, 7, 708, 1, 1463],
+            [7, 2, 1, 1463, 1463],
+        ),
+    ] {
+        let path = dir.join(name);
+        let (size, digest) = hash_reader(File::open(&path)?)?;
+        let key = format!("{name}\t{size}\t{digest}\t{host}\t");
+        let mut records = reference.lines().filter_map(|line| line.strip_prefix(&key));
+        let expected = records
+            .next()
+            .ok_or_else(|| format!("unrecognized model/host: {key}"))?;
+        assert!(records.next().is_none());
+        let m = Model::load_with_options(
+            &path,
+            &LoadOptions {
+                context_length: 512,
+                max_decoded_weight_bytes: 3 * 1024 * 1024 * 1024,
+            },
+        )?;
+
+        assert_eq!(m.vocabulary_size(), 65536);
+        let bytes = capture(
+            &m,
+            greedy,
+            1024,
+            &[1, 3663, 8975, 772, 33551, 8447, 3271],
+            fixed,
+        )?;
+        assert_eq!(sha256(&bytes), expected, "{key}");
+        println!("{name} {host}: 1507328 logits and 8192 embedding values exact");
+    }
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let dir = env::args_os().nth(1).ok_or("expected model directory")?;
     let host = ssm_profile::host().ok_or("no exact capture for this host")?;
     if let Some(mode) = env::args_os().nth(2) {
         return match mode.to_str() {
+            Some("--lfm2-only") => lfm2(Path::new(&dir), host),
             Some("--qwen35-only") => qwen35(Path::new(&dir), host, false),
             Some("--qwen35-f16") => qwen35(Path::new(&dir), host, true),
             _ => Err("unknown mode".into()),

@@ -163,6 +163,16 @@ impl MemoryShape {
                 layers: model.layer_count(),
                 width: model.config().kv_width()?,
             },
+            Model::Lfm2(model) => {
+                let c = model.config();
+                Self::Hybrid {
+                    layers: model.layer_count(),
+                    full_layers: model.full_layer_count(),
+                    width: c.dense.kv_width()?,
+                    convolution: multiply(c.dense.width, c.kernel - 1)?,
+                    ssm: 0,
+                }
+            }
             Model::Qwen35(model) => {
                 let c = model.config();
                 Self::Hybrid {
