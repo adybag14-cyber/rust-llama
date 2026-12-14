@@ -17,6 +17,7 @@ pub(crate) enum Architecture {
     Qwen3Moe,
     DomynEdge,
     Mamba,
+    Mamba2,
     Bert,
     InternLM2,
     Phi2,
@@ -102,6 +103,7 @@ impl Architecture {
             Self::Qwen3Moe => "qwen3moe",
             Self::InternLM2 => "internlm2",
             Self::Mamba => "mamba",
+            Self::Mamba2 => "mamba2",
             Self::Bert => "bert",
             Self::DomynEdge => "domynedge",
             Self::Phi2 => "phi2",
@@ -169,6 +171,7 @@ impl Architecture {
             Self::Qwen2 | Self::Qwen2Moe => crate::qwen_tables::QWEN2_TENSOR_NAMES,
             Self::Qwen3 | Self::Qwen3Moe => crate::qwen_tables::QWEN3_TENSOR_NAMES,
             Self::Mamba => crate::mamba::NAMES,
+            Self::Mamba2 => crate::mamba::NAMES_V2,
             Self::Bert => crate::bert::NAMES,
             Self::DomynEdge => crate::domyn_edge::NAMES,
             Self::Gemma => crate::gemma::GEMMA,
@@ -199,8 +202,28 @@ impl Config {
     ) -> Result<Self> {
         let root = object(&raw)?;
         let model_type = optional_text(root.get("model_type"))?;
+        // The Mamba-2 converter reads raw hyperparameters. In particular a
+        // directory containing "llama" must not inject Llama defaults into
+        // state-spaces files lacking a Transformers model_type.
+        let raw_mamba2 = std::iter::once(root)
+            .chain(
+                ["text_config", "llm_config"]
+                    .into_iter()
+                    .filter_map(|key| root.get(key).and_then(Json::as_object)),
+            )
+            .any(|o| {
+                o.get("architectures")
+                    .and_then(|v| first_architecture(v).ok().flatten())
+                    == Some("Mamba2ForCausalLM")
+                    || o.get("ssm_cfg")
+                        .and_then(Json::as_object)
+                        .and_then(|s| s.get("layer"))
+                        .and_then(|v| text(v).ok())
+                        == Some("Mamba2")
+            });
         let selected = match model_type {
             Some(name) => Some(name),
+            None if raw_mamba2 => None,
             // AutoConfig tests key presence; explicit null does not enable
             // directory-pattern inference and falls back to raw hparams.
             None if root.get("model_type").is_some() => None,
@@ -228,6 +251,7 @@ impl Config {
                     | "domynedge"
                     | "internlm2"
                     | "mamba"
+                    | "mamba2"
                     | "bert"
                     | "falcon_mamba"
                     | "phi"
@@ -351,6 +375,14 @@ impl Config {
                 first_architecture(value)?.ok_or(Error::Invalid("empty nested architectures"))?,
             );
         }
+        // state-spaces checkpoints may specify the layer type instead of a
+        // Transformers architecture. Do not infer it from a directory name.
+        if architecture.is_none()
+            && let Some(ssm) = present(config.get("ssm_cfg")?)
+            && optional_text(object(ssm)?.get("layer"))? == Some("Mamba2")
+        {
+            architecture = Some("Mamba2ForCausalLM");
+        }
         let architecture = architecture.ok_or(Error::Invalid("missing model architecture"))?;
         let family = match architecture {
             "LlamaForCausalLM" | "LLaMAForCausalLM" | "LlamaModel" | "MixtralForCausalLM" => {
@@ -360,6 +392,7 @@ impl Config {
             "Qwen3MoeForCausalLM" => Architecture::Qwen3Moe,
             "Qwen2ForCausalLM" | "Qwen2Model" => Architecture::Qwen2,
             "Qwen3ForCausalLM" | "Qwen3Model" => Architecture::Qwen3,
+            "Mamba2ForCausalLM" => Architecture::Mamba2,
             "MambaForCausalLM" | "MambaLMHeadModel" | "FalconMambaForCausalLM" => {
                 Architecture::Mamba
             }
@@ -415,7 +448,8 @@ impl Config {
             "num_experts",
             "n_routed_experts",
         ] {
-            if (key == "num_local_experts" && config.architecture == "MixtralForCausalLM")
+            if (key == "ssm_cfg" && config.family == Architecture::Mamba2)
+                || (key == "num_local_experts" && config.architecture == "MixtralForCausalLM")
                 || (key == "num_experts" && config.family.is_qwen_moe())
             {
                 continue;
@@ -611,6 +645,9 @@ impl Config {
         })
     }
     pub fn metadata(&self, out: &mut Metadata, output: OutputType) -> Result<()> {
+        if self.family == Architecture::Mamba2 {
+            return crate::mamba2::Geometry::read(self)?.metadata(out, output);
+        }
         if self.family == Architecture::Mamba {
             return crate::mamba::metadata(self, out, output);
         }

@@ -64,6 +64,7 @@ The original six dense converter families now have three Gemma text extensions, 
 [the eight December code and dense families](../../docs/CODE_CONVERSION.md),
 [InternLM2 grouped projections](../../docs/INTERNLM2_CONVERT.md),
 [Mamba-1 and Falcon-Mamba](../../docs/MAMBA_CONVERT.md),
+[Mamba-2](../../docs/MAMBA2.md#native-safetensors-conversion),
 [BERT with the audited BGE WordPiece files](../../docs/BERT_CONVERT.md),
 and [the MiniMind-3 BPE profile](../../docs/MINIMIND.md).
 

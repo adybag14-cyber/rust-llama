@@ -1,4 +1,4 @@
-//! Mamba-1 state-space parameters and tensor transformations.
+//! Shared Mamba tensor names, vocabulary, decay and Mamba-1 metadata.
 use crate::{
     Error, OutputType, Result,
     codec::WorkingType,
@@ -21,67 +21,84 @@ const fn row(
     }
 }
 
-pub(crate) const NAMES: &[TensorName] = &[
-    row("backbone.embeddings", "token_embd", "TOKEN_EMBD", false),
-    row("backbone.embedding", "token_embd", "TOKEN_EMBD", false),
-    row("backbone.norm_f", "output_norm", "OUTPUT_NORM", false),
-    row("lm_head", "output", "OUTPUT", false),
-    row(
-        "backbone.layers.{bid}.norm",
-        "blk.{bid}.attn_norm",
-        "ATTN_NORM",
-        true,
-    ),
-    row(
-        "backbone.layers.{bid}.mixer.in_proj",
-        "blk.{bid}.ssm_in",
-        "SSM_IN",
-        true,
-    ),
-    row(
-        "backbone.layers.{bid}.mixer.conv1d",
-        "blk.{bid}.ssm_conv1d",
-        "SSM_CONV1D",
-        true,
-    ),
-    row(
-        "backbone.layers.{bid}.mixer.x_proj",
-        "blk.{bid}.ssm_x",
-        "SSM_X",
-        true,
-    ),
-    row(
-        "backbone.layers.{bid}.mixer.dt_proj",
-        "blk.{bid}.ssm_dt",
-        "SSM_DT",
-        true,
-    ),
-    row(
-        "backbone.layers.{bid}.mixer.A_log",
-        "blk.{bid}.ssm_a",
-        "SSM_A",
-        true,
-    ),
-    row(
-        "backbone.layers.{bid}.mixer.D",
-        "blk.{bid}.ssm_d",
-        "SSM_D",
-        true,
-    ),
-    row(
-        "backbone.layers.{bid}.mixer.out_proj",
-        "blk.{bid}.ssm_out",
-        "SSM_OUT",
-        true,
-    ),
-];
+pub(crate) const NAMES: &[TensorName] = &names(false);
+pub(crate) const NAMES_V2: &[TensorName] = &names(true);
+const fn names(second: bool) -> [TensorName; 12] {
+    [
+        row("backbone.embeddings", "token_embd", "TOKEN_EMBD", false),
+        row("backbone.embedding", "token_embd", "TOKEN_EMBD", false),
+        row("backbone.norm_f", "output_norm", "OUTPUT_NORM", false),
+        row("lm_head", "output", "OUTPUT", false),
+        row(
+            "backbone.layers.{bid}.norm",
+            "blk.{bid}.attn_norm",
+            "ATTN_NORM",
+            true,
+        ),
+        row(
+            "backbone.layers.{bid}.mixer.in_proj",
+            "blk.{bid}.ssm_in",
+            "SSM_IN",
+            true,
+        ),
+        row(
+            "backbone.layers.{bid}.mixer.conv1d",
+            "blk.{bid}.ssm_conv1d",
+            "SSM_CONV1D",
+            true,
+        ),
+        if second {
+            row(
+                "backbone.layers.{bid}.mixer.norm",
+                "blk.{bid}.ssm_norm",
+                "SSM_NORM",
+                true,
+            )
+        } else {
+            row(
+                "backbone.layers.{bid}.mixer.x_proj",
+                "blk.{bid}.ssm_x",
+                "SSM_X",
+                true,
+            )
+        },
+        row(
+            "backbone.layers.{bid}.mixer.dt_proj",
+            "blk.{bid}.ssm_dt",
+            "SSM_DT",
+            true,
+        ),
+        row(
+            "backbone.layers.{bid}.mixer.A_log",
+            "blk.{bid}.ssm_a",
+            "SSM_A",
+            true,
+        ),
+        row(
+            "backbone.layers.{bid}.mixer.D",
+            "blk.{bid}.ssm_d",
+            "SSM_D",
+            true,
+        ),
+        row(
+            "backbone.layers.{bid}.mixer.out_proj",
+            "blk.{bid}.ssm_out",
+            "SSM_OUT",
+            true,
+        ),
+    ]
+}
 
 pub(crate) fn padded_vocabulary(config: &Config, max: usize) -> Result<usize> {
     let size = u32_value(config.required(&["vocab_size"])?)?;
     let multiple = present(config.get("pad_vocab_size_multiple")?)
         .map(u32_value)
         .transpose()?
-        .unwrap_or(8);
+        .unwrap_or(if config.family == crate::config::Architecture::Mamba2 {
+            16
+        } else {
+            8
+        });
     if size == 0 || multiple == 0 {
         return Err(Error::Invalid("empty Mamba vocabulary or padding multiple"));
     }

@@ -58,6 +58,9 @@ impl Plan {
         limits: &Limits,
     ) -> Result<Self> {
         let mut values = contributions(checkpoint, config.family, limits)?;
+        let mamba2 = (config.family == Architecture::Mamba2)
+            .then(|| crate::mamba2::Geometry::read(config))
+            .transpose()?;
         let output_type = if options.output_type == OutputType::Auto {
             let mut guessed = OutputType::F16;
             for value in &values {
@@ -217,7 +220,9 @@ impl Plan {
                 return Err(Error::Limit("source tensor bytes"));
             }
             let mut shape = layout.shape;
-            if config.family == Architecture::Mamba && raw_name.ends_with(".mixer.conv1d.weight") {
+            if matches!(config.family, Architecture::Mamba | Architecture::Mamba2)
+                && raw_name.ends_with(".mixer.conv1d.weight")
+            {
                 match shape.as_slice() {
                     [inner, 1, width] if *inner > 1 && *width > 1 => {
                         shape.remove(1);
@@ -225,6 +230,9 @@ impl Plan {
                     [inner, width] if *inner > 1 && *width > 1 => (),
                     _ => return Err(Error::Invalid("Mamba depthwise convolution shape")),
                 }
+            }
+            if let Some(geometry) = &mamba2 {
+                geometry.reshape(&raw_name, &mut shape)?;
             }
             let stored_bytes = input_bytes;
             let input_bytes = if config.family == Architecture::Gemma3
@@ -390,6 +398,12 @@ impl Plan {
         if names.windows(2).any(|p| p[0] == p[1]) {
             return Err(Error::Invalid("duplicate canonical GGUF tensor name"));
         }
+        if let Some(geometry) = mamba2 {
+            geometry.validate(
+                &tensors,
+                crate::mamba::padded_vocabulary(config, limits.max_vocabulary)?,
+            )?;
+        }
         let mut parameters = 0u64;
         for tensor in &tensors {
             let count = tensor
@@ -463,6 +477,11 @@ fn contributions(
     reserve(&mut unique, all.len(), "unique contributions")?;
     for value in all {
         if let Some(last) = unique.last_mut().filter(|last| last.name == value.name) {
+            if family == Architecture::Mamba2 {
+                return Err(Error::Invalid(
+                    "duplicate Mamba-2 input after name normalization",
+                ));
+            }
             last.file = value.file;
             last.tensor = value.tensor;
         } else {
@@ -511,9 +530,31 @@ fn filter_name(raw: &[u8], family: Architecture, max: usize) -> Result<Option<St
     if family == Architecture::Jais && raw.ends_with(b".attn.bias") {
         return Ok(None);
     }
+    // Mamba-Codestral wraps the backbone and head in "model.".
+    let first = if family == Architecture::Mamba2 {
+        let raw = if raw.starts_with(b"model.backbone.") || raw.starts_with(b"model.lm_head.") {
+            &raw[6..]
+        } else {
+            raw
+        };
+        if let Some(root) = raw.strip_suffix(b".dt_bias") {
+            let suffix = b".dt_proj.bias";
+            let n = root
+                .len()
+                .checked_add(suffix.len())
+                .filter(|&n| n <= max)
+                .ok_or(Error::Limit("Mamba-2 tensor name"))?;
+            let mut renamed = Vec::new();
+            reserve(&mut renamed, n, "Mamba-2 tensor name")?;
+            renamed.extend_from_slice(root);
+            renamed.extend_from_slice(suffix);
+            Cow::Owned(renamed)
+        } else {
+            Cow::Borrowed(raw)
+        }
     // Only the frozen Llama subclass strips this wrapper, before TextModel's
     // multimodal filter. Qwen, GPT and BLOOM inherit the base name unchanged.
-    let first: Cow<'_, [u8]> = if family.llama_style() {
+    } else if family.llama_style() {
         Cow::Owned(replace_bytes(raw, b"text_model.", b"")?)
     } else {
         Cow::Borrowed(raw)

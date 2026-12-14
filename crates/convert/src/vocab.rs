@@ -147,7 +147,7 @@ fn sentencepiece_vocab(
     let intern = config.family == Architecture::InternLM2;
     let literal = phi3 || intern;
     let mut chat_eos = None;
-    let mut size = if config.family == Architecture::Mamba {
+    let mut size = if matches!(config.family, Architecture::Mamba | Architecture::Mamba2) {
         crate::mamba::padded_vocabulary(config, limits.max_vocabulary)?
     } else {
         vocab_size(
@@ -406,6 +406,18 @@ pub(crate) fn write(
     } else if config.family == Architecture::InternLM2 {
         return Err(Error::Invalid("InternLM2 requires tokenizer.model"));
     } else {
+        if config.family == Architecture::Mamba2 {
+            if source.read_optional("tokenizer.model.v3")?.is_some() {
+                return Err(Error::Unsupported(
+                    "rename tokenizer.model.v3 to tokenizer.model for Mamba-2",
+                ));
+            }
+            if files.tokenizer.is_none() {
+                let raw=source.read_optional("ggml-vocab-gpt-neox.gguf")?
+                .ok_or(Error::Invalid("Mamba-2 requires tokenizer.model, tokenizer.json or the pinned local GPT-NeoX vocabulary GGUF"))?;
+                return crate::mamba2::neox_vocab(raw, config, out, limits);
+            }
+        }
         crate::hf_bpe::write(&files, source, config, budget, out, limits, profile)?
     };
     special::write(

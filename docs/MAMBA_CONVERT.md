@@ -57,7 +57,8 @@ tensor or metadata tolerance is applied. This is not a complete file
 hash match. The test locates ranges using the independently hashed
 reference, not the converter's own descriptor table.
 
-This path does not admit Mamba-2, multi-head state-space hybrids, arbitrary
+[Mamba-2](MAMBA2.md#native-safetensors-conversion) uses a separate path.
+This Mamba-1 path does not admit multi-head state-space hybrids, arbitrary
 inner expansion, unspecified tokenizer fallbacks, or a guarantee of
 identical long recurrent trajectories. No external model files or scripts
 are included.

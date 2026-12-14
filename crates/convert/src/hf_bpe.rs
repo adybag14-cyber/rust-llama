@@ -457,6 +457,7 @@ pub(crate) fn write(
         config.family,
         crate::config::Architecture::DomynEdge
             | crate::config::Architecture::Mamba
+            | crate::config::Architecture::Mamba2
             | crate::config::Architecture::Nemotron
     ) || config.family.decoder_bpe()
         || config.family.is_qwen_moe()
@@ -575,7 +576,10 @@ pub(crate) fn write(
         arrays(out, tokens, Some(scores), types)?;
         Ok((Some(bound), false))
     } else {
-        let bound = if config.family == crate::config::Architecture::Mamba {
+        let bound = if matches!(
+            config.family,
+            crate::config::Architecture::Mamba | crate::config::Architecture::Mamba2
+        ) {
             crate::mamba::padded_vocabulary(config, limits.max_vocabulary)?
         } else {
             match config.get("vocab_size")? {

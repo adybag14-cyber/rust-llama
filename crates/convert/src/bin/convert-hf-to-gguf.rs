@@ -3,7 +3,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 const HELP: &str =
-    "Convert a supported Hugging Face Llama, Qwen, Gemma, GPT-2, GPT-NeoX or BLOOM Safetensors directory to GGUF.
+    "Convert a supported Hugging Face Llama, Qwen, Gemma, Mamba, GPT-2, GPT-NeoX or BLOOM Safetensors directory to GGUF.
 
 Usage: convert-hf-to-gguf [OPTIONS] MODEL_DIRECTORY
 
@@ -34,7 +34,10 @@ Ministral3ForCausalLM, XverseForCausalLM, FalconForCausalLM, RWForCausalLM,
 CodeShellForCausalLM, GPTBigCodeForCausalLM, GPTRefactForCausalLM,
 MPTForCausalLM, JAISLMHeadModel, Jais2ForCausalLM, DeciLMForCausalLM,
 MixtralForCausalLM, Qwen2MoeForCausalLM, Qwen3MoeForCausalLM, GPT2LMHeadModel,
-GPTNeoXForCausalLM, BloomForCausalLM and BloomModel.
+GPTNeoXForCausalLM, BloomForCausalLM, BloomModel, MambaForCausalLM,
+MambaLMHeadModel, FalconMambaForCausalLM and Mamba2ForCausalLM.
+For pure Mamba-2, ssm_cfg.layer=Mamba2 is also recognized. If no tokenizer
+is supplied, put the pinned ggml-vocab-gpt-neox.gguf in MODEL_DIRECTORY.
 See crates/convert/README.md for tokenizer, dtype and conversion boundaries.
 Other upstream converters and options remain explicit unsupported work.
 ";

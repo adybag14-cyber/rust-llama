@@ -21,6 +21,7 @@ mod hf_probe;
 mod hf_schema;
 mod hf_unicode;
 mod mamba;
+mod mamba2;
 mod model_card;
 mod names;
 mod pipeline;

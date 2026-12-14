@@ -114,3 +114,52 @@ Windows and Linux with both profiles (13 bytes, SHA-256
 `74eb336d7d17c68651166d5c8af69302c6bc279de866813b5ed2b407a24545e4`).
 This is a short deterministic regression, not a claim about
 generation quality, throughput, or long trajectories.
+
+## Native Safetensors conversion
+
+`convert-hf-to-gguf` accepts `Mamba2ForCausalLM` or the raw
+`ssm_cfg.layer = "Mamba2"` form. It recognizes the two embedding spellings,
+the `model.backbone.` and `model.lm_head.` wrappers, and layer names for
+`dt_bias` and gated normalization. It checks grouped projection/conv/state
+dimensions and completeness before writing. It reshapes A/D and gated RMS
+weights, computes `-exp(A_log)`, and preserves a supplied LM head even if
+it equals the embedding. Mamba-1's omission rule does not apply. The F32
+exponential limitation in [the Mamba-1 note](MAMBA_CONVERT.md) still
+applies; the real Mamba-2 capture used half-precision A_log inputs.
+
+Supply `tokenizer.model` (preferred), a supported local `tokenizer.json`,
+or the exact local [GPT-NeoX vocabulary from 2b4e7f6](https://github.com/ggml-org/llama.cpp/blob/2b4e7f64687f56f8e25d5f89fd2be50ba7f32c5a/models/ggml-vocab-gpt-neox.gguf).
+For the trained capture place this last file, `config.json` and
+`model.safetensors` in `mamba2-130m/`. No automatic acquisition, pickle
+loading, or model code execution is part of the Rust path. The sidecar is
+1,771,431 bytes (SHA-256
+`ae593a7f9b8bb174ed4f5019e41530463e4dac7aa06e42dee8aa650d2bdac53d`).
+Vocabulary size rounds up to a multiple of 16 by default.
+
+```text
+convert-hf-to-gguf mamba2-130m --outfile local.gguf --outtype f16 --model-name mamba2-130m
+cargo test --locked --release -p llama-convert --test mamba2
+```
+
+Set `LLAMA_TEST_MAMBA2_HF` to the absolute `mamba2-130m` directory and
+append `-- --include-ignored` to the test command to verify the large input.
+The complete F16 output matched all 337,548,224 bytes of the independent
+reference on Windows and GNU Linux, including all 219 tensor descriptors
+and data, tokenizer, metadata, padding, and tensor order. The output
+parameter count (167,610,816) includes the physically repeated head.
+
+The [synthetic test](../crates/convert/tests/mamba2.rs) creates three
+two-layer `Mamba2Probe` directories with a 128-piece SentencePiece vocabulary.
+They cover the default geometry, a wrapped grouped expansion of three with
+a missing head, and a raw state-spaces configuration with an equal but
+present head. Original Python conversion in the frozen and 2b4e7f6 source
+trees used `--no-lazy --model-name Mamba2Probe` with F32, F16, BF16, Q8_0
+and two additional F32 cases (`--fuse-qkv` and `--vocab-only`). The
+[18 complete files](../fixtures/inference/mamba2-convert/reference.tsv)
+total 1,337,564 bytes per run. The two references agreed byte-for-byte.
+The 15 non-vocabulary files also exercise actual independent CPU execution
+using the same fixed prompt and host selectors as above. The
+[output digests](../fixtures/inference/mamba2-convert/cpu.tsv) cover all
+128 logits and 32 hidden values per token, 19,200 F32 words per host and
+algorithm. The fused flag is a no-op here, not a claim about Q/K/V fusion
+for recurrent layers.

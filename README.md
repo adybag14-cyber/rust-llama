@@ -137,7 +137,8 @@ with checked boundaries for consumed settings and tensor names.
 The native Rust converter accepts local Safetensors inputs within the
 [documented architecture limits](crates/convert/README.md). The new
 published-checkpoint checks cover [MiniMind-3](docs/MINIMIND.md),
-[BGE](docs/BERT_CONVERT.md) and [Mamba-130M](docs/MAMBA_CONVERT.md).
+[BGE](docs/BERT_CONVERT.md), [Mamba-130M](docs/MAMBA_CONVERT.md) and
+[Mamba2-130M](docs/MAMBA2.md#native-safetensors-conversion).
 There is also a [grouped InternLM2 path](docs/INTERNLM2_CONVERT.md).
 
 ~~~sh
