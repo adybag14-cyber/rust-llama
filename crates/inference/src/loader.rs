@@ -323,6 +323,9 @@ fn load_executor(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result<M
     if architecture == "qwen2" {
         return crate::qwen2_loader::load(g, path, options);
     }
+    if architecture == "mamba2" {
+        return crate::mamba2_loader::load(g, path, options);
+    }
     if architecture == "mamba" {
         return crate::mamba_loader::load(g, path, options);
     }

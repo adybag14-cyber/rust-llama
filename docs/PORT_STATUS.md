@@ -18,9 +18,10 @@ Local tooling includes [GGUF density by type](GGUF_BPW.md) and
 Packed matrices and routed FFNs normalize supported big-endian weights
 without expanding the complete model to F32.
 
-The [14 December decoder checks](CPU_DECODERS_20261214.md) bring the
-inventory to **42 of 172** frozen entries with executable slices, plus
-Domyn Edge. Of these 43, 41 support native decoder contexts. Independent
+The [14 December decoder checks](CPU_DECODERS_20261214.md) and the
+[Mamba-2 recurrent decoder](MAMBA2.md) bring the inventory to **43 of 172**
+frozen entries with executable slices, plus Domyn Edge. Of these 44,
+41 support native decoder contexts. Independent
 pretrained StarCoder and Refact comparisons now include full prompt and
 continuation logits, not only token choices.
 

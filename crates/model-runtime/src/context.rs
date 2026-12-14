@@ -438,6 +438,9 @@ impl Context {
                     (Model::GptNeoX(model), SequenceMemory::Attention(cache)) => {
                         model.step(input, state.position, cache, &self.adapters, &mut cancelled)?
                     }
+                    (Model::Mamba2(model), SequenceMemory::Recurrent(cache)) => {
+                        model.step(input, cache, &self.adapters, &mut cancelled)?
+                    }
                     (Model::Mamba(model), SequenceMemory::Recurrent(cache)) => {
                         model.step(input, cache, &self.adapters, &mut cancelled)?
                     }

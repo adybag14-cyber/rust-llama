@@ -6,7 +6,7 @@ use llama_model_runtime::{MambaConfig, MambaLayer, MambaModel, MambaWeights, Mat
 use llama_tokenizer::Tokenizer;
 use std::{collections::BTreeSet, path::Path, sync::Arc};
 
-fn scalar_matrix(
+pub(super) fn scalar_matrix(
     g: &mut GgufSet,
     used: &mut BTreeSet<String>,
     name: &str,

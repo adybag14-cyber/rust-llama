@@ -1,5 +1,5 @@
 //! Native Rust GGUF -> tokenizer -> model -> sampler integration.
-//! Model paths: dense Llama/Domyn Edge/Gemma 1–3/Qwen2/Qwen3/GPT-2/GPT-NeoX/BLOOM, Mamba-1, BERT and routed Llama/Qwen2/Qwen3.
+//! Model paths: dense Llama/Domyn Edge/Gemma 1–3/Qwen2/Qwen3/GPT-2/GPT-NeoX/BLOOM, Mamba-1/2, BERT and routed Llama/Qwen2/Qwen3.
 //! Unsupported architectures and configuration modes fail before generation.
 #![forbid(unsafe_code)]
 
@@ -11,7 +11,9 @@ mod gemma_loader;
 mod gpt2_loader;
 mod gptneox_loader;
 mod loader;
+mod mamba2_loader;
 mod mamba_loader;
+pub use llama_model_runtime::SsmMath;
 mod moe_loader;
 mod qwen2_loader;
 mod qwen3_loader;
@@ -172,6 +174,21 @@ impl Model {
     pub fn load_from_gguf(files: llama_gguf::GgufSet, options: &LoadOptions) -> Result<Self> {
         let path = files.primary_path().to_path_buf();
         loader::load_files(files, &path, options)
+    }
+    /// Choose the SSM softplus arithmetic before creating any shared context.
+    /// Fail rather than invalidate the fingerprint of an active context.
+    pub fn set_ssm_math(&mut self, profile: SsmMath) -> Result<()> {
+        let Executor::Decoder(runtime) = &mut self.runtime else {
+            return Err(Error::Unsupported("not a Mamba decoder".into()));
+        };
+        let view = Arc::get_mut(runtime)
+            .ok_or_else(|| Error::Invalid("select SSM math before sharing the model".into()))?;
+        match view {
+            llama_model_runtime::Model::Mamba(m) => m.set_ssm_math(profile),
+            llama_model_runtime::Model::Mamba2(m) => m.set_ssm_math(profile),
+            _ => return Err(Error::Unsupported("not a Mamba decoder".into())),
+        }
+        Ok(())
     }
     pub fn model_id(&self) -> &str {
         &self.id

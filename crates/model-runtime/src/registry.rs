@@ -24,6 +24,7 @@ pub enum ExecutionSlice {
     GptNeoXDenseF32,
     LlamaDenseF32,
     Mamba1F32,
+    Mamba2F32,
     BertDenseF32,
 }
 
@@ -532,7 +533,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "mamba2",
         source_factory: Some("llama_model_mamba2"),
         source_files: &["src/models/mamba2.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::Mamba2F32),
     },
     Architecture {
         id: 62,

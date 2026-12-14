@@ -1,4 +1,4 @@
-//! Owned Llama, Domyn Edge, Gemma, Qwen2, Qwen3, Mamba-1 and BERT execution in native Rust.
+//! Owned Llama, Domyn Edge, Gemma, Qwen2, Qwen3, Mamba-1/2 and BERT execution in native Rust.
 //!
 //! Dense and packed quantized matrix paths execute source-derived equations.
 //! The strict sequential Context API and the separately bounded NativeContext
@@ -23,6 +23,7 @@ pub mod gpt2;
 pub mod gptneox;
 pub mod llama;
 pub mod mamba;
+pub mod mamba2;
 pub mod math;
 pub mod moe;
 pub mod qwen2;
@@ -45,7 +46,8 @@ pub use gemma::{GemmaLayer, GemmaModel, GemmaVariant, GemmaWeights, SlidingWindo
 pub use gpt2::{Gpt2Config, Gpt2Layer, Gpt2Model, Gpt2Weights};
 pub use gptneox::{GptNeoXConfig, GptNeoXLayer, GptNeoXModel, GptNeoXWeights};
 pub use llama::{LlamaConfig, LlamaLayer, LlamaModel, LlamaProjectionScales, LlamaWeights};
-pub use mamba::{MambaConfig, MambaLayer, MambaModel, MambaWeights};
+pub use mamba::{MambaConfig, MambaLayer, MambaModel, MambaWeights, SsmMath};
+pub use mamba2::{Mamba2Config, Mamba2Layer, Mamba2Model, Mamba2Weights};
 pub use math::Matrix;
 pub use moe::{Expert, MoeConfig, MoeKind, MoeLayer, MoeModel, MoeWeights, SharedExpert};
 pub use qwen2::{Qwen2Config, Qwen2Layer, Qwen2Model, Qwen2Qkv, Qwen2Weights};
@@ -109,6 +111,7 @@ impl std::error::Error for Error {}
 pub enum Model {
     Llama(LlamaModel),
     Mamba(MambaModel),
+    Mamba2(Mamba2Model),
     Qwen2(Qwen2Model),
     Qwen3(Qwen3Model),
     Moe(Box<MoeModel>),
@@ -124,6 +127,7 @@ impl Model {
         match self {
             Self::Llama(_) => &registry::ARCHITECTURES[1],
             Self::Mamba(_) => &registry::ARCHITECTURES[60],
+            Self::Mamba2(_) => &registry::ARCHITECTURES[61],
             Self::Qwen2(_) => &registry::ARCHITECTURES[24],
             Self::Qwen3(_) => &registry::ARCHITECTURES[28],
             Self::Moe(m) => m.kind().architecture(),
@@ -139,6 +143,7 @@ impl Model {
         match self {
             Self::Llama(m) => m.config().width,
             Self::Mamba(m) => m.config().width,
+            Self::Mamba2(m) => m.config().width,
             Self::Qwen2(m) => m.config().width,
             Self::Qwen3(m) => m.config().width,
             Self::Moe(m) => m.config().width,
@@ -154,6 +159,7 @@ impl Model {
         match self {
             Self::Llama(m) => m.config().vocabulary,
             Self::Mamba(m) => m.config().vocabulary,
+            Self::Mamba2(m) => m.config().vocabulary,
             Self::Qwen2(m) => m.config().vocabulary,
             Self::Qwen3(m) => m.config().vocabulary,
             Self::Moe(m) => m.config().vocabulary,
@@ -176,7 +182,7 @@ impl Model {
             Self::DomynEdge(m) => m.rope.train_scale(),
             Self::Gemma(m) => m.rope.train_scale(),
             Self::GptNeoX(m) => m.rope.train_scale(),
-            Self::Mamba(_) | Self::Bloom(_) | Self::Gpt2(_) => 1.,
+            Self::Mamba(_) | Self::Mamba2(_) | Self::Bloom(_) | Self::Gpt2(_) => 1.,
         }
     }
     pub fn sliding_window(&self) -> Option<usize> {
@@ -191,6 +197,7 @@ impl Model {
         match self {
             Self::Llama(m) => m.config().max_context,
             Self::Mamba(m) => m.config().max_context,
+            Self::Mamba2(m) => m.config().max_context,
             Self::Qwen2(m) => m.config().max_context,
             Self::Qwen3(m) => m.config().max_context,
             Self::Moe(m) => m.config().max_context,
@@ -206,6 +213,7 @@ impl Model {
         match self {
             Self::Llama(m) => m.layer_count(),
             Self::Mamba(m) => m.layer_count(),
+            Self::Mamba2(m) => m.layer_count(),
             Self::Qwen2(m) => m.layer_count(),
             Self::Qwen3(m) => m.layer_count(),
             Self::Moe(m) => m.layer_count(),
@@ -221,6 +229,7 @@ impl Model {
         match self {
             Self::Llama(m) => m.fingerprint(),
             Self::Mamba(m) => m.fingerprint(),
+            Self::Mamba2(m) => m.fingerprint(),
             Self::Qwen2(m) => m.fingerprint(),
             Self::Qwen3(m) => m.fingerprint(),
             Self::Moe(m) => m.fingerprint(),
@@ -236,6 +245,7 @@ impl Model {
         match self {
             Self::Llama(m) => m.weight(name),
             Self::Mamba(m) => m.weight(name),
+            Self::Mamba2(m) => m.weight(name),
             Self::Qwen2(m) => m.weight(name),
             Self::Qwen3(m) => m.weight(name),
             Self::Moe(m) => m.weight(name),
@@ -251,6 +261,7 @@ impl Model {
         match self {
             Self::Llama(m) => m.embedding(token),
             Self::Mamba(m) => m.embedding(token),
+            Self::Mamba2(m) => m.embedding(token),
             Self::Qwen2(m) => m.embedding(token),
             Self::Qwen3(m) => m.embedding(token),
             Self::Moe(m) => m.embedding(token),

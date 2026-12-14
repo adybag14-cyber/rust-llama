@@ -188,6 +188,14 @@ impl MemoryShape {
                 layers: model.layer_count(),
                 width: model.config().kv_width()?,
             },
+            Model::Mamba2(model) => {
+                let c = model.config();
+                Self::Recurrent {
+                    layers: model.layer_count(),
+                    convolution: multiply(c.convolution_channels()?, c.convolution_width - 1)?,
+                    ssm: multiply(c.inner, c.state_size)?,
+                }
+            }
             Model::Mamba(model) => {
                 let config = model.config();
                 Self::Recurrent {

@@ -16,7 +16,7 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 fn bad(s: impl Into<String>) -> Box<dyn Error> {
     io::Error::new(io::ErrorKind::InvalidInput, s.into()).into()
 }
-const HELP: &str = "rust-llama: native Rust GGUF inference\n\nCommands:\n  generate    Load a supported model and stream generated text (default)\n  inspect     Validate GGUF and print metadata/tensor descriptors as JSON\n  tokenize    Print token IDs and byte-exact pieces (supports vocabulary-only GGUF)\n  detokenize  Decode --tokens 1,2,3 as UTF-8 text\n  logits      Print full per-token logits for conformance\n  embed       Encode a BERT or causal decoder sequence and print raw embeddings as JSON\n\nOptions:\n  -m, --model PATH          GGUF model or vocabulary file (required)\n  -p, --prompt TEXT         Prompt text\n      --prompt-file PATH   Read a UTF-8 prompt, at most 4 MiB\n  -n, --n-predict N         Maximum generated tokens (default 128)\n      --temperature T      Zero is greedy (default 0)\n      --seed N             Explicit MT19937 u32 seed (default 0)\n      --stop TEXT          Stop string; repeatable\n  -c, --ctx-size N          Context bound (default 1024, capped to training limit)\n      --max-weight-mib N   Logical F32 weight budget (default 2048)\n      --no-special         Do not insert special tokens in tokenize/logits/embed\n      --literal-special    Do not parse control strings in tokenize/logits/embed\n      --render-special     Render control tokens in detokenize\n      --tokens IDS         Comma-separated token IDs for detokenize/logits/embed\n      --pooling MODE       embed: model (default), none, mean, first, last\n  -h, --help               Show this help\n\nModel support: Llama/Qwen2/Qwen3 (dense and MoE), Domyn Edge, Gemma 1/2/3 (text), GPT-2, GPT-NeoX, BLOOM, Phi-2/3, StableLM, StarCoder2, Qwen1, InternLM2, OLMo/2, Baichuan, EXAONE, PLaMo, SmolLM3, Granite, MiniCPM, Mistral 3 text, Orion, Nemotron, Arcee, Maincoder, Seed-OSS, Xverse, Falcon, CodeShell, Jais2, uniform Deci, StarCoder, Refact, MPT, Jais and Mamba-1 generation and embeddings; dense BERT/WordPiece embeddings.\nPacked matrix arithmetic preserves source activation conversion; packed projections and token lookup do not retain an expanded F32 cache.\nOther model modes fail explicitly.\nGeneration text goes to stdout; timing/token statistics go to stderr.\n";
+const HELP: &str = "rust-llama: native Rust GGUF inference\n\nCommands:\n  generate    Load a supported model and stream generated text (default)\n  inspect     Validate GGUF and print metadata/tensor descriptors as JSON\n  tokenize    Print token IDs and byte-exact pieces (supports vocabulary-only GGUF)\n  detokenize  Decode --tokens 1,2,3 as UTF-8 text\n  logits      Print full per-token logits for conformance\n  embed       Encode a BERT or causal decoder sequence and print raw embeddings as JSON\n\nOptions:\n  -m, --model PATH          GGUF model or vocabulary file (required)\n  -p, --prompt TEXT         Prompt text\n      --prompt-file PATH   Read a UTF-8 prompt, at most 4 MiB\n  -n, --n-predict N         Maximum generated tokens (default 128)\n      --temperature T      Zero is greedy (default 0)\n      --seed N             Explicit MT19937 u32 seed (default 0)\n      --stop TEXT          Stop string; repeatable\n  -c, --ctx-size N          Context bound (default 1024, capped to training limit)\n      --ssm-math PROFILE   Mamba softplus: frozen (default) or log1p\n      --max-weight-mib N   Logical F32 weight budget (default 2048)\n      --no-special         Do not insert special tokens in tokenize/logits/embed\n      --literal-special    Do not parse control strings in tokenize/logits/embed\n      --render-special     Render control tokens in detokenize\n      --tokens IDS         Comma-separated token IDs for detokenize/logits/embed\n      --pooling MODE       embed: model (default), none, mean, first, last\n  -h, --help               Show this help\n\nModel support: Llama/Qwen2/Qwen3 (dense and MoE), Domyn Edge, Gemma 1/2/3 (text), GPT-2, GPT-NeoX, BLOOM, Phi-2/3, StableLM, StarCoder2, Qwen1, InternLM2, OLMo/2, Baichuan, EXAONE, PLaMo, SmolLM3, Granite, MiniCPM, Mistral 3 text, Orion, Nemotron, Arcee, Maincoder, Seed-OSS, Xverse, Falcon, CodeShell, Jais2, uniform Deci, StarCoder, Refact, MPT, Jais, Mamba-1 and Mamba-2 generation and embeddings; dense BERT/WordPiece embeddings.\nPacked matrix arithmetic preserves source activation conversion; packed projections and token lookup do not retain an expanded F32 cache.\nOther model modes fail explicitly.\nGeneration text goes to stdout; timing/token statistics go to stderr.\n";
 #[derive(Default)]
 struct Args {
     command: String,
@@ -62,6 +62,7 @@ impl Args {
                     | "--seed"
                     | "--stop"
                     | "--ctx-size"
+                    | "--ssm-math"
                     | "--max-weight-mib"
                     | "--tokens"
                     | "--pooling"
@@ -184,6 +185,15 @@ fn run() -> Result<()> {
         print!("{HELP}");
         return Ok(());
     }
+    let ssm_math = match a.value("--ssm-math") {
+        Some(_) if !matches!(a.command.as_str(), "generate" | "logits" | "embed") => {
+            return Err(bad("--ssm-math requires a Mamba model command"));
+        }
+        Some("log1p") => Some(llama_inference::SsmMath::Log1p),
+        Some("frozen") => Some(llama_inference::SsmMath::Frozen),
+        Some(_) => return Err(bad("--ssm-math must be frozen or log1p")),
+        None => None,
+    };
     if a.command != "embed" && a.value("--pooling").is_some() {
         return Err(bad("--pooling is only supported by embed"));
     }
@@ -277,7 +287,10 @@ fn run() -> Result<()> {
                 context_length: a.number("--ctx-size", 1024)?,
             };
             let start = Instant::now();
-            let model = Model::load_with_options(path, &options)?;
+            let mut model = Model::load_with_options(path, &options)?;
+            if let Some(profile) = ssm_math {
+                model.set_ssm_math(profile)?;
+            }
             let load_seconds = start.elapsed().as_secs_f64();
             if a.command == "embed" {
                 let pooling = match a.value("--pooling").unwrap_or("model") {
