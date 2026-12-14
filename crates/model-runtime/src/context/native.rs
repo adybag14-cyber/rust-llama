@@ -261,6 +261,7 @@ pub struct NativeContext {
     execution: NativeExecutionOptions,
     profile: NativeProfile,
     last_execution: NativeExecutionStats,
+    pools: llama_quant::flash_attention::ThreadPools,
     scheduler: native_graph::Scheduler,
 }
 
@@ -432,6 +433,7 @@ impl NativeContext {
             execution,
             profile,
             last_execution: NativeExecutionStats::default(),
+            pools: Default::default(),
             scheduler: native_graph::Scheduler::default(),
         })
     }
@@ -510,6 +512,7 @@ impl NativeContext {
             execution: self.execution,
             profile: self.profile,
             last_execution: self.last_execution,
+            pools: self.pools.clone(),
             // The transaction borrows the original graph for dispatch and
             // transfers it on commit. No copy of its scratch tensors is needed.
             scheduler: native_graph::Scheduler::default(),
@@ -555,6 +558,12 @@ impl NativeContext {
             ));
         }
         Ok(())
+    }
+    /// Select reusable CPU workers. The effective size is capped per
+    /// microbatch by the pool capacity, without changing requested counts.
+    /// Thread pools are execution resources, never part of serialized KV state.
+    pub fn set_threadpools(&mut self, pools: llama_quant::flash_attention::ThreadPools) {
+        self.pools = pools;
     }
     pub fn execution_options(&self) -> NativeExecutionOptions {
         self.execution

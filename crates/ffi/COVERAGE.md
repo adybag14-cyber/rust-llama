@@ -2,8 +2,8 @@
 
 The frozen header declares 255 llama C functions, and the original DLL contains
 those 255 unmangled symbols. Its 39 additional mangled C++ exports are outside
-this public C-header inventory. The Rust library implements **249**, leaves
-**6 unexported**, and adds **4 diagnostic/layout extensions**, **2 opt-in versioned context entry points** and
+this public C-header inventory. The Rust library implements **252**, leaves
+**3 unexported**, and adds **4 diagnostic/layout extensions**, **2 opt-in versioned context entry points** and
 **2 post-freeze upstream functions**. This is symbol
 coverage; see the [versioned context contract](../../docs/NATIVE_DECODERS.md)
 for the two new entry points. Accepted configurations and behavioral limits remain in README.md,
@@ -105,6 +105,7 @@ See [MODEL_SAVE.md](MODEL_SAVE.md) for the loaded dense-Llama save path, its two
 | `llama_adapter_meta_val_str_by_index` |
 | `llama_add_bos_token` |
 | `llama_add_eos_token` |
+| `llama_attach_threadpool` |
 | `llama_backend_free` |
 | `llama_backend_init` |
 | `llama_batch_ext_add` |
@@ -127,6 +128,7 @@ See [MODEL_SAVE.md](MODEL_SAVE.md) for the loaded dense-Llama save path, its two
 | `llama_context_default_params` |
 | `llama_copy_state_data` |
 | `llama_decode` |
+| `llama_detach_threadpool` |
 | `llama_detokenize` |
 | `llama_encode` |
 | `llama_flash_attn_type_name` |
@@ -220,6 +222,7 @@ See [MODEL_SAVE.md](MODEL_SAVE.md) for the loaded dense-Llama save path, its two
 | `llama_n_ubatch` |
 | `llama_n_vocab` |
 | `llama_new_context_with_model` |
+| `llama_numa_init` |
 | `llama_opt_param_filter_all` |
 | `llama_perf_context` |
 | `llama_perf_context_print` |
@@ -366,13 +369,30 @@ handles. See [retained string arrays](METADATA.md#post-freeze-tts-string-arrays)
 | `llama_rust_last_error` |
 | `llama_rust_sampler_abi_layout` |
 
+## Additional supporting CPU exports
+
+[CPU pool handles and first-party NUMA initialization](THREADPOOLS.md)
+use ten `ggml_` functions outside the frozen `llama_` inventory.
+The original CPU header declares `ggml_threadpool_get_n_threads`
+but the original libraries tested here did not export it.
+
+| Symbol |
+|---|
+| `ggml_is_numa` |
+| `ggml_numa_init` |
+| `ggml_threadpool_free` |
+| `ggml_threadpool_get_n_threads` |
+| `ggml_threadpool_new` |
+| `ggml_threadpool_params_default` |
+| `ggml_threadpool_params_init` |
+| `ggml_threadpool_params_match` |
+| `ggml_threadpool_pause` |
+| `ggml_threadpool_resume` |
+
 ## Not implemented / not exported
 
 | Symbol |
 |---|
-| `llama_attach_threadpool` |
-| `llama_detach_threadpool` |
 | `llama_model_init_from_user` |
-| `llama_numa_init` |
 | `llama_opt_epoch` |
 | `llama_opt_init` |

@@ -4,8 +4,9 @@
 //! Query tiling, masked tile skipping, half accumulation, split-KV partitions,
 //! and the final reduction order are part of the numerical contract.
 //!
-//! The executor starts real scoped workers when more than one worker is
-//! requested. The separately named serial-partition entry is a diagnostic,
+//! The default executor starts real scoped workers when more than one worker
+//! is requested. Explicit pools reuse workers with bounded owned inputs.
+//! The separately named serial-partition entry is a diagnostic,
 //! not a claim that multiple workers ran. No project C or vendor math is used.
 #![forbid(unsafe_code)]
 
@@ -14,7 +15,9 @@ use crate::{DType, f16_to_f32, f32_to_f16};
 use std::fmt;
 use std::mem::size_of;
 use std::thread::{self, ScopedJoinHandle, ThreadId};
+mod pool;
 mod rows;
+pub use pool::{ThreadPool, ThreadPools};
 pub use rows::KvRows;
 
 pub const QUERY_TILE: usize = 64;
@@ -376,6 +379,7 @@ pub enum Selection {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExecutionMode {
     ScopedWorkers,
+    PooledWorkers,
     SerialPartitions,
 }
 #[derive(Clone, Copy, Debug)]
@@ -400,6 +404,8 @@ pub struct MemoryRequirements {
     pub staged_result_bytes: usize,
     pub worker_scratch_bytes: usize,
     pub descriptor_bytes: usize,
+    /// Shared input snapshot for background workers in an explicit pool.
+    pub copied_input_bytes: usize,
     pub requested_thread_stack_bytes: usize,
     pub thread_metadata_allowance_bytes: usize,
     pub peak_bytes: usize,
@@ -681,23 +687,25 @@ impl<'a> Plan<'a> {
                 size_of::<ScopedJoinHandle<'_, WorkerResult>>(),
             )?,
         )?;
-        let threaded = mode == ExecutionMode::ScopedWorkers && self.params.workers > 1;
-        let requested_thread_stack_bytes = if threaded {
-            mul(self.params.workers, WORKER_STACK_BYTES)?
+        let threads = match mode {
+            ExecutionMode::ScopedWorkers if self.params.workers > 1 => self.params.workers,
+            ExecutionMode::PooledWorkers => self.params.workers - 1,
+            _ => 0,
+        };
+        let copied_input_bytes = if mode == ExecutionMode::PooledWorkers && threads != 0 {
+            pool::snapshot_bytes(self)?
         } else {
             0
         };
-        let thread_metadata_allowance_bytes = if threaded {
-            mul(self.params.workers, WORKER_METADATA_ALLOWANCE)?
-        } else {
-            0
-        };
+        let requested_thread_stack_bytes = mul(threads, WORKER_STACK_BYTES)?;
+        let thread_metadata_allowance_bytes = mul(threads, WORKER_METADATA_ALLOWANCE)?;
         let mut peak_bytes = 0;
         for bytes in [
             output_bytes,
             staged_result_bytes,
             worker_scratch_bytes,
             descriptor_bytes,
+            copied_input_bytes,
             requested_thread_stack_bytes,
             thread_metadata_allowance_bytes,
         ] {
@@ -731,18 +739,62 @@ impl<'a> Plan<'a> {
             add(add(row_work, initialization)?, add(copies, bookkeeping)?)?,
             row_map_validation,
         )?;
-        let scalar_work_items = u64::try_from(work).map_err(|_| Error::Overflow)?;
+        let scalar_work_items =
+            u64::try_from(add(work, copied_input_bytes)?).map_err(|_| Error::Overflow)?;
         Ok(MemoryRequirements {
             output_bytes,
             staged_result_bytes,
             worker_scratch_bytes,
             descriptor_bytes,
+            copied_input_bytes,
             requested_thread_stack_bytes,
             thread_metadata_allowance_bytes,
             peak_bytes,
             scalar_work_items,
         })
     }
+    fn for_pool(&self, pool: &ThreadPool) -> Result<Self> {
+        if self.params.workers <= pool.capacity() {
+            return Ok(*self);
+        }
+        // Rebuild the partition plan for the actual number of workers. Do
+        // not drop partitions when an attached pool is smaller than requested.
+        let params = Params {
+            workers: pool.capacity(),
+            ..self.params
+        };
+        Ok(Self::new_impl(self.inputs, self.kv_rows, params)?.with_accumulation(self.accumulation))
+    }
+
+    pub fn pooled_requirements(
+        &self,
+        selection: Selection,
+        pool: &ThreadPool,
+    ) -> Result<MemoryRequirements> {
+        self.for_pool(pool)?
+            .requirements_for(selection, ExecutionMode::PooledWorkers)
+    }
+
+    /// The optional pool changes only scheduling and the effective worker
+    /// capacity. Numeric partitioning is recomputed before resource checks.
+    pub fn execute_with_pool(
+        &self,
+        selection: Selection,
+        limits: Limits,
+        pool: Option<&ThreadPool>,
+    ) -> Result<Output> {
+        let Some(pool) = pool else {
+            return self.execute(selection, limits);
+        };
+        self.for_pool(pool)?.dispatch(
+            selection,
+            limits,
+            ExecutionMode::PooledWorkers,
+            Faults::default(),
+            Some(pool),
+        )
+    }
+
     pub fn execute(&self, selection: Selection, limits: Limits) -> Result<Output> {
         self.execute_impl(
             selection,
@@ -771,6 +823,17 @@ impl<'a> Plan<'a> {
         limits: Limits,
         mode: ExecutionMode,
         faults: Faults,
+    ) -> Result<Output> {
+        self.dispatch(selection, limits, mode, faults, None)
+    }
+
+    fn dispatch(
+        &self,
+        selection: Selection,
+        limits: Limits,
+        mode: ExecutionMode,
+        faults: Faults,
+        pool: Option<&ThreadPool>,
     ) -> Result<Output> {
         let selected = self.selected_row(selection)?;
         let requirements = self.requirements_for(selection, mode)?;
@@ -805,7 +868,9 @@ impl<'a> Plan<'a> {
             });
         }
         let mut results = reserved::<WorkerResult>(self.params.workers)?;
-        if mode == ExecutionMode::SerialPartitions || self.params.workers == 1 {
+        if let Some(pool) = pool {
+            pool.dispatch(self, prepared, selected, &mut results, faults)?;
+        } else if mode == ExecutionMode::SerialPartitions || self.params.workers == 1 {
             for buffers in prepared {
                 results.push(self.run_worker(buffers, selected));
             }

@@ -1,6 +1,6 @@
 # Current port status
 
-Updated 13 December 2026. The user objective remains a complete native Rust port of the frozen ZIP. **The full port is not complete.** This document records actual executable scope and the work still required. No overall completion percentage is assigned.
+Updated 14 December 2026. The user objective remains a complete native Rust port of the frozen ZIP. **The full port is not complete.** This document records actual executable scope and the work still required. No overall completion percentage is assigned.
 
 ## December CPU additions
 
@@ -30,7 +30,7 @@ policies differ. Each x86-64 MSVC debug/release ABI sweep matches
 exactly with the remainder in the windowed KV shift stress test
 (maximum absolute difference 2.146e-6). These counts include repeated
 settings, not distinct training examples. See [C coverage](../crates/ffi/COVERAGE.md)
-for the six missing frozen symbols and scope of the 257 native exports.
+for the current export inventory, including the later [pool API](../crates/ffi/THREADPOOLS.md).
 
 [Domyn Edge](DOMYN_EDGE.md) adds a current-upstream decoder with two attention widths and independent sliding and rotary masks, outside the frozen registry. Its three-file, real 115,272-entry tokenizer conversion and 64 native tokenization cases match both profiles; this is not a weights test. All 188 current ordinals round-trip through the [versioned registry](UPSTREAM_20261213.md#architecture-ids-at-the-pin).
 
@@ -293,7 +293,7 @@ See [extended attention](../crates/tensor/ATTENTION_EXT.md), [optimizers](../cra
 
 | Track | Current implementation and evidence | Requirements still open |
 | --- | --- | --- |
-| T01: ABI/platform/integration | Shared workspace/loader contracts, real system symbol loading and 249/255 frozen C exports with independent header, ownership, raw-tokenizer and real-context sampler checks. | The remaining six exports, full semantics of every implemented export, all platform contracts and cross-platform ABI execution. |
+| T01: ABI/platform/integration | Shared workspace/loader contracts, real system symbol loading and 252/255 frozen C exports with independent header, ownership, raw-tokenizer and real-context sampler checks. | The remaining three exports, full semantics of every implemented export, all platform contracts and cross-platform ABI execution. |
 | T02: tensor engine | Four-dimensional GGML layouts and strides, block-aware views, immutable storage lifetime, scalar DAG execution, cancellation, 100 executable operation IDs plus NONE leaves, including the checked shared CPU FLASH_ATTN_EXT adapter, extended forward/backward RoPE, masked/sink/ALiBi softmax, owned optimizer state and custom callbacks, Lightning Indexer, gated delta/hyper-connections and vision/loss kernels; earlier corpora remain preserved. | Complete dtype/shape/parameter and numerical domains; writable/imported/device buffers; scheduler, allocation planning/reuse, events; autodiff and complete optimizer/training integration. |
 | T03: CPU/quantization | All 36 active dtype decoders; all 29 source model quantizers with required/optional weights; 32 non-integer codec formats including activation/F64 helpers; three checked integer setters; all 29 scalar CPU weight-dot types; bounded file quantization across 35 modes and eight admitted metadata families. | General CPU operators and all ISA implementations; dispatch, numerical and performance parity across ISAs. Source-undefined codec paths have documented safe behavior. |
 | T04: formats/conversion/tokenizers | Bounded shared raw/text GGUF v2/v3 reader, native byte/NUL alias and nonzero-boolean semantics, owned automatic/explicit shard sets, cumulative parser limits, tensor validation, byte-preserving ordered streaming little-endian writer, bounded split/merge executable, scalar endian conversion, raw/indexed Safetensors reading with retained capabilities, [native HF conversion](../crates/convert/README.md) with checked publication, raw primary model metadata and native scalar C ordering, SPM, WordPiece, BPE with all 64 metadata-selected profiles / 99 aliases, Unigram, RWKV, PLaMo2/PLaMo3, explicit no-vocabulary mode, native raw-byte behavior and exhaustive Unicode checks. | Other architecture checkpoint converters; remaining arbitrary-byte metadata semantics across model/vocabulary consumers; remaining metadata tools, file interfaces and quantization application semantics. Big-endian packed arithmetic and remaining platform-specific behavior. |

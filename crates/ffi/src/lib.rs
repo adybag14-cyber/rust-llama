@@ -49,6 +49,8 @@ mod sampler_vocab;
 mod split_path;
 mod state;
 mod system;
+mod threadpool;
+pub use threadpool::GgmlThreadpoolParams;
 mod vocab;
 pub use abi::*;
 pub use adapter::AdapterHandle;

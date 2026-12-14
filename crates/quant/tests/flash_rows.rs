@@ -7,7 +7,9 @@
 ))]
 #[path = "common/flash_rows_fixture.rs"]
 mod fixture;
-use llama_quant::flash_attention::{Branch, ExecutionMode, KvRows, Limits, Plan, Selection};
+use llama_quant::flash_attention::{
+    Branch, ExecutionMode, KvRows, Limits, Plan, Selection, ThreadPool,
+};
 
 fn different(actual: &[f32], expected: &[u8]) -> (usize, usize, Option<(usize, u32, u32)>) {
     assert_eq!(actual.len() * 4, expected.len());
@@ -28,6 +30,8 @@ fn different(actual: &[f32], expected: &[u8]) -> (usize, usize, Option<(usize, u
 fn original_row_map_graphs_match_default_and_reference_with_real_workers() {
     let cases = fixture::load();
     let mut total = 0;
+    let capacity = cases.iter().map(|c| c.params.workers).max().unwrap();
+    let pool = ThreadPool::new(capacity, 0, true).unwrap();
     let mut failing = 0;
     let mut changed = 0;
     let mut finite_changed = 0;
@@ -44,6 +48,20 @@ fn original_row_map_graphs_match_default_and_reference_with_real_workers() {
             assert_eq!(result.stats.completed_partitions, params.workers);
             assert_eq!(result.stats.worker_threads, params.workers);
             assert_eq!(result.stats.mode, ExecutionMode::ScopedWorkers);
+            let pooled = plan
+                .execute_with_pool(Selection::All, Limits::default(), Some(&pool))
+                .unwrap();
+            assert_eq!(pooled.stats.worker_threads, params.workers);
+            assert_eq!(pooled.stats.completed_partitions, params.workers);
+            assert_eq!(pooled.stats.mode, ExecutionMode::PooledWorkers);
+            assert_eq!(pooled.shape, case.shape);
+            let native = if force { case.forced } else { case.expected };
+            assert_eq!(
+                different(&pooled.values, native).0,
+                0,
+                "attached pool {}",
+                case.name
+            );
             let expected = if force { case.forced } else { case.expected };
             let (count, finite, first) = different(&result.values, expected);
             total += result.values.len();

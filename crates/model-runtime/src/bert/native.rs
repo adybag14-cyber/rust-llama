@@ -243,6 +243,18 @@ impl BertModel {
         batch: &[NativeBatchToken],
         pooling: Pooling,
         options: Options,
+        cancel: impl FnMut() -> bool,
+    ) -> Result<Output> {
+        self.encode_native_with_pools(batch, pooling, options, &Default::default(), cancel)
+    }
+
+    /// Use the attached native flash pool for this complete encoder batch.
+    pub fn encode_native_with_pools(
+        &self,
+        batch: &[NativeBatchToken],
+        pooling: Pooling,
+        options: Options,
+        pools: &llama_quant::flash_attention::ThreadPools,
         mut cancel: impl FnMut() -> bool,
     ) -> Result<Output> {
         let sequence_rows = self.native_plan(batch, pooling, options)?;
@@ -370,12 +382,13 @@ impl BertModel {
                 .map_err(tensor_error)?;
                 // The flash engine accounts for its own output, worker scratch and
                 // requested thread stacks; its allocation bound is independent.
-                plan.execute(
+                plan.execute_with_pool(
                     Selection::All,
                     Limits {
                         max_bytes: MAX_WORK_BYTES,
                         ..Limits::default()
                     },
+                    pools.for_tokens(n),
                 )
                 .map_err(tensor_error)?
                 .values

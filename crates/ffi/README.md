@@ -93,13 +93,13 @@ GPU backend. Positive GPU-layer requests fail. Automatic CPU attention dispatch
 is backed by the frozen device-support probe and separate native AUTO, ENABLED
 and DISABLED captures; a caller's ENABLED request never silently runs nonflash.
 
-The shared safe flash kernel executes actual scoped OS workers. A one-worker
-configuration executes on the caller; a larger configuration starts the stated
-number of worker threads and joins them before returning. Thread query and
-setter functions reflect the actual configuration. The microbatch's token count
-selects generation versus batch workers. Unsupported changes fail atomically.
-This reproduces the captured worker arithmetic and dispatch, without claiming
-the original persistent threadpool topology or equivalent throughput.
+The shared safe flash kernel executes on the caller for one worker or
+scoped OS threads for a larger configuration. [Attached CPU pools](THREADPOOLS.md)
+instead retain background workers and use the caller for partition zero.
+Thread queries and setters describe the configuration; an attached pool
+caps actual parallelism. The microbatch's token count selects generation
+versus batch workers. Unsupported changes fail atomically. This reproduces
+the captured worker arithmetic, not upstream scheduling overhead or throughput.
 
 Separate and unified caches retain independent F32/F16 key/value storage.
 Half storage preserves raw u16 payloads through copies and state/session I/O,

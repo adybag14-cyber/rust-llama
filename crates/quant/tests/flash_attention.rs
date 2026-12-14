@@ -8,7 +8,7 @@
 #[path = "common/flash_fixture.rs"]
 mod fixture;
 
-use llama_quant::flash_attention::{ExecutionMode, Limits, Plan, Selection};
+use llama_quant::flash_attention::{ExecutionMode, Limits, Plan, Selection, ThreadPool};
 
 fn different(actual: &[f32], expected: &[u8]) -> (usize, usize, Option<(usize, u32, u32)>) {
     assert_eq!(actual.len() * 4, expected.len());
@@ -39,6 +39,8 @@ fn original_nan_operand_and_tile_stages_match_exactly() {
 }
 fn compare_cases(cases: Vec<fixture::Case>, expected_total: Option<usize>) {
     let mut total = 0;
+    let capacity = cases.iter().map(|c| c.params.workers).max().unwrap();
+    let pool = ThreadPool::new(capacity, 0, true).unwrap();
     let mut failing = 0;
     let mut changed = 0;
     let mut finite_changed = 0;
@@ -57,6 +59,20 @@ fn compare_cases(cases: Vec<fixture::Case>, expected_total: Option<usize>) {
                 "actual thread count"
             );
             assert_eq!(result.stats.mode, ExecutionMode::ScopedWorkers);
+            let pooled = plan
+                .execute_with_pool(Selection::All, Limits::default(), Some(&pool))
+                .unwrap();
+            assert_eq!(pooled.stats.worker_threads, params.workers);
+            assert_eq!(pooled.stats.completed_partitions, params.workers);
+            assert_eq!(pooled.stats.mode, ExecutionMode::PooledWorkers);
+            assert_eq!(pooled.shape, case.shape);
+            let native = if force { case.forced } else { case.expected };
+            assert_eq!(
+                different(&pooled.values, native).0,
+                0,
+                "attached pool {}",
+                case.name
+            );
             let expected = if force { case.forced } else { case.expected };
             let (count, finite, first) = different(&result.values, expected);
             total += result.values.len();

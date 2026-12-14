@@ -580,12 +580,13 @@ impl NativeContext {
         .map_err(|error| invalid(error.to_string()))?;
         let output = plan
             .with_accumulation(self.profile.accumulation())
-            .execute(
+            .execute_with_pool(
                 Selection::All,
                 Limits {
                     max_bytes: budget,
                     ..Limits::default()
                 },
+                self.pools.for_tokens(chunk.indices.len()),
             )
             .map_err(|e| Error::Unsupported(format!("native flash execution failed: {e}")))?;
         statistics.flash_graphs += 1;
@@ -700,6 +701,48 @@ mod tests {
         assert_eq!(stats.reallocations_different, 1);
         assert_eq!(stats.reused, 0);
     }
+    #[test]
+    fn attachment_follows_the_microbatch_and_survives_transactional_decode() {
+        use llama_quant::flash_attention::{ThreadPool, ThreadPools};
+        let generation = Arc::new(ThreadPool::new(2, 0, true).unwrap());
+        let batch_pool = Arc::new(ThreadPool::new(3, 0, true).unwrap());
+        let mut context = flash_context(3, 4);
+        let mut reference = flash_context(2, 3);
+        let layers = context.model.layer_count();
+        context.set_threadpools(ThreadPools::new(
+            Some(Arc::clone(&generation)),
+            Some(Arc::clone(&batch_pool)),
+        ));
+        let mut prompt = batch(129, 0);
+        prompt[127].output = OutputSelection::Both;
+        prompt[128].output = OutputSelection::Both;
+        let actual = context.decode_batch(&prompt).unwrap();
+        let expected = reference.decode_batch(&prompt).unwrap();
+        assert_eq!(actual, expected);
+        assert_eq!(
+            context.execution_stats().threads_executing_partitions,
+            5 * layers
+        );
+        assert_eq!(generation.completed_graphs(), layers as u64);
+        assert_eq!(batch_pool.completed_graphs(), layers as u64);
+        assert_eq!(context.execution_options().threads_batch, 4);
+        assert_eq!(
+            context.save_native_state(None, 0).unwrap(),
+            reference.save_native_state(None, 0).unwrap()
+        );
+        context.set_threadpools(ThreadPools::new(Some(Arc::clone(&generation)), None));
+        context.decode_batch(&batch(2, 129)).unwrap();
+        assert_eq!(generation.completed_graphs(), 2 * layers as u64);
+        assert_eq!(batch_pool.completed_graphs(), layers as u64);
+        context.set_threadpools(ThreadPools::default());
+        context.decode_batch(&batch(2, 131)).unwrap();
+        assert_eq!(
+            context.execution_stats().threads_executing_partitions,
+            4 * layers
+        );
+        assert_eq!(generation.completed_graphs(), 2 * layers as u64);
+    }
+
     #[test]
     fn configured_workers_execute_each_actual_microbatch() {
         let mut context = flash_context(3, 7);
