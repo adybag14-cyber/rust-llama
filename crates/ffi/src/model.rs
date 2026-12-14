@@ -72,6 +72,13 @@ fn size_label(arch: &str, layers: i32, width: i32, heads: i32, ff: Option<u64>) 
         ("deci", 80) | ("jais2", 68) => "70B",
         ("deci", 162) => "405B",
         ("jais2", 32) => "8B",
+        ("starcoder", 24) | ("refact", 32) => "1B",
+        ("starcoder", 36) => "3B",
+        ("starcoder", 40) => "15B",
+        ("starcoder", 42) | ("mpt", 32) => "7B",
+        ("mpt", 48) => "30B",
+        ("jais", 24) => "1.3B",
+        ("jais", 40) => "13B",
         ("granite", 32) => "3B",
         ("granite", 40) => match width {
             2048 => "2B",

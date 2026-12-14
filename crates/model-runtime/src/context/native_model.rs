@@ -15,7 +15,7 @@ pub(super) struct Layer<'a> {
     pub scale: f32,
     pub window: Option<usize>,
     pub cap: Option<f32>,
-    pub alibi: bool,
+    pub max_alibi_bias: f32,
     pub adjacent: bool,
     pub rotate: bool,
     pub post_rope_gain: Option<&'a [f32]>,
@@ -37,7 +37,7 @@ impl<'a> Layer<'a> {
             scale: (head_dim as f32).sqrt().recip(),
             window: None,
             cap: None,
-            alibi: false,
+            max_alibi_bias: 0.,
             adjacent: false,
             rotate: rope.is_some(),
             post_rope_gain: None,
@@ -58,11 +58,15 @@ impl<'a> Layer<'a> {
         if gap < 0 || self.window.is_some_and(|n| gap as usize >= n) {
             return None;
         }
-        Some(if self.alibi { (-gap) as f32 } else { 0. })
+        Some(if self.max_alibi_bias > 0. {
+            (-gap) as f32
+        } else {
+            0.
+        })
     }
     pub fn mask_slope(self, head: usize) -> f32 {
-        if self.alibi {
-            crate::bloom::alibi_slope(self.heads, head)
+        if self.max_alibi_bias > 0. {
+            crate::bloom::alibi_slope(self.heads, head, self.max_alibi_bias)
         } else {
             1.
         }
@@ -109,7 +113,7 @@ pub(super) fn layer(model: &Model, i: usize, capacity: usize) -> Result<Layer<'_
             spec.adjacent = family.adjacent();
             spec.post_rope_gain = m.key_shift_gain(i);
             spec.scale = m.attention_scale();
-            spec.alibi = family == Family::Baichuan && m.layer_count() == 40;
+            spec.max_alibi_bias = m.alibi_max();
             if matches!(family, Family::Phi2 | Family::Phi3) {
                 spec.scale = 1.;
             }
@@ -150,7 +154,7 @@ pub(super) fn layer(model: &Model, i: usize, capacity: usize) -> Result<Layer<'_
         Model::Bloom(m) => {
             let c = m.config();
             let mut spec = Layer::new(c.heads, c.kv_heads, c.head_dim()?, None);
-            spec.alibi = true;
+            spec.max_alibi_bias = 8.;
             spec
         }
         Model::Mamba(_) => return Err(unsupported()),

@@ -218,7 +218,16 @@ impl BloomModel {
             kv.keys.extend(k);
             kv.values.extend(v);
             let attention = alibi_attention(
-                &q, &kv.keys, &kv.values, c.heads, c.kv_heads, head_dim, scale,
+                &q,
+                &kv.keys,
+                &kv.values,
+                c.heads,
+                c.kv_heads,
+                head_dim,
+                Alibi {
+                    scale,
+                    max_bias: 8.,
+                },
             )?;
             hidden = self.finish_layer(index, hidden, &attention, adapters)?;
         }
@@ -370,6 +379,11 @@ impl BloomModel {
     }
 }
 
+pub(crate) struct Alibi {
+    pub scale: f32,
+    pub max_bias: f32,
+}
+
 /// Source nonflash QK -> separate F32 scale -> F32 slope*mask addition ->
 /// native-profile softmax over the full padded row -> F32 products / F64 sum.
 /// The fixed bias is an architecture constant in bloom.cpp, not a GGUF override.
@@ -380,7 +394,7 @@ pub(crate) fn alibi_attention(
     heads: usize,
     kv_heads: usize,
     head_dim: usize,
-    scale: f32,
+    Alibi { scale, max_bias }: Alibi,
 ) -> Result<Vec<f32>> {
     let kv_width = kv_heads
         .checked_mul(head_dim)
@@ -415,7 +429,7 @@ pub(crate) fn alibi_attention(
     output.resize(query.len(), 0.0f64);
     for head in 0..heads {
         scores.fill(f32::NEG_INFINITY);
-        let slope = alibi_slope(heads, head);
+        let slope = alibi_slope(heads, head, max_bias);
         let kv_head = head / (heads / kv_heads);
         let q = &query[head * head_dim..(head + 1) * head_dim];
         for (token, destination) in scores.iter_mut().take(count).enumerate() {
@@ -452,11 +466,11 @@ pub(crate) fn alibi_attention(
     Ok(result)
 }
 
-/// Per-head slope for the source max_bias=8 ALiBi mask.
-pub(crate) fn alibi_slope(heads: usize, head: usize) -> f32 {
+/// Per-head slope with a model-specific maximum (8 for BLOOM).
+pub(crate) fn alibi_slope(heads: usize, head: usize, max_bias: f32) -> f32 {
     let head_power = 1usize << heads.ilog2();
-    let m0 = 2.0f32.powf(-8.0 / head_power as f32);
-    let m1 = 2.0f32.powf(-4.0 / head_power as f32);
+    let m0 = 2.0f32.powf(-max_bias / head_power as f32);
+    let m1 = 2.0f32.powf(-(max_bias / 2.) / head_power as f32);
     if head < head_power {
         m0.powf((head + 1) as f32)
     } else {

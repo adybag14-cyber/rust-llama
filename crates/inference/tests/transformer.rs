@@ -144,6 +144,38 @@ const ROTARY: [&str; 29] = [
     "deci-short",
 ];
 
+const POSITIONAL: [&str; 29] = [
+    "starcoder-base",
+    "starcoder-full",
+    "starcoder-half",
+    "starcoder-tied",
+    "refact-base",
+    "refact-full",
+    "refact-half",
+    "refact-tied",
+    "refact-wide",
+    "refact-fused",
+    "jais-base",
+    "jais-full",
+    "jais-half",
+    "jais-alibi",
+    "jais-fraction",
+    "mpt-base",
+    "mpt-full",
+    "mpt-half",
+    "mpt-tied",
+    "mpt-biased",
+    "mpt-alibi",
+    "mpt-fraction",
+    "mpt-clamp",
+    "mpt-norm",
+    "mpt-norm-bias",
+    "mpt-abs",
+    "mpt-abs-alibi",
+    "mpt-awq",
+    "mpt-all",
+];
+
 fn make(case: &str) -> Tiny {
     let (arch, mode) = case.split_once('-').unwrap();
     let mut metadata = tiny::metadata(case);
@@ -160,25 +192,35 @@ fn make(case: &str) -> Tiny {
         ("olmo2", _) => 4,
         _ => 2,
     };
-    let kv = if arch == "qwen" || mode == "full" || mode == "both-partial" {
+    let kv = if arch == "qwen"
+        || matches!(mode, "full" | "both-partial" | "norm" | "norm-bias" | "all")
+    {
         2u64
     } else {
         1
     };
-    let gelu = matches!(arch, "phi2" | "starcoder2" | "codeshell" | "falcon");
-    let ln = gelu || matches!(arch, "stablelm" | "orion" | "nemotron" | "jais2");
+    let gelu = matches!(
+        arch,
+        "phi2" | "starcoder2" | "codeshell" | "falcon" | "starcoder" | "mpt"
+    );
+    let ln = gelu || matches!(arch, "stablelm" | "orion" | "nemotron" | "jais2" | "jais");
+    let mpt_bias = matches!(mode, "biased" | "norm-bias" | "all");
+    let ln_bias = ln && (arch != "mpt" || mpt_bias);
     let relu2 = matches!(arch, "arcee" | "nemotron" | "jais2");
     let wide = mode == "wide";
     let dim = if wide { 16u64 } else { 8 };
-    let with_bias = gelu && arch != "falcon"
+    let dense_bias =
+        gelu && !matches!(arch, "falcon" | "mpt") || arch == "mpt" && mpt_bias || arch == "jais";
+    let with_bias = dense_bias
         || arch == "jais2"
         || mode == "biased"
             && matches!(
                 arch,
                 "nemotron" | "mistral3" | "minicpm" | "granite" | "deci"
             );
-    let biased = gelu && arch != "falcon" || mode == "biased" || arch == "qwen";
-    let fused = mode.contains("fused") || matches!(arch, "qwen" | "falcon");
+    let biased = dense_bias || mode == "biased" || arch == "qwen";
+    let fused =
+        mode.contains("fused") || matches!(arch, "qwen" | "falcon" | "starcoder" | "mpt" | "jais");
     let epsilon =
         if ln || arch == "olmo" || ((arch == "exaone" || arch == "qwen") && mode == "half") {
             "layer_norm_epsilon"
@@ -230,6 +272,13 @@ fn make(case: &str) -> Tiny {
             }
         }
     }
+    if matches!(arch, "jais" | "mpt") && matches!(mode, "alibi" | "fraction" | "abs-alibi" | "all")
+    {
+        metadata.insert(
+            format!("{arch}.attention.max_alibi_bias"),
+            Value::F32(if mode == "fraction" { 3.75 } else { 8. }),
+        );
+    }
     if arch == "deci" && mode == "scaled" {
         metadata.insert("deci.attention.scale".into(), Value::F32(0.6125));
     }
@@ -243,7 +292,7 @@ fn make(case: &str) -> Tiny {
             Value::U32(3),
         );
     }
-    if mode.contains("clamp") {
+    if mode.contains("clamp") || mode == "all" {
         metadata.insert(format!("{arch}.attention.clamp_kqv"), Value::F32(0.0625));
     }
     if mode.starts_with("yarn") || mode.starts_with("legacy") {
@@ -319,8 +368,11 @@ fn make(case: &str) -> Tiny {
         if arch != "olmo" {
             add("output_norm.weight".into(), &[16]);
         }
-        if ln {
+        if ln_bias {
             add("output_norm.bias".into(), &[16]);
+        }
+        if arch == "starcoder" || arch == "mpt" && matches!(mode, "abs" | "abs-alibi" | "all") {
+            add("position_embd.weight".into(), &[16, 512]);
         }
         if !mode.starts_with("tied") {
             add("output.weight".into(), &[16, 16]);
@@ -350,7 +402,7 @@ fn make(case: &str) -> Tiny {
                         "attn_norm"
                     },
                     &[16],
-                    ln,
+                    ln_bias,
                 );
             }
             if arch == "falcon" && mode.starts_with("dual") {
@@ -375,6 +427,10 @@ fn make(case: &str) -> Tiny {
                     push("attn_k_norm", &[8, kv], false);
                 }
             }
+            if arch == "mpt" && matches!(mode, "norm" | "norm-bias" | "all") {
+                push("attn_q_norm", &[16], mpt_bias);
+                push("attn_k_norm", &[16], mpt_bias);
+            }
             if arch == "maincoder" {
                 push("attn_q_norm", &[dim], false);
                 push("attn_k_norm", &[dim], false);
@@ -390,7 +446,7 @@ fn make(case: &str) -> Tiny {
                         "ffn_norm"
                     },
                     &[16],
-                    ln && mode != "qonly",
+                    ln_bias && mode != "qonly",
                 );
             }
             if !gelu && !relu2 && arch != "phi3" {
@@ -402,6 +458,9 @@ fn make(case: &str) -> Tiny {
                 with_bias,
             );
             push("ffn_down", &[24, 16], with_bias);
+            if arch == "mpt" && matches!(mode, "awq" | "all") {
+                add(format!("blk.{i}.ffn.act.scales"), &[24]);
+            }
         }
     }
     for t in &mut tensors {
@@ -414,6 +473,11 @@ fn make(case: &str) -> Tiny {
                 .flat_map(|&b| llama_quant::f16_to_f32(u16::from_le_bytes(b)).to_le_bytes())
                 .collect();
             t.dtype = llama_quant::DType::from_id(0).unwrap();
+        }
+        if t.name.ends_with(".ffn.act.scales") {
+            t.data = (0..24)
+                .flat_map(|j| (0.25 + j as f32 / 32.0).to_le_bytes())
+                .collect();
         }
         if t.name.starts_with("rope_") {
             let base = if t.name == "rope_factors_short.weight" {
@@ -454,6 +518,7 @@ fn family_registry_and_cache_rollback() {
             .iter()
             .chain(&ADDITIONAL)
             .chain(&ROTARY)
+            .chain(&POSITIONAL)
             .find(|case| case.split_once('-').unwrap().0 == arch)
             .unwrap();
         let runtime = make(case).model().runtime_model().unwrap();
@@ -630,6 +695,69 @@ fn asymmetric_tying_and_family_specific_layouts_are_checked() {
 }
 
 #[test]
+fn absolute_positions_and_alibi_inputs_are_shape_checked_and_bound_to_state() {
+    for (case, name) in [
+        ("starcoder-full", "position_embd.weight"),
+        ("starcoder-base", "blk.1.attn_qkv.bias"),
+        ("jais-base", "blk.1.ffn_gate.bias"),
+        ("mpt-norm", "blk.0.attn_k_norm.weight"),
+        ("mpt-norm-bias", "blk.1.attn_q_norm.weight"),
+    ] {
+        let mut model = make(case);
+        let before = model.tensors.len();
+        model.tensors.retain(|t| t.name != name);
+        assert_eq!(before, model.tensors.len() + 1);
+        assert!(Model::load(&model.file().0).is_err(), "{case} {name}");
+    }
+    for value in [f32::NAN, -1., f32::INFINITY] {
+        let mut model = make("mpt-abs");
+        model
+            .metadata
+            .insert("mpt.attention.max_alibi_bias".into(), Value::F32(value));
+        assert!(Model::load(&model.file().0).is_err());
+    }
+    let mut model = make("mpt-awq");
+    let divisor = model
+        .tensors
+        .iter_mut()
+        .find(|t| t.name.ends_with(".ffn.act.scales"))
+        .unwrap();
+    divisor.data[..4].fill(0);
+    assert!(Model::load(&model.file().0).is_err());
+
+    // Validate the full learned table, even if execution requests only
+    // the prefix. A changed row outside this prefix still binds the state.
+    for name in [
+        "position_embd.weight",
+        "blk.0.attn_k_norm.bias",
+        "blk.1.ffn.act.scales",
+    ] {
+        let mut model = make("mpt-all");
+        let load = |m: &Tiny| {
+            let model = Model::load_with_options(
+                &m.file().0,
+                &llama_inference::LoadOptions {
+                    context_length: 16,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            Context::new(model.runtime_model().unwrap(), ContextOptions::default()).unwrap()
+        };
+        let mut before = load(&model);
+        before.decode_batch(&batch()[..3]).unwrap();
+        let state = before.save_state().unwrap();
+        let tensor = model.tensors.iter_mut().find(|t| t.name == name).unwrap();
+        let last = tensor.data.len() - 4;
+        tensor.data[last..].copy_from_slice(&2.75_f32.to_le_bytes());
+        let mut after = load(&model);
+        let empty = after.save_state().unwrap();
+        assert!(after.restore_state(&state).is_err(), "{name}");
+        assert_eq!(after.save_state().unwrap(), empty);
+    }
+}
+
+#[test]
 fn scaled_decoder_longrope_binds_to_each_sequence_capacity() {
     for arch in ["minicpm", "mistral3", "granite", "deci"] {
         longrope_divisors(arch);
@@ -724,6 +852,17 @@ fn rotary_families_match_independent_cpu_profiles() {
         native_profile::source_profile(
             include_str!("../../../fixtures/inference/transformer/rotary-msvc.tsv"),
             include_str!("../../../fixtures/inference/transformer/rotary-gnu.tsv"),
+        ),
+    );
+}
+
+#[test]
+fn positional_families_match_independent_cpu_profiles() {
+    check_profiles(
+        &POSITIONAL,
+        native_profile::source_profile(
+            include_str!("../../../fixtures/inference/transformer/positional-msvc.tsv"),
+            include_str!("../../../fixtures/inference/transformer/positional-gnu.tsv"),
         ),
     );
 }
@@ -848,6 +987,12 @@ fn check_profiles(cases: &[&str], capture: &str) {
 #[test]
 fn scaled_decoder_states_are_bound_to_graph_modifiers() {
     for (case, key, value) in [
+        (
+            "jais-alibi",
+            "jais.attention.max_alibi_bias",
+            Value::F32(3.75),
+        ),
+        ("mpt-all", "mpt.attention.max_alibi_bias", Value::F32(0.0)),
         (
             "mistral3-yarn",
             "mistral3.rope.scaling.yarn_log_multiplier",

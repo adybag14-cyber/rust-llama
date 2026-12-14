@@ -124,7 +124,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "mpt",
         source_factory: Some("llama_model_mpt"),
         source_files: &["src/models/mpt.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::TransformerF32),
     },
     Architecture {
         id: 11,
@@ -132,7 +132,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "starcoder",
         source_factory: Some("llama_model_starcoder"),
         source_files: &["src/models/starcoder.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::TransformerF32),
     },
     Architecture {
         id: 12,
@@ -140,7 +140,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "refact",
         source_factory: Some("llama_model_refact"),
         source_files: &["src/models/refact.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::TransformerF32),
     },
     Architecture {
         id: 13,
@@ -776,7 +776,7 @@ pub static ARCHITECTURES: [Architecture; 173] = [
         name: "jais",
         source_factory: Some("llama_model_jais"),
         source_files: &["src/models/jais.cpp"],
-        executable_slice: None,
+        executable_slice: Some(ExecutionSlice::TransformerF32),
     },
     Architecture {
         id: 92,

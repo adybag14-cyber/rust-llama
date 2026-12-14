@@ -279,7 +279,9 @@ impl NativeContext {
                 }
                 Model::Gpt2(g) => g.prepare_input(&mut input, batch[original].position as usize)?,
                 Model::Bloom(m) => input = m.prepare_input(&input)?,
-                Model::Transformer(m) => m.prepare_input(&mut input)?,
+                Model::Transformer(m) => {
+                    m.prepare_input(&mut input, batch[original].position as usize)?
+                }
                 _ => (),
             }
             hidden[row.span.clone()].copy_from_slice(&input);
@@ -565,7 +567,7 @@ impl NativeContext {
         };
         let params = Params {
             scale: config.scale,
-            max_bias: if config.alibi { 8. } else { 0. },
+            max_bias: config.max_alibi_bias,
             logit_softcap: config.cap.unwrap_or(0.),
             workers,
             ..Params::default()

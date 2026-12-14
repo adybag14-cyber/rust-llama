@@ -12,8 +12,10 @@ Llama weights, including scalar projection factors. The
 newer source revision. Training entry points remain unavailable.
 
 The [14 December decoder checks](CPU_DECODERS_20261214.md) bring the
-inventory to **38 of 172** frozen entries with executable slices, plus
-Domyn Edge. Of these 39, 37 support native decoder contexts.
+inventory to **42 of 172** frozen entries with executable slices, plus
+Domyn Edge. Of these 43, 41 support native decoder contexts. Independent
+pretrained StarCoder and Refact comparisons now include full prompt and
+continuation logits, not only token choices.
 
 ### 13 December inventory
 

@@ -2,8 +2,8 @@
 
 These are executable subsets, not full models, converters, backend
 implementations, or qualification of every variant. The baseline is the
-[previous inventory](SCALED_DECODERS.md). The new results below use small,
-deterministic untrained weights, **not** score or quality comparisons.
+[previous inventory](SCALED_DECODERS.md). The small synthetic captures are separated
+from the two pretrained model runs below. None is a quality benchmark.
 
 ## Rotary families
 
@@ -58,3 +58,60 @@ weight omissions, missing projections/biases and zero Deci KV heads.
 cargo test --offline --locked -p llama-inference --test transformer
 cargo test --offline --locked -p llama-model-runtime --test runtime smoke_demo
 ```
+
+## Non-rotary families
+
+All four return `LLAMA_ROPE_TYPE_NONE` and do not rotate cached keys.
+Their position inputs participate in validation, fingerprints and state
+compatibility. They do not turn the existing rotary graphs into aliases.
+
+| GGUF | Graph and storage | Deliberate boundary |
+|---|---|---|
+| `starcoder` | Learned position table added to the input; biased fused QKV, LayerNorm and GELU. | Requires the table. StarCoder2 remains a separate graph. |
+| `refact` | RMSNorm, grouped attention, fixed ALiBi (8), SiLU gated FFN. | Dense only; no expert routing. |
+| `jais` | ALiBi, inverse head-width attention scale, biased gated FFN. | Not the rotary Jais2 model. |
+| `mpt` | Optional learned position table as well as ALiBi, QKV clipping, optional Q/K norms and biases, optional activation divisors after GELU. | Q/K normalization needs a matched full-width pair; nonpositive divisors are rejected. |
+
+The positional [MSVC](../fixtures/inference/transformer/positional-msvc.tsv)
+and [GNU](../fixtures/inference/transformer/positional-gnu.tsv) files cover
+a further 29 cases, five cache/input profiles, 37,120 F32 words per host
+and policy, using the two original libraries and the procedure above.
+**Exception:** both original builds assert on a multi-token reshape of
+strided fused QKV when MPT Q/K normalization is enabled. The native
+reference for `mpt-norm`, `mpt-norm-bias` and `mpt-all` uses microbatch 1
+and one token per call. Rust uses the same 3/3/2 grouping as elsewhere
+and matches the sequential captures. This does not claim that the
+original's multi-token path works.
+
+## Two pretrained code models
+
+Obtain these data files separately, following their respective licence
+terms. No model, tokenizer download or network access is needed to run
+the ordinary tests. The [opt-in verifier](../crates/inference/examples/verify_code_models.rs)
+checks both file sizes and SHA-256 before loading; it increases the logical
+weight limit to 8 GiB for these two models only.
+
+- [starcoderbase-1b.Q4_K_M.gguf](https://huggingface.co/mradermacher/starcoderbase-1b-GGUF/tree/dee3eec3096368cd98da7179266fac421f9cc0dd)
+  (793,436,000 bytes): `8ff03563f4cc4195841105291d7255e338985da1e32ec9de8d97f116ca8ecd39`.
+- [Refact-1_6B-fim.Q4_K_M.gguf](https://huggingface.co/mradermacher/Refact-1_6B-fim-GGUF/tree/737f6e606d74f1d5ddadee9ce195b93327ff744f)
+  (968,339,232 bytes): `36f88a5e75743eceb74d31a6ad2f2854389da74662f86204c7ebdbaea0787e1e`.
+
+```text
+cargo run --locked --release -p llama-inference --example verify_code_models -- /path/to/models
+```
+
+Originals: CPU only, single thread, reference arithmetic as above, no
+flash, F32 K/V, context/batch/microbatch 512. Start a fresh context
+for each prompt. Submit `1,4,5,11,3,7,4,15` or tokenize
+`def fibonacci(n):` with special tokens enabled
+(`589,28176,34682,26,96,711`). Decode the entire prompt, then feed the
+first four greedy choices one by one. Record a fifth choice but do not
+feed it. Concatenate **every** full logit row, including prefill, as
+little-endian F32 in token order, and hash each prompt separately.
+
+The frozen and e1d0e16f libraries agree within each profile. The Windows
+MSVC and Linux GNU captures are intentionally distinct: even Refact's
+third greedy choice differs on the fixed IDs (322 vs 225). Rust must
+match its local reference exactly across 1,081,344 StarCoder and 1,082,752
+Refact values and all next-token choices per host. These comparisons do
+not cover other quantizations, prompts or arithmetic profiles.

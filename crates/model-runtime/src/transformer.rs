@@ -11,6 +11,9 @@ use crate::{
     rope::{LayerScale, RopePlan},
 };
 
+mod position;
+pub use position::{MptLayer, PositionInputs};
+
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum Family {
     Phi2,
@@ -38,14 +41,18 @@ pub enum Family {
     CodeShell,
     Jais2,
     Deci,
+    StarCoder,
+    Refact,
+    Mpt,
+    Jais,
 }
 use Family::*;
 
 impl Family {
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 29] = [
         Phi2, Phi3, StarCoder2, StableLm, InternLm2, Qwen, Exaone, Plamo, SmolLm3, Olmo, Olmo2,
         Baichuan, Granite, MiniCpm, Mistral3, Orion, Nemotron, Arcee, MainCoder, SeedOss, Xverse,
-        Falcon, CodeShell, Jais2, Deci,
+        Falcon, CodeShell, Jais2, Deci, StarCoder, Refact, Mpt, Jais,
     ];
     pub fn name(self) -> &'static str {
         match self {
@@ -74,26 +81,49 @@ impl Family {
             CodeShell => "codeshell",
             Jais2 => "jais2",
             Deci => "deci",
+            StarCoder => "starcoder",
+            Refact => "refact",
+            Mpt => "mpt",
+            Jais => "jais",
         }
     }
     pub fn uses_layer_norm(self) -> bool {
         matches!(
             self,
-            Phi2 | StarCoder2 | StableLm | Olmo | Orion | Nemotron | Falcon | CodeShell | Jais2
+            Phi2 | StarCoder2
+                | StableLm
+                | Olmo
+                | Orion
+                | Nemotron
+                | Falcon
+                | CodeShell
+                | Jais2
+                | StarCoder
+                | Mpt
+                | Jais
         )
     }
     pub fn gelu(self) -> bool {
-        matches!(self, Phi2 | StarCoder2 | CodeShell | Falcon)
+        matches!(
+            self,
+            Phi2 | StarCoder2 | CodeShell | Falcon | StarCoder | Mpt
+        )
     }
     /// Mandatory output-projection and feed-forward biases. This cannot be
     /// inferred from the FFN activation (Falcon and Jais2 are opposites).
     pub fn requires_bias(self) -> bool {
-        matches!(self, Phi2 | StarCoder2 | CodeShell | Jais2)
+        matches!(
+            self,
+            Phi2 | StarCoder2 | CodeShell | Jais2 | StarCoder | Jais
+        )
     }
     pub fn can_tie(self) -> bool {
         matches!(
             self,
             Phi3 | StarCoder2
+                | StarCoder
+                | Mpt
+                | Refact
                 | Falcon
                 | CodeShell
                 | Jais2
@@ -121,11 +151,20 @@ impl Family {
     pub fn variable_head_width(self) -> bool {
         matches!(
             self,
-            Granite | MiniCpm | Mistral3 | Arcee | MainCoder | SeedOss | Nemotron | Deci | Jais2
+            Granite
+                | MiniCpm
+                | Mistral3
+                | Arcee
+                | MainCoder
+                | SeedOss
+                | Nemotron
+                | Deci
+                | Jais2
+                | Refact
         )
     }
     pub fn optional_bias(self) -> bool {
-        matches!(self, Granite | MiniCpm | Mistral3 | Nemotron | Deci)
+        matches!(self, Granite | MiniCpm | Mistral3 | Nemotron | Deci | Mpt)
     }
     pub fn frequency_factors(self) -> bool {
         matches!(self, Exaone | Granite | MiniCpm | Mistral3 | Arcee | Deci)
@@ -133,10 +172,19 @@ impl Family {
     fn relu_squared(self) -> bool {
         matches!(self, Nemotron | Arcee | Jais2)
     }
+    pub fn uses_rotary_layout(self) -> bool {
+        !matches!(self, StarCoder | Mpt | Refact | Jais)
+    }
     /// Equivalent of llama_model_rope_type for this dense family.
     /// This classifies the layout, even when the graph disables rotation.
     pub fn rope_type(self) -> i32 {
-        if self.adjacent() { 0 } else { 2 }
+        if !self.uses_rotary_layout() {
+            -1
+        } else if self.adjacent() {
+            0
+        } else {
+            2
+        }
     }
 
     pub(crate) fn adjacent(self) -> bool {
@@ -191,6 +239,13 @@ impl Modifiers {
         layers: usize,
         original: usize,
     ) -> Result<Resolved> {
+        if family == Jais
+            && (self.gate_biases.len() != layers || self.gate_biases.iter().any(Option::is_none))
+        {
+            return Err(Error::Shape(
+                "Jais requires a gate bias on every block".into(),
+            ));
+        }
         let legacy = family == MiniCpm;
         let scaled = legacy || family == Granite;
         if (!scaled
@@ -204,7 +259,7 @@ impl Modifiers {
                 .yarn_log_multiplier
                 .is_some_and(|m| !m.is_finite() || m < 0.)
             || (!self.gate_biases.is_empty()
-                && (!matches!(family, Granite | MiniCpm | Mistral3 | Deci)
+                && (!matches!(family, Granite | MiniCpm | Mistral3 | Deci | Jais)
                     || self.gate_biases.len() != layers))
         {
             return Err(Error::InvalidConfig(
@@ -230,10 +285,14 @@ impl Modifiers {
             }
             None => 1.0,
         };
-        let attention = self
-            .attention_scale
-            .filter(|&x| x != 0.0)
-            .unwrap_or_else(|| (c.head_dim as f32).sqrt().recip());
+        let attention = if family == Jais {
+            // Original Jais divides by the head dimension, NOT its square root.
+            (c.head_dim as f32).recip()
+        } else {
+            self.attention_scale
+                .filter(|&x| x != 0.0)
+                .unwrap_or_else(|| (c.head_dim as f32).sqrt().recip())
+        };
         let temp = self.temperature_scale.unwrap_or_default();
         if ![
             embedding,
@@ -404,6 +463,11 @@ impl Block {
         {
             return Err(Error::Shape("Falcon requires bias-free fused QKV".into()));
         }
+        if matches!(kind, Mpt | StarCoder | Jais)
+            && !matches!(&self.qkv, DenseQkv::Fused { bias, query_bias: None, key_bias: None, value_bias: None, .. } if kind == Mpt || bias.is_some())
+        {
+            return Err(Error::Shape("incorrect fused QKV or bias layout".into()));
+        }
         if kind == Qwen && !matches!(self.qkv, DenseQkv::Fused { bias: Some(_), .. }) {
             return Err(Error::Shape(
                 "original Qwen requires a biased fused QKV".into(),
@@ -475,6 +539,7 @@ impl Block {
         a: &AdapterSet,
         kind: Family,
         gate_bias: Option<&[f32]>,
+        activation_divisors: Option<&[f32]>,
     ) -> Result<Vec<f32>> {
         let mut up = self
             .up
@@ -482,6 +547,11 @@ impl Block {
         if kind.gelu() {
             for x in &mut up {
                 *x = math::gelu(*x);
+            }
+            if let Some(divisors) = activation_divisors {
+                for (x, divisor) in up.iter_mut().zip(divisors) {
+                    *x /= *divisor;
+                }
             }
         } else if kind.relu_squared() {
             for x in &mut up {
@@ -524,6 +594,7 @@ pub struct Transformer {
     pub(crate) policy: Policy,
     weights: Weights,
     modifiers: Resolved,
+    positions: PositionInputs,
     pub(crate) rope: RopePlan,
     pub(crate) local: Option<RopePlan>,
     // The strict executor chooses at model load. Native contexts may use a
@@ -571,6 +642,51 @@ impl Transformer {
         alternate: Option<(usize, bool, Vec<f32>)>,
         modifiers: Modifiers,
     ) -> Result<Self> {
+        Self::build(
+            config,
+            policy,
+            weights,
+            scaling,
+            factors,
+            alternate,
+            (modifiers, PositionInputs::default()),
+        )
+    }
+
+    /// Non-rotary families use learned positions, ALiBi or both, never
+    /// a scaled rotary plan. Existing rotary constructors remain unchanged.
+    pub fn new_with_positions(
+        config: DenseConfig,
+        policy: Policy,
+        weights: Weights,
+        modifiers: Modifiers,
+        positions: PositionInputs,
+    ) -> Result<Self> {
+        if policy.family.uses_rotary_layout() {
+            return Err(Error::InvalidConfig(
+                "position inputs supplied to a rotary family".into(),
+            ));
+        }
+        Self::build(
+            config,
+            policy,
+            weights,
+            RopeScaling::default(),
+            Vec::new(),
+            None,
+            (modifiers, positions),
+        )
+    }
+
+    fn build(
+        config: DenseConfig,
+        policy: Policy,
+        weights: Weights,
+        scaling: RopeScaling,
+        factors: Vec<f32>,
+        alternate: Option<(usize, bool, Vec<f32>)>,
+        (modifiers, positions): (Modifiers, PositionInputs),
+    ) -> Result<Self> {
         config.validate()?;
         let c = &config;
         let kind = policy.family;
@@ -585,13 +701,14 @@ impl Transformer {
             || (!kind.partial_rope() && rot != c.head_dim)
             || policy
                 .clamp_qkv
-                .is_some_and(|x| kind != Olmo || !x.is_finite() || x <= 0.0)
+                .is_some_and(|x| !matches!(kind, Olmo | Mpt) || !x.is_finite() || x <= 0.0)
             || (!factors.is_empty() && kind != Phi3 && !kind.frequency_factors())
         {
             return Err(Error::InvalidConfig(
                 "invalid decoder or rotary layout".into(),
             ));
         }
+        positions.validate(kind, c, layers)?;
         weights
             .token_embedding
             .shape(c.vocabulary, c.width, "token embedding")?;
@@ -653,6 +770,7 @@ impl Transformer {
         let mut result = Self {
             alternate,
             modifiers,
+            positions,
             config,
             policy,
             weights,
@@ -677,10 +795,21 @@ impl Transformer {
             SmolLm3 => !(index + 1).is_multiple_of(4),
             Baichuan => self.layer_count() == 32,
             Granite => self.modifiers.rotate,
-            _ => true,
+            kind => kind.uses_rotary_layout(),
         }
     }
-    pub(crate) fn prepare_input(&self, values: &mut [f32]) -> Result<()> {
+    pub(crate) fn alibi_max(&self) -> f32 {
+        match self.policy.family {
+            Baichuan if self.layer_count() == 40 => 8.,
+            Refact => 8.,
+            _ => self.positions.max_alibi_bias,
+        }
+    }
+    pub(crate) fn prepare_input(&self, values: &mut [f32], position: usize) -> Result<()> {
+        if let Some(table) = &self.positions.embedding {
+            math::add(values, &table.read_row(position)?);
+            math::finite(values, "decoder positional input")?;
+        }
         if self.modifiers.embedding != 0.0 {
             scale_branch(values, self.modifiers.embedding);
             math::finite(values, "decoder scaled input")?;
@@ -712,6 +841,7 @@ impl Transformer {
     pub fn weight(&self, name: &str) -> Option<&Matrix> {
         match name {
             "token_embd.weight" => return Some(&self.weights.token_embedding),
+            "position_embd.weight" => return self.positions.embedding.as_ref(),
             "output.weight" => {
                 return Some(
                     self.weights
@@ -753,6 +883,9 @@ impl Transformer {
         h.bytes(self.policy.family.name().as_bytes());
         if matches!(self.policy.family, Granite | MiniCpm | Mistral3 | Deci) {
             self.modifiers.fingerprint(&mut h);
+        } else if !self.policy.family.uses_rotary_layout() {
+            self.modifiers.fingerprint(&mut h);
+            self.positions.fingerprint(&mut h);
         }
         for n in [
             c.width,
@@ -833,7 +966,7 @@ impl Transformer {
     ) -> Result<(Vec<f32>, Vec<f32>)> {
         let c = &self.config;
         let kind = self.policy.family;
-        self.prepare_input(&mut hidden)?;
+        self.prepare_input(&mut hidden, position)?;
         let previous = c
             .kv_width()?
             .checked_mul(position)
@@ -881,9 +1014,18 @@ impl Transformer {
             } = self.project_layer(index, &hidden, angles, position as f32, adapters)?;
             kv.keys.extend(k);
             kv.values.extend(v);
-            let attention = if kind == Baichuan && self.layer_count() == 40 {
+            let attention = if self.alibi_max() > 0. {
                 crate::bloom::alibi_attention(
-                    &q, &kv.keys, &kv.values, c.heads, c.kv_heads, c.head_dim, scale,
+                    &q,
+                    &kv.keys,
+                    &kv.values,
+                    c.heads,
+                    c.kv_heads,
+                    c.head_dim,
+                    crate::bloom::Alibi {
+                        scale,
+                        max_bias: self.alibi_max(),
+                    },
                 )?
             } else {
                 math::attention_with_policy(
@@ -929,6 +1071,15 @@ impl Transformer {
             for x in q.iter_mut().chain(&mut k).chain(&mut v) {
                 *x = x.clamp(-clamp, clamp);
             }
+        }
+        if let Some((query, key)) = self
+            .positions
+            .mpt_layers
+            .get(index)
+            .and_then(|block| block.qk_norm.as_ref())
+        {
+            q = query.apply(&q, eps)?;
+            k = key.apply(&k, eps)?;
         }
         for (row, weights) in [(&mut q, &layer.query_norm), (&mut k, &layer.key_norm)] {
             if let Some(weights) = weights
@@ -1017,6 +1168,10 @@ impl Transformer {
                 adapters,
                 kind,
                 self.modifiers.gate_bias(index),
+                self.positions
+                    .mpt_layers
+                    .get(index)
+                    .and_then(|block| block.activation_divisors.as_deref()),
             )
         };
         if kind.single_norm() || kind == Falcon {

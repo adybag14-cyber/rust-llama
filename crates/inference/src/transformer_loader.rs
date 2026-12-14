@@ -12,7 +12,8 @@ use llama_gguf::GgufSet;
 use llama_model_runtime::{
     DenseConfig, SlidingWindow,
     transformer::{
-        Block, Family, Family::*, Linear, Modifiers, Norm, Policy, Transformer, Weights,
+        Block, Family, Family::*, Linear, Modifiers, MptLayer, Norm, Policy, PositionInputs,
+        Transformer, Weights,
     },
 };
 use llama_tokenizer::Tokenizer;
@@ -36,7 +37,8 @@ impl Reader {
         )?;
         if self.kind.uses_layer_norm() {
             let b = format!("{name}.bias");
-            let optional = self.kind == StableLm && name.ends_with(".ffn_norm")
+            let optional = self.kind == Mpt
+                || self.kind == StableLm && name.ends_with(".ffn_norm")
                 || self.kind == Falcon && name.ends_with(".attn_norm_2");
             let bias = if optional && self.g.tensor(&b).is_none() {
                 vec![0.; width]
@@ -153,6 +155,43 @@ impl Reader {
             down: self.linear(&name("ffn_down"), c.width, c.feed_forward, biased)?,
         })
     }
+    fn mpt_layer(&mut self, config: &DenseConfig, i: usize) -> Result<MptLayer> {
+        let query = format!("blk.{i}.attn_q_norm");
+        let key = format!("blk.{i}.attn_k_norm");
+        let qk_norm = match (
+            self.g.tensor(&format!("{query}.weight")).is_some(),
+            self.g.tensor(&format!("{key}.weight")).is_some(),
+        ) {
+            (false, false) => None,
+            (true, true) if config.heads == config.kv_heads => Some((
+                self.norm(&query, config.width)?,
+                self.norm(&key, config.width)?,
+            )),
+            _ => {
+                return Err(unsupported(
+                    "MPT expects matched full-width Q/K layer norms",
+                ));
+            }
+        };
+        let name = format!("blk.{i}.ffn.act.scales");
+        let activation_divisors = if let Some(t) = self.g.tensor(&name) {
+            if t.dtype.id() != 0 {
+                return Err(unsupported("MPT requires F32 activation divisors"));
+            }
+            Some(vector(
+                &mut self.g,
+                &mut self.used,
+                &name,
+                config.feed_forward,
+            )?)
+        } else {
+            None
+        };
+        Ok(MptLayer {
+            qk_norm,
+            activation_divisors,
+        })
+    }
     fn factors(&mut self, rot: usize, long: bool) -> Result<(Vec<f32>, Option<Vec<f32>>)> {
         let paired = self.kind == Phi3
             || matches!(self.kind, Granite | MiniCpm | Mistral3 | Deci)
@@ -246,7 +285,8 @@ pub(super) fn load(g: GgufSet, path: &Path, options: &LoadOptions, kind: Family)
     }
     let rot = read("rope.dimension_count", Some(head_dim))?;
     let tokenizer = Tokenizer::from_metadata(m)?;
-    let context_limit = read("context_length", None)?.min(options.context_length);
+    let train_context = read("context_length", None)?;
+    let context_limit = train_context.min(options.context_length);
     let mut feed_forward = read("feed_forward_length", None)?;
     if kind == Qwen {
         if !feed_forward.is_multiple_of(2) {
@@ -339,6 +379,11 @@ pub(super) fn load(g: GgufSet, path: &Path, options: &LoadOptions, kind: Family)
     {
         return Err(unsupported(format!("non-F32 bias {}", t.name)));
     }
+    let max_alibi_bias = if matches!(kind, Mpt | Jais) {
+        float(m, &key("attention.max_alibi_bias"), 0.)?
+    } else {
+        0.
+    };
     let (id, template, decoded_weight_bytes) = details(&g, path, options)?;
     let mut r = Reader {
         g,
@@ -370,7 +415,7 @@ pub(super) fn load(g: GgufSet, path: &Path, options: &LoadOptions, kind: Family)
     } else {
         Some(r.linear("output", config.vocabulary, width, kind == Phi2)?)
     };
-    if matches!(kind, Granite | MiniCpm | Mistral3 | Deci) {
+    if matches!(kind, Granite | MiniCpm | Mistral3 | Deci | Jais) {
         for i in 0..layers {
             let name = format!("blk.{i}.ffn_gate.bias");
             modifiers.gate_biases.push(
@@ -384,26 +429,55 @@ pub(super) fn load(g: GgufSet, path: &Path, options: &LoadOptions, kind: Family)
             modifiers.gate_biases.clear();
         }
     }
+    let positions = if !kind.uses_rotary_layout() {
+        let name = "position_embd.weight";
+        let embedding = if kind == StarCoder || kind == Mpt && r.g.tensor(name).is_some() {
+            // Validate against the stored training length, not the shorter
+            // execution limit requested by the caller.
+            Some(matrix(&mut r.g, &mut r.used, name, train_context, width)?)
+        } else {
+            None
+        };
+        let mpt_layers = if kind == Mpt {
+            (0..layers)
+                .map(|i| r.mpt_layer(&config, i))
+                .collect::<Result<Vec<_>>>()?
+        } else {
+            Vec::new()
+        };
+        Some(PositionInputs {
+            embedding,
+            max_alibi_bias,
+            mpt_layers,
+        })
+    } else {
+        None
+    };
     let layers = (0..layers)
         .map(|i| r.block(&config, i))
         .collect::<Result<Vec<_>>>()?;
     if let Some(t) = r.g.tensors().iter().find(|t| !r.used.contains(&t.name)) {
         return Err(unsupported(format!("unconsumed {arch} tensor {}", t.name)));
     }
-    let model = Transformer::new_with_modifiers(
-        config,
-        policy,
-        Weights {
-            token_embedding,
-            output_norm,
-            output,
-            layers,
-        },
-        scaling,
-        factors,
-        alternate.map(|other| (threshold, !long, other)),
-        modifiers,
-    )?;
+    let weights = Weights {
+        token_embedding,
+        output_norm,
+        output,
+        layers,
+    };
+    let model = if let Some(positions) = positions {
+        Transformer::new_with_positions(config, policy, weights, modifiers, positions)?
+    } else {
+        Transformer::new_with_modifiers(
+            config,
+            policy,
+            weights,
+            scaling,
+            factors,
+            alternate.map(|other| (threshold, !long, other)),
+            modifiers,
+        )?
+    };
     Ok(Model {
         runtime: Executor::Decoder(Arc::new(llama_model_runtime::Model::Transformer(Box::new(
             model,
