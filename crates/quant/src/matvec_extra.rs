@@ -1,6 +1,7 @@
 //! Remaining scalar packed dots from the frozen ggml-cpu/quants.c.
 //! Codebook values remain integers until the source block scale operation.
 //! Copyright (c) 2023-2026 The ggml authors; MIT license.
+mod k;
 use crate::tables::*;
 use crate::{DType, f16_to_f32, half, u16le, u32le};
 
@@ -11,8 +12,11 @@ pub(crate) fn dot(t: DType, x: &[u8], y: &[u8]) -> f32 {
         MXFP4 | NVFP4 | IQ4_NL => dot_small_codebook(t, x, y),
         TQ1_0 | TQ2_0 => dot_ternary(t, x, y),
         PTQ1_0 => dot_ptq(x, y),
-        Q2_K => dot_q2k(x, y),
-        Q3_K | Q4_K | Q5_K | Q6_K => dot_k_lanes(t, x, y),
+        Q2_K => k::q2(x, y),
+        Q3_K => k::q3(x, y),
+        Q4_K => k::q45::<144>(x, y),
+        Q5_K => k::q45::<176>(x, y),
+        Q6_K => k::q6(x, y),
         IQ2_XXS | IQ2_XS | IQ2_S | IQ3_XXS | IQ3_S => dot_iq23(t, x, y),
         IQ1_S | IQ1_M => dot_iq1(t, x, y),
         IQ4_XS => dot_iq4xs(x, y),
@@ -173,33 +177,6 @@ fn dot_ternary(t: DType, x: &[u8], y: &[u8]) -> f32 {
     sum
 }
 
-fn dot_q2k(x: &[u8], y: &[u8]) -> f32 {
-    let mut sum = 0.0;
-    for (xb, yb) in x
-        .as_chunks::<84>()
-        .0
-        .iter()
-        .zip(y.as_chunks::<292>().0.iter())
-    {
-        let mut mins = 0;
-        for (j, scale) in xb[..16].iter().enumerate() {
-            mins += bsum(yb, j) * (scale >> 4) as i32;
-        }
-        let mut isum = 0;
-        for j in 0..256 {
-            let group = j / 128;
-            let lane = (j % 128) / 32;
-            let pos = j % 32;
-            let q = (xb[16 + group * 32 + pos] >> (2 * lane)) & 3;
-            isum += (xb[j / 16] & 15) as i32 * q as i32 * q8k(yb, j);
-        }
-        let d = f32le(yb, 0) * half(xb, 80);
-        let min = f32le(yb, 0) * half(xb, 82);
-        sum += d * isum as f32 - min * mins as f32;
-    }
-    sum
-}
-
 fn q3_scales(x: &[u8]) -> [i32; 16] {
     let p = &x[96..108];
     let mut scales = [0; 16];
@@ -220,79 +197,6 @@ fn scale_min(p: &[u8], j: usize) -> (i32, i32) {
             ((p[j + 4] >> 4) | ((p[j] >> 6) << 4)) as i32,
         )
     }
-}
-
-fn dot_k_lanes(t: DType, x: &[u8], y: &[u8]) -> f32 {
-    // The original generic kernels retain eight floating accumulators across
-    // ALL blocks, then add the lanes to the separate minimum correction sum.
-    let mut lanes = [0.0; 8];
-    let mut sum = 0.0;
-    for (xb, yb) in x
-        .chunks_exact(t.type_size())
-        .zip(y.as_chunks::<292>().0.iter())
-    {
-        let mut integers = [0; 8];
-        let d;
-        match t {
-            DType::Q3_K => {
-                let scales = q3_scales(xb);
-                for j in 0..256 {
-                    let group = j / 128;
-                    let lane = (j % 128) / 32;
-                    let pos = j % 32;
-                    let low = ((xb[32 + group * 32 + pos] >> (2 * lane)) & 3) as i32;
-                    let q = low
-                        - if xb[pos] & (1 << (group * 4 + lane)) == 0 {
-                            4
-                        } else {
-                            0
-                        };
-                    integers[j % 8] += scales[j / 16] * q * q8k(yb, j);
-                }
-                d = half(xb, 108) * f32le(yb, 0);
-            }
-            DType::Q4_K | DType::Q5_K => {
-                let five = t == DType::Q5_K;
-                let qpos = if five { 48 } else { 16 };
-                let mut mins = 0;
-                for sub in 0..8 {
-                    let (scale, min) = scale_min(&xb[4..16], sub);
-                    mins += (bsum(yb, 2 * sub) + bsum(yb, 2 * sub + 1)) * min;
-                    for l in 0..32 {
-                        let j = sub * 32 + l;
-                        let mut q = ((xb[qpos + sub / 2 * 32 + l] >> (4 * (sub % 2))) & 15) as i32;
-                        if five && xb[16 + l] & (1 << sub) != 0 {
-                            q += 16;
-                        }
-                        integers[j % 8] += scale * q * q8k(yb, j);
-                    }
-                }
-                d = half(xb, 0) * f32le(yb, 0);
-                let dmin = half(xb, 2) * f32le(yb, 0);
-                sum -= dmin * mins as f32;
-            }
-            DType::Q6_K => {
-                for j in 0..256 {
-                    let group = j / 128;
-                    let side = (j % 128) / 32;
-                    let pos = j % 32;
-                    let low = (xb[group * 64 + (side % 2) * 32 + pos] >> (4 * (side / 2))) & 15;
-                    let high = (xb[128 + group * 32 + pos] >> (2 * side)) & 3;
-                    let q = (low | (high << 4)) as i32 - 32;
-                    integers[j % 8] += xb[192 + j / 16] as i8 as i32 * q * q8k(yb, j);
-                }
-                d = half(xb, 208) * f32le(yb, 0);
-            }
-            _ => unreachable!("validated K lane dtype"),
-        }
-        for l in 0..8 {
-            lanes[l] += d * integers[l] as f32;
-        }
-    }
-    for lane in lanes {
-        sum += lane;
-    }
-    sum
 }
 
 fn dot_iq23(t: DType, x: &[u8], y: &[u8]) -> f32 {
