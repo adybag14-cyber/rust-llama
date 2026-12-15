@@ -947,6 +947,75 @@ fn first_architecture(value: &Json) -> Result<Option<&str>> {
         .ok_or(Error::Invalid("architectures must be an array"))?;
     values.first().map(text).transpose()
 }
+/// Phi3Config 4.57.6 has a distinct validator. A rejected AutoConfig falls back
+/// to the original raw config in the frozen converter, rather than rejecting
+/// conversion at this stage.
+fn valid_phi3_scaling(root: &Object) -> bool {
+    let Some(value) = root
+        .get("rope_scaling")
+        .filter(|v| !matches!(v, Json::Null))
+    else {
+        return false;
+    };
+    let Ok(rope) = object(value) else {
+        return false;
+    };
+    if rope.entries().count() != 3
+        || !matches!(
+            rope.get("type").map(text),
+            Some(Ok("longrope" | "su" | "yarn"))
+        )
+    {
+        return false;
+    }
+    let hidden = root
+        .get("hidden_size")
+        .map(real)
+        .transpose()
+        .ok()
+        .flatten()
+        .unwrap_or(3072.0);
+    let heads = root
+        .get("num_attention_heads")
+        .map(real)
+        .transpose()
+        .ok()
+        .flatten()
+        .unwrap_or(32.0);
+    let partial = root
+        .get("partial_rotary_factor")
+        .map(real)
+        .transpose()
+        .ok()
+        .flatten()
+        .unwrap_or(1.0);
+    if root.get("hidden_size").is_some_and(|v| real(v).is_err())
+        || root
+            .get("num_attention_heads")
+            .is_some_and(|v| real(v).is_err())
+        || root
+            .get("partial_rotary_factor")
+            .is_some_and(|v| real(v).is_err())
+        || heads == 0.0
+    {
+        return false;
+    }
+    let dims = (hidden / heads).floor() * partial;
+    if !dims.is_finite() || dims < 0.0 || dims >= usize::MAX as f64 {
+        return false;
+    }
+    let count = (dims as usize) / 2;
+    for key in ["short_factor", "long_factor"] {
+        let Some(values) = rope.get(key).and_then(Json::as_array) else {
+            return false;
+        };
+        if values.len() != count || values.iter().any(|v| real(v).is_err()) {
+            return false;
+        }
+    }
+    true
+}
+
 fn auto_config_valid(root: &Object, selected: Option<&str>) -> bool {
     for key in ["label2id", "id2label"] {
         if present(root.get(key)).is_some_and(|v| v.as_object().is_none()) {
@@ -1003,6 +1072,9 @@ fn auto_config_valid(root: &Object, selected: Option<&str>) -> bool {
         )
     {
         return false;
+    }
+    if selected == Some("phi3") {
+        return valid_phi3_scaling(root);
     }
     if matches!(selected, Some("gpt2" | "bloom")) {
         // These classes do not validate a rotary configuration or head division.
@@ -1108,6 +1180,23 @@ pub(crate) struct Rope<'a> {
     from_normalized_root: bool,
 }
 impl<'a> Rope<'a> {
+    /// Transformers Phi3Config canonicalizes legacy "su" and "yarn" to
+    /// LongRoPE only for a successfully normalized root rope_scaling.
+    /// Do not enable defaults, tokenizer admission or any other profile
+    /// as a side effect of recognizing that one numerical distinction.
+    pub(crate) fn phi3_longrope_alias(&self) -> Result<bool> {
+        let c = self.config;
+        if c.family != Architecture::Phi3
+            || !matches!(c.root().get("model_type").map(text), Some(Ok("phi3")))
+            || c.root().get("auto_map").is_some()
+            || c.root().get("configuration_files").is_some()
+            || c.get("rope_parameters")?.is_some()
+            || c.nested()?.is_some_and(|v| v.get("rope_scaling").is_some())
+        {
+            return Ok(false);
+        }
+        Ok(auto_config_valid(c.root(), Some("phi3")))
+    }
     pub fn full(&self, key: &str) -> Result<Option<&'a Json>> {
         if key == "rope_type"
             && self.from_normalized_root
@@ -1176,5 +1265,47 @@ pub(crate) fn floor_div(left: i64, right: i64) -> Result<i64> {
             .ok_or(Error::Invalid("configuration floor division overflow"))
     } else {
         Ok(quotient)
+    }
+}
+
+#[cfg(test)]
+mod phi3_alias_tests {
+    use super::*;
+    #[test]
+    fn only_valid_phi3_root_scaling_gets_longrope_aliases() {
+        let rope = r#"{"type":"yarn","short_factor":[1,2],"long_factor":[3,4]}"#;
+        let alias = |scale: &str, extra: &str| {
+            let raw = format!(
+                r#"{{"architectures":["Phi3ForCausalLM"],"model_type":"phi3","num_hidden_layers":1,
+            "hidden_size":8,"num_attention_heads":2,"rope_scaling":{scale}{extra}}}"#
+            );
+            let mut budget = JsonBudget::new(llama_checkpoint::Limits::default());
+            let parsed = budget.parse(raw.as_bytes()).unwrap();
+            let config = Config::new(parsed, "model", &mut budget, &Limits::default()).unwrap();
+            assert!(config.auto_tokenizer_fallback().is_err());
+            config.rope().unwrap().phi3_longrope_alias().unwrap()
+        };
+        assert!(alias(rope, ""));
+        assert!(alias(rope, r#","text_config":{"vocab_size":512}"#));
+        for r in [
+            rope.replace("\"type\"", "\"rope_type\""),
+            rope.replace("yarn", "YARN"),
+            rope.replace("[1,2]", "[1]"),
+            rope.replace("[3,4]", "[3,\"four\"]"),
+            rope.replace("}", ",\"extra\":true}"),
+        ] {
+            assert!(!alias(&r, ""), "{r}");
+        }
+        for extra in [
+            r#","auto_map":{"bad":"key"}"#,
+            r#","configuration_files":{"bad":"key"}"#,
+            r#","id2label":{"bad":"key"}"#,
+            r#","partial_rotary_factor":0.5"#,
+            r#","text_config":{"rope_scaling":null}"#,
+            r#","rope_parameters":{"type":"yarn"}"#,
+            r#","dtype":"not-a-source-dtype""#,
+        ] {
+            assert!(!alias(rope, extra), "{extra}");
+        }
     }
 }

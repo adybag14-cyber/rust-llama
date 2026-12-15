@@ -111,10 +111,21 @@ it checks declarations and bytes, not numerical equivalence.
 * The [frozen scalar profile and the one-worker flash witness](FROZEN_GNU_MATH.md)
   cover the numerical dependency behind the old Linux failure. The
   tensor replay is not a qualification of the full graph-constructor ABI.
+* The [server ranking route](RERANKING.md) now reuses the active scheduler,
+  classifier and input accounting. This is a port of specific scoring and
+  template behavior, not a replacement for every draft endpoint.
+* The [descriptor-only GGML exports](../crates/ffi/DESCRIPTORS.md) and
+  [threadpool context replay](THREADPOOL_REPLAY.md) cover their listed
+  owners and operations, not a general graph implementation or OS affinity.
+* [Phi-3 attention gain](PHI3_ATTENTION_GAIN.md) addresses a complete-file
+  difference found in the old converter corpus. GNU sampler tie ordering is
+  already present inline in `crates/llama-behavior/src/sampling.rs`: the
+  draft's two sorting functions match after accounting for module-local
+  naming and visibility. Do not register a second implementation.
 * Separate integration is still needed for the graph and kernel API,
-  additional converter and inference corpora, server features, optimization
-  and training interactions. The draft's older reports remain historical
-  evidence, not current test results.
+  additional converter and inference corpora, broader server features,
+  optimization and training interactions. The draft's older reports
+  remain historical evidence, not current test results.
 * The draft includes real [historical CUDA decoder work](https://github.com/adybag14-cyber/rust-llama/blob/24b3456aaf84a2bbcc23bda02a7b4d0d98402706/evidence/2026-11-14/cuda-runtime/README.md).
   The CPU-only integration does not test or supersede that path.
   Closing the old draft on the basis of a green CPU matrix would be premature.

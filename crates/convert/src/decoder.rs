@@ -467,7 +467,10 @@ pub(crate) fn paired_factors(c: &Config, limits: &Limits) -> Result<Option<LongR
             .full("rope_type")?
             .ok_or(Error::Invalid("Phi divisors need rope_type"))?,
     )?;
-    let gain = if mode.eq_ignore_ascii_case("su") || mode.eq_ignore_ascii_case("longrope") {
+    let gain = if mode.eq_ignore_ascii_case("su")
+        || mode.eq_ignore_ascii_case("longrope")
+        || (mode.eq_ignore_ascii_case("yarn") && fields.phi3_longrope_alias()?)
+    {
         if scale > 1. {
             (1. + scale.ln() / original.ln()).sqrt()
         } else {
