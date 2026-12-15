@@ -14,6 +14,10 @@ impl Reader {
     fn u32(&mut self) -> u32 {
         u32::from_le_bytes(self.take(4).try_into().unwrap())
     }
+    #[cfg(any(
+        target_env = "msvc",
+        all(target_arch = "x86_64", target_os = "linux", target_env = "gnu")
+    ))]
     fn u64(&mut self) -> usize {
         u64::from_le_bytes(self.take(8).try_into().unwrap()) as usize
     }
@@ -177,4 +181,28 @@ fn actual_original_norm_graphs_match_native_policy_and_rounding() {
         failures.len()
     );
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+// Four squares sum to 2^26 + 3. The SSE2 pair of F32 sums rounds
+// to 2^26, whereas the scalar F64 accumulator keeps all three units.
+// A fifth element adds a scalar tail in both policies.
+#[test]
+fn centered_native_row_keeps_its_prefix_rounding_and_scalar_tail() {
+    for (n, tail) in [(4, 0.0), (5, 9.0)] {
+        let input = [8194.0f32, 3.0, 1.0, 3.0, 5.0];
+        let expected = [8192.0f32, 1.0, -1.0, 1.0, 3.0];
+        for (policy, extra) in [(MathPolicy::Scalar, 3.0), (MathPolicy::Sse2, 0.0)] {
+            let mut row = input[..n].to_vec();
+            let target = (67_108_864.0f64 + extra + tail) / n as f64;
+            let variance = center_f32_and_variance_with_policy(&mut row, 2.0, policy);
+            assert_eq!(variance.to_bits(), target.to_bits());
+            assert_eq!(row, expected[..n]);
+            if policy == llama_model_runtime::math::native_rows::native_math_policy() {
+                let mut native = input[..n].to_vec();
+                let variance = center_f32_and_variance(&mut native, 2.0);
+                assert_eq!(variance.to_bits(), target.to_bits());
+                assert_eq!(native, expected[..n]);
+            }
+        }
+    }
 }

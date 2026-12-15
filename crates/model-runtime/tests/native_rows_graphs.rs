@@ -120,3 +120,70 @@ fn actual_original_graphs_preserve_row_boundaries_scaling_and_platform_policy() 
             .join("\n")
     );
 }
+
+// These invariants are independent of which CRT supplies the scalar tail.
+#[test]
+fn native_signed_zero_rows_keep_silu_bits_and_equal_softmax_weights() {
+    for n in 1..=9 {
+        let mut row: Vec<f32> = (0..n)
+            .map(|i| if i % 2 == 0 { -0.0 } else { 0.0 })
+            .collect();
+        let bits: Vec<_> = row.iter().copied().map(f32::to_bits).collect();
+        silu_f32_in_place(&mut row);
+        assert_eq!(
+            row.iter().copied().map(f32::to_bits).collect::<Vec<_>>(),
+            bits
+        );
+        let sum = softmax_exp_sum_f32_in_place(&mut row, 0.0);
+        assert_eq!(sum, n as f64);
+        assert!(row.iter().all(|&v| v.to_bits() == 1.0f32.to_bits()));
+    }
+}
+
+// Verify both corpora on every target. This checks the framing and the
+// strided source/packed output contract, not cross-platform numerical parity.
+#[test]
+fn both_row_captures_cover_their_full_strided_input_and_packed_output() {
+    for bytes in [
+        include_bytes!("fixtures/native-rows/row-math-msvc-reference.bin").as_slice(),
+        include_bytes!("fixtures/native-rows/row-math-gnu-reference.bin").as_slice(),
+    ] {
+        let mut r = Reader { raw: bytes, at: 0 };
+        assert_eq!(r.take(8), b"GGTR0002");
+        let mut ops = [false; 2];
+        for _ in 0..r.u32() {
+            let name = r.string();
+            let op = r.string();
+            match op {
+                "silu" => ops[0] = true,
+                "softmax" => ops[1] = true,
+                _ => panic!("{name}: unknown row operation {op}"),
+            }
+            assert_eq!([r.u32(), r.u32(), r.u32()], [0, 0, 1]);
+            let scale = r.f32();
+            assert!(op != "softmax" || scale.is_finite(), "{name}");
+            assert_eq!([r.u32(), r.u32()], [1, 0]);
+            let shape: [usize; 4] = std::array::from_fn(|_| r.u64());
+            let strides: [usize; 4] = std::array::from_fn(|_| r.u64());
+            assert!(!shape.contains(&0), "{name}");
+            let end = shape.iter().zip(strides).fold(4usize, |at, (&n, stride)| {
+                at.checked_add((n - 1).checked_mul(stride).unwrap())
+                    .unwrap()
+            });
+            let input_bytes = r.u64();
+            assert!(input_bytes >= end, "{name}");
+            r.take(input_bytes);
+            assert_eq!(r.u32(), 0);
+            assert_eq!(std::array::from_fn::<_, 4, _>(|_| r.u64()), shape);
+            let output_bytes = r.u64();
+            let expected = shape
+                .into_iter()
+                .try_fold(4usize, usize::checked_mul)
+                .unwrap();
+            assert_eq!(output_bytes, expected, "{name}");
+            r.take(output_bytes);
+        }
+        assert_eq!(ops, [true, true]);
+        assert_eq!(r.at, bytes.len());
+    }
+}

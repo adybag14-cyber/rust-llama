@@ -22,6 +22,45 @@ pub(super) fn uint(
         None => default.ok_or_else(|| Error::Invalid(format!("missing {key}"))),
     }
 }
+/// A uniform per-layer array is admissible only where the source adapter
+/// actually reads one value per block. A heterogeneous table is not a scalar.
+pub(super) fn uniform_u32(
+    metadata: &BTreeMap<String, Value>,
+    key: &str,
+    layers: usize,
+    default: Option<usize>,
+) -> Result<usize> {
+    match metadata.get(key) {
+        Some(Value::Array {
+            element_type,
+            values,
+        }) => {
+            if *element_type != 4 {
+                return Err(unsupported(format!("{key} non-UINT32 per-layer array")));
+            }
+            if values.len() != layers || values.is_empty() {
+                return Err(Error::Invalid(format!(
+                    "{key} must have {layers} UINT32 elements"
+                )));
+            }
+            let Some(Value::U32(first)) = values.first() else {
+                return Err(Error::Invalid(format!("{key} array element type mismatch")));
+            };
+            for value in values {
+                match value {
+                    Value::U32(value) if value == first => {}
+                    Value::U32(_) => {
+                        return Err(unsupported(format!("{key} varying per-layer geometry")));
+                    }
+                    _ => return Err(Error::Invalid(format!("{key} array element type mismatch"))),
+                }
+            }
+            Ok(*first as usize)
+        }
+        _ => uint(metadata, key, default),
+    }
+}
+
 pub(super) fn float(m: &BTreeMap<String, Value>, key: &str, default: f32) -> Result<f32> {
     match m.get(key) {
         None => Ok(default),
@@ -59,7 +98,7 @@ pub(super) fn rope_scaling(
             "longrope"
                 if matches!(
                     architecture,
-                    "phi3" | "minicpm" | "granite" | "mistral3" | "deci"
+                    "phi3" | "minicpm" | "granite" | "mistral3" | "deci" | "xverse" | "exaone"
                 ) =>
             {
                 RopeMode::Linear
@@ -83,6 +122,13 @@ pub(super) fn rope_scaling(
         &key("original_context_length"),
         Some(uint(m, &format!("{architecture}.context_length"), None)?),
     )?;
+    // The Xverse and EXAONE readers treat an explicit zero original
+    // context as unset; normalize before the runtime validates the plan.
+    let original = if original == 0 && matches!(architecture, "exaone" | "xverse") {
+        uint(m, &format!("{architecture}.context_length"), None)?
+    } else {
+        original
+    };
     let extension = float(m, &key("yarn_ext_factor"), -1.0)?;
     Ok(RopeScaling {
         mode,
@@ -533,4 +579,32 @@ fn load_executor(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result<M
         context_limit: train_context.min(options.context_length),
         embedding_pooling: None,
     })
+}
+
+#[cfg(test)]
+mod layer_fields {
+    use super::*;
+    #[test]
+    fn only_counted_uniform_uint32_arrays_substitute_for_scalar_metadata() {
+        let read = |kind, values| {
+            let metadata = BTreeMap::from([(
+                "test".to_owned(),
+                Value::Array {
+                    element_type: kind,
+                    values,
+                },
+            )]);
+            uniform_u32(&metadata, "test", 2, Some(17))
+        };
+        let n = Value::U32(3);
+        assert_eq!(read(4, vec![n.clone(), n.clone()]).unwrap(), 3);
+        assert!(read(4, vec![n.clone()]).is_err());
+        assert!(read(4, vec![n.clone(), Value::U32(4)]).is_err());
+        assert!(read(4, vec![n.clone(), Value::I32(3)]).is_err());
+        assert!(read(5, vec![Value::I32(3), Value::I32(3)]).is_err());
+        let scalar = BTreeMap::from([("test".to_owned(), n)]);
+        assert_eq!(uniform_u32(&scalar, "test", 2, None).unwrap(), 3);
+        assert_eq!(uniform_u32(&scalar, "absent", 2, Some(17)).unwrap(), 17);
+        assert!(uniform_u32(&scalar, "absent", 2, None).is_err());
+    }
 }

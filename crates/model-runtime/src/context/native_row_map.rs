@@ -187,6 +187,46 @@ mod tests {
         assert!(maximum_heap_bytes(&tokens, 0, 768).is_err());
         assert!(maximum_heap_bytes(&tokens, 4, usize::MAX).is_err());
     }
+
+    // The independent host capture below stays pinned to its original
+    // platforms. These integer invariants also apply to other CPU targets.
+    #[test]
+    fn source_recipes_preserve_slot_order_shared_rows_and_negative_padding() {
+        for (case, geometry) in [
+            (0, (512, 1, 1)),
+            (1, (768, 1, 1)),
+            (2, (256, 2, 5)),
+            (3, (256, 3, 1)),
+            (4, (256, 64, 2)),
+        ] {
+            let (cells, tokens) = source_recipe(case);
+            let map = RowMap::new(&cells, &tokens).unwrap();
+            assert_eq!(
+                (map.columns, map.queries, map.batches),
+                geometry,
+                "case {case}"
+            );
+            assert_eq!(map.indices.len(), map.columns * map.batches);
+            for (group, row) in map.indices.chunks_exact(map.columns).enumerate() {
+                let group = i32::try_from(group).unwrap();
+                let live: Vec<i32> = match case {
+                    0 => [0].into_iter().chain(256..520).collect(),
+                    // Shared memberships increase the upper bound, but
+                    // each physical slot is written exactly once.
+                    1 => (0..260).chain([560]).collect(),
+                    2 => vec![group, 5 + group * 2, 6 + group * 2],
+                    3 => (0..99).collect(),
+                    4 => {
+                        let first = 3 + group * 64;
+                        (0..3).chain(first..first + 64).collect()
+                    }
+                    _ => unreachable!(),
+                };
+                assert_eq!(&row[..live.len()], live, "case {case}, group {group}");
+                assert!(row[live.len()..].iter().all(|&x| x == -1));
+            }
+        }
+    }
     fn occupied(cells: &mut [Cell], start: usize, length: usize, position: i32, sequences: &[i32]) {
         for (offset, cell) in cells[start..start + length].iter_mut().enumerate() {
             *cell = Cell {

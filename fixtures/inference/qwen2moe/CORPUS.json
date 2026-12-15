@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "format": "QW2MOE1",
+  "profiles": [
+    "msvc",
+    "gnu"
+  ],
+  "cases": [
+    {
+      "name": "separate-f32-default",
+      "width": 32,
+      "heads": 2,
+      "kv_heads": 1,
+      "head_dim": 16,
+      "expert_length": 16,
+      "shared_length": 24,
+      "layers": 2,
+      "experts": 4,
+      "used": 2
+    },
+    {
+      "name": "fused-no-bias",
+      "fused": true
+    },
+    {
+      "name": "fused-fused-bias",
+      "fused": true,
+      "fused_bias": true
+    },
+    {
+      "name": "fused-complete-separate-bias",
+      "fused": true,
+      "bias_mask": 7
+    },
+    {
+      "name": "fused-partial-query-bias",
+      "fused": true,
+      "bias_mask": 1
+    },
+    {
+      "name": "separate-all-bias",
+      "bias_mask": 7
+    },
+    {
+      "name": "separate-partial-query-bias",
+      "bias_mask": 1
+    },
+    {
+      "name": "one-selected-slot",
+      "used": 1
+    },
+    {
+      "name": "all-selected-slots",
+      "used": 4
+    },
+    {
+      "name": "tied-router-prefix",
+      "tied_router": true,
+      "used": 3
+    },
+    {
+      "name": "ordered-cancellation",
+      "tied_router": true,
+      "cancellation_experts": true,
+      "used": 4
+    },
+    {
+      "name": "integer-expert-fallback",
+      "expert_length": 16,
+      "dense_ffn": 33,
+      "fallback_ffn": true
+    },
+    {
+      "name": "shared-width-fallback",
+      "shared_length": 32,
+      "dense_ffn": 32,
+      "fallback_shared_ffn": true
+    },
+    {
+      "name": "both-width-fallbacks",
+      "expert_length": 16,
+      "shared_length": 32,
+      "dense_ffn": 32,
+      "fallback_ffn": true,
+      "fallback_shared_ffn": true
+    },
+    {
+      "name": "explicit-widths-no-dense-ffn",
+      "omit_dense_ffn": true
+    },
+    {
+      "name": "uniform-arrays",
+      "uniform_arrays": true,
+      "head_array": true
+    },
+    {
+      "name": "ignored-scale-clamp",
+      "ignored_scale_keys": true
+    },
+    {
+      "name": "f16-dense-and-experts",
+      "matrix_type": 1,
+      "expert_type": 1
+    },
+    {
+      "name": "bf16-dense-and-experts",
+      "matrix_type": 30,
+      "expert_type": 30
+    },
+    {
+      "name": "q8_0-expert-banks",
+      "width": 32,
+      "expert_length": 32,
+      "shared_length": 32,
+      "matrix_type": 0,
+      "expert_type": 8
+    },
+    {
+      "name": "q4_0-expert-banks",
+      "width": 32,
+      "expert_length": 32,
+      "shared_length": 32,
+      "matrix_type": 0,
+      "expert_type": 2
+    }
+  ]
+}

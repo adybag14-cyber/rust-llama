@@ -19,7 +19,7 @@ jobs:
         # A separate job checks the newer glibc against independent oracles.
         os: [ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ matrix.os == 'windows-latest' && 90 || 60 }}
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 120 || 90 }}
     env:
       CARGO_TERM_COLOR: always
       RUST_BACKTRACE: 1

@@ -588,6 +588,21 @@ pub struct Weights {
     pub layers: Vec<Block>,
 }
 
+/// Stage trace for a projected Q/K row. This is not attention output.
+/// Parameters are from the loaded model, never supplied by an oracle.
+#[derive(Debug)]
+pub struct RotaryProjection<'a> {
+    pub values: Vec<f32>,
+    pub enabled: bool,
+    pub mode: i32,
+    pub frequency_scale: f32,
+    pub metadata_gain: f32,
+    pub context_gain: f32,
+    pub original_context: usize,
+    pub yarn: bool,
+    pub factors: &'a [f32],
+}
+
 #[derive(Clone, Debug)]
 pub struct Transformer {
     config: DenseConfig,
@@ -798,6 +813,62 @@ impl Transformer {
             kind => kind.uses_rotary_layout(),
         }
     }
+    fn rotate_row(&self, index: usize, angles: &crate::rope::Angles, row: &mut [f32]) {
+        if self.rotates(index) {
+            if self.policy.family.adjacent() {
+                angles.adjacent(row);
+            } else {
+                angles.neox(row, self.config.head_dim);
+            }
+        }
+    }
+
+    /// Replay the rotary stage of a serial decoder on complete projected
+    /// heads, without a cache or position reset. This diagnostic accepts
+    /// the original signed-32-bit position domain, not a cache address.
+    pub fn trace_serial_rotary(
+        &self,
+        index: usize,
+        values: &[f32],
+        position: usize,
+    ) -> Result<RotaryProjection<'_>> {
+        if index >= self.layer_count() {
+            return Err(Error::InvalidState(
+                "serial rotary layer outside model".into(),
+            ));
+        }
+        if !matches!(
+            self.policy.family,
+            Xverse | InternLm2 | Exaone | SmolLm3 | Granite | MiniCpm | Arcee | Orion | CodeShell
+        ) {
+            return Err(Error::InvalidConfig("not a serial rotary family".into()));
+        }
+        let head = self.config.head_dim;
+        if values.is_empty() || !values.len().is_multiple_of(head) {
+            return Err(Error::Shape(
+                "serial rotary projection requires complete heads".into(),
+            ));
+        }
+        math::finite(values, "serial rotary input")?;
+        let position = i32::try_from(position)
+            .map_err(|_| Error::InvalidState("serial rotary position exceeds i32".into()))?;
+        let plan = &self.rope;
+        let mut row = values.to_vec();
+        self.rotate_row(index, &plan.at(position as f32)?, &mut row);
+        math::finite(&row, "serial rotary result")?;
+        Ok(RotaryProjection {
+            values: row,
+            enabled: self.rotates(index),
+            mode: self.policy.family.rope_type(),
+            frequency_scale: plan.frequency_scale(),
+            metadata_gain: plan.metadata_gain,
+            context_gain: plan.context_magnitude,
+            original_context: plan.original_context,
+            yarn: plan.yarn,
+            factors: plan.factors(),
+        })
+    }
+
     pub(crate) fn alibi_max(&self) -> f32 {
         match self.policy.family {
             Baichuan if self.layer_count() == 40 => 8.,
@@ -1101,16 +1172,8 @@ impl Transformer {
                 }
             }
         }
-        let rotate = self.rotates(index);
-        if rotate {
-            if kind.adjacent() {
-                angles.adjacent(&mut q);
-                angles.adjacent(&mut k);
-            } else {
-                angles.neox(&mut q, c.head_dim);
-                angles.neox(&mut k, c.head_dim);
-            }
-        }
+        self.rotate_row(index, angles, &mut q);
+        self.rotate_row(index, angles, &mut k);
         // MainCoder learns one gain per head component *after* RoPE,
         // unlike OLMo 2 (whole projection) or StableLM (per-head LN).
         if kind == MainCoder {

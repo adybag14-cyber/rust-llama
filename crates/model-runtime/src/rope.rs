@@ -49,6 +49,12 @@ pub(crate) struct RopePlan {
     theta_step: f32,
     train_scale: f32,
     scale: f32,
+    // Read-only provenance. The kernel uses magnitude below; capture the
+    // separately rounded context gain before the CPU multiplier.
+    pub(crate) original_context: usize,
+    pub(crate) yarn: bool,
+    pub(crate) metadata_gain: f32,
+    pub(crate) context_magnitude: f32,
     magnitude: f32,
     extension: f32,
     ramp: [f32; 2],
@@ -137,6 +143,7 @@ impl RopeScaling {
             LayerScale::Unity => 1.0,
         };
         let mut ramp = [0.0; 2];
+        let context_magnitude;
         let mut magnitude = self.yarn_attention_factor;
         if ext != 0.0 {
             // Match the separate model, context and CPU-kernel rounding steps.
@@ -176,9 +183,11 @@ impl RopeScaling {
             }
             magnitude *= gain(global).recip();
             magnitude *= self.attention_factor;
+            context_magnitude = magnitude;
             magnitude *= gain(scale);
         } else {
             magnitude *= self.attention_factor;
+            context_magnitude = magnitude;
         }
         let theta_step = base.powf(-2.0 / dimensions as f32);
         if ![train_scale, scale, magnitude, theta_step]
@@ -226,6 +235,10 @@ impl RopeScaling {
             theta_step,
             train_scale,
             scale,
+            original_context: original,
+            yarn: self.mode == RopeMode::Yarn,
+            metadata_gain: self.attention_factor,
+            context_magnitude,
             magnitude,
             extension: ext,
             ramp,
@@ -246,6 +259,9 @@ impl RopePlan {
     }
     pub(crate) fn train_scale(&self) -> f32 {
         self.train_scale
+    }
+    pub(crate) fn frequency_scale(&self) -> f32 {
+        self.scale
     }
     pub(crate) fn unit_magnitude(&self) -> bool {
         self.magnitude == 1.0
