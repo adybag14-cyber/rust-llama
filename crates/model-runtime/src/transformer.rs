@@ -603,6 +603,21 @@ pub struct RotaryProjection<'a> {
     pub factors: &'a [f32],
 }
 
+/// Borrowed global OLMo2 rotary plan and optional sliding-layer mask.
+/// These are read-only resolved settings, not alternate inference options.
+#[derive(Debug)]
+pub struct Olmo2Profile<'a> {
+    pub sliding_window: usize,
+    pub sliding_layers: &'a [bool],
+    pub frequency_scale: f32,
+    pub attention_factor: f32,
+    pub original_context: usize,
+    pub dimensions: usize,
+    pub base: f32,
+    pub yarn: bool,
+    pub factors: &'a [f32],
+}
+
 #[derive(Clone, Debug)]
 pub struct Transformer {
     config: DenseConfig,
@@ -897,6 +912,52 @@ impl Transformer {
             None
         }
     }
+    /// Read-only learned OLMo2 scales at one layer, in the order query,
+    /// key, post-attention, post-FFN, then final model output. The Q/K rows
+    /// span their complete projections, not a single head. Other families
+    /// and out-of-range layer indices have no entry here.
+    pub fn olmo2_rms_rows(&self, index: usize) -> Option<[&[f32]; 5]> {
+        if self.policy.family != Olmo2 {
+            return None;
+        }
+        let layer = self.weights.layers.get(index)?;
+        let Norm::Rms(attention) = &layer.attention_norm else {
+            return None;
+        };
+        let Norm::Rms(ffn) = layer.ffn_norm.as_ref()? else {
+            return None;
+        };
+        let Norm::Rms(output) = &self.weights.output_norm else {
+            return None;
+        };
+        Some([
+            layer.query_norm.as_deref()?,
+            layer.key_norm.as_deref()?,
+            attention,
+            ffn,
+            output,
+        ])
+    }
+
+    /// Inspect the global rotary plan. Local-layer attention may differ.
+    pub fn olmo2_profile(&self) -> Option<Olmo2Profile<'_>> {
+        if self.policy.family != Olmo2 {
+            return None;
+        }
+        let w = self.policy.sliding.as_ref();
+        Some(Olmo2Profile {
+            sliding_window: w.map_or(0, |v| v.size),
+            sliding_layers: w.map_or(&[], |v| v.local.as_slice()),
+            frequency_scale: self.rope.frequency_scale(),
+            attention_factor: self.rope.metadata_gain,
+            original_context: self.rope.original_context,
+            dimensions: self.policy.rotary_dimensions,
+            base: self.config.rope_base,
+            yarn: self.rope.yarn,
+            factors: self.rope.factors(),
+        })
+    }
+
     pub fn architecture(&self) -> &'static registry::Architecture {
         registry::by_name(self.policy.family.name()).expect("registered transformer family")
     }
@@ -1296,3 +1357,25 @@ impl Transformer {
         Ok((embedding, logits))
     }
 }
+
+#[cfg(all(
+    test,
+    target_arch = "x86_64",
+    any(
+        all(target_os = "windows", target_env = "msvc"),
+        all(target_os = "linux", target_env = "gnu")
+    )
+))]
+#[path = "olmo_normalization_tests.rs"]
+mod olmo_normalization_tests;
+
+#[cfg(all(
+    test,
+    target_arch = "x86_64",
+    any(
+        all(target_os = "windows", target_env = "msvc"),
+        all(target_os = "linux", target_env = "gnu")
+    )
+))]
+#[path = "olmo2_normalization_tests.rs"]
+mod olmo2_normalization_tests;

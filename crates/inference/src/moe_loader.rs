@@ -95,7 +95,7 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
     let key = |suffix: &str| format!("{arch}.{suffix}");
     let layers = uint(m, &key("block_count"), None)?;
     let read = |suffix: &str, default| {
-        if kind == MoeKind::Qwen2
+        if (kind == MoeKind::Qwen2 || arch == "qwen3moe")
             && matches!(
                 suffix,
                 "attention.head_count"
@@ -105,6 +105,15 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
                     | "expert_feed_forward_length"
             )
         {
+            if arch == "qwen3moe"
+                && let Some(Value::Array { element_type, .. }) = m.get(&key(suffix))
+                && *element_type != 4
+            {
+                return Err(Error::Invalid(format!(
+                    "{} requires UINT32 elements",
+                    key(suffix)
+                )));
+            }
             crate::loader::uniform_u32(m, &key(suffix), layers, default)
         } else {
             uint(m, &key(suffix), default)
@@ -114,14 +123,29 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
         return Err(Error::Invalid("MoE layer count must be 1..=512".into()));
     }
     require_causal(m, arch, true)?;
-    for suffix in [
-        "attention.sliding_window",
-        "expert_group_count",
-        "expert_group_used_count",
-    ] {
-        if read(suffix, Some(0))? != 0 {
-            return Err(unsupported(format!("nonzero {}", key(suffix))));
+    if read("attention.sliding_window", Some(0))? != 0 {
+        return Err(unsupported(format!(
+            "nonzero {}",
+            key("attention.sliding_window")
+        )));
+    }
+    let groups = read("expert_group_count", Some(0))?;
+    let used_groups = read("expert_group_used_count", Some(0))?;
+    if arch == "qwen3moe" {
+        // One group is the ungrouped text architecture. Preserve the
+        // typed metadata read but the graph never applies used_groups.
+        let total = read("expert_count", None)?;
+        let used = read("expert_used_count", None)?;
+        if !(1..=1024).contains(&total) || !(1..=total).contains(&used) || groups >= total {
+            return Err(Error::Invalid(
+                "invalid Qwen3-MoE expert or group count".into(),
+            ));
         }
+        if groups > 1 {
+            return Err(unsupported("Qwen3-MoE grouped expert routing"));
+        }
+    } else if groups != 0 || used_groups != 0 {
+        return Err(unsupported("MoE expert grouping"));
     }
     let att_scale = float(m, &key("attention.scale"), 0.0)?;
     let mut granite = if kind == MoeKind::Granite {
@@ -183,8 +207,12 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
     let experts = read("expert_count", None)?;
     let active = read("expert_used_count", None)?;
     // Qwen2-MoE can give both routed and shared widths explicitly.
-    // Without either width, the corresponding fallback must still be valid.
-    let ffn = read("feed_forward_length", (kind == MoeKind::Qwen2).then_some(0))?;
+    // Text Qwen3-MoE needs no dense FFN width when the expert width
+    // is explicit. Keep the vision model's admission rules separate.
+    let ffn = read(
+        "feed_forward_length",
+        (kind == MoeKind::Qwen2 || arch == "qwen3moe").then_some(0),
+    )?;
     let explicit = read("expert_feed_forward_length", Some(0))?;
     let hidden = if matches!(kind, MoeKind::Llama | MoeKind::Granite | MoeKind::OlmoE) {
         if explicit != 0 && explicit != ffn {

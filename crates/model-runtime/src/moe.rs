@@ -7,7 +7,9 @@ use crate::{
 };
 
 mod qwen2_trace;
+mod qwen3_trace;
 pub use qwen2_trace::Qwen2ExpertTrace;
+pub use qwen3_trace::Qwen3ExpertTrace;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MoeKind {

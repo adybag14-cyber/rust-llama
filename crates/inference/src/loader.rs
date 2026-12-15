@@ -98,7 +98,14 @@ pub(super) fn rope_scaling(
             "longrope"
                 if matches!(
                     architecture,
-                    "phi3" | "minicpm" | "granite" | "mistral3" | "deci" | "xverse" | "exaone"
+                    "phi3"
+                        | "minicpm"
+                        | "granite"
+                        | "mistral3"
+                        | "deci"
+                        | "xverse"
+                        | "exaone"
+                        | "olmo2"
                 ) =>
             {
                 RopeMode::Linear
@@ -122,9 +129,9 @@ pub(super) fn rope_scaling(
         &key("original_context_length"),
         Some(uint(m, &format!("{architecture}.context_length"), None)?),
     )?;
-    // The Xverse and EXAONE readers treat an explicit zero original
+    // The Xverse, EXAONE and OLMo2 readers treat an explicit zero original
     // context as unset; normalize before the runtime validates the plan.
-    let original = if original == 0 && matches!(architecture, "exaone" | "xverse") {
+    let original = if original == 0 && matches!(architecture, "exaone" | "xverse" | "olmo2") {
         uint(m, &format!("{architecture}.context_length"), None)?
     } else {
         original
