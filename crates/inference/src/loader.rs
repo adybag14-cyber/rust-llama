@@ -293,7 +293,39 @@ fn validate_options(options: &LoadOptions) -> Result<()> {
     Ok(())
 }
 
+/// Keep the default admission rules independent of the source profile.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OlmoClamp {
+    Strict,
+    Legacy,
+}
+
+impl Model {
+    /// Load an OLMo model with the historical attention-clamp rule.
+    ///
+    /// A finite negative F32 clamp disables clamping, as in the original
+    /// OLMo graph. No other metadata, architecture or resource restriction
+    /// is relaxed. Ordinary loading continues to reject negative clamps.
+    pub fn load_olmo_with_legacy_clamp(
+        path: impl AsRef<Path>,
+        options: &LoadOptions,
+    ) -> Result<Self> {
+        validate_options(options)?;
+        let path = path.as_ref();
+        load_files_with_clamp(GgufSet::open(path)?, path, options, OlmoClamp::Legacy)
+    }
+}
+
 pub(crate) fn load_files(g: GgufSet, path: &Path, options: &LoadOptions) -> Result<Model> {
+    load_files_with_clamp(g, path, options, OlmoClamp::Strict)
+}
+
+fn load_files_with_clamp(
+    g: GgufSet,
+    path: &Path,
+    options: &LoadOptions,
+    clamp: OlmoClamp,
+) -> Result<Model> {
     use crate::Pooling;
     validate_options(options)?;
     let metadata = g.metadata();
@@ -301,6 +333,15 @@ pub(crate) fn load_files(g: GgufSet, path: &Path, options: &LoadOptions) -> Resu
         .get("general.architecture")
         .and_then(Value::as_str)
         .ok_or_else(|| Error::Invalid("missing general.architecture".into()))?;
+    if clamp == OlmoClamp::Legacy && architecture != "olmo" {
+        return Err(unsupported("the legacy clamp profile requires OLMo"));
+    }
+    if clamp == OlmoClamp::Strict
+        && architecture == "olmo"
+        && float(metadata, "olmo.attention.clamp_kqv", 0.)? < 0.
+    {
+        return Err(Error::Invalid("negative OLMo attention clamp".into()));
+    }
     let decoder_pooling = if architecture == "bert" {
         None // The encoder has a separate classifier and default policy.
     } else {

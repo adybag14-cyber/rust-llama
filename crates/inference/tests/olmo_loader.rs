@@ -233,16 +233,22 @@ fn olmo_loader_source_defaults_disabled_clamps_and_rope_precedence_keep_the_grap
         ],
     ];
     for edits in variants {
+        let negative = edits.iter().any(|(key, value)| {
+            *key == "olmo.attention.clamp_kqv" && matches!(value, Value::F32(x) if *x < 0.)
+        });
         let changed = TemporaryModel::changed(|metadata, _, _| {
             for (key, value) in edits {
                 metadata.insert(key.into(), value);
             }
         });
-        assert_eq!(
+        let loaded = if negative {
+            assert!(Model::load(&changed.0).is_err());
+            Model::load_olmo_with_legacy_clamp(&changed.0, &LoadOptions::default())
+        } else {
             Model::load(&changed.0)
-                .unwrap()
-                .logits_for_tokens(&[1, 2, 3])
-                .unwrap(),
+        };
+        assert_eq!(
+            loaded.unwrap().logits_for_tokens(&[1, 2, 3]).unwrap(),
             expected
         );
     }
@@ -435,4 +441,46 @@ fn olmo_loader_current_olmo_scaling_aliases_and_embeddings_preserve_the_newer_ex
     let yarn = logits("olmo.rope.scaling.type", Value::String("yarn".into()));
     assert!(yarn.iter().flatten().all(|x| x.is_finite()));
     assert_eq!(yarn.len(), base.len());
+}
+
+#[test]
+fn olmo_clamp_compatibility_is_explicit_and_bounded() {
+    let options = LoadOptions::default();
+    let negative = TemporaryModel::changed(|metadata, _, _| {
+        metadata.insert("olmo.attention.clamp_kqv".into(), Value::F32(-0.1));
+    });
+    assert!(Model::load_with_options(&negative.0, &options).is_err());
+    let set = llama_gguf::GgufSet::open(&negative.0).unwrap();
+    assert!(Model::load_from_gguf(set, &options).is_err());
+    let reference = TemporaryModel::changed(|_, _, _| {});
+    let expected = Model::load(&reference.0)
+        .unwrap()
+        .logits_for_tokens(&[1, 7, 3])
+        .unwrap();
+    let admitted = Model::load_olmo_with_legacy_clamp(&negative.0, &options).unwrap();
+    assert_eq!(admitted.logits_for_tokens(&[1, 7, 3]).unwrap(), expected);
+
+    let bounded = LoadOptions {
+        max_decoded_weight_bytes: 1,
+        ..LoadOptions::default()
+    };
+    assert!(Model::load_olmo_with_legacy_clamp(&negative.0, &bounded).is_err());
+    let wrong = TemporaryModel::changed(|metadata, _, _| {
+        metadata.insert("general.architecture".into(), Value::String("olmo2".into()));
+    });
+    assert!(
+        matches!(Model::load_olmo_with_legacy_clamp(&wrong.0, &options),
+                     Err(Error::Unsupported(message)) if message.contains("requires OLMo"))
+    );
+
+    for value in [
+        Value::F32(f32::NEG_INFINITY),
+        Value::F32(f32::NAN),
+        Value::F64(-0.1),
+    ] {
+        let invalid = TemporaryModel::changed(|metadata, _, _| {
+            metadata.insert("olmo.attention.clamp_kqv".into(), value);
+        });
+        assert!(Model::load_olmo_with_legacy_clamp(&invalid.0, &options).is_err());
+    }
 }

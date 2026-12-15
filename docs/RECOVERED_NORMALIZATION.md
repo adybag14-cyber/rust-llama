@@ -42,6 +42,13 @@ two-token execution across all 84 models on other hosts.
 
 ## Scope of the loader changes
 
+Ordinary loading still rejects a negative OLMo attention clamp. Only the
+explicit `Model::load_olmo_with_legacy_clamp(path, &options)` method permits
+a finite negative F32 threshold to disable clamping. It admits only OLMo
+and retains the existing decoded-weight cap and metadata checks. The
+23 OLMo replays use that mode, including the original negative-clamp
+fixture. Neither OLMo2 nor any other family is routed through it.
+
 The old independent model implementations are not restored. The replay
 adapters resolve the current Transformer and Moe variants, retaining current
 embedding, pooling and scaling paths. Enabled OLMo2 windows accept the

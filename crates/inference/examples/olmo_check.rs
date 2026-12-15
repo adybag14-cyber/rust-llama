@@ -156,7 +156,7 @@ pub(crate) fn replay(args: &[String]) -> Result<()> {
             && (1..=512).contains(&ff),
         "bounded original geometry",
     )?;
-    let loaded = Model::load_with_options(
+    let loaded = Model::load_olmo_with_legacy_clamp(
         &args[1],
         &LoadOptions {
             context_length: 64,

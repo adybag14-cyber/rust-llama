@@ -5,13 +5,15 @@ use llama_model_runtime::{BatchToken, Context, ContextOptions, Model as Native};
 use std::{error::Error, fs, path::Path};
 
 fn exercise(path: &Path, family: &str) -> Result<(), Box<dyn Error>> {
-    let model = Model::load_with_options(
-        path,
-        &LoadOptions {
-            context_length: 64,
-            max_decoded_weight_bytes: 64 * 1024 * 1024,
-        },
-    )?;
+    let options = LoadOptions {
+        context_length: 64,
+        max_decoded_weight_bytes: 64 * 1024 * 1024,
+    };
+    let model = if family == "olmo" {
+        Model::load_olmo_with_legacy_clamp(path, &options)?
+    } else {
+        Model::load_with_options(path, &options)?
+    };
     let inner = model.runtime_model()?;
     assert_eq!(inner.architecture().name, family);
     match inner.as_ref() {
