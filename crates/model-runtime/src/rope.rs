@@ -98,6 +98,13 @@ impl RopeScaling {
             } else {
                 0.0
             });
+        // The frozen OLMo2 linear path also accepts a finite reversed
+        // progression. Keep every other family and logarithmic extension
+        // positive, and retain the reciprocal and magnitude checks below.
+        let reversed = matches!(layer, LayerScale::Olmo2)
+            && self.mode == RopeMode::Linear
+            && ext == 0.0
+            && self.factor < 0.0;
         if dimensions == 0
             || !dimensions.is_multiple_of(2)
             || !positive(base)
@@ -110,7 +117,7 @@ impl RopeScaling {
             .into_iter()
             .all(positive)
             || !self.factor.is_finite()
-            || self.factor < 0.0
+            || (!reversed && self.factor < 0.0)
             || !(0.0..=1.0).contains(&ext)
             || original == 0
             || (ext != 0.0 && (original > i32::MAX as usize || base <= 1.0))
@@ -190,9 +197,11 @@ impl RopeScaling {
             context_magnitude = magnitude;
         }
         let theta_step = base.powf(-2.0 / dimensions as f32);
-        if ![train_scale, scale, magnitude, theta_step]
-            .into_iter()
-            .all(positive)
+        let valid_scale = |s: f32| if reversed { positive(-s) } else { positive(s) };
+        if !valid_scale(train_scale)
+            || !valid_scale(scale)
+            || !positive(magnitude)
+            || !positive(theta_step)
         {
             return Err(invalid());
         }
@@ -214,7 +223,7 @@ impl RopeScaling {
                 original_context: self.original_context,
                 ..Self::default()
             };
-            let layer = if matches!(layer, LayerScale::Olmo2) {
+            let layer = if matches!(layer, LayerScale::Olmo2) && self.mode == RopeMode::Yarn {
                 LayerScale::Global
             } else {
                 layer
@@ -334,6 +343,36 @@ impl Angles {
                 *left = x * cos - y * sin;
                 *right = x * sin + y * cos;
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod olmo2_scales {
+    use super::*;
+
+    #[test]
+    fn reversed_linear_olmo2_is_not_a_general_scale_override() {
+        let plan = |factor, mode, layer, extension_factor| {
+            RopeScaling {
+                factor,
+                mode,
+                extension_factor,
+                ..RopeScaling::default()
+            }
+            .plan(8, 10_000., 64, layer, Vec::new())
+        };
+        use LayerScale::*;
+        use RopeMode::{Linear, Yarn};
+        let p = plan(-2., Linear, Olmo2, Option::None).unwrap();
+        assert_eq!(p.frequency_scale().to_bits(), (-0.5f32).to_bits());
+        for layer in [Global, Training, Unity, Mistral3(1.)] {
+            assert!(plan(-2., Linear, layer, Option::None).is_err());
+        }
+        assert!(plan(-2., Yarn, Olmo2, Option::None).is_err());
+        assert!(plan(-2., Linear, Olmo2, Some(0.25)).is_err());
+        for factor in [f32::from_bits(0x8000_0001), f32::NEG_INFINITY, f32::NAN] {
+            assert!(plan(factor, Linear, Olmo2, Option::None).is_err());
         }
     }
 }

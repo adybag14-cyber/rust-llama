@@ -3,12 +3,11 @@
 use crate::{
     Error, Executor, LoadOptions, Model, Result,
     dense_loader::{qkv, validate_active_vector_storage},
-    gemma_loader::pattern,
     loader::{
         details, float, matrix, require_causal, rope_scaling, same_shape, uint, unsupported, vector,
     },
 };
-use llama_gguf::GgufSet;
+use llama_gguf::{GgufSet, Value};
 use llama_model_runtime::{
     DenseConfig, SlidingWindow,
     transformer::{
@@ -17,7 +16,11 @@ use llama_model_runtime::{
     },
 };
 use llama_tokenizer::Tokenizer;
-use std::{collections::BTreeSet, path::Path, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+    sync::Arc,
+};
 
 struct Reader {
     g: GgufSet,
@@ -229,6 +232,47 @@ impl Reader {
     }
 }
 
+fn olmo2_sliding_layers(metadata: &BTreeMap<String, Value>, layers: usize) -> Result<Vec<bool>> {
+    let mut result = vec![false; layers];
+    // The source reads this FLOAT32 only for positive windows, then OLMo2's
+    // get_rope_params overrides its value with the global base for every layer.
+    float(metadata, "olmo2.rope.freq_base_swa", 10000.0)?;
+    let key = "olmo2.attention.sliding_window_pattern";
+    if let Some(Value::Array {
+        element_type,
+        values,
+    }) = metadata.get(key)
+    {
+        if values.len() > 512 || !matches!(*element_type, 4 | 5 | 7) {
+            return Err(Error::Invalid(format!(
+                "{key} requires at most 512 BOOL/UINT32/INT32 elements"
+            )));
+        }
+        for (index, value) in values.iter().enumerate() {
+            let active = match (*element_type, value) {
+                (4, Value::U32(value)) => *value != 0,
+                (5, Value::I32(value)) => *value != 0,
+                (7, Value::Bool(value)) => *value,
+                _ => return Err(Error::Invalid(format!("{key} element type mismatch"))),
+            };
+            if let Some(layer) = result.get_mut(index) {
+                *layer = active;
+            }
+        }
+    } else {
+        let pattern = uint(metadata, key, Some(4))?;
+        for (index, active) in result.iter_mut().enumerate() {
+            *active = pattern == 0 || index % pattern < pattern - 1;
+        }
+    }
+    // A positive window with no active layer aborts original context creation.
+    // The checked loader rejects that combination before model allocation.
+    if !result.iter().any(|&active| active) {
+        return Err(unsupported("OLMo2 positive window without a sliding layer"));
+    }
+    Ok(result)
+}
+
 pub(super) fn load(g: GgufSet, path: &Path, options: &LoadOptions, kind: Family) -> Result<Model> {
     let m = g.metadata();
     let arch = kind.name();
@@ -245,6 +289,8 @@ pub(super) fn load(g: GgufSet, path: &Path, options: &LoadOptions, kind: Family)
             | "arcee"
             | "orion"
             | "codeshell"
+            | "olmo"
+            | "olmo2"
     );
     let read = |s: &str, default| {
         if serial_family
@@ -256,6 +302,15 @@ pub(super) fn load(g: GgufSet, path: &Path, options: &LoadOptions, kind: Family)
                     | "expert_used_count"
             )
         {
+            if matches!(kind, Olmo | Olmo2)
+                && let Some(Value::Array { element_type, .. }) = m.get(&key(s))
+                && *element_type != 4
+            {
+                return Err(Error::Invalid(format!(
+                    "{} requires UINT32 elements",
+                    key(s)
+                )));
+            }
             crate::loader::uniform_u32(m, &key(s), layers, default)
         } else {
             uint(m, &key(s), default)
@@ -279,6 +334,11 @@ pub(super) fn load(g: GgufSet, path: &Path, options: &LoadOptions, kind: Family)
         return Err(Error::Invalid(format!("missing {epsilon}")));
     }
     let width = read("embedding_length", None)?;
+    // An empty OLMo embedding is malformed, not a request for an
+    // alternative rotary layout. Reject it before comparing overrides.
+    if matches!(kind, Olmo | Olmo2) && width == 0 {
+        return Err(Error::Invalid("zero OLMo embedding width".into()));
+    }
     let heads = read("attention.head_count", None)?;
     let inferred = width
         .checked_div(heads)
@@ -310,6 +370,13 @@ pub(super) fn load(g: GgufSet, path: &Path, options: &LoadOptions, kind: Family)
         }
     }
     let rot = read("rope.dimension_count", Some(head_dim))?;
+    if matches!(kind, Olmo | Olmo2)
+        && (rot != head_dim || read("expert_group_count", Some(0))? != 0)
+    {
+        return Err(unsupported(
+            "nonstandard OLMo rotary width or expert grouping",
+        ));
+    }
     let tokenizer = Tokenizer::from_metadata(m)?;
     let train_context = read("context_length", None)?;
     let context_limit = train_context.min(options.context_length);
@@ -338,9 +405,14 @@ pub(super) fn load(g: GgufSet, path: &Path, options: &LoadOptions, kind: Family)
     // phi3.cpp intentionally disables SWA. olmo2.cpp uses the global
     // base on both paths and disables YaRN on local layers.
     let sliding = if size != 0 && kind == Olmo2 {
+        if size > i32::MAX as usize {
+            return Err(Error::Invalid(
+                "OLMo2 window exceeds signed context domain".into(),
+            ));
+        }
         Some(SlidingWindow {
             size,
-            local: pattern(m.get(&key("attention.sliding_window_pattern")), layers, 4)?,
+            local: olmo2_sliding_layers(m, layers)?,
             rope_base: config.rope_base,
         })
     } else if size != 0 && kind != Phi3 {
@@ -395,7 +467,17 @@ pub(super) fn load(g: GgufSet, path: &Path, options: &LoadOptions, kind: Family)
     }
     // Deci's graph checks hparams.f_attention_scale but neither source
     // loader reads deci.attention.scale. Keep the default scale here too.
-    let clamp = float(m, &key("attention.clamp_kqv"), 0.)?;
+    // OLMo clamps only for a positive threshold. OLMo2 never reads it.
+    let clamp = if kind == Olmo2 {
+        0.
+    } else {
+        let value = float(m, &key("attention.clamp_kqv"), 0.)?;
+        if kind == Olmo && value < 0. {
+            0.
+        } else {
+            value
+        }
+    };
     let policy = Policy {
         family: kind,
         rotary_dimensions: rot,

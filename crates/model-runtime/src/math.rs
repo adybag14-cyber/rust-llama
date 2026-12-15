@@ -279,22 +279,30 @@ impl Matrix {
             )));
         }
         finite(input, "matrix input")?;
-        let output: Vec<f32> = if let Some((dtype, bytes)) = &self.packed {
-            llama_quant::matvec(*dtype, bytes, self.rows, self.cols, input)
-                .map_err(|e| Error::Shape(e.to_string()))?
-        } else {
-            self.try_values()?
-                .chunks_exact(self.cols)
-                .map(|row| {
+        // A packed projection never requests or retains a dense view.
+        // Only reuse an explicitly published F16 view: unlike e.g. BF16
+        // and F8, its dot contract is exactly the dense scalar operation.
+        let output = match (&self.packed, self.values.get()) {
+            (None | Some((llama_quant::DType::F16, _)), Some(values)) => {
+                let mut out = Vec::new();
+                out.try_reserve_exact(self.rows).map_err(|_| {
+                    Error::Shape(llama_quant::QuantError::AllocationFailed.to_string())
+                })?;
+                out.extend(values.chunks_exact(self.cols).map(|row| {
                     row.iter()
                         .zip(input)
-                        // Match the frozen scalar dot: start at positive
-                        // zero, round each product to F32, then add in F64.
-                        // Iterator::sum uses negative zero for float inputs.
+                        // Positive zero seed; round each product before the
+                        // sequential binary64 accumulation, not after it.
                         .fold(0.0f64, |sum, (a, b)| sum + f64::from(a * b))
                         as f32
-                })
-                .collect()
+                }));
+                out
+            }
+            (Some((dtype, bytes)), _) => {
+                llama_quant::matvec(*dtype, bytes, self.rows, self.cols, input)
+                    .map_err(|e| Error::Shape(e.to_string()))?
+            }
+            (None, None) => return Err(Error::Shape("missing matrix payload".into())),
         };
         finite(&output, "matrix output")?;
         Ok(output)
