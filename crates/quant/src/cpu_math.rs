@@ -24,6 +24,43 @@ pub const fn native_math_policy() -> MathPolicy {
     }
 }
 
+/// Frozen glibc 2.35 arithmetic expressed in safe Rust.
+/// Explicit access is useful for checking the captured GNU profile on other hosts.
+pub use crate::gnu_math::{erf_f32 as frozen_gnu_erf_f32, tanh_f32 as frozen_gnu_tanh_f32};
+
+/// Tanh with the frozen tensor profile's rounding.
+///
+/// GNU x86-64 uses the preserved glibc 2.35 calculation so a host libm upgrade
+/// cannot silently change archived graph outputs. Other targets keep their
+/// platform's existing tanh calculation.
+pub fn tanh_f32(value: f32) -> f32 {
+    if cfg!(all(
+        target_arch = "x86_64",
+        target_os = "linux",
+        target_env = "gnu"
+    )) {
+        frozen_gnu_tanh_f32(value)
+    } else {
+        value.tanh()
+    }
+}
+
+/// Softplus with the measured GNU scalar profile; other platforms retain
+/// their existing exp/ln_1p calculation and the same input-above-20 branch.
+pub fn softplus_f32(value: f32) -> f32 {
+    if cfg!(all(
+        target_arch = "x86_64",
+        target_os = "linux",
+        target_env = "gnu"
+    )) {
+        crate::gnu_math::softplus_f32(value)
+    } else if value > 20.0 {
+        value
+    } else {
+        value.exp().ln_1p()
+    }
+}
+
 /// SiLU on one source row. Do not split a row into arbitrary scalar calls.
 pub fn silu_f32_in_place(values: &mut [f32]) {
     silu_f32_with_policy(values, native_math_policy());

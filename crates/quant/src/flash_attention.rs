@@ -437,9 +437,17 @@ pub enum Accumulation {
     /// ggml-org/llama.cpp 4a32c88f accumulates unpacked F16 values into F32.
     Upstream4a32c88f,
 }
+
+// Preserve both choices together through worker replanning and owned snapshots.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Arithmetic {
+    accumulation: Accumulation,
+    frozen_softcap: bool,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Plan<'a> {
-    accumulation: Accumulation,
+    arithmetic: Arithmetic,
     inputs: Inputs<'a>,
     kv_rows: Option<KvRows<'a>>,
     params: Params,
@@ -460,15 +468,20 @@ pub struct Plan<'a> {
 }
 impl<'a> Plan<'a> {
     pub fn new(inputs: Inputs<'a>, params: Params) -> Result<Self> {
-        Self::new_impl(inputs, None, params)
+        Self::new_impl(inputs, None, params, Arithmetic::default())
     }
     /// Source FLASH_ATTN_EXT_ROWS: a complete row map over shared physical K/V.
     /// Shape/storage checks happen here. Index values are validated after work
     /// preflight and before execution allocates output or worker buffers.
     pub fn new_with_rows(inputs: Inputs<'a>, rows: KvRows<'a>, params: Params) -> Result<Self> {
-        Self::new_impl(inputs, Some(rows), params)
+        Self::new_impl(inputs, Some(rows), params, Arithmetic::default())
     }
-    fn new_impl(inputs: Inputs<'a>, kv_rows: Option<KvRows<'a>>, params: Params) -> Result<Self> {
+    fn new_impl(
+        inputs: Inputs<'a>,
+        kv_rows: Option<KvRows<'a>>,
+        params: Params,
+        arithmetic: Arithmetic,
+    ) -> Result<Self> {
         if inputs.q.dtype != DType::F32 {
             return Err(Error::UnsupportedDType(inputs.q.dtype));
         }
@@ -581,7 +594,7 @@ impl<'a> Plan<'a> {
             ));
         }
         Ok(Self {
-            accumulation: Accumulation::default(),
+            arithmetic,
             inputs,
             kv_rows,
             params,
@@ -601,15 +614,23 @@ impl<'a> Plan<'a> {
             slope1,
         })
     }
+    /// Match the archived tensor graph's softcap arithmetic. Inference plans
+    /// retain the host tanh by default: the native model captures follow the
+    /// system libm even when replaying an older accumulator or cache layout.
+    #[must_use]
+    pub fn with_frozen_softcap(mut self) -> Self {
+        self.arithmetic.frozen_softcap = true;
+        self
+    }
     #[must_use]
     pub fn with_accumulation(mut self, accumulation: Accumulation) -> Self {
-        self.accumulation = accumulation;
+        self.arithmetic.accumulation = accumulation;
         self
     }
     fn half_accumulator(&self) -> bool {
         self.branch != Branch::Tiled
             && self.inputs.v.dtype == DType::F16
-            && self.accumulation == Accumulation::Frozen
+            && self.arithmetic.accumulation == Accumulation::Frozen
     }
     pub const fn branch(&self) -> Branch {
         self.branch
@@ -763,7 +784,7 @@ impl<'a> Plan<'a> {
             workers: pool.capacity(),
             ..self.params
         };
-        Ok(Self::new_impl(self.inputs, self.kv_rows, params)?.with_accumulation(self.accumulation))
+        Self::new_impl(self.inputs, self.kv_rows, params, self.arithmetic)
     }
 
     pub fn pooled_requirements(
@@ -1124,7 +1145,12 @@ impl<'a> Plan<'a> {
         };
         let scaled = dot * self.scale;
         if self.params.logit_softcap != 0.0 {
-            self.params.logit_softcap * scaled.tanh()
+            let capped = if self.arithmetic.frozen_softcap {
+                crate::cpu_math::tanh_f32(scaled)
+            } else {
+                scaled.tanh()
+            };
+            self.params.logit_softcap * capped
         } else {
             scaled
         }

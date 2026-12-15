@@ -108,10 +108,12 @@ it checks declarations and bytes, not numerical equivalence.
   draft requests against it rather than replacing the model dispatcher.
   The [recovered decoder corpora](RECOVERED_DECODER_CORPORA.md) now
   exercise the current routes using those two original host profiles.
+* The [frozen scalar profile and the one-worker flash witness](FROZEN_GNU_MATH.md)
+  cover the numerical dependency behind the old Linux failure. The
+  tensor replay is not a qualification of the full graph-constructor ABI.
 * Separate integration is still needed for the graph and kernel API,
-  old failure reproductions, converter and inference corpora, server
-  features, optimization and training interactions. This change alone
-  does not certify them. The draft's older reports remain source
+  additional converter and inference corpora, server features, optimization
+  and training interactions. The draft's older reports remain historical
   evidence, not current test results.
 * The draft includes real [historical CUDA decoder work](https://github.com/adybag14-cyber/rust-llama/blob/24b3456aaf84a2bbcc23bda02a7b4d0d98402706/evidence/2026-11-14/cuda-runtime/README.md).
   The CPU-only integration does not test or supersede that path.

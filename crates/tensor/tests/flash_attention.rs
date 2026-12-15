@@ -187,3 +187,50 @@ fn empty_nodes_still_validate_source_constructor_fields() {
         ));
     }
 }
+
+/// Preserve the one-worker schedule used by the draft's C constructor even
+/// though the native captures also include three-worker plans. Only the
+/// single-chunk branch assigns whole rows to workers without changing their
+/// reductions. This checks the tensor boundary, not the C descriptor ABI.
+#[test]
+fn original_single_worker_flash_replay_includes_the_softcap_regression() {
+    let mut executed = 0;
+    let mut words_per_mode = 0;
+    let mut witness = 0;
+    for mut case in fixture::load(platform_files()[0], false) {
+        let expected = case.expected.unwrap();
+        if !(case.domain == 0 && case.branch == 0 || expected.is_empty()) {
+            continue;
+        }
+        assert_eq!(
+            expected,
+            case.forced.unwrap(),
+            "{} native schedules",
+            case.name
+        );
+        assert!(matches!(case.options.params.workers, 1 | 3));
+        if case.name == "optional_k0_v0_mask0_sink0" {
+            assert_eq!(expected.len(), 216 * 4);
+            assert!(case.options.params.logit_softcap > 0.0);
+            witness += 1;
+        }
+        case.options.params.workers = 1;
+        for force in [false, true] {
+            let actual = execute(&case, force).unwrap();
+            assert_eq!(actual.shape(), case.shape, "{}", case.name);
+            assert_eq!(actual.dtype(), DType::F32);
+            assert_eq!(
+                actual.to_bytes().unwrap(),
+                expected,
+                "{} force={force}",
+                case.name
+            );
+        }
+        executed += 1;
+        words_per_mode += expected.len() / 4;
+    }
+    assert_eq!((executed, words_per_mode, witness), (49, 9936, 1));
+    eprintln!(
+        "{executed} one-worker flash graphs; {words_per_mode} exact F32 words per mode; optional_k0_v0_mask0_sink0 included"
+    );
+}
