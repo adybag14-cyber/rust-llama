@@ -3,7 +3,7 @@
 //! never cross a 'static thread boundary. Scoped execution remains available
 //! when no pool is attached and needs no snapshot.
 use super::{
-    Accumulation, Error, Inputs, KvRows, MAX_WORKERS, Params, Plan, Result, Storage, View4,
+    Arithmetic, Error, Inputs, KvRows, MAX_WORKERS, Params, Plan, Result, Storage, View4,
     WORKER_STACK_BYTES, WorkerBuffers, WorkerResult, add, mul, reserved,
 };
 use std::{
@@ -94,7 +94,7 @@ struct Snapshot {
     sinks: Option<View>,
     rows: Option<(Vec<i32>, [usize; 2])>,
     params: Params,
-    accumulation: Accumulation,
+    arithmetic: Arithmetic,
 }
 
 impl Snapshot {
@@ -119,7 +119,7 @@ impl Snapshot {
             sinks: plan.inputs.sinks.map(View::copy).transpose()?,
             rows,
             params: plan.params,
-            accumulation: plan.accumulation,
+            arithmetic: plan.arithmetic,
         })
     }
 
@@ -136,7 +136,7 @@ impl Snapshot {
             .as_ref()
             .map(|(data, shape)| KvRows::from_i32(data, *shape, 0))
             .transpose()?;
-        Ok(Plan::new_impl(inputs, rows, self.params)?.with_accumulation(self.accumulation))
+        Plan::new_impl(inputs, rows, self.params, self.arithmetic)
     }
 }
 
@@ -339,5 +339,32 @@ impl ThreadPools {
         } else {
             self.generation.as_deref()
         }
+    }
+}
+
+#[test]
+fn pooled_flash_preserves_arithmetic_through_repartition_and_snapshot() {
+    let view = |x| View4::from_f32(x, [1, 2, 1, 1], [4, 4, 8, 8], 0).unwrap();
+    let inputs = Inputs {
+        q: view(&[1.0, -1.0]),
+        k: view(&[0.25, -0.25]),
+        v: view(&[2.0, 1.0]),
+        mask: None,
+        sinks: None,
+    };
+    let params = Params {
+        workers: 4,
+        logit_softcap: 1.0,
+        ..Params::default()
+    };
+    let pool = ThreadPool::new(2, 0, false).unwrap();
+    let base = Plan::new(inputs, params).unwrap();
+    for plan in [base, base.with_frozen_softcap()] {
+        let plan = plan.with_accumulation(super::Accumulation::Upstream4a32c88f);
+        let smaller = plan.for_pool(&pool).unwrap();
+        assert_eq!(smaller.params.workers, 2);
+        assert_eq!(smaller.arithmetic, plan.arithmetic);
+        let snapshot = Snapshot::copy(&smaller).unwrap();
+        assert_eq!(snapshot.plan().unwrap().arithmetic, plan.arithmetic);
     }
 }

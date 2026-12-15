@@ -28,10 +28,10 @@ pub const fn native_math_policy() -> MathPolicy {
 /// Explicit access is useful for checking the captured GNU profile on other hosts.
 pub use crate::gnu_math::{erf_f32 as frozen_gnu_erf_f32, tanh_f32 as frozen_gnu_tanh_f32};
 
-/// Tanh with the measured native profile's rounding.
+/// Tanh with the frozen tensor profile's rounding.
 ///
 /// GNU x86-64 uses the preserved glibc 2.35 calculation so a host libm upgrade
-/// cannot silently change frozen model outputs. Other targets keep their
+/// cannot silently change archived graph outputs. Other targets keep their
 /// platform's existing tanh calculation.
 pub fn tanh_f32(value: f32) -> f32 {
     if cfg!(all(

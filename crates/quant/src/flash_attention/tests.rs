@@ -19,6 +19,32 @@ fn small_inputs<'a>(query: &'a [f32], keys: &'a [f32], values: &'a [f32]) -> Inp
     }
 }
 #[test]
+fn softcap_profile_is_independent_of_cache_accumulation_and_score_branch() {
+    let params = Params {
+        logit_softcap: 1.0,
+        ..Params::default()
+    };
+    for i in -128..=128 {
+        let x = std::hint::black_box(i as f32 / 64.0);
+        let query = [1.0, -1.0];
+        let keys = [x, -x];
+        let plan = Plan::new(small_inputs(&query, &keys, &[1.0, 1.0]), params).unwrap();
+        let dot = x;
+        for accumulation in [Accumulation::Frozen, Accumulation::Upstream4a32c88f] {
+            let native = plan.with_accumulation(accumulation);
+            let graph = plan.with_frozen_softcap().with_accumulation(accumulation);
+            for tiled in [false, true] {
+                assert_eq!(native.score(0, 0, tiled).to_bits(), dot.tanh().to_bits());
+                assert_eq!(
+                    graph.score(0, 0, tiled).to_bits(),
+                    crate::cpu_math::tanh_f32(dot).to_bits()
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn checked_views_preserve_offsets_and_raw_bits_and_reject_invalid_extents() {
     let bits = [0xdead_beef_u32, 0x3f80_0000, 0x7fa1_2345, 0xffc5_4321];
     let typed = bits.map(f32::from_bits);

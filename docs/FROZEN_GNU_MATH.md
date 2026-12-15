@@ -17,11 +17,17 @@ the 216 logged words to the 216 frozen reference words. That diagnostic
 locates the dependency; the checked-in tests are against the archived
 captures, not the diagnostic implementation.
 
-Keep the current flash layout, pooling and operation ordering. Route its
-one scalar softcap operation through the preserved x86-64 GNU/Linux
-arithmetic. Other targets still use their ordinary tanh. This does not
-claim a general replacement for all system-math operations or reclassify
-the draft's public graph-constructor ABI as implemented.
+The tensor graph opts into the preserved softcap arithmetic through
+`Plan::with_frozen_softcap`. The default plan still uses the host's tanh.
+This distinction matters even for an older accumulator: model captures
+follow their host libm, not the tensor archive. In particular, both
+[branch](https://github.com/adybag14-cyber/rust-llama/actions/runs/49464508279/job/152269519379)
+and [merge](https://github.com/adybag14-cyber/rust-llama/actions/runs/49464593557/job/152269804452)
+on glibc 2.43 reproduced the same Gemma 2 and Gemma 2 YaRN F16 flash
+digest failures when the archived tanh was applied to all callers.
+The existing native decoder hashes and the separate tensor words are
+independent oracles. Neither is changed. Other targets keep their native
+tanh in both modes; no graph-constructor ABI or new model is certified.
 
 ## Independent inputs
 

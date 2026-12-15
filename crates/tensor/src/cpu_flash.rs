@@ -339,7 +339,7 @@ impl<'a> Sources<'a> {
         } else {
             Plan::new(inputs, options.params)
         };
-        plan.map_err(kernel_error)
+        plan.map(Plan::with_frozen_softcap).map_err(kernel_error)
     }
 }
 
