@@ -6,7 +6,11 @@
 //! # Foreign pointer contract
 //! All non-null pointers must reference live, correctly aligned allocations of
 //! the documented size. Writable outputs must be exclusive for the call and must
-//! not overlap inputs. Strings marked NUL-terminated must contain a terminator.
+//! not overlap inputs. One exception is ggml_unravel_index on exclusive,
+//! caller-owned descriptors. Its optional i64 outputs may alias each other
+//! or writable i64 fields of that descriptor. See DESCRIPTORS.md for the
+//! precise scope and ordering. Strings marked NUL-terminated must contain
+//! a terminator.
 //! Handles must originate from this library; owning handles are freed exactly
 //! once, and borrowed model/vocabulary/output pointers must not be freed.
 //! Context operations require exclusive access (including getters while decoding).
@@ -33,10 +37,18 @@ mod enum_names;
 ))]
 mod file_stream;
 pub mod finetune;
+mod ggml;
 mod ggml_conversions;
 #[cfg(test)]
 mod ggml_conversions_tests;
+mod ggml_geometry;
+#[cfg(test)]
+mod ggml_geometry_tests;
+mod ggml_layout;
+mod ggml_metadata;
+mod ggml_names;
 mod ggml_quantize;
+mod ggml_time;
 pub use ggml_conversions::GgmlBf16;
 mod logging;
 mod memory;
@@ -280,6 +292,19 @@ mod sampler_reference_tests;
 
 #[cfg(test)]
 mod context_reference_tests;
+
+#[cfg(all(
+    test,
+    target_arch = "x86_64",
+    any(
+        all(target_os = "windows", target_env = "msvc"),
+        all(target_os = "linux", target_env = "gnu")
+    )
+))]
+mod threadpool_reference_tests;
+
+#[cfg(test)]
+mod threadpool_capture_layout;
 
 #[cfg(test)]
 mod model_shard_tests;
