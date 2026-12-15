@@ -259,6 +259,7 @@ mod tests {
             assert!(!h.is_null());
             let retained = lookup(h).unwrap();
             assert_eq!(ggml_threadpool_get_n_threads(h), 2);
+            assert_eq!(completed_graphs(h), 0);
             assert!(retained.is_paused());
             ggml_threadpool_resume(h);
             assert!(!retained.is_paused());

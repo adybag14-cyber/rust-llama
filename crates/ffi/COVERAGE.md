@@ -432,6 +432,76 @@ These are outside the 255-symbol denominator.
 | `gguf_set_val_u64` |
 | `gguf_set_val_u8` |
 
+## Portable numeric helpers
+
+Seven additional conversion functions complement the two FP16 scalars
+above. The four chunk-quantization functions share the CPU quantization
+and importance-weight logic. This adds eleven `ggml_` names, not eleven
+model architectures. See [contracts and test scope](RECOVERED_CPU.md).
+
+| Symbol |
+|---|
+| `ggml_bf16_to_fp32` |
+| `ggml_fp32_to_bf16` |
+| `ggml_fp16_to_fp32_row` |
+| `ggml_fp32_to_fp16_row` |
+| `ggml_bf16_to_fp32_row` |
+| `ggml_fp32_to_bf16_row_ref` |
+| `ggml_fp32_to_bf16_row` |
+| `ggml_quantize_init` |
+| `ggml_quantize_free` |
+| `ggml_quantize_requires_imatrix` |
+| `ggml_quantize_chunk` |
+
+## Extended GGUF helpers
+
+The same Rust metadata owner supplies 39 additional functions beyond
+the 22 listed above. This brings the GGUF inventory to **61 C names**.
+Read the [storage, lifetime and I/O restrictions](RECOVERED_CPU.md)
+before using borrowed pointers or attaching external storage.
+
+| Symbol |
+|---|
+| `gguf_add_tensor` |
+| `gguf_find_tensor` |
+| `gguf_get_alignment` |
+| `gguf_get_arr_data` |
+| `gguf_get_arr_n` |
+| `gguf_get_arr_str` |
+| `gguf_get_arr_type` |
+| `gguf_get_data_offset` |
+| `gguf_get_key` |
+| `gguf_get_kv_type` |
+| `gguf_get_meta_data` |
+| `gguf_get_meta_size` |
+| `gguf_get_n_tensors` |
+| `gguf_get_tensor_name` |
+| `gguf_get_tensor_ne` |
+| `gguf_get_tensor_offset` |
+| `gguf_get_tensor_size` |
+| `gguf_get_tensor_type` |
+| `gguf_get_val_bool` |
+| `gguf_get_val_data` |
+| `gguf_get_val_f32` |
+| `gguf_get_val_f64` |
+| `gguf_get_val_i16` |
+| `gguf_get_val_i32` |
+| `gguf_get_val_i64` |
+| `gguf_get_val_i8` |
+| `gguf_get_val_str` |
+| `gguf_get_val_u16` |
+| `gguf_get_val_u32` |
+| `gguf_get_val_u64` |
+| `gguf_get_val_u8` |
+| `gguf_get_version` |
+| `gguf_init_from_callback` |
+| `gguf_init_from_file_ptr` |
+| `gguf_set_kv` |
+| `gguf_set_tensor_data` |
+| `gguf_type_name` |
+| `gguf_write_to_file` |
+| `gguf_write_to_file_ptr` |
+
 ## Dynamic training helpers
 
 [Dense F32 Llama training](TRAINING.md) adds 24 `ggml_opt_` functions for the
@@ -471,3 +541,13 @@ compatibility.
 No missing frozen C-header names. The platform, architecture, resource and
 behavioral restrictions documented above still apply. The separately
 versioned upstream interface is not the frozen interface.
+
+### Windows GNU file-stream exception
+
+The full symbol inventory above is for the supported x64 Windows MSVC
+and GNU/Linux profiles. The existing `file_stream` module is conditional
+on those platforms. A Windows GNU build does **not** supply
+`llama_model_load_from_file_ptr` or `llama_adapter_lora_init_from_file_ptr`.
+This is different from the GGUF header-stream functions: see
+[the CRT ownership rules](RECOVERED_CPU.md). Do not pass a CRT stream
+across incompatible runtime instances.

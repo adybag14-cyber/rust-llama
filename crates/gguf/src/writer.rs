@@ -24,6 +24,15 @@ impl<N: ?Sized> Clone for TensorDescription<'_, N> {
 pub type TensorDescriptor<'a> = TensorDescription<'a, str>;
 pub type RawTensorDescriptor<'a> = TensorDescription<'a, [u8]>;
 
+/// Native descriptors retain their signed dimensions and explicitly stored
+/// offsets. Recomputing them from logical shapes would lose strided spans and
+/// the source's omitted trailing zero dimensions.
+pub(crate) struct NativeTensorDescriptor<'a> {
+    pub name: &'a [u8],
+    pub geometry: &'a crate::tensor::TensorGeometry,
+    pub offset: u64,
+}
+
 pub(crate) trait WireBytes {
     fn wire_bytes(&self) -> &[u8];
 }
@@ -65,8 +74,10 @@ pub struct WriteLayout {
 pub(crate) struct HeaderPolicy {
     frozen_tool: bool,
     native_header: bool,
+    owned_context: bool,
     raw_strings: bool,
     converter_arrays: bool,
+    source_rank: bool,
     version: u32,
     physical_alignment: Option<u32>,
 }
@@ -74,8 +85,10 @@ impl HeaderPolicy {
     const STANDARD: Self = Self {
         frozen_tool: false,
         native_header: false,
+        owned_context: false,
         raw_strings: false,
         converter_arrays: false,
+        source_rank: false,
         version: 3,
         physical_alignment: None,
     };
@@ -85,6 +98,7 @@ impl HeaderPolicy {
     };
     const SOURCE_CONVERSION: Self = Self {
         converter_arrays: true,
+        source_rank: true,
         ..Self::RAW
     };
     pub(crate) const FROZEN_TOOL: Self = Self {
@@ -205,9 +219,18 @@ fn value_size<S: WireBytes>(
 }
 
 pub(crate) fn tensor_bytes<N: ?Sized>(tensor: &TensorDescription<'_, N>) -> Result<u64> {
-    if tensor.dimensions.len() > 4 {
+    tensor_bytes_with_source_rank(tensor, false)
+}
+
+fn tensor_bytes_with_source_rank<N: ?Sized>(
+    tensor: &TensorDescription<'_, N>,
+    source_rank: bool,
+) -> Result<u64> {
+    if !source_rank && tensor.dimensions.len() > 4 {
         return Err(invalid("tensor has more than four dimensions"));
     }
+    u32::try_from(tensor.dimensions.len())
+        .map_err(|_| Error::Limit("tensor rank exceeds UINT32".into()))?;
     dimension_elements(tensor.dimensions)?;
     let row = usize::try_from(tensor.dimensions.first().copied().unwrap_or(1))
         .map_err(|_| invalid("dimension exceeds usize"))?;
@@ -235,13 +258,21 @@ fn layout_inner<N: WireBytes + ?Sized, S: WireBytes>(
             "encoded metadata or tensor count budget".into(),
         ));
     }
-    let metadata_alignment = match metadata
-        .iter()
-        .find(|(key, _)| c_string(key.wire_bytes()) == b"general.alignment")
-    {
-        None => 32,
-        Some((_, MetadataValue::U32(value))) => *value,
-        _ => return Err(invalid("general.alignment must be UINT32")),
+    let metadata_alignment = if policy.owned_context {
+        // Native setters edit this metadata without changing the context's
+        // physical alignment. A loaded owner keeps its original layout.
+        policy
+            .physical_alignment
+            .ok_or_else(|| invalid("missing native context alignment"))?
+    } else {
+        match metadata
+            .iter()
+            .find(|(key, _)| c_string(key.wire_bytes()) == b"general.alignment")
+        {
+            None => 32,
+            Some((_, MetadataValue::U32(value))) => *value,
+            _ => return Err(invalid("general.alignment must be UINT32")),
+        }
     };
     if !metadata_alignment.is_power_of_two() || metadata_alignment > 1024 * 1024 {
         return Err(invalid("invalid alignment"));
@@ -263,7 +294,7 @@ fn layout_inner<N: WireBytes + ?Sized, S: WireBytes>(
         let key = key.wire_bytes();
         if key.is_empty()
             || (!policy.raw_strings && key.contains(&0))
-            || !keys.insert(policy.string(key))
+            || (!policy.owned_context && !keys.insert(policy.string(key)))
         {
             return Err(invalid("empty, NUL or duplicated metadata key"));
         }
@@ -316,14 +347,26 @@ fn layout_inner<N: WireBytes + ?Sized, S: WireBytes>(
         {
             return Err(invalid("invalid or duplicated tensor name"));
         }
-        let bytes = tensor_bytes(tensor)?;
-        let rank = policy.rank(tensor.dimensions);
+        let rank = u32::try_from(policy.rank(tensor.dimensions))
+            .map_err(|_| Error::Limit("tensor rank exceeds UINT32".into()))?;
+        let descriptor_bytes = 16 + u64::from(rank) * 8;
+        // The source converter writes ndarray ranks beyond GGML's runtime
+        // ceiling. Reject a rank that cannot fit the remaining header budget
+        // before scanning its dimension products. Other policies retain the
+        // four-dimensional native contract in tensor_bytes_with_source_rank.
+        if policy.source_rank && descriptor_bytes > limits.max_metadata_bytes.saturating_sub(header)
+        {
+            return Err(Error::Limit(
+                "source tensor rank exceeds remaining header byte budget".into(),
+            ));
+        }
+        let bytes = tensor_bytes_with_source_rank(tensor, policy.source_rank)?;
         add(
             &mut header,
             string_size(name, limits, policy)?,
             limits.max_metadata_bytes,
         )?;
-        add(&mut header, 16 + rank as u64 * 8, limits.max_metadata_bytes)?;
+        add(&mut header, descriptor_bytes, limits.max_metadata_bytes)?;
         tensor_offsets.push(offset);
         lengths.push(bytes);
         offset = offset
@@ -430,9 +473,10 @@ fn header_with_policy_inner<W: Write, N: WireBytes + ?Sized, S: WireBytes>(
     }
     for (tensor, &offset) in tensors.iter().zip(&layout.tensor_offsets) {
         encoder.string(policy.name(tensor.name.wire_bytes()))?;
-        let rank = policy.rank(tensor.dimensions);
-        encoder.raw(&(rank as u32).to_le_bytes())?;
-        for dimension in 0..rank {
+        let rank = u32::try_from(policy.rank(tensor.dimensions))
+            .map_err(|_| Error::Limit("tensor rank exceeds UINT32".into()))?;
+        encoder.raw(&rank.to_le_bytes())?;
+        for dimension in 0..rank as usize {
             encoder.raw(
                 &tensor
                     .dimensions
@@ -497,10 +541,14 @@ pub fn write_tool_header<W: Write>(
 /// Write the frozen Python converter's ordered metadata representation.
 ///
 /// This explicitly separate compatibility path permits homogeneous nested
-/// arrays emitted by the original converter, with a fixed 64-array-level bound.
-/// Such output is outside strict GGUF reader admission. The normal writers and
-/// readers continue to reject nested arrays. All ordinary value, string, count,
-/// layout and total-byte limits are checked before the first output write.
+/// arrays emitted by the original converter, with a fixed 64-array-level bound,
+/// and preserves its tensor ranks beyond the native four-dimensional ceiling.
+/// Rank serialization is checked as UINT32, dimension products are checked,
+/// and encoded ranks remain within the total header-byte budget. Such output
+/// is outside strict GGUF reader admission. The normal/native writers and
+/// readers retain their rank and nested-array restrictions. All ordinary
+/// value, string, count, layout and total-byte limits are checked before the
+/// first output write.
 pub fn write_source_conversion_header<W: Write>(
     out: &mut W,
     metadata: &[(&[u8], &RawValue)],
@@ -531,6 +579,83 @@ pub(crate) fn native_raw_header<W: Write>(
         limits,
         HeaderPolicy::native(version, alignment),
     )
+}
+
+/// Serialize a checked C context in its current native state. Native prefix
+/// lookup followed by setters can leave duplicate full metadata keys; the C
+/// writer preserves those ordered entries, even if a later reader rejects them.
+/// Generic constructed/raw writers keep their independent duplicate checks.
+pub(crate) fn native_context_header<W: Write>(
+    out: &mut W,
+    metadata: &[(&[u8], &RawValue)],
+    tensors: &[NativeTensorDescriptor<'_>],
+    limits: &Limits,
+    version: u32,
+    alignment: u32,
+) -> Result<()> {
+    let policy = HeaderPolicy {
+        owned_context: true,
+        ..HeaderPolicy::native(version, alignment)
+    };
+    // Reuse the metadata encoder and its complete preflight. Payload layout is
+    // intentionally absent: a metadata-only native write accepts strided and
+    // empty-span tensors without interpreting their eventual storage.
+    let mut header = layout_inner(metadata, &[], limits, policy)?.encoded_header_bytes;
+    if tensors.len() > limits.max_tensors {
+        return Err(Error::Limit("encoded tensor count budget".into()));
+    }
+    // Parsing checks complete wire names before truncating them to C strings.
+    // Distinct accepted names can therefore share a native prefix; preserve
+    // every descriptor in order, just as the frozen context writer does.
+    for tensor in tensors {
+        if tensor.name.len() >= 64 || tensor.name.contains(&0) {
+            return Err(invalid("invalid native tensor name"));
+        }
+        add(
+            &mut header,
+            string_size(tensor.name, limits, policy)?,
+            limits.max_metadata_bytes,
+        )?;
+        add(
+            &mut header,
+            16 + tensor.geometry.rank() as u64 * 8,
+            limits.max_metadata_bytes,
+        )?;
+    }
+    let data_offset = align(header, alignment as u64)?;
+    if data_offset > limits.max_metadata_bytes {
+        return Err(Error::Limit(
+            "encoded native header including padding exceeds budget".into(),
+        ));
+    }
+    let mut encoder = Encoder {
+        out,
+        bytes: 0,
+        policy,
+    };
+    encoder.raw(b"GGUF")?;
+    encoder.raw(&version.to_le_bytes())?;
+    encoder.raw(&(tensors.len() as u64).to_le_bytes())?;
+    encoder.raw(&(metadata.len() as u64).to_le_bytes())?;
+    for &(key, value) in metadata {
+        encoder.string(key)?;
+        encoder.raw(&value.type_id().to_le_bytes())?;
+        encoder.value(value)?;
+    }
+    for tensor in tensors {
+        encoder.string(tensor.name)?;
+        let rank = tensor.geometry.rank();
+        encoder.raw(&(rank as u32).to_le_bytes())?;
+        for dimension in &tensor.geometry.dimensions()[..rank] {
+            encoder.raw(&dimension.to_le_bytes())?;
+        }
+        encoder.raw(&tensor.geometry.dtype().id().to_le_bytes())?;
+        encoder.raw(&tensor.offset.to_le_bytes())?;
+    }
+    let padding = data_offset
+        .checked_sub(encoder.bytes)
+        .ok_or_else(|| invalid("native header preflight and encoding disagree"))?;
+    zeros(encoder.out, padding)
 }
 
 /// Write a little-endian v3 header in the caller's metadata order, without
@@ -719,5 +844,42 @@ mod tests {
             Err(Error::Limit(_))
         ));
         assert_eq!(LAYOUT_RESERVATIONS.with(|calls| calls.get()), 0);
+    }
+    #[test]
+    fn source_conversion_rank_does_not_widen_native_admission() {
+        let descriptors = [RawTensorDescriptor {
+            name: b"x",
+            dimensions: &[1, 1, 1, 64, 1],
+            dtype: DType::F32,
+        }];
+        let limits = Limits::default();
+        let mut bytes = Vec::new();
+        let layout =
+            write_source_conversion_header(&mut bytes, &[], &descriptors, &limits).unwrap();
+        assert_eq!(layout.tensor_bytes, [256]);
+        assert_eq!(layout.encoded_header_bytes, 89);
+        assert_eq!(layout.data_offset, 96);
+        assert_eq!(&bytes[33..37], &5u32.to_le_bytes());
+        assert!(write_raw_header(&mut NoWrite, &[], &descriptors, &limits).is_err());
+        assert!(write_tool_header(&mut NoWrite, &[], &descriptors, &limits).is_err());
+        assert!(native_raw_header(&mut NoWrite, &[], &descriptors, &limits, 3, 32).is_err());
+        assert!(tensor_bytes(&descriptors[0]).is_err());
+        let limited = Limits {
+            max_metadata_bytes: 88,
+            ..limits
+        };
+        assert!(matches!(
+            write_source_conversion_header(&mut NoWrite, &[], &descriptors, &limited),
+            Err(Error::Limit(_))
+        ));
+        let invalid = [RawTensorDescriptor {
+            name: b"x",
+            dimensions: &[1, 1, 1, i64::MAX as u64, 2],
+            dtype: DType::F32,
+        }];
+        assert!(
+            write_source_conversion_header(&mut NoWrite, &[], &invalid, &Limits::default())
+                .is_err()
+        );
     }
 }

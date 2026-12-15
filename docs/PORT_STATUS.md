@@ -4,6 +4,12 @@ Updated 14 December 2026. The user objective remains a complete native Rust port
 
 ## December CPU additions
 
+The [CPU draft recovery](DRAFT_RECOVERY.md) adds GGUF header and storage
+methods, half conversions, CPU quantization chunks and standalone hashing
+and tokenization. The [export list](../crates/ffi/COVERAGE.md) separates
+these support symbols from the 255 frozen llama functions. This checkpoint
+does not change the CPU architecture count.
+
 The 14 December [CPU pool](../crates/ffi/THREADPOOLS.md) and
 [virtual model](../crates/ffi/USER_MODEL.md) changes cover scoped C
 scheduling, single-node NUMA initialization, and caller-defined dense

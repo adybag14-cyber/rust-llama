@@ -19,6 +19,24 @@ pub(crate) fn encode(
     values: &[f32],
     weights: Option<&[f32]>,
 ) -> Result<Vec<u8>, QuantError> {
+    encode_with_refinement(
+        dtype,
+        values,
+        weights,
+        dtype == DType::IQ4_XS || weights.is_some(),
+    )
+}
+
+pub(crate) fn encode_chunk_unweighted(values: &[f32]) -> Result<Vec<u8>, QuantError> {
+    encode_with_refinement(DType::IQ4_NL, values, None, true)
+}
+
+fn encode_with_refinement(
+    dtype: DType,
+    values: &[f32],
+    weights: Option<&[f32]>,
+    refined: bool,
+) -> Result<Vec<u8>, QuantError> {
     let bytes = dtype.row_bytes(values.len())?;
     for (index, value) in values.iter().enumerate() {
         if !value.is_finite() {
@@ -37,7 +55,8 @@ pub(crate) fn encode(
         .enumerate()
     {
         let w = weights.map(|w| &w[block * size..(block + 1) * size]);
-        encode_block(dtype, x, w, out).map_err(|()| QuantError::UnrepresentableScale { block })?;
+        encode_block(dtype, x, w, refined, out)
+            .map_err(|()| QuantError::UnrepresentableScale { block })?;
     }
     Ok(output)
 }
@@ -46,9 +65,9 @@ fn encode_block(
     dtype: DType,
     x: &[f32],
     importance: Option<&[f32]>,
+    refined: bool,
     out: &mut [u8],
 ) -> Result<(), ()> {
-    let refined = dtype == DType::IQ4_XS || importance.is_some();
     let tries = if refined { 7 } else { -1 };
     let lanes = if tries >= 0 {
         (2 * tries + 2) as usize

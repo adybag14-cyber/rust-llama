@@ -3,6 +3,7 @@
 use super::{callback::*, metadata::*, *};
 use crate::batch::llama_batch_get_one;
 use crate::context::*;
+use crate::gguf::*;
 use crate::model::*;
 use crate::vocab::{llama_vocab_get_text, llama_vocab_n_tokens};
 use std::mem::offset_of;
@@ -17,7 +18,7 @@ fn error() -> String {
         .to_string_lossy()
         .into_owned()
 }
-struct Header(*mut c_void);
+struct Header(*mut GgufContext);
 impl Drop for Header {
     fn drop(&mut self) {
         unsafe { gguf_free(self.0) }
@@ -181,7 +182,7 @@ fn replay(meta: Header, reference: &[u8], none: bool) {
     unsafe {
         llama_rust_clear_error();
         let model = llama_model_init_from_user(
-            meta.0,
+            meta.0.cast(),
             Some(fill),
             ptr::from_mut(&mut trace).cast(),
             LlamaModelParams::default(),
@@ -318,7 +319,7 @@ fn virtual_vocabulary_load_requires_no_callback() {
             vocab_only: 1,
             ..Default::default()
         };
-        let model = llama_model_init_from_user(m.0, None, ptr::null_mut(), p);
+        let model = llama_model_init_from_user(m.0.cast(), None, ptr::null_mut(), p);
         assert!(!model.is_null(), "{}", error());
         drop(m);
         assert_eq!(llama_vocab_n_tokens(llama_model_get_vocab(model)), 512);
@@ -355,7 +356,7 @@ fn invalid_handles_layout_mutation_and_bad_transfers_fail_closed() {
             (Some(out_of_range as SetTensorData), "transfer failed"),
             (Some(differing as SetTensorData), "factors differ"),
         ] {
-            assert!(llama_model_init_from_user(m.0, set, user, p).is_null());
+            assert!(llama_model_init_from_user(m.0.cast(), set, user, p).is_null());
             assert!(error().contains(needle), "{}", error());
         }
         assert_eq!(value, 2.);
@@ -369,7 +370,7 @@ fn invalid_handles_layout_mutation_and_bad_transfers_fail_closed() {
         assert!(gguf_init_from_buffer(TINY.as_ptr().cast(), TINY.len(), cp).is_null());
         assert!(ctx.is_null());
         gguf_set_val_u32(m.0, c"llama.embedding_length".as_ptr(), 1 << 27);
-        assert!(llama_model_init_from_user(m.0, Some(changed), user, p).is_null());
+        assert!(llama_model_init_from_user(m.0.cast(), Some(changed), user, p).is_null());
         assert!(
             error().contains("limit") || error().contains("dimension") || error().contains("size"),
             "{}",

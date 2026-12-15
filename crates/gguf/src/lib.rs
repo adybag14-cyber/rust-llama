@@ -1,15 +1,20 @@
 //! Bounded, seekable GGUF v2/v3 I/O, derived from the frozen `ggml/src/gguf.cpp`.
-//! File-backed tensor payloads remain on disk until explicitly requested. No native code is linked.
+//! Payloads stay in their owned file or byte buffer until explicitly requested.
+//! No native code is linked.
 #![forbid(unsafe_code)]
 
+pub mod context;
 pub mod endian;
 mod model_metadata;
+pub mod native_scalar;
 mod raw;
 mod shards;
+mod source;
+pub mod tensor;
 pub use raw::{RawGguf, RawTensorInfo};
-pub use shards::bpw;
 pub mod split;
 mod writer;
+pub use shards::bpw;
 pub use shards::{GgufSet, ShardInfo, ShardLimits};
 pub use writer::{
     RawTensorDescriptor, TensorDescriptor, WriteLayout, write_header, write_ordered,
@@ -406,6 +411,12 @@ fn align(n: u64, a: u64) -> Result<u64> {
         .map(|v| v & !(a - 1))
         .ok_or_else(|| invalid("alignment overflow"))
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum HeaderMode {
+    Buffered,
+    Native,
+}
+
 /// Header-only read-ahead. The owned file/reader remains in Gguf<R>.
 /// Unlike an unbounded convenience buffer, this allocation is fallible and
 /// each refill is capped by the remaining physical file and header allowance.
@@ -416,6 +427,7 @@ struct HeaderReader<'a, R: Read + Seek> {
     end: usize,
     remaining: u64,
     position: u64,
+    mode: HeaderMode,
 }
 impl<'a, R: Read + Seek> HeaderReader<'a, R> {
     fn new(
@@ -423,9 +435,14 @@ impl<'a, R: Read + Seek> HeaderReader<'a, R> {
         position: u64,
         file_remaining: u64,
         header_remaining: u64,
+        mode: HeaderMode,
     ) -> Result<Self> {
         let remaining = file_remaining.min(header_remaining);
-        let capacity = remaining.min(64 * 1024) as usize;
+        let capacity = if mode == HeaderMode::Buffered {
+            remaining.min(64 * 1024) as usize
+        } else {
+            0
+        };
         let mut buffer = Vec::new();
         buffer
             .try_reserve_exact(capacity)
@@ -438,10 +455,13 @@ impl<'a, R: Read + Seek> HeaderReader<'a, R> {
             end: 0,
             remaining,
             position,
+            mode,
         })
     }
     fn finish(self) -> Result<()> {
-        self.reader.seek(SeekFrom::Start(self.position))?;
+        if self.mode == HeaderMode::Buffered {
+            self.reader.seek(SeekFrom::Start(self.position))?;
+        }
         Ok(())
     }
 }
@@ -449,6 +469,21 @@ impl<R: Read + Seek> Read for HeaderReader<'_, R> {
     fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {
         if output.is_empty() {
             return Ok(0);
+        }
+        if self.mode == HeaderMode::Native {
+            if output.len() as u64 > self.remaining {
+                return Ok(0);
+            }
+            let received = self.reader.read(output)?;
+            if received > output.len() {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "GGUF source returned too many bytes",
+                ));
+            }
+            self.remaining -= received as u64;
+            self.position += received as u64;
+            return Ok(received);
         }
         if self.begin == self.end {
             if self.remaining == 0 {
@@ -481,6 +516,7 @@ struct Parser<'a, R> {
     file_len: u64,
     limits: &'a Limits,
     total_values: usize,
+    mode: HeaderMode,
 }
 impl<R: Read> Parser<'_, R> {
     fn bytes<const N: usize>(&mut self) -> Result<[u8; N]> {
@@ -584,10 +620,14 @@ impl<R: Read> Parser<'_, R> {
                     return Err(invalid("nested arrays are forbidden by GGUF"));
                 }
                 let element_type = self.u32()?;
-                if element_type > 12 || element_type == 9 {
+                let invalid_element = element_type > 12 || element_type == 9;
+                if self.mode == HeaderMode::Buffered && invalid_element {
                     return Err(invalid("invalid array element type"));
                 }
                 let n = self.count(self.limits.max_array_values, "array length")?;
+                if invalid_element {
+                    return Err(invalid("invalid array element type"));
+                }
                 if n > self
                     .limits
                     .max_total_values

@@ -1,7 +1,7 @@
 //! Exact integer lattice maps and sorted neighbour shells for IQ1/IQ2.
 //! Copyright (c) 2023-2026 The ggml authors; MIT license.
 use crate::{DType, QuantError};
-use std::sync::OnceLock;
+use std::sync::Arc;
 
 pub(super) struct Grid8 {
     pub(super) levels: Vec<[i32; 8]>,
@@ -115,19 +115,17 @@ impl Grid8 {
         Ok(index)
     }
 }
-pub(super) fn grid(dtype: DType) -> Result<&'static Grid8, QuantError> {
-    static XXS: OnceLock<Result<Grid8, QuantError>> = OnceLock::new();
-    static XS: OnceLock<Result<Grid8, QuantError>> = OnceLock::new();
-    static S: OnceLock<Result<Grid8, QuantError>> = OnceLock::new();
-    static ONE: OnceLock<Result<Grid8, QuantError>> = OnceLock::new();
-    let result = match dtype {
-        DType::IQ2_XXS => XXS.get_or_init(|| Grid8::build(&KGRID_2BIT_256, 2)),
-        DType::IQ2_XS => XS.get_or_init(|| Grid8::build(&KGRID_2BIT_512, 2)),
-        DType::IQ2_S => S.get_or_init(|| Grid8::build(&KGRID_2BIT_1024, 1)),
-        DType::IQ1_S | DType::IQ1_M => ONE.get_or_init(|| Grid8::build(&KGRID_1BIT_2048, 3)),
-        _ => return Err(QuantError::UnsupportedQuantization(dtype)),
-    };
-    result.as_ref().map_err(Clone::clone)
+pub(super) fn grid(dtype: DType) -> Result<Arc<Grid8>, QuantError> {
+    crate::lifecycle::iq12(dtype)
+}
+pub(super) fn build_grid(dtype: DType) -> Result<Grid8, QuantError> {
+    match dtype {
+        DType::IQ2_XXS => Grid8::build(&KGRID_2BIT_256, 2),
+        DType::IQ2_XS => Grid8::build(&KGRID_2BIT_512, 2),
+        DType::IQ2_S => Grid8::build(&KGRID_2BIT_1024, 1),
+        DType::IQ1_S | DType::IQ1_M => Grid8::build(&KGRID_1BIT_2048, 3),
+        _ => Err(QuantError::UnsupportedQuantization(dtype)),
+    }
 }
 pub(super) fn key(levels: &[i32]) -> usize {
     let mut code = 0;

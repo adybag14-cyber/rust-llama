@@ -6,7 +6,6 @@ pub(crate) mod callback;
 mod layout;
 mod metadata;
 pub use callback::{GgmlTensor, SetTensorData};
-pub use metadata::GgufInitParams;
 
 ffi!(
     llama_model_init_from_user(

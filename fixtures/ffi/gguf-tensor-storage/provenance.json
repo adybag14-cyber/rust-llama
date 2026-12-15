@@ -1,0 +1,192 @@
+{
+  "assertion_processes_per_profile": 11,
+  "candidate_executions": 0,
+  "deduplication": "The two complete original main captures and public layouts have exactly identical bytes.",
+  "excluded_domains": [
+    "zero-length full writes",
+    "non-null backend buffers",
+    "uninitialized loaded-header payloads",
+    "arbitrary partial-write granularity",
+    "GGML context/tensor allocation"
+  ],
+  "expected_outputs_generated": false,
+  "independent_review": {
+    "bytes": 2456,
+    "sha256": "cd069f52dd7b23b69776b87975e48e68486cce7221953e1587740c4de4485eac"
+  },
+  "input_contract": {
+    "bytes": 3283,
+    "sha256": "aa74958f0645e65e8165fe22ef7dadd7bf20fdf2c3f12ef4a50a4afdbf43cfa8"
+  },
+  "kind": "independent-original-gguf-tensor-storage",
+  "layout_file": {
+    "bytes": 3501,
+    "path": "layout.json",
+    "sha256": "680a94f8101a3f8e4639b4f7e109e5183a1ff42ce108cc0f6acdbcb757f0625a"
+  },
+  "main_originals": {
+    "gnu": {
+      "bytes": 8879617,
+      "path": "<capture-dir>/requests.json",
+      "sha256": "666984335b49a7648ff6d62f7a0a80adef1918b433a8fb08e1a5aa3328375cb6"
+    },
+    "msvc": {
+      "bytes": 8879617,
+      "path": "<capture-dir>/requests.json",
+      "sha256": "666984335b49a7648ff6d62f7a0a80adef1918b433a8fb08e1a5aa3328375cb6"
+    }
+  },
+  "main_totals_per_profile": {
+    "cases": 588,
+    "failed_writers": 2,
+    "file_bytes": 1407622,
+    "metadata_bytes": 710561,
+    "operations": {
+      "add": 972,
+      "align": 30,
+      "drop": 324,
+      "free": 588,
+      "mutate": 648,
+      "new": 588,
+      "poison": 324,
+      "remove_alignment": 30,
+      "set_data": 332,
+      "set_type": 362,
+      "write_file": 1050,
+      "write_ptr": 1162
+    },
+    "requests": 6410,
+    "snapshots": 5822,
+    "successful_writers": 2210,
+    "tensor_views": 7406
+  },
+  "native_layout_queries_per_profile": 132,
+  "original_controller_status": "passed",
+  "original_inputs": {
+    "assert-duplicate-name.tsv": {
+      "bytes": 231,
+      "sha256": "cbbd67e25e5932e32e7e752206ff93fb4a3b33a475044511342e3dad5b6e79c6"
+    },
+    "assert-missing-set-data.tsv": {
+      "bytes": 199,
+      "sha256": "bf9885404d0bd5634e56e40aea52df4ee57a025b73482e8a8feb49cb71133f64"
+    },
+    "assert-missing-set-type.tsv": {
+      "bytes": 197,
+      "sha256": "6088d10775285f0e15b351d9b356cf7d2dac4e8685f7d5a5981eee95e49c51fb"
+    },
+    "assert-noncontiguous-file.tsv": {
+      "bytes": 172,
+      "sha256": "cc72cdb60b3cfe6155071d984cde2740cf6cc2bb41ed05def3e79971d168653c"
+    },
+    "assert-noncontiguous-ptr.tsv": {
+      "bytes": 177,
+      "sha256": "0d19cbb49a323c6d29ce666eff875f707918637910459c9ca61a9110980504a7"
+    },
+    "assert-null-data-file.tsv": {
+      "bytes": 159,
+      "sha256": "d19158d953f506cea2fd11300b5032ed9821e8415c50b570989baa72a3f472fb"
+    },
+    "assert-null-data-ptr.tsv": {
+      "bytes": 164,
+      "sha256": "d7db1ff188dda4e94d078e3fe997237a8b299a7285b437c05d21490ce508c39f"
+    },
+    "assert-null-descriptor.tsv": {
+      "bytes": 80,
+      "sha256": "9d8f48a375320b3fc13300a2dafe9bec9c90bee85b8e424dbca902fb89936e0d"
+    },
+    "assert-row-not-divisible.tsv": {
+      "bytes": 183,
+      "sha256": "91fa5f32463c639c48a380a6119fa7538c9894489180c58f4f7ba31d98d93c44"
+    },
+    "assert-zero-null-data-file.tsv": {
+      "bytes": 176,
+      "sha256": "e21bfef64ecd474e4c48ae554b2093f7a3ad9377559009db0b44f373ec3378d7"
+    },
+    "assert-zero-null-data-ptr.tsv": {
+      "bytes": 181,
+      "sha256": "f94cf45534d277f186d0e4a42b2491324d8148e19375a02d0b95ace910ab2bd6"
+    },
+    "cases.json": {
+      "bytes": 82639,
+      "sha256": "6d3e0fc3c1ad0288d5a33baf183c87ba86d92edfb4d5f8a98449bf24b5cc3ba6"
+    },
+    "input-manifest.json": {
+      "bytes": 2740,
+      "sha256": "9f9a73497f6d125434d0d5b759f39bfb6dfcfe71af25b62285c175763aa6290e"
+    },
+    "requests.tsv": {
+      "bytes": 420243,
+      "sha256": "5fc3cd89d8c325b60e2f398591801f1e35e16cb02c347a7c00c18cc07b18bd28"
+    }
+  },
+  "original_profile_status": {
+    "gnu": "passed",
+    "msvc": "passed"
+  },
+  "positive_full_write_domain": "Live initialized caller-owned buffer=NULL payloads with positive nbytes.",
+  "profile_callers": {
+    "gnu": {
+      "bytes": 124848,
+      "path": "<capture-dir>/gguf-tensor-oracle",
+      "sha256": "568af7c9c85e76a87db836946bc4a81a39afbd5e6612b0519e17552b061695c7"
+    },
+    "msvc": {
+      "bytes": 116736,
+      "path": "<capture-dir>/gguf-tensor-oracle.exe",
+      "sha256": "749f5f3518513b854f285daef46b5b8e49643bf52c950285c3325238d4a9feb7"
+    }
+  },
+  "profile_libraries": {
+    "gnu": {
+      "bytes": 937384,
+      "path": "<capture-dir>/libggml-base.so.0.29.0",
+      "sha256": "868d7c7020ac5e26210d83c469c8daf195d9612d3f005cdf7ccdf8870648024c"
+    },
+    "msvc": {
+      "bytes": 716288,
+      "path": "<capture-dir>/ggml-base.dll",
+      "sha256": "7d34968486e9c86783527ed202ddb6cf39c57d0565b8250b92a1ce3906278a5e"
+    }
+  },
+  "public_tensor_fields": 14,
+  "reference_file": {
+    "bytes": 8879617,
+    "path": "reference.json",
+    "sha256": "666984335b49a7648ff6d62f7a0a80adef1918b433a8fb08e1a5aa3328375cb6"
+  },
+  "reports": {
+    "capture-host.json": {
+      "bytes": 1115920,
+      "sha256": "f5a254583f278b19b835c8d5887477b8abd246fc79dedb4bb6c93ef84aa7f6a1"
+    },
+    "gnu.json": {
+      "bytes": 339037,
+      "sha256": "a621df1fffed5ac410509f9d172d2f8696dcfc5130c6483ab054200dd051f09b"
+    },
+    "layout-host.json": {
+      "bytes": 29269,
+      "sha256": "8093dafa054aa1aaece9b7272d7bcc3f3e4c6883e226721fbffd25c9029c4075"
+    },
+    "msvc.json": {
+      "bytes": 348087,
+      "sha256": "ae6bacae66c9684665381299b668675a1cde46d4c46d8c47e292d0daa032fef2"
+    }
+  },
+  "schema": 1,
+  "source_archive_sha256": "2db1e23f619fcabfd628481683c57b1e3e90db86bd045900a04b6073e1843122",
+  "source_base_before_implementation": "ed0ccb46d1e81eff58e1a82ee2f8b82f61e1b647",
+  "source_branch_before_implementation": "work/gguf-io-20261115",
+  "source_layouts": {
+    "gnu": {
+      "bytes": 3501,
+      "path": "<capture-dir>/layout.json",
+      "sha256": "680a94f8101a3f8e4639b4f7e109e5183a1ff42ce108cc0f6acdbcb757f0625a"
+    },
+    "msvc": {
+      "bytes": 3501,
+      "path": "<capture-dir>/layout.json",
+      "sha256": "680a94f8101a3f8e4639b4f7e109e5183a1ff42ce108cc0f6acdbcb757f0625a"
+    }
+  }
+}

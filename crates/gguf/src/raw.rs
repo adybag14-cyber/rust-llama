@@ -1,9 +1,9 @@
 //! Lossless GGUF wire strings with explicit native C-string lookup views.
 //! The checked text facade consumes this same parser and retained reader.
 use crate::{
-    DType, Endian, Error, Gguf, HeaderReader, HeaderUsage, Limits, Parser, RawValue as Value,
-    Result, TensorInfo, TensorReadInfo, Value as TextValue, align, dimension_elements, invalid,
-    read_tensor_f32_info, read_tensor_payload_info,
+    DType, Endian, Error, Gguf, HeaderMode, HeaderReader, HeaderUsage, Limits, Parser,
+    RawValue as Value, Result, TensorInfo, TensorReadInfo, Value as TextValue, align,
+    dimension_elements, invalid, read_tensor_f32_info, read_tensor_payload_info,
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -17,6 +17,23 @@ pub(crate) fn c_string(bytes: &[u8]) -> &[u8] {
         .iter()
         .position(|&byte| byte == 0)
         .unwrap_or(bytes.len())]
+}
+
+fn next_offset(
+    name: &[u8],
+    offset: u64,
+    expected: u64,
+    byte_len: u64,
+    alignment: u32,
+) -> Result<u64> {
+    if offset != expected {
+        return Err(invalid(format!(
+            "tensor {name:?} offset {offset} differs from expected {expected} (gap, overlap, or reordering)"
+        )));
+    }
+    expected
+        .checked_add(align(byte_len, alignment as u64)?)
+        .ok_or_else(|| invalid("padded tensor data size overflow"))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,10 +110,22 @@ impl<R: Read + Seek> RawGguf<R> {
     /// Parse an embedded GGUF. Header accounting and alignment are relative
     /// to its magic, but subsequent absolute seeks address the owning file.
     pub(crate) fn read_at(
+        reader: R,
+        base: u64,
+        limits: Limits,
+        validate_payload: bool,
+    ) -> Result<Self> {
+        Self::read_with_mode(reader, base, limits, validate_payload, HeaderMode::Buffered)
+    }
+    pub(crate) fn read_native_header(reader: R, limits: Limits) -> Result<Self> {
+        Self::read_with_mode(reader, 0, limits, false, HeaderMode::Native)
+    }
+    fn read_with_mode(
         mut reader: R,
         base: u64,
         limits: Limits,
         validate_payload: bool,
+        mode: HeaderMode,
     ) -> Result<Self> {
         let physical_len = reader.seek(SeekFrom::End(0))?;
         let file_len = physical_len
@@ -104,7 +133,18 @@ impl<R: Read + Seek> RawGguf<R> {
             .ok_or_else(|| invalid("GGUF start exceeds physical file length"))?;
         reader.seek(SeekFrom::Start(base))?;
         let mut magic = [0; 4];
-        reader.read_exact(&mut magic)?;
+        if mode == HeaderMode::Native {
+            // The original vector<char> read checks all four bytes before
+            // making four scalar callbacks. Even a bad magic consumes all four.
+            if file_len < magic.len() as u64 {
+                return Err(invalid("truncated GGUF magic"));
+            }
+            for byte in &mut magic {
+                reader.read_exact(std::slice::from_mut(byte))?;
+            }
+        } else {
+            reader.read_exact(&mut magic)?;
+        }
         if &magic != b"GGUF" {
             return Err(invalid("magic is not GGUF"));
         }
@@ -112,7 +152,8 @@ impl<R: Read + Seek> RawGguf<R> {
         reader.read_exact(&mut version_bytes)?;
         let (endian, version) = if matches!(u32::from_le_bytes(version_bytes), 2 | 3) {
             (Endian::Little, u32::from_le_bytes(version_bytes))
-        } else if matches!(u32::from_be_bytes(version_bytes), 2 | 3) {
+        } else if mode == HeaderMode::Buffered && matches!(u32::from_be_bytes(version_bytes), 2 | 3)
+        {
             (Endian::Big, u32::from_be_bytes(version_bytes))
         } else {
             return Err(Error::Unsupported(format!(
@@ -127,6 +168,7 @@ impl<R: Read + Seek> RawGguf<R> {
                 .ok_or_else(|| invalid("GGUF header position overflow"))?,
             file_len.saturating_sub(8),
             limits.max_metadata_bytes.saturating_sub(8),
+            mode,
         )?;
         let parsed_header: Result<_> = (|| {
             let mut p = Parser {
@@ -136,10 +178,13 @@ impl<R: Read + Seek> RawGguf<R> {
                 file_len,
                 limits: &limits,
                 total_values: 0,
+                mode,
             };
             let nt = p.count(limits.max_tensors, "tensor count")?;
             let nk = p.count(limits.max_metadata_entries, "metadata count")?;
-            p.minimum_encoded(nk, 14, "metadata entries")?;
+            if mode == HeaderMode::Buffered {
+                p.minimum_encoded(nk, 14, "metadata entries")?;
+            }
             let mut metadata_order = Vec::new();
             metadata_order
                 .try_reserve_exact(nk)
@@ -150,6 +195,9 @@ impl<R: Read + Seek> RawGguf<R> {
                 if key.is_empty() {
                     return Err(invalid("empty metadata key"));
                 }
+                if mode == HeaderMode::Native && metadata.contains_key(&key) {
+                    return Err(invalid(format!("duplicate metadata key {key:?}")));
+                }
                 let ty = p.u32()?;
                 let value = p.value(ty, false)?;
                 let mut ordered_key = Vec::new();
@@ -158,7 +206,7 @@ impl<R: Read + Seek> RawGguf<R> {
                     .map_err(|_| Error::Limit("metadata order key allocation".into()))?;
                 ordered_key.extend_from_slice(&key);
                 metadata_order.push(ordered_key);
-                if metadata.contains_key(&key) {
+                if mode == HeaderMode::Buffered && metadata.contains_key(&key) {
                     return Err(invalid(format!("duplicate metadata key {key:?}")));
                 }
                 metadata.insert(key, value);
@@ -179,7 +227,9 @@ impl<R: Read + Seek> RawGguf<R> {
             // Even a zero-dimensional tensor with an empty name needs 24
             // encoded descriptor bytes. Check both backing file and header budget
             // before reserving descriptor storage for an attacker-controlled count.
-            p.minimum_encoded(nt, 24, "tensor descriptors")?;
+            if mode == HeaderMode::Buffered {
+                p.minimum_encoded(nt, 24, "tensor descriptors")?;
+            }
             let mut tensors = Vec::new();
             tensors
                 .try_reserve_exact(nt)
@@ -206,9 +256,14 @@ impl<R: Read + Seek> RawGguf<R> {
                     }
                     dimensions.push(n)
                 }
+                if mode == HeaderMode::Native {
+                    dimension_elements(&dimensions)?;
+                }
                 let id = p.u32()?;
                 let dtype = DType::from_id(id).map_err(|e| invalid(e.to_string()))?;
-                dimension_elements(&dimensions)?;
+                if mode == HeaderMode::Buffered {
+                    dimension_elements(&dimensions)?;
+                }
                 let row = usize::try_from(dimensions.first().copied().unwrap_or(1))
                     .map_err(|_| invalid("row size exceeds usize"))?;
                 let row_bytes = dtype.row_bytes(row).map_err(|e| invalid(e.to_string()))? as u64;
@@ -219,14 +274,10 @@ impl<R: Read + Seek> RawGguf<R> {
                 let offset = p.u64()?;
                 // Frozen gguf.cpp requires descriptor-order contiguous padded payloads,
                 // not merely aligned, non-overlapping regions.
-                if offset != expected_offset {
-                    return Err(invalid(format!(
-                        "tensor {name:?} offset {offset} differs from expected {expected_offset} (gap, overlap, or reordering)"
-                    )));
+                if mode == HeaderMode::Buffered {
+                    expected_offset =
+                        next_offset(&name, offset, expected_offset, byte_len, alignment)?;
                 }
-                expected_offset = expected_offset
-                    .checked_add(align(byte_len, alignment as u64)?)
-                    .ok_or_else(|| invalid("padded tensor data size overflow"))?;
                 tensors.push(RawTensorInfo {
                     name,
                     dimensions,
@@ -242,6 +293,26 @@ impl<R: Read + Seek> RawGguf<R> {
             } else {
                 align(p.position, alignment as u64)?
             };
+            if mode == HeaderMode::Native {
+                // Native logical alignment must fit the declared remaining
+                // source, but it never performs a callback or moves a FILE.
+                if data_offset > file_len {
+                    return Err(invalid(
+                        "GGUF source is missing data-section alignment padding",
+                    ));
+                }
+                // The original consumes every descriptor before checking the
+                // padded directory offsets. This order is callback-observable.
+                for tensor in &tensors {
+                    expected_offset = next_offset(
+                        &tensor.name,
+                        tensor.offset,
+                        expected_offset,
+                        tensor.byte_len,
+                        alignment,
+                    )?;
+                }
+            }
             if data_offset > limits.max_metadata_bytes {
                 return Err(Error::Limit(
                     "metadata byte budget including alignment".into(),
@@ -253,7 +324,10 @@ impl<R: Read + Seek> RawGguf<R> {
                 metadata_values: p.total_values,
                 tensors: nt,
             };
-            for t in &tensors {
+            for t in tensors
+                .iter()
+                .filter(|_| mode == HeaderMode::Buffered || validate_payload)
+            {
                 let start = data_offset
                     .checked_add(t.offset)
                     .ok_or_else(|| invalid("tensor absolute offset overflow"))?;
@@ -273,8 +347,8 @@ impl<R: Read + Seek> RawGguf<R> {
                 header_usage,
             ))
         })();
-        // Rewind bounded read-ahead on success and failure. Preserve the
-        // original parse error if synchronization also fails.
+        // Rewind ordinary bounded read-ahead on success and failure. Native
+        // source I/O performs no physical seek here, including after short reads.
         let synchronized = header_reader.finish();
         let (metadata, metadata_order, tensors, alignment, data_offset, header_usage) =
             parsed_header?;

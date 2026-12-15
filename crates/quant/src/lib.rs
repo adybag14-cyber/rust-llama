@@ -17,7 +17,11 @@ pub mod cpu_math;
 pub mod flash_attention;
 
 mod activation;
+mod chunk;
 mod conversion;
+pub use chunk::{
+    quantization_chunk_uses_importance, quantize_chunk_row, supports_quantization_chunk,
+};
 mod decode;
 pub use conversion::{convert_f32_to_integer, convert_f32_to_integer_into};
 mod encode;
@@ -28,6 +32,8 @@ mod encode_iq4;
 mod encode_k;
 mod iq_lattice;
 mod iq_sort;
+mod lifecycle;
+pub use lifecycle::{free_quantization, initialize_quantization};
 mod weighted;
 pub use weighted::{
     quantize_with_weights, quantize_with_weights_into, requires_importance_weights,
@@ -52,6 +58,8 @@ pub enum QuantError {
     InvalidLength { expected: usize, actual: usize },
     AllocationFailed,
     UnsupportedQuantization(DType),
+    UnsupportedChunkQuantization(DType),
+    UnsupportedNativeIq1ChunkProfile,
     UnsupportedWeightedQuantization(DType),
     ImportanceWeightsRequired(DType),
     InvalidImportanceLength { expected: usize, actual: usize },
@@ -111,6 +119,12 @@ impl std::fmt::Display for QuantError {
                 f,
                 "importance weight {index} must be finite and nonnegative"
             ),
+            Self::UnsupportedNativeIq1ChunkProfile => f.write_str(
+                "native IQ1 chunk tie ordering is qualified for x86_64 MSVC and GNU/Linux only",
+            ),
+            Self::UnsupportedChunkQuantization(dtype) => {
+                write!(f, "frozen ggml_quantize_chunk has no encoder for {dtype:?}")
+            }
             Self::UnsupportedQuantization(dtype) => {
                 write!(f, "encoder for {dtype:?} has not been ported")
             }
