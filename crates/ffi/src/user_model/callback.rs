@@ -92,11 +92,36 @@ fn checked<T>(tensor: *const GgmlTensor, f: impl FnOnce(Active) -> Result<T>) ->
     ret
 }
 
+// Callback tensors remain scoped to the current callback. A different
+// descriptor during a callback is a failure, not an ordinary raw query.
+// For registered training tensors only use the private validated span.
+fn registered_extent(t: *const GgmlTensor) -> Result<Option<(usize, i64)>> {
+    if CURRENT.get().is_some() {
+        return checked(t, |a| Ok(Some((a.bytes, a.elements))));
+    }
+    crate::training::tensor::extent(t)
+}
+
+/// Caller must provide a live, initialized tensor, not a retired handle.
+pub(crate) unsafe fn byte_count(t: *const GgmlTensor) -> Result<usize> {
+    if let Some((len, _)) = registered_extent(t)? {
+        return Ok(len);
+    }
+    // SAFETY: the C contract covers this descriptor. No pointer field is
+    // dereferenced. A byte count is not authorization to access a payload.
+    crate::ggml_geometry::bytes(unsafe { reference(t)? })
+}
+
 ffi!(ggml_nbytes(t: *const GgmlTensor) -> usize, 0, {
-    checked(t, |a| Ok(a.bytes))
+    // SAFETY: the public call requires a live descriptor for this query.
+    unsafe { byte_count(t) }
 });
 ffi!(ggml_nelements(t: *const GgmlTensor) -> i64, 0, {
-    checked(t, |a| Ok(a.elements))
+    if let Some((_, count)) = registered_extent(t)? {
+        return Ok(count);
+    }
+    // SAFETY: read dimensions only, never data or source pointers.
+    crate::ggml_geometry::elements(&unsafe { reference(t)? }.ne)
 });
 ffi!(
     ggml_get_name(t: *const GgmlTensor) -> *const c_char,
@@ -251,5 +276,29 @@ impl Staging {
         }
         // SAFETY: the callback has returned and may not retain any pointer.
         Ok(unsafe { slice::from_raw_parts(data, bytes) })
+    }
+}
+
+#[cfg(test)]
+mod descriptor_guards {
+    use super::*;
+    unsafe extern "C" fn query(t: *mut GgmlTensor, out: *mut c_void) {
+        // SAFETY: the test supplies a valid destination for the duration
+        // of this callback. Use neither descriptor nor output afterwards.
+        unsafe {
+            let copy = t.read();
+            let result = [ggml_nbytes(t), ggml_nbytes(&copy), ggml_nbytes(t)];
+            out.cast::<[usize; 3]>().write(result);
+        }
+    }
+    #[test]
+    fn callback_extent_keeps_identity_and_marks_failed_queries() {
+        let mut report = [99usize; 3];
+        let mut staging = Staging::new(16, query, ptr::from_mut(&mut report).cast()).unwrap();
+        // SAFETY: query has a valid writable output alive across fill.
+        let err = unsafe { staging.fill("g", DType::F32, &[2, 2], 16) }.unwrap_err();
+        assert_eq!(err, "user tensor transfer failed");
+        assert_eq!(report, [16, 0, 16]);
+        assert!(CURRENT.get().is_none());
     }
 }

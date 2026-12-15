@@ -57,6 +57,13 @@ Nondefault placement on multiple nodes reports an unsupported diagnostic.
 This is **not** multi-socket affinity support. These void C APIs retain
 the last diagnostic: clear it before a call if testing for a new error.
 
+## Native API replay
+
+The [threadpool replay](../../docs/THREADPOOL_REPLAY.md) is a separate
+corpus: 25 synthetic decoder and encoder configurations, five successive
+calls per configuration. It complements the earlier evidence below and
+does not change the pool implementation.
+
 ## Evidence, 14 December 2026
 
 A consumer compiled against the unmodified frozen headers loaded one

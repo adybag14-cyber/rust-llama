@@ -35,6 +35,15 @@ pub(crate) struct Access {
     pub writable: bool,
 }
 
+/// Return the independent, immutable extent for a registered tensor.
+/// A miss does not grant read or write access to any data field.
+pub(crate) fn extent(tensor: *const GgmlTensor) -> Result<Option<(usize, i64)>> {
+    let live = LIVE
+        .lock()
+        .map_err(|_| "training tensor registry poisoned")?;
+    Ok(live.get(&tensor.addr()).map(|s| (s.bytes, s.elements)))
+}
+
 pub(crate) fn checked<T>(
     tensor: *const GgmlTensor,
     f: impl FnOnce(Access) -> Result<T>,
@@ -197,5 +206,45 @@ impl Tensor {
                     .to_vec(),
             )
         })
+    }
+}
+
+#[cfg(test)]
+mod descriptor_guards {
+    use super::*;
+    use crate::ggml_geometry::ggml_nbytes_pad;
+    use crate::user_model::callback::{ggml_backend_tensor_get, ggml_nbytes, ggml_nelements};
+    #[test]
+    fn descriptor_queries_preserve_registered_extents_and_refuse_foreign_transfers() {
+        let tensor = Tensor::dataset("bounded", 3, 2).unwrap();
+        let raw = tensor.ptr();
+        // SAFETY: the test owns this live descriptor exclusively; the private
+        // storage stays alive for every query and all output buffers are local.
+        unsafe {
+            let original = raw.read();
+            (*raw).dtype = -1;
+            (*raw).ne = [i64::MAX; 4];
+            (*raw).nb = [usize::MAX; 4];
+            (*raw).data = ptr::null_mut();
+            assert_eq!(ggml_nbytes(raw), 24);
+            assert_eq!(ggml_nelements(raw), 6);
+            if usize::BITS == 64 {
+                assert_eq!(ggml_nbytes_pad(raw), 32);
+            }
+            assert!(tensor.check().is_err());
+            raw.write(original);
+            tensor.check().unwrap();
+            // Even an exact descriptor copy cannot impersonate its owner.
+            let copy = original;
+            let mut out = [83u8; 4];
+            assert_eq!(ggml_nbytes(&copy), 24);
+            assert_eq!(ggml_nelements(&copy), 6);
+            crate::llama_rust_clear_error();
+            ggml_backend_tensor_get(&copy, out.as_mut_ptr().cast(), 0, 4);
+            assert_eq!(out, [83; 4]);
+            assert_ne!(*crate::llama_rust_last_error(), 0);
+            crate::llama_rust_clear_error();
+            tensor.check().unwrap();
+        }
     }
 }

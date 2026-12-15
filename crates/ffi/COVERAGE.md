@@ -396,8 +396,9 @@ but the original libraries tested here did not export it.
 
 [Callback-based model initialization](USER_MODEL.md) adds seven `ggml_`
 and 22 `gguf_` functions in addition to the ten CPU functions above.
-Tensor helpers apply to live user-model callback tensors on the invoking thread
-or registered training tensors within the training contract below.
+Payload transfers and name access require live user-model callback tensors on
+the invoking thread or registered training tensors. Byte and element queries
+also support live, caller-owned descriptors as described below.
 These are outside the 255-symbol denominator.
 
 | Symbol |
@@ -431,6 +432,62 @@ These are outside the 255-symbol denominator.
 | `gguf_set_val_u32` |
 | `gguf_set_val_u64` |
 | `gguf_set_val_u8` |
+
+## Descriptor queries and platform clocks
+
+These 47 additional names use the frozen C metadata vocabulary and the
+existing tensor layout. See [contracts and limits](DESCRIPTORS.md).
+They bring the GGML subtotal to 99 names, including numeric helpers below.
+
+| Symbol |
+|---|
+| `ggml_are_same_shape` |
+| `ggml_are_same_stride` |
+| `ggml_blck_size` |
+| `ggml_can_repeat` |
+| `ggml_element_size` |
+| `ggml_get_glu_op` |
+| `ggml_get_unary_op` |
+| `ggml_glu_op_name` |
+| `ggml_is_3d` |
+| `ggml_is_contiguous` |
+| `ggml_is_contiguous_0` |
+| `ggml_is_contiguous_1` |
+| `ggml_is_contiguous_2` |
+| `ggml_is_contiguous_channels` |
+| `ggml_is_contiguous_rows` |
+| `ggml_is_contiguous_to_1` |
+| `ggml_is_contiguous_to_2` |
+| `ggml_is_contiguous_to_3` |
+| `ggml_is_contiguously_allocated` |
+| `ggml_is_empty` |
+| `ggml_is_matrix` |
+| `ggml_is_permuted` |
+| `ggml_is_quantized` |
+| `ggml_is_scalar` |
+| `ggml_is_transposed` |
+| `ggml_is_vector` |
+| `ggml_is_view` |
+| `ggml_n_dims` |
+| `ggml_nbytes_pad` |
+| `ggml_nrows` |
+| `ggml_op_desc` |
+| `ggml_op_name` |
+| `ggml_op_symbol` |
+| `ggml_prec_get_acc` |
+| `ggml_prec_get_src` |
+| `ggml_prec_set_acc` |
+| `ggml_prec_set_src` |
+| `ggml_row_size` |
+| `ggml_status_to_string` |
+| `ggml_time_init` |
+| `ggml_time_ms` |
+| `ggml_time_us` |
+| `ggml_type_name` |
+| `ggml_type_size` |
+| `ggml_type_sizef` |
+| `ggml_unary_op_name` |
+| `ggml_unravel_index` |
 
 ## Portable numeric helpers
 
