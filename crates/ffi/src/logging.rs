@@ -3,6 +3,18 @@ use crate::*;
 use std::ffi::c_void;
 use std::sync::Mutex;
 
+// Tests that emit to, replace or check the shared C logger serialize the
+// whole registration lifetime, not just each setter. Never a production lock.
+#[cfg(all(
+    test,
+    target_arch = "x86_64",
+    any(
+        all(target_os = "windows", any(target_env = "msvc", target_env = "gnu")),
+        all(target_os = "linux", target_env = "gnu")
+    )
+))]
+pub(crate) static TEST_LOGGER_LOCK: Mutex<()> = Mutex::new(());
+
 type Callback = unsafe extern "C" fn(i32, *const c_char, *mut c_void);
 
 #[derive(Clone, Copy)]

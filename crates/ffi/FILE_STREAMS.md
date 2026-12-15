@@ -8,6 +8,12 @@ available throughout the call (including callbacks). No ownership changes:
 only the caller closes it. The returned model and adapter own the loaded
 values; closing and removing the source **before** decoding is supported.
 
+AUTO mode (-1) additionally requires the first shard's absolute tensor
+data offset to be aligned to 32 bytes, including for vocabulary-only
+loads. Set load mode 0 for ordinary embedded, unaligned input. This is
+the measured CPU admission rule, not a claim of memory mapping. Adapter
+loads continue to use the ordinary mode. See the [embedded replay](../../docs/GEMMA_C_REPLAY.md).
+
 The Rust reader obtains a duplicate of the actual open OS handle, not the
 filename. It accounts for CRT read-ahead before reading. Header offsets and
 alignment are relative to the embedded magic; tensor seeks are absolute and

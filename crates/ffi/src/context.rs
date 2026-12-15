@@ -590,6 +590,10 @@ pub(crate) fn execute_native_batch(
     }
     c.logits = logits;
     c.embeddings = embeddings;
+    // Pending borrowed sequence outputs, not this batch's embedding flag,
+    // determine the synchronization point. Do not drain rejected batches.
+    c.perf
+        .before_output_clear(!c.decoder_sequences.is_empty(), started);
     c.decoder_sequences = outputs.sequences;
     c.output_ids = output_ids;
     c.output_count = output_count;

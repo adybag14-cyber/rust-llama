@@ -337,6 +337,9 @@ pub(super) unsafe fn encode(context: &mut ContextHandle, batch: LlamaBatch) -> R
         .map_err(|e| e.to_string())?;
     // Validation failures retain prior outputs. Accepted work clears pooled
     // storage and updates row mapping even if the graph is subsequently aborted.
+    context
+        .perf
+        .before_output_clear(!encoder.sequences.is_empty(), started);
     encoder.sequences.clear();
     let outputs = batch
         .iter()
