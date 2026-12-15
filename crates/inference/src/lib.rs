@@ -21,6 +21,7 @@ mod qwen35_loader;
 mod qwen3_loader;
 mod qwen_vl_loader;
 mod stream;
+mod templates;
 mod transformer_loader;
 use llama_behavior::{
     chat,
@@ -150,7 +151,7 @@ pub struct Model {
     pub(crate) runtime: Executor,
     pub(crate) tokenizer: Tokenizer,
     pub(crate) id: String,
-    pub(crate) template: Option<Vec<u8>>,
+    pub(crate) template: templates::ModelTemplates,
     pub(crate) decoded_weight_bytes: usize,
     pub(crate) context_limit: usize,
     pub(crate) embedding_pooling: Option<Pooling>,
@@ -364,6 +365,11 @@ impl Model {
     /// when a caller only wants logits or embeddings.
     pub fn chat_template_bytes(&self) -> Option<&[u8]> {
         self.template.as_deref()
+    }
+    /// Named source reranking template, including its C-string byte semantics.
+    /// This is independent of the ordinary chat template and Jinja formatter.
+    pub fn rerank_template_bytes(&self) -> Result<Option<&[u8]>> {
+        self.template.rerank()
     }
     pub fn render_chat(&self, messages: &[(&str, &str)], add_assistant: bool) -> Result<String> {
         let bytes = self.chat_template_bytes().ok_or_else(|| {
