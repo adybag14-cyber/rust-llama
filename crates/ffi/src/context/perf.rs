@@ -50,11 +50,22 @@ impl Performance {
             .pending
             .saturating_add(i32::try_from(n).unwrap_or(i32::MAX));
     }
-    pub(crate) fn sync(&mut self) {
-        if self.pending == 0 {
-            return;
+    // The C API synchronizes previously queued work before reclaiming
+    // pooled output vectors. A synchronous decoder can commit this boundary
+    // after success, but must timestamp it at the start of this batch. Using
+    // the current clock here would charge its execution time to both batches.
+    pub(super) fn before_output_clear(&mut self, prior_vectors: bool, boundary: i64) {
+        if prior_vectors && self.pending != 0 {
+            self.finish_pending(boundary);
         }
-        let now = monotonic_time_us();
+    }
+    pub(crate) fn sync(&mut self) {
+        if self.pending != 0 {
+            self.finish_pending(monotonic_time_us());
+        }
+    }
+    fn finish_pending(&mut self, now: i64) {
+        debug_assert!(self.pending > 0);
         let elapsed = if self.no_perf {
             0
         } else {
@@ -138,56 +149,80 @@ ffi!(
         emit(1, format!("set_warmup: value = {value}\n"))
     }
 );
+// The native C runtimes spell the indeterminate result of 0/0 and
+// infinity * 0 differently. Format an explicit profile, without changing the
+// process locale or transferring format strings across the language boundary.
+fn report_rate(value: f64, indeterminate: &str) -> String {
+    if value.is_nan() {
+        format!("{indeterminate:>8}")
+    } else {
+        format!("{value:8.2}")
+    }
+}
+
+fn report_lines(d: LlamaPerfContextData, total: f64, indeterminate: &str) -> [String; 6] {
+    let prefix = "llama_perf_context_print:";
+    let eval = d.n_eval as f64;
+    let prompt = d.n_p_eval as f64;
+    let rate = |v| report_rate(v, indeterminate);
+    [
+        format!("{prefix}        load time = {:10.2} ms\n", d.t_load_ms),
+        format!(
+            "{prefix} prompt eval time = {:10.2} ms / {:5} tokens ({} ms per token, {} tokens per second)\n",
+            d.t_p_eval_ms,
+            d.n_p_eval,
+            rate(d.t_p_eval_ms / prompt),
+            rate(1e3 / d.t_p_eval_ms * prompt)
+        ),
+        format!(
+            "{prefix}        eval time = {:10.2} ms / {:5} runs   ({} ms per token, {} tokens per second)\n",
+            d.t_eval_ms,
+            d.n_eval,
+            rate(d.t_eval_ms / eval),
+            rate(1e3 / d.t_eval_ms * eval)
+        ),
+        format!(
+            "{prefix}       total time = {total:10.2} ms / {:5} tokens\n",
+            i64::from(d.n_p_eval) + i64::from(d.n_eval)
+        ),
+        format!("{prefix}    graphs reused = {:10}\n", d.n_reused),
+        format!(
+            "{prefix}   graph reallocs = {:10}    / {:5}        (same size) / (changed size)\n",
+            d.n_reallocs_same, d.n_reallocs_diff
+        ),
+    ]
+}
+
+fn report_indeterminate() -> &'static str {
+    if cfg!(all(
+        target_arch = "x86_64",
+        target_os = "windows",
+        target_env = "msvc"
+    )) {
+        "-nan(ind)"
+    } else if cfg!(all(
+        target_arch = "x86_64",
+        target_os = "linux",
+        target_env = "gnu"
+    )) {
+        "-nan"
+    } else {
+        "NaN"
+    }
+}
+
 ffi!(
     llama_perf_context_print(context: *const ContextHandle) -> (),
     (),
     {
         let d = unsafe { read(context)? };
         let total = 1e-3 * monotonic_time_us() as f64 - d.t_start_ms;
-        let prefix = "llama_perf_context_print:";
-        let eval = d.n_eval as f64;
-        let prompt = d.n_p_eval as f64;
-        emit(
-            2,
-            format!("{prefix}        load time = {:10.2} ms\n", d.t_load_ms),
-        )?;
-        emit(
-            2,
-            format!(
-                "{prefix} prompt eval time = {:10.2} ms / {:5} tokens ({:8.2} ms per token, {:8.2} tokens per second)\n",
-                d.t_p_eval_ms,
-                d.n_p_eval,
-                d.t_p_eval_ms / prompt,
-                1e3 / d.t_p_eval_ms * prompt
-            ),
-        )?;
-        emit(
-            2,
-            format!(
-                "{prefix}        eval time = {:10.2} ms / {:5} runs   ({:8.2} ms per token, {:8.2} tokens per second)\n",
-                d.t_eval_ms,
-                d.n_eval,
-                d.t_eval_ms / eval,
-                1e3 / d.t_eval_ms * eval
-            ),
-        )?;
-        emit(
-            2,
-            format!(
-                "{prefix}       total time = {total:10.2} ms / {:5} tokens\n",
-                i64::from(d.n_p_eval) + i64::from(d.n_eval)
-            ),
-        )?;
-        emit(
-            2,
-            format!("{prefix}    graphs reused = {:10}\n", d.n_reused),
-        )?;
-        emit(
-            2,
-            format!(
-                "{prefix}   graph reallocs = {:10}    / {:5}        (same size) / (changed size)\n",
-                d.n_reallocs_same, d.n_reallocs_diff
-            ),
-        )
+        for line in report_lines(d, total, report_indeterminate()) {
+            emit(2, line)?;
+        }
+        Ok(())
     }
 );
+
+#[cfg(test)]
+mod original;

@@ -8,9 +8,7 @@ use std::ffi::c_void;
 use std::mem::{align_of, offset_of, size_of};
 use std::time::Duration;
 
-// Both replay suites replace the process-global C logger. Keep the entire
-// install / exercise / restore lifetime exclusive, not just each setter.
-static LOGGER_TEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
+use crate::logging::TEST_LOGGER_LOCK as LOGGER_TEST;
 #[path = "context_perf_reference_tests.rs"]
 mod context_perf_reference_tests;
 

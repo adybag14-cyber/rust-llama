@@ -88,6 +88,7 @@ ffi!(
         }
         unsafe { model::progress(&p, 0.)? };
         let (_cursor, files) = unsafe { open_stream(stream, ShardLimits::default())? };
+        crate::file_stream_layout::check_auto(p.load_mode, &files)?;
         unsafe { model::load_set(files, p, vocab_only, start) }
     }
 );
@@ -103,6 +104,10 @@ ffi!(
         adapter::from_set(data, files)
     }
 );
+
+#[cfg(all(test, target_arch = "x86_64"))]
+#[path = "file_stream/reference_tests.rs"]
+mod reference_tests;
 
 #[cfg(all(test, target_arch = "x86_64"))]
 mod tests {
