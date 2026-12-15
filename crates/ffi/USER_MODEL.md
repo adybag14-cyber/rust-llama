@@ -8,8 +8,8 @@ not a general implementation of gguf, ggml or every virtual architecture.
 ## Input and ownership
 
 Use one Rust shared library throughout. The metadata handle must be from
-its `gguf_init_empty`, `gguf_init_from_file` or `gguf_init_from_buffer`.
-The last two import a **header**, not payloads. Set `gguf_init_params.ctx`
+its `gguf_init_empty` or an [owned GGUF header constructor](RECOVERED_CPU.md).
+The latter imports a **header**, not payloads. Set `gguf_init_params.ctx`
 to null: no companion `ggml_context` is created. Strings, arrays, names,
 types and metadata are owned copies. The original file or input bytes need
 not survive the import. The corresponding metadata handle can be freed

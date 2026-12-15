@@ -24,6 +24,27 @@ pub struct GgmlTensor {
     pub padding: [u8; 8],
 }
 
+impl Default for GgmlTensor {
+    fn default() -> Self {
+        Self {
+            dtype: 0,
+            buffer: ptr::null_mut(),
+            ne: [0; 4],
+            nb: [0; 4],
+            op: 0,
+            op_params: [0; 16],
+            flags: 0,
+            src: [ptr::null_mut(); 10],
+            view_src: ptr::null_mut(),
+            view_offs: 0,
+            data: ptr::null_mut(),
+            name: [0; 64],
+            extra: ptr::null_mut(),
+            padding: [0; 8],
+        }
+    }
+}
+
 pub type SetTensorData = unsafe extern "C" fn(*mut GgmlTensor, *mut c_void);
 
 #[derive(Clone, Copy)]
@@ -232,10 +253,3 @@ impl Staging {
         Ok(unsafe { slice::from_raw_parts(data, bytes) })
     }
 }
-
-ffi!(ggml_fp16_to_fp32(v: u16) -> f32, 0., {
-    Ok(llama_quant::f16_to_f32(v))
-});
-ffi!(ggml_fp32_to_fp16(v: f32) -> u16, 0, {
-    Ok(llama_quant::f32_to_f16(v))
-});

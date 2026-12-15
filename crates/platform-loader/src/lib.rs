@@ -5,6 +5,10 @@
 //! the library that owns them.
 pub mod file_identity;
 pub mod math;
+pub mod native_args;
+#[cfg(all(windows, target_env = "msvc"))]
+pub mod native_stdio;
+pub mod tokenize_stdio;
 
 use std::ffi::{CStr, CString, c_void};
 use std::fmt;

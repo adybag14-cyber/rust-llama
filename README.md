@@ -4,6 +4,11 @@ A native Rust implementation of the functionality in the supplied `llama.cpp-mas
 
 **This is an active, incomplete port.** The repository builds and runs real pretrained Llama, Qwen2, Qwen3, GPT-2, GPT-NeoX, BLOOM, StarCoder, Refact, Granite MoE, Qwen3.5, LFM2, Qwen2-VL and Qwen3-VL text, Mamba-1 and Mamba-2 generation plus BERT embedding models on its Rust CPU runtime, including packed Q4 inference. The full frozen-source contract still includes all model architectures, tensor operations, backends, converters, multimodal models, tools, browser features and native clients. Those requirements remain tracked; this checkpoint is not a complete replacement for llama.cpp.
 
+[CPU draft recovery](docs/DRAFT_RECOVERY.md) covers standalone tokenizer
+and GGUF hash tools, plus [C header I/O, half-precision conversion and
+chunk quantization](crates/ffi/RECOVERED_CPU.md). It does not enable a
+new backend or change the model count.
+
 The [14 December CPU checks](docs/CPU_DECODERS_20261214.md) add Falcon,
 CodeShell, Jais2, uniform Deci, StarCoder, Refact, Jais and MPT on top of the
 [13 December checks](docs/CPU_VERIFICATION_20261213.md).
@@ -118,6 +123,19 @@ cargo run --release --offline --locked -p llama-gguf --bin gguf-convert-endian -
 One input at a time. The output path must be new. The packed CPU loader
 also reads supported big-endian weights directly. See the [tested byte
 orders and format limits](docs/GGUF_ENDIAN.md).
+
+## Tokenize a prompt or compare tensor payloads
+
+These tools run locally. The [tokenizer](docs/TOKENIZE_CLI.md) needs only
+the vocabulary and model metadata, not a loaded inference session. The
+[GGUF hash command](docs/GGUF_HASH.md) can compare two files after a
+metadata-only edit. Its combined digest describes the ordered **tensor
+payloads**, not the complete file; use a file checksum for transfer integrity.
+
+~~~sh
+cargo run --offline --locked -p rust-llama-cli --bin llama-tokenize -- -m fixtures/tokenize-cli/models/llama-spm.gguf -p "Hello" --ids
+cargo run --offline --locked -p rust-llama-cli --bin llama-gguf-hash -- --sha256 --no-layer fixtures/gguf-hash/all-types.gguf
+~~~
 
 ## Split and merge GGUF files
 

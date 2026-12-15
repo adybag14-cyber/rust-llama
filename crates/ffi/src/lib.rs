@@ -33,6 +33,11 @@ mod enum_names;
 ))]
 mod file_stream;
 pub mod finetune;
+mod ggml_conversions;
+#[cfg(test)]
+mod ggml_conversions_tests;
+mod ggml_quantize;
+pub use ggml_conversions::GgmlBf16;
 mod logging;
 mod memory;
 mod model;
@@ -55,7 +60,10 @@ pub use training::{Dataset, LlamaOptParams, OptContext, OptResult};
 mod threadpool;
 pub use threadpool::GgmlThreadpoolParams;
 mod user_model;
-pub use user_model::{GgmlTensor, GgufInitParams, SetTensorData};
+pub use user_model::{GgmlTensor, SetTensorData};
+mod gguf;
+mod gguf_io;
+pub use gguf::{GgufContext, GgufInitParams, GgufReaderCallback};
 mod vocab;
 pub use abi::*;
 pub use adapter::AdapterHandle;

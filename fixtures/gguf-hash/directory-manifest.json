@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "scope": "Independently observed frozen manifest-directory behavior; failure occurs before model reading",
+  "profiles": {
+    "windows-msvc": {
+      "argv": [
+        "<capture-dir>/llama-gguf-hash-original.exe",
+        "--check",
+        "manifest-dir",
+        "<capture-dir>/all-types.gguf"
+      ],
+      "executable_sha256": "145a0a591d3b18b6d2d1953ad8c0f07d65b86a26152ee2b4f6f0bfc2b405539d",
+      "exit_code": 5,
+      "stdout_hex": "4552524f522063616e6e6f74206f70656e206d616e6966657374206d616e69666573742d646972",
+      "stderr_hex": ""
+    },
+    "linux-gnu": {
+      "argv": [
+        "<capture-dir>/llama-gguf-hash-original",
+        "--check",
+        "manifest-dir",
+        "<capture-dir>/all-types.gguf"
+      ],
+      "executable_sha256": "37821782f577659ae833e34a09b6ae1d14de6dc45a7b1f8fa64739bc44a17e9e",
+      "exit_code": 4,
+      "stdout_hex": "4552524f52206d616e696665737420646f6573206e6f74206861766520616e79206b6e6f776e206861736820666f726d617420696e206d616e69666573742d646972",
+      "stderr_hex": ""
+    }
+  }
+}

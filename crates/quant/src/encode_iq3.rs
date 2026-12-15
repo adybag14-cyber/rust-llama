@@ -4,9 +4,9 @@ use crate::{
     DType, QuantError,
     encode_k::{finite, nearest, put_half},
 };
-use std::sync::OnceLock;
+use std::sync::Arc;
 
-struct Grid {
+pub(super) struct Grid {
     levels: Vec<[i32; 4]>,
     direct: [i16; 4096],
     neighbours: Vec<Vec<u16>>,
@@ -105,15 +105,15 @@ impl Grid {
         Ok(index)
     }
 }
-fn grid(dtype: DType) -> Result<&'static Grid, QuantError> {
-    static XXS: OnceLock<Result<Grid, QuantError>> = OnceLock::new();
-    static S: OnceLock<Result<Grid, QuantError>> = OnceLock::new();
-    let result = if dtype == DType::IQ3_XXS {
-        XXS.get_or_init(|| Grid::build(&KGRID_256, 2))
-    } else {
-        S.get_or_init(|| Grid::build(&KGRID_512, 3))
-    };
-    result.as_ref().map_err(Clone::clone)
+fn grid(dtype: DType) -> Result<Arc<Grid>, QuantError> {
+    crate::lifecycle::iq3(dtype)
+}
+pub(super) fn build_grid(dtype: DType) -> Result<Grid, QuantError> {
+    match dtype {
+        DType::IQ3_XXS => Grid::build(&KGRID_256, 2),
+        DType::IQ3_S => Grid::build(&KGRID_512, 3),
+        _ => Err(QuantError::UnsupportedQuantization(dtype)),
+    }
 }
 fn key(levels: &[i32]) -> usize {
     let mut code = 0;
@@ -154,7 +154,7 @@ pub(crate) fn encode(
         .enumerate()
     {
         let weights = importance.map(|w| &w[block * 256..(block + 1) * 256]);
-        encode_block(dtype, grid, x, weights, out)
+        encode_block(dtype, &grid, x, weights, out)
             .map_err(|()| QuantError::UnrepresentableScale { block })?;
     }
     Ok(output)
