@@ -20,7 +20,10 @@ pub struct ServerConfig {
     pub allowed_origins: Vec<String>,
     pub max_connections: usize,
     pub max_generations: usize,
+    /// Maximum inputs for either embedding or text reranking requests.
     pub max_embedding_inputs: usize,
+    /// Aggregate retained query/document-pair tokens in one reranking request.
+    pub max_rerank_tokens: usize,
     pub queue_bytes: usize,
     pub replay_bytes: usize,
     pub replay_sessions: usize,
@@ -40,6 +43,7 @@ impl Default for ServerConfig {
             max_connections: 32,
             max_generations: 4,
             max_embedding_inputs: 64,
+            max_rerank_tokens: 262_144,
             queue_bytes: 64 * 1024,
             replay_bytes: 4 * 1024 * 1024,
             replay_sessions: 32,
@@ -59,6 +63,8 @@ impl ServerConfig {
             || self.max_generations > 256
             || self.max_embedding_inputs == 0
             || self.max_embedding_inputs > 4096
+            || self.max_rerank_tokens == 0
+            || self.max_rerank_tokens > 4 * 1024 * 1024
             || self.queue_bytes == 0
             || self.queue_bytes > 16 * 1024 * 1024
             || self.replay_bytes == 0
@@ -717,6 +723,9 @@ fn route(
         ("POST", "/embedding" | "/embeddings" | "/v1/embeddings") => {
             embeddings(socket, request, shared, headers)
         }
+        ("POST", "/rerank" | "/reranking" | "/v1/rerank" | "/v1/reranking") => {
+            rerank(socket, request, shared, headers)
+        }
         ("POST", "/apply-template") => {
             let body = json_body(request)?;
             let fields = body
@@ -926,6 +935,10 @@ fn known_path(path: &str) -> bool {
             | "/embedding"
             | "/embeddings"
             | "/v1/embeddings"
+            | "/rerank"
+            | "/reranking"
+            | "/v1/rerank"
+            | "/v1/reranking"
             | "/v1/stream"
             | "/v1/streams/lookup"
     )
@@ -937,10 +950,6 @@ fn pending_path(path: &str) -> bool {
             | "/v1/responses"
             | "/v1/messages"
             | "/v1/messages/count_tokens"
-            | "/rerank"
-            | "/reranking"
-            | "/v1/rerank"
-            | "/v1/reranking"
             | "/tts"
             | "/infill"
             | "/v1/audio/transcriptions"
@@ -1303,6 +1312,94 @@ fn embeddings(
                 504,
                 "embedding_timeout",
                 "Embedding deadline exceeded",
+            ));
+        }
+        if disconnected(socket) {
+            cancel.cancel();
+            return Ok(());
+        }
+    }
+}
+
+fn rerank(
+    socket: &mut TcpStream,
+    request: &Request,
+    shared: &Arc<Shared>,
+    headers: &[(String, String)],
+) -> Result<(), ProviderError> {
+    ensure_ready(shared)?;
+    // The frozen handler checks embedding+RANK before parsing the body.
+    let info = shared.provider.rerank_info()?;
+    let body = json_body(request)?;
+    let cancel = CancellationToken::new();
+    let started = Instant::now();
+    let guard = begin_generation(shared, cancel.clone())?;
+    let id = format!("rerank-rust-{}", guard.id);
+    let (tx, rx) = mpsc::sync_channel(1);
+    let state = shared.clone();
+    let producer_cancel = cancel.clone();
+    spawn_producer(shared, move || {
+        let _guard = guard;
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            // Formatting and tokenization run under this producer's admission
+            // permit and deadline. Repeated query/template bytes are charged
+            // against one aggregate budget before each tokenization.
+            let prepared = crate::rerank::prepare(
+                &body,
+                info,
+                state.provider.as_ref(),
+                state.config.max_embedding_inputs,
+                state.config.max_rerank_tokens,
+                state.config.http_limits.max_body_bytes,
+                &producer_cancel,
+            )?;
+            let mut scores = Vec::with_capacity(prepared.inputs.len());
+            // top_n=0 still evaluates every document and counts every pair.
+            for tokens in &prepared.inputs {
+                if producer_cancel.is_cancelled() {
+                    return Err(ProviderError::cancelled());
+                }
+                scores.push(state.provider.rerank(tokens, &producer_cancel)?);
+            }
+            crate::rerank::response(&prepared, scores, state.config.max_response_bytes)
+        }))
+        .unwrap_or_else(|_| Err(ProviderError::internal("Inference provider panicked")));
+        let _ = tx.send(result);
+    })?;
+    loop {
+        match rx.recv_timeout(Duration::from_millis(25)) {
+            Ok(result) => {
+                if started.elapsed() >= shared.config.generation_timeout {
+                    cancel.cancel();
+                    return Err(ProviderError::new(
+                        504,
+                        "reranking_timeout",
+                        "Reranking deadline exceeded",
+                    ));
+                }
+                let body = result?;
+                let mut headers = headers.to_vec();
+                headers.push(("X-Request-Id".into(), id));
+                return write_bytes(
+                    socket,
+                    200,
+                    "application/json; charset=utf-8",
+                    body.as_bytes(),
+                    &headers,
+                )
+                .map_err(io_error);
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                return Err(ProviderError::internal("Inference worker stopped"));
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+        }
+        if shared.shutdown.is_cancelled() || started.elapsed() >= shared.config.generation_timeout {
+            cancel.cancel();
+            return Err(ProviderError::new(
+                504,
+                "reranking_timeout",
+                "Reranking deadline exceeded",
             ));
         }
         if disconnected(socket) {

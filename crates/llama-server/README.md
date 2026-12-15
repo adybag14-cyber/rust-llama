@@ -2,7 +2,7 @@
 
 The executable loads supported GGUF models through the native Rust
 llama-inference crate. It serves real CPU text generation, causal decoder hidden
-states and dense BERT embeddings. A failed model load stops startup. Without --model, it runs a
+states, dense BERT embeddings and bounded text reranking. A failed model load stops startup. Without --model, it runs a
 diagnostics service whose inference requests return HTTP 503.
 
 ## Text generation
@@ -40,7 +40,7 @@ llama-server --model /path/to/bert.gguf --embeddings \
 ~~~
 
 The --embedding flag is an alias of --embeddings. Pooling accepts model, none,
-mean, cls and last. The model setting uses the GGUF default; missing BERT
+mean, cls, last and rank. The model setting uses the GGUF default; missing BERT
 pooling metadata means none. The cls setting selects the first token.
 Unsupported embedding architectures fail at startup when embedding execution
 is requested.
@@ -101,7 +101,21 @@ Unknown embedding fields are ignored where the frozen handler ignores them;
 for example, dimensions does not project or shorten the output.
 
 Media inputs require a multimodal runtime and currently return an explicit
-unsupported error. Reranking remains an open requirement. [Causal embeddings](../../docs/CAUSAL_EMBEDDINGS.md) use the full request, not the final C microbatch. Select a pooling mode for the OpenAI-shaped route.
+unsupported error. [Causal embeddings](../../docs/CAUSAL_EMBEDDINGS.md) use the full request, not the final C microbatch. Select a pooling mode for the OpenAI-shaped route.
+
+## Rerank text locally
+
+Start a supported BERT classifier with `--reranking` (alias `--rerank`). This
+selects rank pooling; use either that flag or `--embeddings --pooling rank`.
+POST a query and a JSON array of documents to `/v1/rerank`. Scores are
+the first raw classifier output, not sigmoid or normalized embeddings.
+
+The `--max-embedding-inputs` limit also bounds document count.
+`--max-rerank-tokens` caps the whole request's retained pair tokens,
+including repeated queries (default 262,144). Each input pair still needs
+to fit the model's context. For a runnable local example, aliases,
+ordering, template and qualification limits, see
+[bounded text reranking](../../docs/RERANKING.md).
 
 ## Resource and lifecycle behavior
 

@@ -10,6 +10,7 @@ pub mod client;
 mod embedding;
 pub mod http;
 pub mod provider;
+mod rerank;
 pub mod runtime;
 pub mod server;
 pub mod stream;
@@ -17,7 +18,7 @@ pub mod stream;
 pub use llama_inference::Pooling;
 pub use provider::{
     EmbeddingInfo, GenerationRequest, GenerationSummary, InferenceProvider, ModelInfo, Prompt,
-    ProviderError, ProviderStatus, TokenSink, UnavailableProvider,
+    ProviderError, ProviderStatus, RerankInfo, RerankInput, TokenSink, UnavailableProvider,
 };
 pub use runtime::{EmbeddingOptions, RuntimeProvider};
 pub use server::{RunningServer, Server, ServerConfig};
