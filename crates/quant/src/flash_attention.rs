@@ -1124,7 +1124,7 @@ impl<'a> Plan<'a> {
         };
         let scaled = dot * self.scale;
         if self.params.logit_softcap != 0.0 {
-            self.params.logit_softcap * scaled.tanh()
+            self.params.logit_softcap * crate::cpu_math::tanh_f32(scaled)
         } else {
             scaled
         }

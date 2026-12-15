@@ -111,6 +111,12 @@ jobs:
         run: |
           getconf GNU_LIBC_VERSION
           sha256sum /lib/x86_64-linux-gnu/libm.so.6
+      - name: Replay frozen GNU words and original flash graphs in debug and release
+        run: |
+          cargo test --offline --locked -p llama-quant --lib gnu_math:: -- --show-output
+          cargo test --offline --locked -p llama-tensor --test flash_attention -- --show-output
+          cargo test --release --offline --locked -p llama-quant --lib gnu_math:: -- --show-output
+          cargo test --release --offline --locked -p llama-tensor --test flash_attention -- --show-output
       - name: Full debug inference and platform test targets
         run: cargo test --offline --locked --no-fail-fast -p llama-inference -p llama-platform-loader --tests
       - name: Full release inference and platform test targets
