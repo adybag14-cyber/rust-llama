@@ -63,6 +63,11 @@ The input downloads are the models used by [CI](../.github/workflows/ci.yml).
   access; prefer `read_row()` for individual rows. Concurrent first
   readers can create transient copies, but publish a single complete
   immutable cache. `owned_bytes()` accounts for whichever payloads exist.
+- For a per-matrix limit, `try_values_with_budget(bytes)` checks the
+  entire logical F32 payload, including when a dense or cached view
+  already exists. A short budget does not populate the cache.
+  `has_decoded_values()` observes the cache without materializing it.
+  The bound excludes packed bytes, scratch space and all other matrices.
 - Cache population is not part of model identity. The original fingerprint
   order is preserved: dimensions, one element count, every F32 word in
   row order, then (where applicable) the dtype tag and exact packed bytes.

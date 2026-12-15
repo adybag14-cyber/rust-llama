@@ -93,8 +93,23 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
     };
     let layout = crate::qwen_vl_loader::Layout::read(&g, arch)?;
     let key = |suffix: &str| format!("{arch}.{suffix}");
-    let read = |suffix: &str, default| uint(m, &key(suffix), default);
-    let layers = read("block_count", None)?;
+    let layers = uint(m, &key("block_count"), None)?;
+    let read = |suffix: &str, default| {
+        if kind == MoeKind::Qwen2
+            && matches!(
+                suffix,
+                "attention.head_count"
+                    | "attention.head_count_kv"
+                    | "expert_used_count"
+                    | "feed_forward_length"
+                    | "expert_feed_forward_length"
+            )
+        {
+            crate::loader::uniform_u32(m, &key(suffix), layers, default)
+        } else {
+            uint(m, &key(suffix), default)
+        }
+    };
     if !(1..=512).contains(&layers) {
         return Err(Error::Invalid("MoE layer count must be 1..=512".into()));
     }
@@ -167,7 +182,9 @@ pub(super) fn load(mut g: GgufSet, path: &Path, options: &LoadOptions) -> Result
     }
     let experts = read("expert_count", None)?;
     let active = read("expert_used_count", None)?;
-    let ffn = read("feed_forward_length", None)?;
+    // Qwen2-MoE can give both routed and shared widths explicitly.
+    // Without either width, the corresponding fallback must still be valid.
+    let ffn = read("feed_forward_length", (kind == MoeKind::Qwen2).then_some(0))?;
     let explicit = read("expert_feed_forward_length", Some(0))?;
     let hidden = if matches!(kind, MoeKind::Llama | MoeKind::Granite | MoeKind::OlmoE) {
         if explicit != 0 && explicit != ffn {

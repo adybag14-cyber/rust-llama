@@ -233,8 +233,34 @@ pub(super) fn load(g: GgufSet, path: &Path, options: &LoadOptions, kind: Family)
     let m = g.metadata();
     let arch = kind.name();
     let key = |s: &str| format!("{arch}.{s}");
-    let read = |s: &str, default| uint(m, &key(s), default);
-    let layers = read("block_count", None)?;
+    let layers = uint(m, &key("block_count"), None)?;
+    let serial_family = matches!(
+        arch,
+        "xverse"
+            | "internlm2"
+            | "exaone"
+            | "smollm3"
+            | "granite"
+            | "minicpm"
+            | "arcee"
+            | "orion"
+            | "codeshell"
+    );
+    let read = |s: &str, default| {
+        if serial_family
+            && matches!(
+                s,
+                "attention.head_count"
+                    | "attention.head_count_kv"
+                    | "feed_forward_length"
+                    | "expert_used_count"
+            )
+        {
+            crate::loader::uniform_u32(m, &key(s), layers, default)
+        } else {
+            uint(m, &key(s), default)
+        }
+    };
     if !(1..=512).contains(&layers) {
         return Err(Error::Invalid("layer count must be 1..=512".into()));
     }
@@ -330,7 +356,12 @@ pub(super) fn load(g: GgufSet, path: &Path, options: &LoadOptions, kind: Family)
     };
     let mut modifiers = Modifiers::default();
     if matches!(kind, Granite | MiniCpm | Mistral3) {
-        if m.contains_key(&key("deepstack_mapping"))
+        let inactive = kind == Granite
+            && matches!(m.get(&key("deepstack_mapping")),
+                Some(llama_gguf::Value::Array{element_type:5,values})
+                if values.len()<=512 && values.iter().all(|x|matches!(x,llama_gguf::Value::I32(n) if *n<0))
+            );
+        if (m.contains_key(&key("deepstack_mapping")) && !inactive)
             || read("expert_shared_feed_forward_length", Some(0))? != 0
         {
             return Err(unsupported(format!("{arch} deepstack or shared experts")));
@@ -375,7 +406,16 @@ pub(super) fn load(g: GgufSet, path: &Path, options: &LoadOptions, kind: Family)
     if let Some(t) = g
         .tensors()
         .iter()
-        .find(|t| t.name.ends_with(".bias") && t.dtype.id() != 0)
+        // The serial graphs ignore an incomplete Q/K/V bias triplet on
+        // a fused projection. Active projections (including fused weights
+        // with three separate biases) were checked above. All source
+        // tensors must still be consumed and have the expected shape.
+        .find(|t| {
+            let qkv = [".attn_q.bias", ".attn_k.bias", ".attn_v.bias"]
+                .iter()
+                .any(|suffix| t.name.ends_with(suffix));
+            t.name.ends_with(".bias") && t.dtype.id() != 0 && !(serial_family && qkv)
+        })
     {
         return Err(unsupported(format!("non-F32 bias {}", t.name)));
     }

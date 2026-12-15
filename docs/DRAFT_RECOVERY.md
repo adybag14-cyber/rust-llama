@@ -106,6 +106,8 @@ it checks declarations and bytes, not numerical equivalence.
   Qwen2-MoE families. A shared architecture name alone does not prove
   equivalent behavior. Keep the newer runtime and independently test
   draft requests against it rather than replacing the model dispatcher.
+  The [recovered decoder corpora](RECOVERED_DECODER_CORPORA.md) now
+  exercise the current routes using those two original host profiles.
 * Separate integration is still needed for the graph and kernel API,
   old failure reproductions, converter and inference corpora, server
   features, optimization and training interactions. This change alone

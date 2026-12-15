@@ -187,6 +187,28 @@ impl Matrix {
     pub fn cols(&self) -> usize {
         self.cols
     }
+    /// Does the matrix currently retain a complete F32 view? This never
+    /// decodes weights. Another reader may publish the view concurrently.
+    pub fn has_decoded_values(&self) -> bool {
+        self.values.get().is_some()
+    }
+    /// Check the entire logical decoded size before accessing/materializing it.
+    /// The limit concerns F32 payload; retained packed bytes are additional.
+    /// This limit also applies to dense and already decoded weights. It is
+    /// not a bound on total process memory or concurrent decoding scratch.
+    pub fn try_values_with_budget(&self, max_decoded_bytes: usize) -> Result<&[f32]> {
+        let bytes = self
+            .rows
+            .checked_mul(self.cols)
+            .and_then(|n| n.checked_mul(size_of::<f32>()))
+            .ok_or_else(|| Error::Shape("decoded matrix byte size overflow".into()))?;
+        if bytes > max_decoded_bytes {
+            return Err(Error::Shape(format!(
+                "decoded matrix requires {bytes} bytes, exceeding budget {max_decoded_bytes}"
+            )));
+        }
+        self.try_values()
+    }
     /// Explicitly materialize a stable F32 view. On a packed matrix this
     /// allocates rows * cols * 4 bytes on first access. Use read_row for
     /// token lookup and multiply for projection without the full cache.
@@ -266,8 +288,11 @@ impl Matrix {
                 .map(|row| {
                     row.iter()
                         .zip(input)
-                        .map(|(a, b)| f64::from(a * b))
-                        .sum::<f64>() as f32
+                        // Match the frozen scalar dot: start at positive
+                        // zero, round each product to F32, then add in F64.
+                        // Iterator::sum uses negative zero for float inputs.
+                        .fold(0.0f64, |sum, (a, b)| sum + f64::from(a * b))
+                        as f32
                 })
                 .collect()
         };
@@ -741,6 +766,49 @@ mod packed_matrix_tests {
     use super::*;
     use llama_quant::DType;
     #[test]
+    fn dense_f32_uses_the_same_positive_zero_seed_as_the_scalar_dot() {
+        // All terms of rows 0 and 1 round to -0.0 in F32. Starting the
+        // reduction at -0.0 would leak its sign into weighted MoE slots.
+        // Row 2 also distinguishes a double accumulator from an F32 sum.
+        let tiny = f32::from_bits(1);
+        let weights = [
+            0.0,
+            -0.0,
+            0.0,
+            tiny,
+            -tiny,
+            tiny,
+            -67_108_864.0,
+            2.0,
+            67_108_864.0,
+        ];
+        let input = [-0.5, 0.5, -0.5];
+        for row in weights[..6].as_chunks::<3>().0 {
+            for (&x, y) in row.iter().zip(input) {
+                assert_eq!((x * y).to_bits(), (-0.0f32).to_bits());
+            }
+        }
+        let raw: Vec<_> = weights.iter().copied().flat_map(f32::to_le_bytes).collect();
+        let scalar = llama_quant::matvec(llama_quant::DType::F32, &raw, 3, 3, &input).unwrap();
+        for actual in [
+            scalar,
+            Matrix::new(3, 3, weights.to_vec())
+                .unwrap()
+                .multiply(&input)
+                .unwrap(),
+            Matrix::from_quantized(3, 3, llama_quant::DType::F32, raw)
+                .unwrap()
+                .multiply(&input)
+                .unwrap(),
+        ] {
+            assert_eq!(
+                actual.iter().copied().map(f32::to_bits).collect::<Vec<_>>(),
+                [0, 0, 1.0f32.to_bits()]
+            );
+        }
+    }
+
+    #[test]
     fn streaming_fingerprints_and_rows_match_the_dense_view_for_every_cpu_dtype() {
         use crate::Fingerprint;
         let mut supported = 0;
@@ -793,6 +861,25 @@ mod packed_matrix_tests {
             if dtype != DType::F32 {
                 assert_eq!(before, rows * stride);
             }
+            let payload = rows * cols * size_of::<f32>();
+            let dense = dtype == DType::F32;
+            assert_eq!(matrix.has_decoded_values(), dense);
+            assert!(matches!(
+                matrix.try_values_with_budget(payload - 1),
+                Err(Error::Shape(_))
+            ));
+            assert_eq!(matrix.has_decoded_values(), dense);
+            assert_eq!(matrix.owned_bytes().unwrap(), before);
+            let view = matrix.try_values_with_budget(payload).unwrap();
+            assert_eq!(view.len(), all.len());
+            assert!(
+                view.iter()
+                    .zip(&all)
+                    .all(|(a, b)| a.to_bits() == b.to_bits())
+            );
+            assert!(matrix.has_decoded_values());
+            assert!(matrix.try_values_with_budget(payload - 1).is_err());
+            assert!(std::ptr::eq(view, matrix.values()));
             assert_eq!(matrix.try_values().unwrap(), all);
             assert_eq!(matrix.row(1).unwrap(), &all[cols..2 * cols]);
             assert_eq!(matrix, uncached, "cache must be observationally irrelevant");
@@ -810,6 +897,53 @@ mod packed_matrix_tests {
             supported += 1;
         }
         assert_eq!(supported, 29);
+    }
+
+    #[test]
+    fn explicit_budgets_preserve_packed_projection_bits_before_and_after_decode() {
+        let (rows, cols) = (4, 256);
+        let weights: Vec<_> = (0..rows * cols)
+            .map(|i| ((i * 31 % 113) as f32 - 56.0) / 17.0)
+            .collect();
+        let input: Vec<_> = (0..cols).map(|i| (i as f32 * 0.137).cos()).collect();
+        let bits = |x: &[f32]| x.iter().copied().map(f32::to_bits).collect::<Vec<_>>();
+        for dtype in [
+            DType::F16,
+            DType::BF16,
+            DType::Q4_0,
+            DType::Q8_0,
+            DType::Q4_K,
+            DType::Q6_K,
+        ] {
+            let bytes = llama_quant::quantize(dtype, &weights).unwrap();
+            let view = llama_quant::dequantize(dtype, &bytes, rows * cols).unwrap();
+            let expected = llama_quant::matvec(dtype, &bytes, rows, cols, &input).unwrap();
+            let matrix = Matrix::from_quantized(rows, cols, dtype, bytes).unwrap();
+            let twin = matrix.try_clone().unwrap();
+            let original = matrix.owned_bytes().unwrap();
+            let cap = rows * cols * size_of::<f32>();
+            assert_eq!(
+                bits(&matrix.multiply(&input).unwrap()),
+                bits(&expected),
+                "{dtype:?}"
+            );
+            assert!(matrix.try_values_with_budget(cap - 1).is_err());
+            assert!(!matrix.has_decoded_values());
+            assert_eq!(matrix.owned_bytes().unwrap(), original);
+            assert_eq!(
+                bits(matrix.try_values_with_budget(cap).unwrap()),
+                bits(&view)
+            );
+            assert!(matrix.has_decoded_values());
+            assert_eq!(matrix.owned_bytes().unwrap(), original + cap);
+            assert!(!twin.has_decoded_values());
+            assert_eq!(matrix, twin);
+            assert_eq!(
+                bits(&matrix.multiply(&input).unwrap()),
+                bits(&expected),
+                "{dtype:?}"
+            );
+        }
     }
 
     #[test]
@@ -846,7 +980,11 @@ mod packed_matrix_tests {
                         move || {
                             let row = m.read_row(i).unwrap();
                             start.wait();
+                            let cap = 8192 * size_of::<f32>();
+                            assert!(m.try_values_with_budget(cap - 1).is_err());
+                            let bounded = m.try_values_with_budget(cap).unwrap();
                             let values = m.try_values().unwrap();
+                            assert!(std::ptr::eq(bounded, values));
                             assert_eq!(&values[i * 64..(i + 1) * 64], &row);
                             values.as_ptr() as usize
                         }

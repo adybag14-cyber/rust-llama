@@ -6,6 +6,9 @@ use crate::{
     check_positive, dense::normalize_heads, llama::KvLayer, math, registry, rope,
 };
 
+mod qwen2_trace;
+pub use qwen2_trace::Qwen2ExpertTrace;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MoeKind {
     Llama,
@@ -189,19 +192,37 @@ impl MoeLayer {
         adapters: &AdapterSet,
         cancel: &mut impl FnMut() -> bool,
     ) -> Result<Vec<f32>> {
+        self.feed_forward_observed(cfg, index, input, adapters, cancel, None)
+    }
+
+    fn feed_forward_observed(
+        &self,
+        cfg: &MoeConfig,
+        index: usize,
+        input: &[f32],
+        adapters: &AdapterSet,
+        cancel: &mut impl FnMut() -> bool,
+        mut capture: Option<&mut Qwen2ExpertTrace>,
+    ) -> Result<Vec<f32>> {
         let logits = adapters.multiply(
             &format!("blk.{index}.ffn_gate_inp.weight"),
             &self.router,
             input,
         )?;
-        let mut result = mixture(
-            logits,
-            &self.experts,
-            cfg.used,
-            !matches!(cfg.kind, MoeKind::Qwen2 | MoeKind::OlmoE),
-            input,
-            cancel,
-        )?;
+        let mut result = if let Some(trace) = capture.as_deref_mut() {
+            // Only the Qwen2 diagnostic supplies a capture.
+            trace.projected(logits, &self.experts, cfg.used, input, cancel)?
+        } else {
+            mixture(
+                logits,
+                &self.experts,
+                cfg.used,
+                !matches!(cfg.kind, MoeKind::Qwen2 | MoeKind::OlmoE),
+                input,
+                cancel,
+            )?
+        };
+        let mut undefined_gate = false;
         if let Some(shared) = &self.shared {
             if cancel() {
                 return Err(Error::Cancelled);
@@ -213,18 +234,30 @@ impl MoeLayer {
             )?[0];
             // The source computes silu(x)/x, not a single sigmoid. Preserve
             // both rounding steps and report a zero denominator atomically.
-            if x == 0.0 {
+            undefined_gate = x == 0.0;
+            if undefined_gate && capture.is_none() {
                 return Err(Error::NonFinite("Qwen2 MoE shared gate at zero".into()));
             }
             let mut gate = [x];
             math::native_rows::silu_f32_in_place(&mut gate);
             let gain = gate[0] / x;
             let branch = shared.expert.project(input, Some((adapters, index)))?;
+            if let Some(trace) = capture {
+                trace.shared_router_logits = [x];
+                trace.shared_gate = [gain];
+                trace.shared_output.clone_from(&branch);
+                trace
+                    .weighted_shared_output
+                    .extend(branch.iter().map(|v| *v * gain));
+            }
             for (y, v) in result.iter_mut().zip(branch) {
                 *y += v * gain;
             }
         }
-        math::finite(&result, "MoE routed FFN")?;
+        // Only a trace of the source's 0/0 path may be non-finite.
+        if !undefined_gate {
+            math::finite(&result, "MoE routed FFN")?;
+        }
         Ok(result)
     }
 }
@@ -252,6 +285,16 @@ pub(crate) fn combine_selected(
     input: &[f32],
     cancel: &mut impl FnMut() -> bool,
 ) -> Result<Vec<f32>> {
+    observe_selected(selected, experts, input, cancel, |_| {})
+}
+
+fn observe_selected(
+    selected: Vec<(usize, f32)>,
+    experts: &[Expert],
+    input: &[f32],
+    cancel: &mut impl FnMut() -> bool,
+    mut observe: impl FnMut(&[f32]),
+) -> Result<Vec<f32>> {
     let mut result: Option<Vec<f32>> = None;
     for (id, probability) in selected {
         if cancel() {
@@ -261,6 +304,7 @@ pub(crate) fn combine_selected(
         for y in &mut branch {
             *y *= probability;
         }
+        observe(&branch);
         match &mut result {
             None => result = Some(branch),
             Some(y) => math::add(y, &branch),
@@ -271,11 +315,21 @@ pub(crate) fn combine_selected(
 
 // Rank the probabilities, NOT the original logits. Underflow can create
 // ties; this CPU path chooses ascending expert ID as its deterministic policy.
-fn route(mut logits: Vec<f32>, used: usize, normalize: bool) -> Result<Vec<(usize, f32)>> {
+fn route(logits: Vec<f32>, used: usize, normalize: bool) -> Result<Vec<(usize, f32)>> {
+    observe_route(logits, used, normalize, |_| {})
+}
+
+fn observe_route(
+    mut logits: Vec<f32>,
+    used: usize,
+    normalize: bool,
+    observe: impl FnOnce(&[f32]),
+) -> Result<Vec<(usize, f32)>> {
     if used == 0 || used > logits.len() {
         return Err(Error::InvalidConfig("invalid active expert count".into()));
     }
     math::softmax(&mut logits)?;
+    observe(&logits);
     let mut choices: Vec<_> = logits.into_iter().enumerate().collect();
     choices.sort_unstable_by(|(i, a), (j, b)| b.total_cmp(a).then(i.cmp(j)));
     choices.truncate(used);
